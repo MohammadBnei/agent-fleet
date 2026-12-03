@@ -11,6 +11,7 @@
 - **Amended 2026-11-17:** the character API for the game (§7, [ADR-0086](0086-rule-of-two.md) §4, [ADR-0082](0082-decision-cards.md) §7); slices 14 to 19.
 - **Proposed amendment 2026-12-03 (the owner accepts):** the owner-only entity calls join the game surface's call
   list (§7, A1, A10; [ADR-0082](0082-decision-cards.md) §7).
+- **Amended 2026-12-03:** ops-lead speaks as agent central (A11).
 - **Built:** appendix slice 3: the `standing` lifecycle, the `standing:<name>` principal, and an admin's Start and Stop
   (`DashboardService.StartStanding`, `StopStanding`). Start makes the row and provisions nothing; the first message
   warms it, until slice 5's re-warm.
@@ -593,6 +594,18 @@ item, an alert) and lets the owner reply to them. This extends §7 and A1 (the g
   ([ADR-0086](0086-rule-of-two.md) §4). Fencing outside text in the brief is advisory; it does not bound the session.
 - **Other trust notes (A8 otherwise stands):** thread text is model-authored or outside-authored; the game renders it
   as text.
+## Amendment 2026-12-03: ops-lead speaks (agent central)
+
+### A11. ops-lead speaks as agent central
+
+`definitions/ops-lead.yaml` gains `speak` in `sidecarTools` (it is already in the ceiling and in `reachTools`) and a
+minimal `persona` (`home: world`), so the game lists it and hears it as agent central, its bottom ask bar. The stale
+"no speak" note is gone: the game now consumes speech (`WatchSpeech`).
+
+- The change is a new pin that widens the ceiling (`Widens()` true, `sessions/standing.go`), so it does not apply
+  to the running pod: the owner stops and starts ops-lead.
+- ops-lead stays B·C (ADR-0086 §2). It reads no PR bodies and no thread text, so speak adds no untrusted input.
+  Questions about PR content go to a spawned worker. A test pins that its tools return no forge, PR or thread text.
 
 ## Appendix: build slices, in order
 
@@ -693,14 +706,3 @@ Each slice is its own PR, with its acceptance tests. Migration numbers are the n
       on every one.
     - The kind-local `FLEET_ADMIN_ORIGINS` default, the `dev-speaker` definition outside `definitions/`, and the test
       that prod never loads it. Peak memory measured.
-
-### A10. ops-lead speaks as agent central
-
-`definitions/ops-lead.yaml` gains `speak` in `sidecarTools` (it is already in the ceiling and in `reachTools`) and a
-minimal `persona` (`home: world`), so the game lists it and hears it as agent central, its bottom ask bar. The stale
-"no speak" note is gone: the game now consumes speech (`WatchSpeech`).
-
-- The change is a new pin that widens the ceiling (`Widens()` true, `sessions/standing.go`), so it does not apply
-  to the running pod: the owner stops and starts ops-lead.
-- ops-lead stays B·C (ADR-0086 §2). It reads no PR bodies and no thread text, so speak adds no untrusted input.
-  Questions about PR content go to a spawned worker. A test pins that its tools return no forge, PR or thread text.
