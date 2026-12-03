@@ -555,7 +555,7 @@ decisions are final; mechanisms are in appendix slices 14 to 19.
 
 **Status: Proposed** (the owner accepts). Context: the fleet channel,
 [plans/2026-11-29-fleet-channel.md](https://git.bnei.dev/MohammadBnei/ukubi-docs/src/branch/main/plans/2026-11-29-fleet-channel.md),
-and mountain `plan/30`. The strategy view's feed zone shows threads about the things the fleet works on (a PR, a plan
+and mountain `plan/30` (mountain #151). The strategy view's feed zone shows threads about the things the fleet works on (a PR, a plan
 item, an alert) and lets the owner reply to them. This extends §7 and A1 (the game's call list) and
 [ADR-0082](0082-decision-cards.md) §7 (see its amendment of the same date). No code ships with this amendment.
 
@@ -576,12 +576,23 @@ item, an alert) and lets the owner reply to them. This extends §7 and A1 (the g
   (`core/internal/forge/forge.go`). It is the same string as `sessions.thread_key` and as a card's subject, so the
   sessions attached to an entity are found by a join, not by a new path. The entity table itself is mechanism, built
   in a later slice.
-- **Owner posts are transcript rows.** `PostToEntity` appends to the attached session's `transcript` through the
+- **Owner posts are transcript rows.** `PostToEntity` appends to an attached session's `transcript` through the
   existing open and append path, as `PostToCharacter` does; there is no second text store. A post on an entity whose
   sessions are all archived is stored and offers a fork; archived sessions stay archived.
-- **Trust notes (A8 stands):** thread text is model-authored or outside-authored; the game renders it as text. Fork
-  briefs fence outside text. Posting wakes through the existing per-thread cap (`MaxAgentWakes`, `AgentWakeWindow`),
-  which is unchanged. An injected script on the game origin can post and can request a fork, but cannot confirm one.
+- **Which attached session a post reaches is not decided here.** That rule belongs to the delivery slice (fleet-channel
+  plan step 2: mentions narrow, `@all` reaches every attached session, sequencing open). This amendment invents none.
+- **Wake cap.** `MaxAgentWakes` and `AgentWakeWindow` (`core/internal/dispatch/dispatch.go`) cap agent hand-offs
+  (`PublishEvent`) only. Agent hand-offs on an entity stay under that cap, unchanged. An owner post is T0 and uncapped.
+- **Accepted risk (the owner accepts, as part of this Proposed status): A8 widens.** A8 accepted an owner-only
+  surface posting the owner's own words, unconfirmed, into a character session. ADR-0082 §7 otherwise refuses an
+  answer in the owner's own words from a surface. `PostToEntity` puts those words, unconfirmed, into any `BC` repo
+  session attached to an entity, so A8's acceptance now covers every attached session, not only characters. An
+  injected script on the game origin can therefore steer such a session; it still cannot confirm a card or a fork.
+- **`ForkEntity`'s real control is the card effect.** The card's effect is `open_session`: T0 trust, `BC`, `default`
+  permission mode (every tool asks), marked supervised, and started only by the owner's confirm
+  ([ADR-0086](0086-rule-of-two.md) §4). Fencing outside text in the brief is advisory; it does not bound the session.
+- **Other trust notes (A8 otherwise stands):** thread text is model-authored or outside-authored; the game renders it
+  as text.
 
 ## Appendix: build slices, in order
 

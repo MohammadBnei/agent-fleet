@@ -302,8 +302,11 @@ Slice 1 is built. Slices, in order:
 
 **Status: Proposed** (the owner accepts). Context: the fleet channel,
 [plans/2026-11-29-fleet-channel.md](https://git.bnei.dev/MohammadBnei/ukubi-docs/src/branch/main/plans/2026-11-29-fleet-channel.md)
-(MVP step 0), and mountain `plan/30` (the strategy command layer). This amends §7 (the surface's call list). Nothing
-else in §7 changes: the confirm-first rule, the reversible-yes-only rule and the origin rules stand.
+(MVP step 0), and mountain `plan/30` (mountain #151, the strategy command layer). This amends §7 (the surface's call
+list). The confirm-first rule, the reversible-yes-only rule and the origin rules stand for cards, with one widening:
+§7 refuses an answer in the owner's own words from a surface, but `PostToEntity` posts the owner's own words,
+unconfirmed, into any attached `BC` session. This is an accepted risk (the owner accepts with this amendment), a
+widening of [ADR-0084](0084-long-lived-agents.md) A8 from characters to every attached session.
 
 - The surface list in `core/internal/agentsvc/authz.go` (`surfaceCalls`) gains five owner-only `AgentService` calls:
   `ListEntities`, `ReadEntityThread{subject, since_seq}`, `PostToEntity{subject, text, reply_to_seq}`, `WatchEntity`
@@ -312,8 +315,9 @@ else in §7 changes: the confirm-first rule, the reversible-yes-only rule and th
 - Each is a table row `{member: true}` with `client` false, and each handler starts with `ownerOnly(ctx)`
   (`core/internal/agentsvc/characters.go`), exactly as the character API does. A registered client (9091) and an island
   origin are refused on every one.
-- `ForkEntity` never acts. It drafts a card whose single bound effect is "start work here" and returns the URL of
+- `ForkEntity` never acts. It drafts a card whose single bound effect is `open_session` (T0, `BC`, `default` permission
+  mode, supervised, [ADR-0086](0086-rule-of-two.md) §4) and returns the URL of
   core's confirm page (`/decisions/confirm`), so the start itself goes through the existing confirm path (one tap and
-  a sign-in under 10 minutes old, §7). The brief is prefilled from the thread with outside text fenced.
+  a sign-in under 10 minutes old, §7). The brief is prefilled from the thread with outside text fenced; the fence is advisory, the card effect is the control.
 - Cards stay the record of anything the owner must decide. An entity thread is a window, not a second inbox.
 
