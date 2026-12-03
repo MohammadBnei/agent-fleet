@@ -186,10 +186,10 @@ func definitionTree(t *testing.T, dir string) map[string][]byte {
 	return files
 }
 
-// TestOpsLeadSpeaksButReadsNoForgeText: ops-lead is the game's agent central, so it speaks, and it must stay B·C
-// (docs/adr/0086 §2): none of its tools may return forge, PR or thread text. The allowed set is explicit, so a new
-// sidecar tool has to be added here on purpose.
-func TestOpsLeadSpeaksButReadsNoForgeText(t *testing.T) {
+// TestOpsLeadToolsStayReviewed: ops-lead is the game's agent central, so it speaks. Its tool set is an explicit
+// allowlist, so a new sidecar tool has to be added here on purpose (docs/adr/0084 A11). This is not the
+// prompt-injection test; that one waits for the ask-bar slice.
+func TestOpsLeadToolsStayReviewed(t *testing.T) {
 	results, _ := Load(definitionTree(t, "definitions"))
 	for _, r := range results {
 		if r.Name != "ops-lead" {
@@ -206,12 +206,6 @@ func TestOpsLeadSpeaksButReadsNoForgeText(t *testing.T) {
 		for _, tool := range r.Effective.SidecarTools {
 			if !slices.Contains(allowed, tool) {
 				t.Errorf("ops-lead tool %q is not in the reviewed B·C set", tool)
-			}
-		}
-		// Tools that read thread or review text from other sessions.
-		for _, bad := range []string{"wait_for_messages", "submit_review", "send_message", "publish_event"} {
-			if slices.Contains(r.Effective.SidecarTools, bad) {
-				t.Errorf("ops-lead must not have %s", bad)
 			}
 		}
 		return

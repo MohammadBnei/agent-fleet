@@ -599,13 +599,17 @@ item, an alert) and lets the owner reply to them. This extends §7 and A1 (the g
 ### A11. ops-lead speaks as agent central
 
 `definitions/ops-lead.yaml` gains `speak` in `sidecarTools` (it is already in the ceiling and in `reachTools`) and a
-minimal `persona` (`home: world`), so the game lists it and hears it as agent central, its bottom ask bar. The stale
+minimal `persona` (`home: world`; it sets only the display name and home, since every standing definition is already listed), so the game hears it as agent central, its bottom ask bar. The stale
 "no speak" note is gone: the game now consumes speech (`WatchSpeech`).
 
-- The change is a new pin that widens the ceiling (`Widens()` true, `sessions/standing.go`), so it does not apply
-  to the running pod: the owner stops and starts ops-lead.
-- ops-lead stays B·C (ADR-0086 §2). It reads no PR bodies and no thread text, so speak adds no untrusted input.
-  Questions about PR content go to a spawned worker. A test pins that its tools return no forge, PR or thread text.
+- The change is a new pin that widens the ceiling (`Widens()` true, `core/internal/definitions/widen.go`, called at
+  `core/internal/sessions/standing.go:320`), so it does not apply to the running pod: the owner stops and starts
+  ops-lead.
+- ops-lead stays B·C ([ADR-0086](0086-rule-of-two.md) §1-2) because its triggers are T0 (A is the session's trigger).
+  Its tools are not free of untrusted text: `view_logs` and `kubectl_read` logs (ukubi-game, realm and meet logs
+  carry player strings), `list_responder_cards` (A·B responder claims) and `wait_for_result` (worker output) all
+  return some. That is §1's accepted risk, and `speak` is C, which the session already holds. PR content is out of
+  scope for ops-lead. A test pins the reviewed tool set; the prompt-injection test waits for the ask-bar slice (G12).
 
 ## Appendix: build slices, in order
 
