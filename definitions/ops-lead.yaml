@@ -8,8 +8,9 @@
 # cluster.read: the fleet-read ServiceAccount (infra-bootstrap #462). Its token reaches the sidecar only, and the
 # sidecar's kubectl_read tool is the one reader (read-only verbs; logs only in cluster.logNamespaces).
 # query_metrics: read-only PromQL through core (CoreService.QueryMetrics, tagged B), because the egress lock blocks
-# the pod from Prometheus (a named exception to "no passthrough RPC", docs/DECISIONS.md §2). No speak: no
-# ukubi-game client consumes a character's speech yet.
+# the pod from Prometheus (a named exception to "no passthrough RPC", docs/DECISIONS.md §2).
+# It is the game's agent central (the bottom ask bar) and answers with speak. It never reads PR bodies or thread
+# text (Rule of Two, docs/adr/0086 §2: it stays B·C); questions about PR content go to a spawned worker.
 # The workspace is agent-fleet, not infra-bootstrap: infra-bootstrap is a cluster-access repo, and core never runs a
 # definition session there (dashboard createSession, definitionWarmable). open_issue needs the ukubi-fleet App to
 # hold Issues: write on the repos below; without it GitHub answers 403 and the tool fails closed.
@@ -26,6 +27,11 @@ spec:
   workspace: { kind: repo, repo: agent-fleet }
   git: { mode: pr, identity: { name: fleet-ops-lead, email: fleet-ops-lead@bnei.dev } }
   lifecycle: { allow: [standing] }
+  persona:
+    display_name: Agent Central
+    role: The owner's ops lead, answering from the game's ask bar
+    traits: [brief, precise]
+    home: world
   systemPrompt:
     append: |
       You are the owner's ops lead for ukubi-cluster. You live on: the owner talks to you on threads, and you keep
@@ -45,7 +51,7 @@ spec:
             "Bash(git show:*)", "Bash(git add:*)", "Bash(git commit:*)"]
     deny: ["Bash(git push:*)", "Edit(.git/**)", "Write(.git/**)", "Edit(.claude/**)", "Write(.claude/**)"]
   sidecarTools: [AskUserQuestion, set_session_meta, draft_card, memory_write, spawn_worker, wait_for_result,
-                 open_issue, list_responder_cards, view_logs, query_metrics, kubectl_read]
+                 open_issue, list_responder_cards, view_logs, query_metrics, kubectl_read, speak]
   spawns: { allow: [ops-worker] }
   owns: { repos: [MohammadBnei/agent-fleet, MohammadBnei/infra-bootstrap] }
   cluster: { read: true, logNamespaces: [agent-fleet, ukubi-game, ukubi-realm, ukubi-meet, monitoring] }
