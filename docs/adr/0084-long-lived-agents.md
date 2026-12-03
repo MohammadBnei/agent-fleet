@@ -9,6 +9,8 @@
   - Mechanisms live in the build-slice appendix.
 - **Date:** 2026-11-16
 - **Amended 2026-11-17:** the character API for the game (§7, [ADR-0086](0086-rule-of-two.md) §4, [ADR-0082](0082-decision-cards.md) §7); slices 14 to 19.
+- **Proposed amendment 2026-12-03 (the owner accepts):** the owner-only entity calls join the game surface's call
+  list (§7, A1, A10; [ADR-0082](0082-decision-cards.md) §7).
 - **Built:** appendix slice 3: the `standing` lifecycle, the `standing:<name>` principal, and an admin's Start and Stop
   (`DashboardService.StartStanding`, `StopStanding`). Start makes the row and provisions nothing; the first message
   warms it, until slice 5's re-warm.
@@ -548,6 +550,38 @@ decisions are final; mechanisms are in appendix slices 14 to 19.
 - A `dev-speaker` standing definition holds the `Speak` grant and a persona with `home: world`. It lives outside the
   prod-synced `definitions/` path, and a test proves prod never loads it.
 - Kind-local peak memory with a standing character is measured (`docker stats`) and reported in the PR.
+
+## Amendment 2026-12-03: entity calls for the game
+
+**Status: Proposed** (the owner accepts). Context: the fleet channel,
+[plans/2026-11-29-fleet-channel.md](https://git.bnei.dev/MohammadBnei/ukubi-docs/src/branch/main/plans/2026-11-29-fleet-channel.md),
+and mountain `plan/30`. The strategy view's feed zone shows threads about the things the fleet works on (a PR, a plan
+item, an alert) and lets the owner reply to them. This extends §7 and A1 (the game's call list) and
+[ADR-0082](0082-decision-cards.md) §7 (see its amendment of the same date). No code ships with this amendment.
+
+### A10. Entity calls
+
+- **Five calls join `surfaceCalls`**, all on `AgentService`, T0, callable from the browser on `FLEET_ADMIN_ORIGINS`
+  under core's own OIDC session, as in A1:
+  - `ListEntities`: the entities with state and last post.
+  - `ReadEntityThread{subject, since_seq}`: the thread across every session attached to the entity, from a sequence.
+  - `PostToEntity{subject, text, reply_to_seq}`: an owner post to the entity.
+  - `WatchEntity`: a stream of changes (a poll may stand in first).
+  - `ForkEntity{subject}`: drafts a start-work card and returns the URL of core's confirm page. It never starts a
+    session itself; the start goes through the existing confirm path (ADR-0082 §7, `confirmFirst`).
+- **Owner-only is built as in A1:** each row is `{member: true}` with `client` false (the game server's bearer and
+  islands are refused), and each handler calls `ownerOnly(ctx)` (`core/internal/agentsvc/characters.go`, true for
+  `AnswersCards()`), never `Admin()`, which is false on a surface.
+- **An entity is keyed by the subject string core already uses**, for example `forge/<owner/repo>/pr/<n>`
+  (`core/internal/forge/forge.go`). It is the same string as `sessions.thread_key` and as a card's subject, so the
+  sessions attached to an entity are found by a join, not by a new path. The entity table itself is mechanism, built
+  in a later slice.
+- **Owner posts are transcript rows.** `PostToEntity` appends to the attached session's `transcript` through the
+  existing open and append path, as `PostToCharacter` does; there is no second text store. A post on an entity whose
+  sessions are all archived is stored and offers a fork; archived sessions stay archived.
+- **Trust notes (A8 stands):** thread text is model-authored or outside-authored; the game renders it as text. Fork
+  briefs fence outside text. Posting wakes through the existing per-thread cap (`MaxAgentWakes`, `AgentWakeWindow`),
+  which is unchanged. An injected script on the game origin can post and can request a fork, but cannot confirm one.
 
 ## Appendix: build slices, in order
 

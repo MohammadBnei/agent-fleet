@@ -4,6 +4,8 @@
   Amended by [ADR-0086](0086-rule-of-two.md) (2026-11-21, D3, D7): on Forgejo, `ukubi-review`'s approval is the only
   agent approval that counts, its token stays with the provisioner, and agents merge after a fleet review on §5's
   paths too, under probation once its controls are live (§9, §11).
+  *Proposed amendment 2026-12-03 (see "Amendment 2026-12-03" below; waiting for the owner): the owner-only entity
+  calls join the surface's call list (§7).*
   *Proposed amendment 2026-11-23 in [ADR-0086](0086-rule-of-two.md) (waiting for the owner): a card on an alert
   subject turns stale when its alert resolves, and the game answers core's card verbs through core's card frame, the
   one response an admin origin may frame (§5, §7).*
@@ -201,7 +203,7 @@ write. It was heavy, automatic by default, and still rested on matching bot even
      member-only: they show cards read-only and link to the console.
    - A surface calls the card methods cross-origin with credentials, and only those (list, get, watch, answer).
      *(Amended 2026-11-17 by [ADR-0084](0084-long-lived-agents.md): the surface list also holds `PostToCharacter`,
-     `WatchSpeech` and the character API.)* A
+     `WatchSpeech` and the character API. Proposed 2026-12-03: and the entity calls, see the amendment at the end.)* A
      script injected into it can click whatever it draws, so only an option that is reversible "yes" is answered in
      place. Any other option, and any answer in the owner's own words, is refused with
      `agent.decision_confirm_required`, carrying core's confirm URL (`/decisions/confirm?id&option&v`, and
@@ -295,3 +297,23 @@ Slice 1 is built. Slices, in order:
 5. The merge right: the `agent-review` status and the rulesets.
 6. Admin surfaces (the game) and core's confirm page; islands stay read-only, `frame-ancestors 'none'` everywhere.
 7. Folding the old decision kinds into cards.
+
+## Amendment 2026-12-03: entity calls join the surface list
+
+**Status: Proposed** (the owner accepts). Context: the fleet channel,
+[plans/2026-11-29-fleet-channel.md](https://git.bnei.dev/MohammadBnei/ukubi-docs/src/branch/main/plans/2026-11-29-fleet-channel.md)
+(MVP step 0), and mountain `plan/30` (the strategy command layer). This amends §7 (the surface's call list). Nothing
+else in §7 changes: the confirm-first rule, the reversible-yes-only rule and the origin rules stand.
+
+- The surface list in `core/internal/agentsvc/authz.go` (`surfaceCalls`) gains five owner-only `AgentService` calls:
+  `ListEntities`, `ReadEntityThread{subject, since_seq}`, `PostToEntity{subject, text, reply_to_seq}`, `WatchEntity`
+  and `ForkEntity{subject}`. The exact wording of the list is in [ADR-0084](0084-long-lived-agents.md) amendment A10;
+  this section is the card-side statement that §7's "list, get, watch, answer" now also covers them, and only them.
+- Each is a table row `{member: true}` with `client` false, and each handler starts with `ownerOnly(ctx)`
+  (`core/internal/agentsvc/characters.go`), exactly as the character API does. A registered client (9091) and an island
+  origin are refused on every one.
+- `ForkEntity` never acts. It drafts a card whose single bound effect is "start work here" and returns the URL of
+  core's confirm page (`/decisions/confirm`), so the start itself goes through the existing confirm path (one tap and
+  a sign-in under 10 minutes old, §7). The brief is prefilled from the thread with outside text fenced.
+- Cards stay the record of anything the owner must decide. An entity thread is a window, not a second inbox.
+
