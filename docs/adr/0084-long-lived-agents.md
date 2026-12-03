@@ -693,3 +693,14 @@ Each slice is its own PR, with its acceptance tests. Migration numbers are the n
       on every one.
     - The kind-local `FLEET_ADMIN_ORIGINS` default, the `dev-speaker` definition outside `definitions/`, and the test
       that prod never loads it. Peak memory measured.
+
+### A10. ops-lead speaks as agent central
+
+`definitions/ops-lead.yaml` gains `speak` in `sidecarTools` (it is already in the ceiling and in `reachTools`) and a
+minimal `persona` (`home: world`), so the game lists it and hears it as agent central, its bottom ask bar. The stale
+"no speak" note is gone: the game now consumes speech (`WatchSpeech`).
+
+- The change is a new pin that widens the ceiling (`Widens()` true, `sessions/standing.go`), so it does not apply
+  to the running pod: the owner stops and starts ops-lead.
+- ops-lead stays B·C (ADR-0086 §2). It reads no PR bodies and no thread text, so speak adds no untrusted input.
+  Questions about PR content go to a spawned worker. A test pins that its tools return no forge, PR or thread text.
