@@ -599,7 +599,7 @@ item, an alert) and lets the owner reply to them. This extends §7 and A1 (the g
 ### A11. ops-lead speaks as agent central
 
 `definitions/ops-lead.yaml` gains `speak` in `sidecarTools` (it is already in the ceiling and in `reachTools`) and a
-minimal `persona` (`home: world`; it sets only the display name and home, since every standing definition is already listed), so the game hears it as agent central, its bottom ask bar. The stale
+minimal `persona` (`home: world`; a display name, role and traits; it adds no listing, since every standing definition is already listed), so the game hears it as agent central, its bottom ask bar. The stale
 "no speak" note is gone: the game now consumes speech (`WatchSpeech`).
 
 - The change is a new pin that widens the ceiling (`Widens()` true, `core/internal/definitions/widen.go`, called at
