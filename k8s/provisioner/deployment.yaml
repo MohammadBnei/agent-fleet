@@ -58,13 +58,8 @@ spec:
           initialDelaySeconds: 2
           periodSeconds: 10
         env:
-        # The release this provisioner runs as, and the ref it reads
-        # definitions/ at (docs/adr/0062). Set by hand, as core's is: CI no
-        # longer commits to main, and the deploy-branch pins carry only image
-        # refs, so new images keep reading this tag's definitions until it is
-        # bumped.
-        - name: FLEET_VERSION
-          value: "8.11.2"
+        # FLEET_VERSION (the release, and the ref definitions/ are read at, docs/adr/0062) is baked into the image
+        # by docker.yml's version-arg; it is not set here, so each release reads its own definitions.
         - name: NAMESPACE
           value: agent-fleet
         # OTLP/HTTP traces URL in full (docs/adr/0081 §4). Unset = no export.

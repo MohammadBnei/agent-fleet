@@ -824,10 +824,10 @@ func (s *Server) ListDefinitionFiles(ctx context.Context, _ *agentfleetv1.ListDe
 	}
 	ref := s.definitionsRef
 	if ref == "" {
-		if s.version == "dev" || s.version == "" {
+		var ok bool
+		if ref, ok = releaseRef(s.version); !ok {
 			return nil, status.Error(codes.FailedPrecondition, "a dev build has no release tag to read definitions at: set FLEET_DEFINITIONS_REF")
 		}
-		ref = s.version
 	}
 	files, sha, err := s.git.ReadDefinitions(ctx, s.fleetSharedRepoURL, ref)
 	if err != nil {
@@ -1013,4 +1013,19 @@ func (s *Server) lockVault(ctx context.Context, name string) (unlock func()) {
 	_, end := spans.Start(ctx, "warm.vault_lock_wait", attribute.String("vault", name))
 	defer end(nil)
 	return s.vault.Lock(name)
+}
+
+// releaseRef is the release tag a version names. The image bakes FLEET_VERSION from ukubi-ci's version-arg: X.Y.Z
+// on a release, X.Y.Z+<sha> for a default-branch build that is no release (its last release's definitions are the
+// ones that apply), X.Y.Z-dev+<sha> off the default branch, and "dev" or nothing locally. Only the first two name a
+// tag.
+func releaseRef(version string) (string, bool) {
+	if version == "" || version == "dev" || strings.Contains(version, "-dev") {
+		return "", false
+	}
+	ref, _, _ := strings.Cut(version, "+")
+	if ref == "0.0.0" { // a build before the first release
+		return "", false
+	}
+	return ref, true
 }

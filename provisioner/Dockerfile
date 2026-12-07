@@ -20,7 +20,7 @@ COPY go.work.sum ./
 # portable across a partial build context.
 RUN go work init ./proto/gen/go ./provisioner
 WORKDIR /app/provisioner
-# No version compiled in: FLEET_VERSION at run time (see core/Dockerfile).
+# The release is baked into the final image as FLEET_VERSION (below), from docker.yml's version-arg.
 # Cache mounts: the Go build and module caches stay on the build box between
 # builds, outside the image. See docker.yml for what that costs.
 RUN --mount=type=cache,id=agent-fleet-gobuild,target=/root/.cache/go-build --mount=type=cache,id=agent-fleet-gomod,target=/go/pkg/mod \
@@ -37,4 +37,10 @@ ARG CACHE_WEEK=none
 RUN apt-get update && apt-get install -y --no-install-recommends git curl ca-certificates rsync \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /out/provisioner /provisioner
+# The release this image is (ukubi-ci image.yml version-arg: X.Y.Z on a release tag). It is also the ref the
+# provisioner reads definitions/ and packs/ at (docs/adr/0062), so a new release reads its own definitions with no
+# hand bump. A build outside a release gets X.Y.Z+sha12 or a -dev version, which is no tag: such a build needs
+# FLEET_DEFINITIONS_REF.
+ARG VERSION=
+ENV FLEET_VERSION=$VERSION
 ENTRYPOINT ["/provisioner"]

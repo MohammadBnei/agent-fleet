@@ -151,6 +151,9 @@ jobs:
       image: agent-fleet-provisioner
       ref: ${{ needs.release.outputs.tag }}
       dockerfile: provisioner/Dockerfile
+      # Bakes the release into the image as FLEET_VERSION (provisioner/Dockerfile): the definitions ref follows it.
+      version-arg: true
+      version: ${{ needs.release.outputs.version }}
       values-file: k8s/image-provisioner.yaml
       values-key: .images.provisioner
       cancel-in-progress: false
