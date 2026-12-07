@@ -30,6 +30,13 @@ profile() { # dir soul
 profile "$DATA" /foreman/default-SOUL.md
 printf 'API_SERVER_ENABLED=true\nAPI_SERVER_HOST=0.0.0.0\nAPI_SERVER_PORT=8642\n' >> "$ENVDIR/_opt_data.env"
 
+# A village removed from the image loses its profile: an old config (an older allow-list) and a dangling .env must
+# not keep serving. Its memory goes with it; the village's history is in git and the fleet.
+for dir in "$DATA"/profiles/*/; do
+	[ -d "$dir" ] || continue
+	[ -f "/foremen/$(basename "$dir")/SOUL.md" ] || rm -rf "$dir"
+done
+
 for soul in /foremen/*/SOUL.md; do
 	village="$(basename "$(dirname "$soul")")"
 	profile "$DATA/profiles/$village" "$soul"

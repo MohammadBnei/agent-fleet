@@ -6,7 +6,7 @@ name: Build, Test and Deploy
 #    annotated tag on the tested commit. Nothing is committed to main (no
 #    package.json bump, no CHANGELOG edit; CHANGELOG.md stays as history).
 #  - image.yml builds every image (core, migration, executor, provisioner,
-#    worker, sidecar) on every release, on the build-runner LXC
+#    worker, sidecar, foreman) on every release, on the build-runner LXC
 #    (`ukubi-build`, buildah), pushes <sha12> tags to Zot, and for core and
 #    migration commits the pin to a file of its own on the `deploy` branch:
 #    k8s/image-core.yaml (.image.tag) and k8s/image-migration.yaml
