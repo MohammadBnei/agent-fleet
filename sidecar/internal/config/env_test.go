@@ -58,6 +58,8 @@ var envReadsAllowed = map[string][]string{
 	"internal/memory/memory.go": {"import os/exec"},
 	// kubectl_read runs kubectl with an environment it builds itself, nothing inherited: a child process, not config.
 	"internal/mcpserver/kuberead.go": {"import os/exec"},
+	// run_code re-executes the sidecar as its child with a three-variable environment it builds itself, nothing inherited (ADR-0090).
+	"internal/coderun/coderun.go": {"import os/exec"},
 }
 
 // envUses lists the names in src that read the environment, as "pkg.Name" or
