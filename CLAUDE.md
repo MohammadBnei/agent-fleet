@@ -248,7 +248,7 @@ go wrong, and a fragment that gets misread is worse than a few extra words.
 ## Current targets
 
 With `FORGE=forgejo` (the deployed setting, `k8s/provisioner/deployment.yaml`) the repo list is
-the Forgejo repos the bot user `ukubi-fleet` has read access to, under the owners in
+the Forgejo repos the bot user `ukubi-fleet` collaborates on (write since 2026-12-07, `adr/0086`; default-branch protection is the boundary), under the owners in
 `FORGEJO_OWNERS` (provisioner default `MohammadBnei`). Core projects them into the `repos`
 table each minute, and overrides (name, base branch, image, cluster access) come only from
 infra-bootstrap's `gitops/bootstrap/fleet-repo-overrides.yaml`. The console writes one field,
