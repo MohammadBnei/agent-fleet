@@ -1,0 +1,17 @@
+# The village foremen (docs/adr/0089) as a client of core's :9091. Its bearer is FLEET_CLIENT_TOKEN_FOREMAN in
+# Infisical agent-fleet-nygh /core; the foreman pod holds the same value as FLEET_CLIENT_TOKEN in /foreman.
+#
+# answers: none: core refuses gate answers from this client (RespondToPermission, AnswerQuestion, ApprovePlan,
+# AnswerDecision, SetConfig), so a worker's gates reach the owner, not the foreman that started it (ADR-0089 §2).
+# definitions lists only worker definitions, and each lists `foreman` in its invokers; none exists yet (step 5).
+apiVersion: fleet.bnei.dev/v1alpha1
+kind: AgentClient
+metadata: { name: foreman }
+spec:
+  tokenRef: FLEET_CLIENT_TOKEN_FOREMAN
+  answers: none
+  # Checked only by Open; the foreman uses Invoke. Required by the loader.
+  actors: { allow: [MohammadBnei] }
+  # A parked run waits on the owner's card, which the foreman cannot answer; keep the cap small.
+  maxParked: 5
+  definitions: []
