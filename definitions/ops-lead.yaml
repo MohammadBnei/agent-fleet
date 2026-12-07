@@ -51,7 +51,7 @@ spec:
             "Bash(git show:*)", "Bash(git add:*)", "Bash(git commit:*)"]
     deny: ["Bash(git push:*)", "Edit(.git/**)", "Write(.git/**)", "Edit(.claude/**)", "Write(.claude/**)"]
   sidecarTools: [AskUserQuestion, set_session_meta, draft_card, memory_write, spawn_worker, wait_for_result,
-                 open_issue, list_responder_cards, view_logs, query_metrics, kubectl_read, speak]
+                 open_issue, list_responder_cards, view_logs, query_metrics, kubectl_read, speak, run_code]
   spawns: { allow: [ops-worker] }
   owns: { repos: [MohammadBnei/agent-fleet, MohammadBnei/infra-bootstrap] }
   cluster: { read: true, logNamespaces: [agent-fleet, ukubi-game, ukubi-realm, ukubi-meet, monitoring] }
