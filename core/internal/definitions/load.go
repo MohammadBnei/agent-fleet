@@ -406,6 +406,9 @@ func validateClient(name string, s ClientSpec, defs map[string]*parsed, results 
 		// Never echo it: this check exists to catch a pasted value.
 		errs = append(errs, fmt.Errorf("tokenRef must be a secret KEY name FLEET_CLIENT_TOKEN_* matching %s, never a value (value not shown)", envKeyRe))
 	}
+	if s.Answers != "" && s.Answers != AnswersNone {
+		errs = append(errs, fmt.Errorf("answers must be %q or unset, got %q", AnswersNone, s.Answers))
+	}
 	if s.MaxParked != nil && *s.MaxParked < 1 {
 		errs = append(errs, fmt.Errorf("maxParked must be a positive integer, got %d", *s.MaxParked))
 	}

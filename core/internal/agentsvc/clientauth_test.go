@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
+	"github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1/agentfleetv1connect"
 )
 
 // docs/adr/0066 §3: a bearer names exactly one enabled client; a short or
@@ -40,6 +41,42 @@ func TestClientAuth_Match(t *testing.T) {
 	} {
 		if got := c.match(h(tc.auth)); got != tc.want {
 			t.Errorf("match(%q) = %q, want %q", tc.auth, got, tc.want)
+		}
+	}
+}
+
+// docs/adr/0089 §2: a client with answers: none may not answer the gates on
+// its own runs; every other client call, Stop included, still passes, and a
+// client without the field answers as before.
+func TestClientAuth_AnswersNone(t *testing.T) {
+	tokF, tokG := strings.Repeat("f", 32), strings.Repeat("g", 32)
+	env := map[string]string{"TOK_F": tokF, "TOK_G": tokG}
+	c := &clientAuth{getenv: func(k string) string { return env[k] }, clients: func() []definitions.Client {
+		return []definitions.Client{
+			{Name: "foreman", Spec: definitions.ClientSpec{TokenRef: "TOK_F", Answers: definitions.AnswersNone}},
+			{Name: "game", Spec: definitions.ClientSpec{TokenRef: "TOK_G"}},
+		}
+	}}
+	call := func(tok, proc string) error {
+		_, err := c.principal(t.Context(), proc, http.Header{"Authorization": {"Bearer " + tok}})
+		return err
+	}
+	for _, proc := range answerCalls {
+		if call(tokF, proc) == nil {
+			t.Errorf("foreman %s: allowed, want refused", proc)
+		}
+		if err := call(tokG, proc); err != nil {
+			t.Errorf("game %s: %v, want allowed", proc, err)
+		}
+	}
+	for _, proc := range []string{
+		agentfleetv1connect.AgentServiceInvokeProcedure,
+		agentfleetv1connect.AgentServiceWaitForResultProcedure,
+		agentfleetv1connect.AgentServiceStopProcedure,
+		agentfleetv1connect.AgentServiceGetTranscriptProcedure,
+	} {
+		if err := call(tokF, proc); err != nil {
+			t.Errorf("foreman %s: %v, want allowed", proc, err)
 		}
 	}
 }
