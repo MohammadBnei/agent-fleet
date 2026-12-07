@@ -906,10 +906,10 @@ func (c *Client) CreateWorkerPod(ctx context.Context, spec WorkerPodSpec) error 
 		}
 		// docs/adr/0088: the gateway key reaches only the sidecar. Absent, the
 		// file is not mounted and the loopback route answers 503.
-		sc.Env = append(sc.Env,
-			corev1.EnvVar{Name: "FLEET_GATEWAY_URL", Value: c.GatewayURL},
-			corev1.EnvVar{Name: "FLEET_GATEWAY_KEY_FILE", Value: credDir + "/" + credKeyGateway})
+		sc.Env = append(sc.Env, corev1.EnvVar{Name: "FLEET_GATEWAY_URL", Value: c.GatewayURL})
 		if gatewayKey != "" {
+			// llm_query is defined only when this is set (ADR-0090 §3).
+			sc.Env = append(sc.Env, corev1.EnvVar{Name: "FLEET_GATEWAY_KEY_FILE", Value: credDir + "/" + credKeyGateway})
 			creds[credKeyGateway] = gatewayKey
 			sidecarKeys = append(sidecarKeys, credKeyGateway)
 		}

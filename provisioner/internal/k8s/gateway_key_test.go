@@ -54,6 +54,16 @@ func TestCreateWorkerPod_GatewayKey(t *testing.T) {
 		if sidecarKeyMounted != (tc.want != "") {
 			t.Errorf("%s: sidecar mounts the key = %v", tc.name, sidecarKeyMounted)
 		}
+		// llm_query is defined only when the key file is named (ADR-0090 §3).
+		var keyFileEnv bool
+		for _, ic := range job.Spec.Template.Spec.InitContainers {
+			for _, e := range ic.Env {
+				keyFileEnv = keyFileEnv || e.Name == "FLEET_GATEWAY_KEY_FILE"
+			}
+		}
+		if keyFileEnv != (tc.want != "") {
+			t.Errorf("%s: FLEET_GATEWAY_KEY_FILE set = %v", tc.name, keyFileEnv)
+		}
 	}
 }
 

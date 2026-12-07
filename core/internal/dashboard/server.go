@@ -1370,9 +1370,10 @@ func (s *Server) warm(ctx context.Context, sessionID string, answer bool) (podNa
 	// worker-side hardening (FLEET_DEFINITION) needs this release's worker, and
 	// an override is not guaranteed to be one.
 	var profile *agentfleetv1.DefinitionPodProfile
+	var runCode bool
 	image := repoCfg.Image
 	if t.DefinitionName != nil {
-		if profile, err = s.definitionWarmable(ctx, t, repoCfg); err != nil {
+		if profile, runCode, err = s.definitionWarmable(ctx, t, repoCfg); err != nil {
 			return "", err
 		}
 		image = ""
@@ -1435,9 +1436,10 @@ func (s *Server) warm(ctx context.Context, sessionID string, answer bool) (podNa
 	// row, which a concurrent "manage repos" edit could have straddled, so a
 	// pod could get one repo's privilege grant and another's image.
 	toolKeys := provisionerclient.ToolKeysFor(repoCfg.ClusterAccess)
-	// docs/adr/0088 amendment: only a definition pod on a gateway model may take the shared key.
+	// docs/adr/0088 amendment: a definition pod takes the shared key on a gateway model, or when its pinned spec
+	// grants run_code (llm_query, docs/adr/0090 §3). The model route is the worker's and does not change.
 	_, gwModel := models.Gateway(derefStr(t.Model))
-	sharedKey := profile != nil && gwModel
+	sharedKey := profile != nil && (gwModel || runCode)
 	pod, err := s.e2e.CreateWorkerPod(ctx, sessionID, t.Repo, repoCfg.URL, repoCfg.BaseBranch, leaseID, resumeAgentSessionID, resumeFromSeq, toolKeys, image, profile, genome, sharedKey)
 	switch {
 	case err != nil && profile != nil:
@@ -1620,32 +1622,32 @@ func (s *Server) releaseReservation(ctx context.Context, sessionID string, cause
 // the create's own answer in WarmIfIdle, the only answer that comes from the
 // replica that built the pod. The profile is built from the current row, which by
 // the pin check IS the pinned version.
-func (s *Server) definitionWarmable(ctx context.Context, t *sessions.Session, repoCfg *repos.Repo) (*agentfleetv1.DefinitionPodProfile, error) {
+func (s *Server) definitionWarmable(ctx context.Context, t *sessions.Session, repoCfg *repos.Repo) (*agentfleetv1.DefinitionPodProfile, bool, error) {
 	name, pinned := *t.DefinitionName, *t.DefinitionSHA
 	if s.definitions == nil {
-		return nil, errkeys.Connect(connect.CodeUnavailable, errkeys.KeyInternal, errors.New("defined agents are not configured"))
+		return nil, false, errkeys.Connect(connect.CodeUnavailable, errkeys.KeyInternal, errors.New("defined agents are not configured"))
 	}
 	head, err := s.definitions.Resolve(name)
 	switch {
 	case errors.Is(err, definitions.ErrUnknown):
-		return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, decisions.CannotResume(fmt.Errorf("definition %q is no longer defined; start a new session", name)))
+		return nil, false, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, decisions.CannotResume(fmt.Errorf("definition %q is no longer defined; start a new session", name)))
 	case errors.Is(err, definitions.ErrInvalid):
-		return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, fmt.Errorf("definition %q has no valid version: %w", name, err))
+		return nil, false, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, fmt.Errorf("definition %q has no valid version: %w", name, err))
 	case err != nil:
-		return nil, errkeys.Connect(connect.CodeUnavailable, errkeys.KeyInternal, err)
+		return nil, false, errkeys.Connect(connect.CodeUnavailable, errkeys.KeyInternal, err)
 	}
 	if head.SHA != pinned {
-		return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, decisions.CannotResume(
+		return nil, false, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, decisions.CannotResume(
 			fmt.Errorf("definition %q changed since this session was created (pinned %.7s, current %.7s); start a new session", name, pinned, head.SHA)))
 
 	}
 	if repoCfg.ClusterAccess {
-		return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, errors.New("definition sessions never run on a cluster-access repo"))
+		return nil, false, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, errors.New("definition sessions never run on a cluster-access repo"))
 	}
 	eff := head.Effective
 	if eff == nil || eff.Git == nil || eff.Git.Identity == nil || eff.Credentials == nil || eff.Limits == nil {
 		// The validator requires all three on every launchable spec.
-		return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, fmt.Errorf("definition %q has no git identity, credentials or limits", name))
+		return nil, false, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, fmt.Errorf("definition %q has no git identity, credentials or limits", name))
 	}
 	// docs/adr/0065 §6: before a pod gets a push credential, the repo it clones
 	// from and pushes to is the one its credentials name, on the forge FORGE_URL
@@ -1655,13 +1657,13 @@ func (s *Server) definitionWarmable(ctx context.Context, t *sessions.Session, re
 	// keeps GitHub's binding.
 	if r := definitions.GitHubRepo(eff.Credentials); r != "" {
 		if want := forge.RepoURL(r); want == "" || (repoCfg.URL != want && repoCfg.URL != want+".git") {
-			return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal,
+			return nil, false, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal,
 				fmt.Errorf("repo %s url %q does not match definition %q's credentials (%s/%s.git, FORGE_URL a bare https host)", repoCfg.Name, repoCfg.URL, name, forge.URL, r))
 		}
 	}
 	timeout, err := time.ParseDuration(eff.Limits.Timeout)
 	if err != nil {
-		return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, fmt.Errorf("definition %q limits.timeout: %w", name, err))
+		return nil, false, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, fmt.Errorf("definition %q limits.timeout: %w", name, err))
 	}
 	id := eff.Git.Identity
 	profile := &agentfleetv1.DefinitionPodProfile{
@@ -1683,7 +1685,7 @@ func (s *Server) definitionWarmable(ctx context.Context, t *sessions.Session, re
 		// Guaranteed QoS is for standing definitions only (ADR-0084 §9).
 		profile.Guaranteed = profile.Standing
 	}
-	return profile, nil
+	return profile, slices.Contains(eff.SidecarTools, "run_code"), nil
 }
 
 // DeleteTask force-tears-down any live session for sessionID (both kinds —

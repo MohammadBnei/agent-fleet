@@ -151,17 +151,28 @@ func TestCreateSession_DefinitionModelOverride(t *testing.T) {
 	}
 }
 
-// The shared key is requested only for a session whose model is a gateway id.
-func TestWarm_SharedGatewayKeyOnlyForGatewayModels(t *testing.T) {
-	s, prov, _, _, pool := newDefinitionsServerPool(t)
+// The shared key is requested only for a session whose model is a gateway id, or whose pinned spec grants run_code
+// (llm_query, docs/adr/0090 §3). The model route is not this request's business.
+func TestWarm_SharedGatewayKeyOnlyForGatewayModelsOrRunCode(t *testing.T) {
+	s, prov, reg, _, pool := newDefinitionsServerPool(t)
 	st := defmodels.NewStore(pool)
 	s.SetDefinitionModels(st)
 	s.SetGatewayModels(true)
 	ctx := context.Background()
 	for i, tc := range []struct {
-		model string
-		want  bool
-	}{{"claude-sonnet-5", false}, {"kimi-k2-7-code", true}} {
+		model   string
+		runCode bool
+		want    bool
+	}{{"claude-sonnet-5", false, false}, {"kimi-k2-7-code", false, true}, {"claude-sonnet-5", true, true}} {
+		if tc.runCode {
+			prov.set(func(p *definitionsProvisioner) {
+				p.sha = "sha-run-code"
+				p.files["definitions/dev-dream-analyst.yaml"] = append(p.files["definitions/dev-dream-analyst.yaml"], "  sidecarTools: [run_code]\n"...)
+			})
+			if err := reg.Sync(ctx); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if err := st.Set(ctx, "dev-dream-analyst", tc.model, "root"); err != nil {
 			t.Fatal(err)
 		}
@@ -176,7 +187,7 @@ func TestWarm_SharedGatewayKeyOnlyForGatewayModels(t *testing.T) {
 		got := prov.creates[i].GetDefinitionSharedGatewayKey()
 		prov.mu.Unlock()
 		if got != tc.want {
-			t.Errorf("%s: shared key asked = %v, want %v", tc.model, got, tc.want)
+			t.Errorf("%s runCode=%v: shared key asked = %v, want %v", tc.model, tc.runCode, got, tc.want)
 		}
 		// Free the definition pool slot for the next session.
 		if _, err := s.sessions.Get(ctx, sess.GetId()); err != nil {
