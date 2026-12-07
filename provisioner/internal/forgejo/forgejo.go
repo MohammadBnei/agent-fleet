@@ -37,8 +37,8 @@ const (
 
 // The token files in Dir. Read: ukubi-fleet's read:repository token (the
 // provisioner's own git, listings, read-only vaults). Write: its
-// write:repository (and write:issue) token, which a read collaborator can
-// only AGit-push and open issues with. Review: ukubi-review's.
+// write:repository (and write:issue) token: it pushes feature branches and
+// opens PRs and issues (never the default branch, which is protected). Review: ukubi-review's.
 const (
 	ReadTokenKey   = "FORGEJO_FLEET_READ_TOKEN"
 	WriteTokenKey  = "FORGEJO_FLEET_WRITE_TOKEN"
@@ -104,9 +104,9 @@ type repo struct {
 // ListRepos is the fleet's repo list: every repo ukubi-fleet collaborates on
 // (GET /user/repos: owned and collaborative; it owns none) under an
 // allowlisted owner, neither archived, a fork nor a mirror. A repo where it
-// holds push or admin is refused and logged: the read role is what makes
-// Forgejo refuse its branch and tag pushes (D3), so that repo has no such
-// guard. All pages or an error, and never an empty list: either would read
+// holds admin is refused and logged. Push is expected (ADR-0086, amended
+// 2026-12-07): the boundary is the default branch's protection, not the role.
+// All pages or an error, and never an empty list: either would read
 // as removals. The listing ends at an empty page, not a short one: Forgejo
 // caps limit at its MAX_RESPONSE_ITEMS, which may be below perPage.
 func (c *Client) ListRepos(ctx context.Context) ([]forge.Repo, error) {
@@ -123,8 +123,8 @@ func (c *Client) ListRepos(ctx context.Context) ([]forge.Repo, error) {
 		for _, r := range batch {
 			switch {
 			case !slices.ContainsFunc(c.Allow, func(o string) bool { return strings.EqualFold(o, r.Owner.Login) }), r.Archived, r.Fork, r.Mirror:
-			case r.Permissions.Admin || r.Permissions.Push:
-				slog.Error("forgejo: "+FleetLogin+" can push to a repo, not listed: make it a read collaborator", "repo", r.FullName)
+			case r.Permissions.Admin:
+				slog.Error("forgejo: "+FleetLogin+" is admin on a repo, not listed: make it a write collaborator", "repo", r.FullName)
 			default:
 				out = append(out, r.Repo)
 			}

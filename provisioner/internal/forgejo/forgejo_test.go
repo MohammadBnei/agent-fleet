@@ -43,16 +43,16 @@ func pr(state, poster, base, head string) map[string]any {
 	}
 }
 
-func repoJSON(full string, push bool) map[string]any {
+func repoJSON(full string, admin bool) map[string]any {
 	owner, name, _ := strings.Cut(full, "/")
 	return map[string]any{"id": 1, "name": name, "full_name": full, "clone_url": "https://git.test/" + full + ".git", "default_branch": "main",
-		"owner": map[string]any{"login": owner}, "permissions": map[string]any{"pull": true, "push": push}}
+		"owner": map[string]any{"login": owner}, "permissions": map[string]any{"pull": true, "push": true, "admin": admin}}
 }
 
 func setup(t *testing.T) (*Client, *fake) {
 	t.Helper()
 	f := &fake{posts: map[string]map[string]any{}, pulls: map[string]map[string]any{}, maxItems: 50,
-		repos: []map[string]any{repoJSON("MohammadBnei/notes", false), repoJSON("MohammadBnei/pushable", true), repoJSON("stranger/notes", false)}}
+		repos: []map[string]any{repoJSON("MohammadBnei/notes", false), repoJSON("MohammadBnei/adminrepo", true), repoJSON("stranger/notes", false)}}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -124,7 +124,7 @@ func TestListReposAndToken(t *testing.T) {
 	if tok, err := c.Token(ctx, "MohammadBnei", "notes", false); err != nil || tok != "fj-write" {
 		t.Errorf("write token %q, %v", tok, err)
 	}
-	for _, full := range []string{"MohammadBnei/pushable", "stranger/notes", "MohammadBnei/absent"} {
+	for _, full := range []string{"MohammadBnei/adminrepo", "stranger/notes", "MohammadBnei/absent"} {
 		o, r, _ := strings.Cut(full, "/")
 		if tok, err := c.Token(ctx, o, r, false); err == nil {
 			t.Errorf("%s: token %q", full, tok)
@@ -168,7 +168,7 @@ func TestListRepos_PagesAndFilters(t *testing.T) {
 	if err != nil || fmt.Sprint(got) != "[MohammadBnei/notes MohammadBnei/last]" {
 		t.Errorf("repos %v, %v", got, err)
 	}
-	f.repos = f.repos[1:3] // pushable and a stranger's: nothing listable
+	f.repos = f.repos[1:3] // an admin repo and a stranger's: nothing listable
 	if repos, err := c.ListRepos(context.Background()); err == nil {
 		t.Errorf("no fleet repo listed %v, no error", repos)
 	}
