@@ -3,7 +3,7 @@
 #
 # answers: none: core refuses gate answers from this client (RespondToPermission, AnswerQuestion, ApprovePlan,
 # AnswerDecision, SetConfig), so a worker's gates reach the owner, not the foreman that started it (ADR-0089 §2).
-# definitions lists only worker definitions, and each lists `foreman` in its invokers; none exists yet (step 5).
+# definitions lists only worker definitions, and each lists `foreman` in its invokers.
 apiVersion: fleet.bnei.dev/v1alpha1
 kind: AgentClient
 metadata: { name: foreman }
@@ -14,4 +14,5 @@ spec:
   actors: { allow: [MohammadBnei] }
   # A parked run waits on the owner's card, which the foreman cannot answer; keep the cap small.
   maxParked: 5
-  definitions: []
+  definitions:
+    - worker-ukubi-game
