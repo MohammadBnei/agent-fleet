@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"go.starlark.net/starlark"
@@ -30,7 +31,7 @@ const (
 	MaxInnerCalls = 50
 	MaxLLMCalls   = 10
 	MaxLLMInput   = 200 << 10 // bytes of prompt plus data JSON per llm_query
-	MaxHeapGrowth = 96 << 20  // heap bytes a run may add before it is cancelled (sidecar limit: 512Mi, 256Mi Guaranteed)
+	MaxHeap       = 128 << 20 // live heap, process-wide, before every run is cancelled (sidecar limit: 512Mi, 256Mi Guaranteed)
 	MaxLLMTokens  = 20_000    // output tokens summed over llm_query calls in one run
 	maxResult     = 6000      // bytes of the encoded result shown back
 )
@@ -75,7 +76,8 @@ func Run(ctx context.Context, src string, funcs []Func, llm *LLM) (text string, 
 	defer cancel()
 	th := &starlark.Thread{Name: "run_code", Print: func(_ *starlark.Thread, msg string) { r.write(msg + "\n") }}
 	th.SetMaxExecutionSteps(MaxSteps)
-	go watch(ctx, th)
+	defer watch(th)()
+	go func() { <-ctx.Done(); th.Cancel("wall-time limit") }()
 
 	env := starlark.StringDict{"json_encode": starlark.NewBuiltin("json_encode", jsonEncode)}
 	for _, f := range funcs {
@@ -87,7 +89,20 @@ func Run(ctx context.Context, src string, funcs []Func, llm *LLM) (text string, 
 
 	start := time.Now()
 	opts := &syntax.FileOptions{While: true, TopLevelControl: true, Set: true, GlobalReassign: true, Recursion: true}
-	globals, err := starlark.ExecFileOptions(opts, th, "run_code.star", src, env)
+	for k, v := range guardBuiltins() {
+		env[k] = v
+	}
+	var globals starlark.StringDict
+	f, err := opts.Parse("run_code.star", src, 0)
+	if err == nil {
+		err = guardFile(f)
+	}
+	if err == nil {
+		var prog *starlark.Program
+		if prog, err = starlark.FileProgram(f, env.Has); err == nil {
+			globals, err = prog.Init(th, env)
+		}
+	}
 
 	var b strings.Builder
 	b.WriteString(r.out.String())
@@ -124,29 +139,55 @@ func Run(ctx context.Context, src string, funcs []Func, llm *LLM) (text string, 
 	return b.String(), err != nil
 }
 
-// watch cancels the thread at the wall-time limit, or when the heap has grown
-// MaxHeapGrowth over its start. Starlark has no allocation hook ("ab"*(1<<28)
-// in a loop took 3 GB in 30 steps), so this polls. ponytail: the ceiling is
-// one allocation between ticks, which Starlark's own size checks bound to
-// about 1 GB; a hard limit is the container's.
-func watch(ctx context.Context, th *starlark.Thread) {
-	var ms runtime.MemStats
-	runtime.ReadMemStats(&ms)
-	limit := ms.HeapAlloc + MaxHeapGrowth
+// One watchdog serves the whole sidecar while any run is active: if the live
+// heap passes MaxHeap it cancels every active run with "memory limit". Starlark
+// has no allocation hook, so this polls; it is the second line behind the
+// per-operation cap in guard.go, and the container limit is the last.
+var (
+	wdMu     sync.Mutex
+	wdActive = map[*starlark.Thread]struct{}{}
+)
+
+// watch registers th and returns its unregister.
+func watch(th *starlark.Thread) (done func()) {
+	wdMu.Lock()
+	defer wdMu.Unlock()
+	wdActive[th] = struct{}{}
+	if len(wdActive) == 1 {
+		go watchdog()
+	}
+	return func() {
+		wdMu.Lock()
+		defer wdMu.Unlock()
+		delete(wdActive, th)
+	}
+}
+
+func watchdog() {
 	tick := time.NewTicker(20 * time.Millisecond)
 	defer tick.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			th.Cancel("wall-time limit")
+	for range tick.C {
+		wdMu.Lock()
+		if len(wdActive) == 0 {
+			wdMu.Unlock()
 			return
-		case <-tick.C:
-			runtime.ReadMemStats(&ms)
-			if ms.HeapAlloc > limit {
-				th.Cancel("memory limit")
-				return
-			}
 		}
+		wdMu.Unlock()
+		var ms runtime.MemStats
+		runtime.ReadMemStats(&ms)
+		if ms.HeapAlloc <= MaxHeap {
+			continue
+		}
+		runtime.GC() // HeapAlloc counts garbage not yet swept
+		runtime.ReadMemStats(&ms)
+		if ms.HeapAlloc <= MaxHeap {
+			continue
+		}
+		wdMu.Lock()
+		for th := range wdActive {
+			th.Cancel("memory limit")
+		}
+		wdMu.Unlock()
 	}
 }
 

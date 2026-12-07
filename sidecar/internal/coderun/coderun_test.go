@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -159,7 +160,7 @@ func TestCyclicValuesAreErrorsNotCrashes(t *testing.T) {
 }
 
 func TestHeapWatchdog(t *testing.T) {
-	src := "x = []\nfor i in range(100):\n    x.append('ab' * (1 << 26))\n"
+	src := "x = []\nfor i in range(100):\n    x.append('ab' * (1 << 23))\n"
 	out, isErr := Run(context.Background(), src, nil, nil)
 	if !isErr || !strings.Contains(out, "memory limit") {
 		t.Fatalf("got %.300q", out)
@@ -192,5 +193,69 @@ func TestBigIntsFromToolJSON(t *testing.T) {
 	}
 	if out, _ = exec(t, "result = t()['big']", f); !strings.Contains(out, `"123456789012345678901234567890"`) {
 		t.Fatal(out)
+	}
+}
+
+func TestOperatorCap(t *testing.T) {
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	for _, src := range []string{
+		`x = "ab" * (1 << 28)`,
+		`x = (1 << 28) * "ab"`,
+		`x = [0] * (1 << 26)`,
+		`x = (0,) * (1 << 26)`,
+		`x = b"ab" * (1 << 40)`,
+		"x = 'ab' * 1000\nfor i in range(100):\n    x = x + x",
+		"x = 'ab' * 1000\nfor i in range(100):\n    x += x",
+		"x = [0] * 1000\nfor i in range(100):\n    x = x + x",
+		"x = 'ab'\nfor i in range(100):\n    x *= 2",
+		"d = {'k': 'ab' * 1000}\nfor i in range(100):\n    d['k'] += d['k']",
+	} {
+		out, isErr := exec(t, src)
+		if !isErr || !strings.Contains(out, "too large") {
+			t.Errorf("%s: got %.200q", src, out)
+		}
+	}
+	runtime.ReadMemStats(&after)
+	if after.TotalAlloc-before.TotalAlloc > 200<<20 {
+		t.Errorf("allocated %d MB building refused values", (after.TotalAlloc-before.TotalAlloc)>>20)
+	}
+}
+
+func TestOperatorsStillWork(t *testing.T) {
+	out, isErr := exec(t, `
+a = 2 * 3 + 4
+s = "ab" * 3 + "c"
+l = [1] * 2 + [3]
+t = (1,) + (2,)
+s += "!"
+l += [9]
+b = l
+b += [10]
+n = 5
+n *= 3
+n += 1
+d = {"k": [1]}
+d["k"] += [2]
+f = lambda x: x * 2 + 1
+c = [i * 2 + 1 for i in range(3) if i + 1 > 1]
+def g(x, y=1 + 1):
+    return x * y + 1
+result = [a, s, l, t, n, d, f(3), c, g(4), 2.5 * 2, "x" * 0, [] * 5, "a" * -3]
+`)
+	want := `result = [10,"abababc!",[1,1,3,9,10],[1,2],16,{"k":[1,2]},7,[3,5],9,5,"",[],""]`
+	if isErr || !strings.Contains(out, want) {
+		t.Fatalf("got %q", out)
+	}
+}
+
+func TestOperatorErrorsKeepPosition(t *testing.T) {
+	out, isErr := exec(t, "x = 1\ny = 'a' * (1 << 28)\n")
+	if !isErr || !strings.Contains(out, "run_code.star:2:") {
+		t.Fatalf("got %q", out)
+	}
+	if out, isErr = exec(t, "x = [1]\nx[0] += 1\nf = [0]\nf[len(x) - 1] += 1\n"); !isErr || !strings.Contains(out, "plain target") {
+		t.Fatalf("got %q", out)
 	}
 }
