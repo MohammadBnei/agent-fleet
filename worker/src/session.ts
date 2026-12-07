@@ -88,11 +88,16 @@ const FLEET_ASK_RULES = [
   "Bash(git push:*)",
   "Bash(gh:*)",
   // tea (gh's Forgejo twin) is NOT asked since 2026-12-07 (owner: every tea
-  // call parked on the owner's card, and a foreman cannot answer it). The
-  // ceiling is Forgejo itself: default branches allow push and merge by the
-  // owner only (so `tea pr merge` fails), only ukubi-review's approval counts
-  // (so `tea pr approve` is moot), and the vault puts the bot token only on
-  // the session's own repo paths (docs/adr/0086 2026-12-07 amendment).
+  // call parked on the owner's card, and a foreman cannot answer it). What
+  // bounds it is Forgejo and the vault, not this list: default branches allow
+  // push and merge by the owner only and no force push, and deploy-branch repos
+  // keep the bot read-only (docs/adr/0086 2026-12-07 amendment). A definition
+  // pod's vault carries the bot token on its own repo paths only; a repo pod's
+  // owner vault carries it on every /<owner>/* path, so `tea api` there reaches
+  // the owner's other repos where the bot has write. Accepted by the owner.
+  // In auto mode canUseTool already let tea through; this drops the ask in
+  // default and plan mode. Definition sessions still ask unless their own
+  // tools.allow covers tea (definitionDecision ignores this list).
   "Bash(rm:*)",
   "Bash(sudo:*)",
   "Bash(kubectl:*)",
