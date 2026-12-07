@@ -612,7 +612,12 @@ test("tool wiring: default mode, no Write/Edit in allowedTools, canUseTool prese
   expect(
     (queryOptions?.settings as { permissions?: { ask?: string[] } })
       ?.permissions?.ask,
-  ).toEqual(expect.arrayContaining(["Bash(gh:*)", "Bash(tea:*)"]));
+  ).toEqual(expect.arrayContaining(["Bash(gh:*)"]));
+  // tea is not asked since 2026-12-07 (Forgejo's branch protection is the ceiling).
+  expect(
+    (queryOptions?.settings as { permissions?: { ask?: string[] } })
+      ?.permissions?.ask,
+  ).not.toContain("Bash(tea:*)");
   expect(queryOptions?.plugins).toBeUndefined();
 }, 10000);
 
@@ -2247,9 +2252,8 @@ test("definition session: query() options come from the spec, and the stream car
     }
   ).permissions;
   expect(perms.deny).toEqual(["Edit(.git/**)"]);
-  expect(perms.ask).toEqual(
-    expect.arrayContaining(["Bash(gh:*)", "Bash(tea:*)"]),
-  );
+  expect(perms.ask).toEqual(expect.arrayContaining(["Bash(gh:*)"]));
+  expect(perms.ask).not.toContain("Bash(tea:*)");
   expect(queryOptions?.effort).toBe("medium");
   expect(queryOptions?.thinking).toEqual({ type: "adaptive" });
   expect(queryOptions?.systemPrompt).toBe("Keep pages small.");

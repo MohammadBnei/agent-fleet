@@ -87,14 +87,12 @@ const RESUME_FROM_SEQ = process.env.RESUME_FROM_SEQ
 const FLEET_ASK_RULES = [
   "Bash(git push:*)",
   "Bash(gh:*)",
-  // tea is gh's Forgejo twin (worker/Dockerfile): `tea api` reaches the whole
-  // Forgejo API, and `tea pr approve`/`merge` are outward acts. Of the
-  // Forgejo API, this list covers tea, curl and wget, nothing else.
-  // ponytail: prefix match on the command's first word. A wrapper the target
-  // repo allows (`Bash(rtk:*)` makes `rtk tea pr approve` an allow) or an
-  // interpreter (python/bun fetch) skips it, the same gap gh has; the real
-  // ceiling is the fleet account being read-only plus the vault (P4.1).
-  "Bash(tea:*)",
+  // tea (gh's Forgejo twin) is NOT asked since 2026-12-07 (owner: every tea
+  // call parked on the owner's card, and a foreman cannot answer it). The
+  // ceiling is Forgejo itself: default branches allow push and merge by the
+  // owner only (so `tea pr merge` fails), only ukubi-review's approval counts
+  // (so `tea pr approve` is moot), and the vault puts the bot token only on
+  // the session's own repo paths (docs/adr/0086 2026-12-07 amendment).
   "Bash(rm:*)",
   "Bash(sudo:*)",
   "Bash(kubectl:*)",
