@@ -5,6 +5,7 @@ go 1.27.1
 require (
 	github.com/MohammadBnei/ukubi-go v0.4.0
 	github.com/mark3labs/mcp-go v1.3.0
+	go.starlark.net v0.0.0-20261204002516-d911e04ae551
 	google.golang.org/grpc v1.84.0
 	google.golang.org/protobuf v1.36.12
 )
