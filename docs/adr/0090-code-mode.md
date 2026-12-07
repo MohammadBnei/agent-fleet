@@ -66,13 +66,17 @@ correctness.
 - Per run: 5M Starlark steps, 60 s wall time, 50 inner calls, 8 KB printed output (capped per write). `result` is
   shown up to 6000 bytes of JSON. Inner-call arguments are keyword-only. A cyclic or over-100-deep value cannot be
   encoded (`result`, `json_encode`, `llm_query` data, arguments): it is a script error, never a crash.
-- Memory: the child sets `RLIMIT_DATA` to 256 MB on itself (Linux; before the interpreter starts) with
-  `GOMEMLIMIT=160MiB`, `GOGC=50`, `GOMAXPROCS=2`. `RLIMIT_DATA`, not `RLIMIT_AS`: it counts private writable memory
+- Memory: the child sets `RLIMIT_DATA` on itself (Linux; before the interpreter starts) to a cap the parent derives
+  at run time from the container's cgroup v2 files: `min(128 MiB, memory.max - memory.current - 64 MiB)`, 128 MiB
+  where there is no cgroup file or `memory.max` is `max`, and a run is refused with a clear error below a 32 MiB
+  floor. The child's `GOMEMLIMIT` is 60% of the cap, with `GOGC=50`, `GOMAXPROCS=2`. One child runs at a time per
+  sidecar (a semaphore): a second `run_code` waits up to its own wall time, then errors with "busy", so caps never
+  multiply and parent plus child stay inside the container's limit. `RLIMIT_DATA`, not `RLIMIT_AS`: it counts private writable memory
   (the Go heap and stacks), not the address space Go reserves and never touches; a Go program runs normally under it.
   A child that hits it dies; the parent reports "memory limit" and is untouched. This is the bound for single-step
   builtins Starlark cannot meter (`"".join`, `str(l)`, `print(l)`, `json_encode`, `result=` marshalling,
-  `list(range(1<<27))`, `.replace`, `%`). The sidecar container allows 512Mi (256Mi Guaranteed), so a child at its
-  cap does not take the container with it. The rlimit is not set under the race detector or off Linux (tests only).
+  `list(range(1<<27))`, `.replace`, `%`). The sidecar container allows 512Mi (256Mi Guaranteed); the derived cap
+  keeps a child at its limit from taking the container with it. The rlimit is not set under the race detector or off Linux (tests only).
   The parent kills the child with SIGKILL at the 60 s wall-time limit. As a first line that keeps errors friendly,
   every `*`, `+`, `*=` and `+=` is rewritten before compiling to a builtin that refuses a repetition or concatenation
   over 16 MB (strings and bytes by length, lists and tuples at 16 bytes an element) with "result too large" and the
