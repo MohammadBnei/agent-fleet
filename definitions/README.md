@@ -74,8 +74,10 @@ protected (push and merge whitelist = the owner, no force push; `docs/adr/0086`,
 definition may therefore push a feature branch (never the default branch) and open a PR with `tea`; the owner merges.
 `git.mode: pr` still holds no forge credential and cannot push. `git.branch` is only checked non-empty, so a worker that
 pushes feature branches names the pattern (see `worker-ukubi-game.yaml`) and asks for it in its prompt. A Forgejo
-definition vault serves its one repo's git and API paths with Basic `x-access-token`, plus the read-only
-`/api/v1/version`, `/user` and `/settings/api` that `tea` calls first.
+definition vault serves its one repo's git and API paths with Basic `x-access-token`, plus
+`/api/v1/version`, `/user` and `/settings/api`, which `tea` calls first. The vault matches by path prefix with no method
+filter, so `/api/v1/user` also covers `POST /user/*` with the write token. Repo creation is closed by the bot's
+`max_repo_creation=0`; anything else is bounded by the token's scope.
 
 Onboarding a push definition (example: `dev-notes`):
 

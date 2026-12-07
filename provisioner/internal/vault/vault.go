@@ -237,7 +237,9 @@ func checkSpec(s Spec, h Hosts) error {
 	return nil
 }
 
-// forgejoMeta are the read-only API paths a Forgejo definition vault adds.
+// forgejoMeta are the API paths a Forgejo definition vault adds for tea. The vault matches by path prefix with
+// no method filter, so /user also covers POST /user/* with the write token: repo creation is closed by the bot's
+// max_repo_creation=0, the rest is bounded by the token's scope.
 var forgejoMeta = []string{"/version", "/user", "/settings/api"}
 
 // render turns a spec into the vault's services and the credential keys they
@@ -264,10 +266,8 @@ func render(s Spec, h Hosts) []service {
 				out = append(out, service{Name: fmt.Sprintf("github-api-%d", i), Host: svc.Host + ":443" + p, Auth: a})
 				if h.APIPrefix != "" && !meta {
 					meta = true
-					// tea and git probe these read-only paths first; the
-					// repo glob alone refuses them. Prefix match, so
-					// /user also covers /user/*: the token is one repo's
-					// bot token and the host stays deny-by-default.
+					// tea and git probe these paths first; the repo glob
+					// alone refuses them. See forgejoMeta for the reach.
 					for j, m := range forgejoMeta {
 						out = append(out, service{Name: fmt.Sprintf("github-api-meta-%d", j), Host: svc.Host + ":443" + h.APIPrefix + m, Auth: gitAuth(svc.Secret)})
 					}
