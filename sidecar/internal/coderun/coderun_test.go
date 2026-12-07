@@ -131,3 +131,66 @@ func TestMetrics(t *testing.T) {
 		}
 	}
 }
+
+func TestCyclicValuesAreErrorsNotCrashes(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprint(w, `{"content":[],"usage":{}}`)
+	}))
+	defer srv.Close()
+	key := filepath.Join(t.TempDir(), "key")
+	_ = os.WriteFile(key, []byte("k"), 0o600)
+	llm := &LLM{BaseURL: srv.URL, Model: "m", KeyFile: key}
+	f := Func{Name: "tool", Call: func(context.Context, map[string]any) (string, error) { return "1", nil }}
+	pre := "a = []\na.append(a)\nd = {}\nd['d'] = d\n"
+	for _, c := range []string{"result = a", "result = d", "json_encode(a)", "llm_query('x', a)", "tool(x=a)"} {
+		out, isErr := Run(context.Background(), pre+c, []Func{f}, llm)
+		if !isErr || !strings.Contains(out, "cyclic") {
+			t.Errorf("%s: got %q", c, out)
+		}
+	}
+	// shared, not cyclic, is fine; so is deep-but-bounded nesting; too deep is an error
+	if out, isErr := Run(context.Background(), "x = [1]\nresult = [x, x]", nil, nil); isErr || !strings.Contains(out, "[[1],[1]]") {
+		t.Fatalf("shared: %q", out)
+	}
+	deep := "v = []\nfor i in range(500):\n    v = [v]\nresult = v"
+	if out, isErr := Run(context.Background(), deep, nil, nil); !isErr || !strings.Contains(out, "nested deeper") {
+		t.Fatalf("deep: %q", out)
+	}
+}
+
+func TestHeapWatchdog(t *testing.T) {
+	src := "x = []\nfor i in range(100):\n    x.append('ab' * (1 << 26))\n"
+	out, isErr := Run(context.Background(), src, nil, nil)
+	if !isErr || !strings.Contains(out, "memory limit") {
+		t.Fatalf("got %.300q", out)
+	}
+}
+
+func TestLLMInputCapAndBudgetOrder(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		_, _ = fmt.Fprint(w, `{"content":[{"type":"text","text":"ok"}],"usage":{"output_tokens":1}}`)
+	}))
+	defer srv.Close()
+	key := filepath.Join(t.TempDir(), "key")
+	_ = os.WriteFile(key, []byte("k"), 0o600)
+	llm := &LLM{BaseURL: srv.URL, Model: "m", KeyFile: key}
+	out, isErr := Run(context.Background(), "llm_query('x' * 300000)", nil, llm)
+	if !isErr || !strings.Contains(out, "byte limit") || calls != 0 || !strings.Contains(out, " 0 llm calls") {
+		t.Fatalf("calls=%d out=%q", calls, out)
+	}
+}
+
+func TestBigIntsFromToolJSON(t *testing.T) {
+	f := Func{Name: "t", Call: func(context.Context, map[string]any) (string, error) {
+		return `{"big":123456789012345678901234567890,"f":1.5,"n":3}`, nil
+	}}
+	out, isErr := exec(t, "r = t()\nresult = [r['big'] > 1, r['f'], r['n']]", f)
+	if isErr || !strings.Contains(out, "[true,1.5,3]") {
+		t.Fatal(out)
+	}
+	if out, _ = exec(t, "result = t()['big']", f); !strings.Contains(out, `"123456789012345678901234567890"`) {
+		t.Fatal(out)
+	}
+}
