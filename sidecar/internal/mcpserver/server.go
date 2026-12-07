@@ -126,26 +126,33 @@ const blockingWaitMs int32 = 45_000
 //
 // The e2e directDialer parameter is gone with the sandbox it dialed
 // (docs/adr/0048 §6) — this sidecar now talks only to core.
-func New(core *coreclient.Client, mem MemoryWriter, kube *KubeRead) http.Handler {
-	return server.NewStreamableHTTPServer(newMCPServer(core, mem, kube))
+func New(core *coreclient.Client, mem MemoryWriter, kube *KubeRead, opts ...Option) http.Handler {
+	return server.NewStreamableHTTPServer(newMCPServer(core, mem, kube, opts...))
 }
 
 // newMCPServer is New without the transport, so a test can read the tool
 // list the agent will see.
 // kube is nil unless the pod holds the cluster.read grant and a trust set with B (ADR-0084 §6); then kubectl_read exists.
-func newMCPServer(core *coreclient.Client, mem MemoryWriter, kube *KubeRead) *server.MCPServer {
+func newMCPServer(core *coreclient.Client, mem MemoryWriter, kube *KubeRead, optFns ...Option) *server.MCPServer {
+	var o options
+	for _, f := range optFns {
+		f(&o)
+	}
 	opts := []server.ServerOption{server.WithToolCapabilities(true)}
+	rc := &runCode{llm: o.llm}
 	if core != nil {
-		opts = append(opts, server.WithToolFilter(grantFilter(func(ctx context.Context) ([]string, bool, error) {
+		rc.base = grantFilter(func(ctx context.Context) ([]string, bool, error) {
 			resp, err := core.GetTask(ctx)
 			if err != nil {
 				return nil, false, err
 			}
 			spec := resp.GetAgentSpec()
 			return spec.GetSidecarTools(), spec != nil, nil
-		})))
+		})
 	}
+	opts = append(opts, server.WithToolFilter(rc.filter))
 	s := server.NewMCPServer("agent-fleet-sidecar", "0.1.0", opts...)
+	rc.register(s)
 
 	s.AddTool(mcp.NewTool("send_message",
 		mcp.WithDescription("Append a message to this task's shared transcript (visible to the human via dashboard/Discord). The response's nextIndex is the sinceIndex for wait_for_messages."),

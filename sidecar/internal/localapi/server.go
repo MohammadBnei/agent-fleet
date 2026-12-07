@@ -26,6 +26,7 @@ import (
 
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
 
+	"github.com/MohammadBnei/agent-fleet/sidecar/internal/coderun"
 	"github.com/MohammadBnei/agent-fleet/sidecar/internal/coreclient"
 )
 
@@ -67,6 +68,11 @@ func New(core *coreclient.Client) http.Handler {
 func NewHealth(core *coreclient.Client) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /readyz", readyzHandler(core))
+	// Code-mode counters (ADR-0090 §4), Prometheus text format.
+	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
+		coderun.WriteMetrics(w)
+	})
 	return mux
 }
 
