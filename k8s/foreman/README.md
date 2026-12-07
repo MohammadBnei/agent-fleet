@@ -11,8 +11,7 @@ Application `platform-foreman` pointing here.
 
 Owned here, like `k8s/provisioner`: the ServiceAccount `infisical-reader-foreman` and the InfisicalSecret producing
 `foreman-creds` (`CLAUDE_CODE_OAUTH_TOKEN`, for now the fleet's own; `FLEET_CLIENT_TOKEN`, the same value as core's
-`FLEET_CLIENT_TOKEN_FOREMAN`; `API_SERVER_KEY`, also given to the game server). They land once the identity exists;
-until then the pod waits in ContainerCreating on the missing secret.
+`FLEET_CLIENT_TOKEN_FOREMAN`; `API_SERVER_KEY`, also given to the game server). Identity `f03c3337-…` (`infisicalsecret.yaml`).
 
 Test a change in the `spike-hermes` sandbox first. Talk to a village from inside the cluster:
 `POST foreman.foreman.svc:8642/p/<village>/v1/responses` with `Authorization: Bearer $API_SERVER_KEY`.
