@@ -36,6 +36,8 @@ llm-gateway, which speaks the Anthropic Messages API, maps ids to providers and 
    only when the session row's model is a gateway id; a definition pod on a Claude model never holds it, and a
    definition pod never gets the console key. The provisioner reports the NAMES of the keys it holds (never values) in
    `GetVersion`, so the console can refuse a gateway model that no key could serve.
+   Amended 2026-12-07 (owner, ADR-0090 §3): core also asks for the shared key when the pinned spec grants `run_code`,
+   so `llm_query` works in a Claude-model session; the model route is unchanged.
 4. **Egress (amends 0065 §5).** The definition egress lock gains llm-gateway pods on port 4000 (Cilium judges after
    the Service DNAT) and the DNS name `llm-gateway.llm-gateway.svc.cluster.local`. Nothing else opens.
 5. **Kill switch (amends 0077).** Core's `FLEET_GATEWAY_MODELS=on` enables gateway ids; anything else, the default, is

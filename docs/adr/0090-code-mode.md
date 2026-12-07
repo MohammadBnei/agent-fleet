@@ -57,8 +57,10 @@ correctness.
 
 - A cheap model reads `prompt` plus `data` (any Starlark value, sent as JSON) and returns text. Data stays in the
   script's variables; only what the script prints reaches the session's context.
-- It goes through the sidecar's existing gateway route and key (ADR-0088). A session with no gateway key has no
-  `llm_query`. Its model is `deepseek-v4-1-flash` in v1 (a per-definition field needs a spec change; later).
+- It goes through the sidecar's gateway route on the session's gateway key, mounted for every session granted
+  `run_code` whatever its model: the definition's own key, else the shared definitions key; the console key for repo
+  sessions. Never the Claude subscription, and a Claude session's own model traffic stays on the vault path
+  (ADR-0088). A session with no gateway key has no `llm_query`. Its model is `deepseek-v4-1-flash` in v1 (a per-definition field needs a spec change; later).
 - Depth 1: the sub-model cannot run code. Per run: at most 10 calls and 20k output tokens.
 
 ### 4. Limits and records
