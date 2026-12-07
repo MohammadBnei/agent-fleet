@@ -851,6 +851,8 @@ func TestLoad_Reach(t *testing.T) {
 		{"responder spawn_worker", responder(map[string]string{"sidecarTools": "[AskUserQuestion, spawn_worker]", "spawns": "{ allow: [worker] }"}), "standing character's tool"},
 		{"responder open_issue", responder(map[string]string{"sidecarTools": "[AskUserQuestion, open_issue]", "owns": "{ repos: [a/b] }"}), "standing character's tool"},
 		{"view_logs on a worker", map[string]string{"sidecarTools": "[AskUserQuestion, view_logs]", "cluster": "{ logNamespaces: [agent-fleet] }"}, "first responder's tool"},
+		{"run_code on a worker", map[string]string{"sidecarTools": "[AskUserQuestion, run_code]"}, ""},
+		{"run_code with its inner reads", responder(map[string]string{"sidecarTools": "[AskUserQuestion, run_code, view_logs]", "cluster": "{ logNamespaces: [agent-fleet] }"}), ""},
 		{"speak", standing(map[string]string{"sidecarTools": "[AskUserQuestion, speak]"}), ""},
 		{"speak on a worker", map[string]string{"sidecarTools": "[AskUserQuestion, speak]"}, "standing character's tool"},
 		{"responder reads a job", responder(map[string]string{"sidecarTools": "[AskUserQuestion, view_logs]", "cluster": "{ logJobs: [forgejo-actions] }"}), ""},
