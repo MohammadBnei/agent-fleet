@@ -30,6 +30,8 @@ spec:
     toPorts:
     - ports:
       - {port: "443", protocol: TCP}
+  # DNS through kube-dns and the node-local cache on the host, as in the other cluster CNPs. Any name may be resolved
+  # (search-domain expansion under ndots:5 must not be refused); what may be reached is the toFQDNs rule above.
   - toEndpoints:
     - matchLabels:
         k8s:io.kubernetes.pod.namespace: kube-system
@@ -38,8 +40,14 @@ spec:
     - ports:
       - {port: "53", protocol: UDP}
       - {port: "53", protocol: TCP}
-      # Any name may be resolved (search-domain expansion under ndots:5 must not be refused, as in every other
-      # cluster CNP); what may be reached is the toFQDNs rule above.
+      rules:
+        dns:
+        - matchPattern: "*"
+  - toEntities: [host]
+    toPorts:
+    - ports:
+      - {port: "53", protocol: UDP}
+      - {port: "53", protocol: TCP}
       rules:
         dns:
         - matchPattern: "*"
