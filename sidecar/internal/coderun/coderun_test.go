@@ -257,7 +257,7 @@ func TestListPlusEqualsSelfDoubles(t *testing.T) {
 
 func TestChildHasNoEnvironment(t *testing.T) {
 	t.Setenv("SECRET_TOKEN", "hunter2")
-	for _, e := range childEnv() {
+	for _, e := range childEnv(DefaultChildCap) {
 		if strings.Contains(e, "SECRET") {
 			t.Fatal(e)
 		}
@@ -290,5 +290,64 @@ func TestMessageSizeCap(t *testing.T) {
 	out, isErr = Run(context.Background(), "tool(x='a' * (8 << 20))", []Func{{Name: "tool", Call: big.Call}}, nil)
 	if !isErr {
 		t.Fatalf("got %q", out)
+	}
+}
+
+func TestChildCap(t *testing.T) {
+	cases := []struct {
+		name         string
+		max, current string // "" = file absent
+		want         int64
+		refused      bool
+	}{
+		{"no cgroup", "", "", DefaultChildCap, false},
+		{"unlimited", "max", "1000", DefaultChildCap, false},
+		{"roomy", "1073741824", "104857600", DefaultChildCap, false},
+		{"256Mi pod, 100Mi used", "268435456", "104857600", 92 << 20, false},
+		{"floor exactly", "268435456", "167772160", 32 << 20, false},
+		{"too little", "268435456", "209715200", 0, true},
+	}
+	for _, c := range cases {
+		dir := t.TempDir()
+		if c.max != "" {
+			_ = os.WriteFile(filepath.Join(dir, "memory.max"), []byte(c.max+"\n"), 0o600)
+		}
+		if c.current != "" {
+			_ = os.WriteFile(filepath.Join(dir, "memory.current"), []byte(c.current+"\n"), 0o600)
+		}
+		got, err := childCap(dir)
+		if (err != nil) != c.refused || got != c.want {
+			t.Errorf("%s: got %d, %v; want %d refused=%v", c.name, got, err, c.want, c.refused)
+		}
+	}
+	if got := childEnv(100 << 20); got[0] != "GOMEMLIMIT=62914560" {
+		t.Errorf("GOMEMLIMIT = %v", got[0])
+	}
+}
+
+func TestSecondRunIsBusyNotParallel(t *testing.T) {
+	release := make(chan struct{})
+	hold := Func{Name: "hold", Call: func(ctx context.Context, _ map[string]any) (string, error) {
+		select {
+		case <-release:
+		case <-ctx.Done():
+		}
+		return "1", nil
+	}}
+	first := make(chan string)
+	go func() { out, _ := Run(context.Background(), "hold()", []Func{hold}, nil); first <- out }()
+	time.Sleep(300 * time.Millisecond) // the first run holds the slot
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	out, isErr := Run(ctx, "result = 1", nil, nil)
+	if !isErr || !strings.Contains(out, "busy") {
+		t.Fatalf("got %q", out)
+	}
+	close(release)
+	if out := <-first; strings.Contains(out, "busy") {
+		t.Fatal(out)
+	}
+	if out, isErr := Run(context.Background(), "result = 1", nil, nil); isErr {
+		t.Fatalf("slot not released: %q", out)
 	}
 }

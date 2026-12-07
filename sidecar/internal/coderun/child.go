@@ -7,17 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 
 	"go.starlark.net/starlark"
 	"go.starlark.net/syntax"
 )
-
-// ChildMemLimit is the address-space-ish cap the child sets on itself (Linux
-// RLIMIT_DATA): private writable memory, which is what the Go heap and stacks
-// are. The sidecar container allows 512Mi (256Mi on a Guaranteed pod), so a
-// child at its cap cannot take the container down with it.
-const ChildMemLimit = 256 << 20
 
 // MaybeChild runs the child and exits when the process was started as one.
 // The sidecar's main and the test binaries call it first.
@@ -32,7 +27,13 @@ func MaybeChild() {
 // message, run the script, send the verdict. stdout is the protocol; nothing
 // else may write to it.
 func childMain() {
-	limitMemory()
+	memCap := int64(DefaultChildCap)
+	if len(os.Args) > 2 {
+		if n, err := strconv.ParseInt(os.Args[2], 10, 64); err == nil && n > 0 {
+			memCap = n
+		}
+	}
+	limitMemory(memCap)
 	rd := bufio.NewReaderSize(os.Stdin, 64<<10)
 	var init msg
 	if err := readMsg(rd, &init); err != nil || init.T != "init" {

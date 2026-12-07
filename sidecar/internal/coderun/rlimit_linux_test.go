@@ -59,8 +59,8 @@ func TestChildOverhead(t *testing.T) {
 	t.Logf("trivial run: %v each", (time.Since(start) / n).Round(time.Millisecond))
 
 	exe, _ := os.Executable()
-	cmd := exec.Command(exe, ChildArg)
-	cmd.Env = childEnv()
+	cmd := exec.Command(exe, ChildArg, "134217728")
+	cmd.Env = childEnv(DefaultChildCap)
 	in, _ := cmd.StdinPipe()
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -68,8 +68,8 @@ func TestChildOverhead(t *testing.T) {
 	_ = writeMsg(in, msg{T: "init", Src: "result = 1"})
 	_ = cmd.Wait()
 	t.Logf("child peak RSS (trivial): %d KB", cmd.ProcessState.SysUsage().(*syscall.Rusage).Maxrss)
-	cmd = exec.Command(exe, ChildArg)
-	cmd.Env = childEnv()
+	cmd = exec.Command(exe, ChildArg, "134217728")
+	cmd.Env = childEnv(DefaultChildCap)
 	in, _ = cmd.StdinPipe()
 	_ = cmd.Start()
 	_ = writeMsg(in, msg{T: "init", Src: "l = [i for i in range(200000)]\nresult = len(l)"})
