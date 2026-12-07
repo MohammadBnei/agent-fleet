@@ -237,6 +237,9 @@ func checkSpec(s Spec, h Hosts) error {
 	return nil
 }
 
+// forgejoMeta are the read-only API paths a Forgejo definition vault adds.
+var forgejoMeta = []string{"/version", "/user", "/settings/api"}
+
 // render turns a spec into the vault's services and the credential keys they
 // use. The username key is the provisioner's own. Every host is pinned to
 // :443: a service without a port matches any port, and the vault's plain
@@ -244,6 +247,7 @@ func checkSpec(s Spec, h Hosts) error {
 // PAT in cleartext (docs/adr/0065 accepted risks).
 func render(s Spec, h Hosts) []service {
 	var out []service
+	meta := false
 	for _, svc := range s.Services {
 		if svc.Host == "api.anthropic.com" {
 			out = append(out, service{Name: "anthropic", Host: svc.Host + ":443", Auth: auth{Type: "bearer", Token: svc.Secret}})
@@ -251,7 +255,23 @@ func render(s Spec, h Hosts) []service {
 		}
 		for i, p := range svc.Paths {
 			if _, _, api, _ := h.repoOf(svc.Host, p); api {
-				out = append(out, service{Name: fmt.Sprintf("github-api-%d", i), Host: svc.Host + ":443" + p, Auth: auth{Type: "bearer", Token: svc.Secret}})
+				// GitHub's API takes a Bearer token; Forgejo's takes Basic
+				// x-access-token:<token>, as the owner vault does.
+				a := auth{Type: "bearer", Token: svc.Secret}
+				if h.APIPrefix != "" {
+					a = gitAuth(svc.Secret)
+				}
+				out = append(out, service{Name: fmt.Sprintf("github-api-%d", i), Host: svc.Host + ":443" + p, Auth: a})
+				if h.APIPrefix != "" && !meta {
+					meta = true
+					// tea and git probe these read-only paths first; the
+					// repo glob alone refuses them. Prefix match, so
+					// /user also covers /user/*: the token is one repo's
+					// bot token and the host stays deny-by-default.
+					for j, m := range forgejoMeta {
+						out = append(out, service{Name: fmt.Sprintf("github-api-meta-%d", j), Host: svc.Host + ":443" + h.APIPrefix + m, Auth: gitAuth(svc.Secret)})
+					}
+				}
 			} else {
 				out = append(out, service{Name: fmt.Sprintf("github-%d", i), Host: svc.Host + ":443" + p, Auth: gitAuth(svc.Secret)})
 			}

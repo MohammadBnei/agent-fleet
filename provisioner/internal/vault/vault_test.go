@@ -699,7 +699,8 @@ func TestReconcile_RefusesOwnerPrefix(t *testing.T) {
 }
 
 // FORGE=forgejo: git and API share one host, the API under /api/v1. A git
-// glob and an API glob each get their auth; GitHub's hosts are refused; a git
+// glob and an API glob each get Basic (GitHub's API keeps Bearer) and the API
+// adds the read-only meta paths tea probes; GitHub's hosts are refused; a git
 // "owner" of api would cover every repo's API and is refused; the owner vault
 // injects Basic on that owner's git and API paths only (the token is
 // ukubi-fleet's, not the owner's), and a forge refusal never falls back to a
@@ -720,7 +721,8 @@ func TestReconcile_ForgejoHosts(t *testing.T) {
 	for _, s := range services(t, f, "dev-notes") {
 		got[s.Host] = s.Auth.Type
 	}
-	want := map[string]string{"api.anthropic.com:443": "bearer", host + ":443/MohammadBnei/notes.git/*": "basic", host + ":443/api/v1/repos/MohammadBnei/notes/*": "bearer"}
+	want := map[string]string{"api.anthropic.com:443": "bearer", host + ":443/MohammadBnei/notes.git/*": "basic", host + ":443/api/v1/repos/MohammadBnei/notes/*": "basic",
+		host + ":443/api/v1/version": "basic", host + ":443/api/v1/user": "basic", host + ":443/api/v1/settings/api": "basic"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("services %v, want %v", got, want)
 	}
