@@ -363,6 +363,14 @@ jobs:
           AGENTFLEET_TEST_NO_ADMIN_PG: '1'
         run: bash "$GITHUB_WORKSPACE/.github/scripts/go-test.sh"
 
+      # The sidecar's run_code child sets an rlimit that the race detector's
+      # shadow memory would trip, so that code builds only without -race and the
+      # step above never runs it. These are the memory probes (ADR-0090 §4).
+      - name: go test (sidecar run_code rlimit, no race)
+        if: matrix.module == 'sidecar'
+        working-directory: sidecar
+        run: go test -count=1 -run 'Rlimit|Probe|Memory' ./internal/coderun
+
       - name: Release the dev database
         if: always() && matrix.module == 'core'
         uses: MohammadBnei/ukubi-ci/actions/dev-db-release@d683f2091575188024f7e1200e619977d9db19ae
