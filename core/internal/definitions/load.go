@@ -551,7 +551,10 @@ func validate(name string, s *Spec) error {
 	// docs/adr/0065: after P3 a definition pod's model credential is the
 	// vault's, a GitHub credential exists only in push mode or read-only in
 	// none mode (docs/adr/0082 slice 5: the vault mints read scopes), and every GitHub
-	// path names the one repo the warm binds repos.url to.
+	// path names the one repo the warm binds repos.url to. On Forgejo, push
+	// mode is the way to a feature branch and a PR opened with tea: the bot is
+	// a write collaborator and the default branch is protected (docs/adr/0086,
+	// amended 2026-12-07). git.branch is only checked non-empty.
 	if !s.Abstract {
 		if need(s.Credentials != nil, "credentials") && usesClaude(s.Model) && !slices.ContainsFunc(s.Credentials.Services, func(x Service) bool { return x.Host == "api.anthropic.com" }) {
 			bad("credentials need an api.anthropic.com service: a definition pod's model credential is the vault's")

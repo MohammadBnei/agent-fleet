@@ -69,6 +69,14 @@ the vault name upper-snaked (`dev-notes` → `GH_DEV_NOTES`), and
 `api.anthropic.com` never takes a `GH_` key: the validator and the provisioner
 both refuse anything else.
 
+**Forgejo and `git.mode: push`.** `ukubi-fleet` is a write collaborator on every fleet repo and each default branch is
+protected (push and merge whitelist = the owner, no force push; `docs/adr/0086`, amended 2026-12-07). A push-mode
+definition may therefore push a feature branch (never the default branch) and open a PR with `tea`; the owner merges.
+`git.mode: pr` still holds no forge credential and cannot push. `git.branch` is only checked non-empty, so a worker that
+pushes feature branches names the pattern (see `worker-ukubi-game.yaml`) and asks for it in its prompt. A Forgejo
+definition vault serves its one repo's git and API paths with Basic `x-access-token`, plus the read-only
+`/api/v1/version`, `/user` and `/settings/api` that `tea` calls first.
+
 Onboarding a push definition (example: `dev-notes`):
 
 1. Infra-bootstrap's Agent Vault is deployed and bootstrapped

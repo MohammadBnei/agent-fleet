@@ -286,12 +286,13 @@ RUN printf '#!/bin/sh\nexec bunx "$@"\n' > /usr/local/bin/npx \
 # No `tea login add` and no config file: with GITEA_INSTANCE_URL set, tea builds
 # its login from env, and with GITEA_TOKEN unset it takes GH_TOKEN, which is the
 # vault placeholder the provisioner already sets (provisioner/internal/k8s/pod.go
-# VaultPlaceholder). The pod never holds a Forgejo token: the vault is meant to
-# overwrite the Authorization header on the wire, as it does for gh. Not yet:
-# that needs build plan P4.1. Today repoNoProxy (provisioner/internal/k8s/pod.go)
-# sends .bnei.dev direct, past the egress router, and vault.OwnerHosts has no
-# Forgejo host, so tea's placeholder and the AGit push both fail auth. P4.1 takes
-# git.bnei.dev out of repoNoProxy (open point m3) and adds its vault service.
+# VaultPlaceholder). The pod never holds a Forgejo token: the vault overwrites the
+# Authorization header on the wire (Basic x-access-token:<token> on Forgejo). A
+# repo pod's owner vault carries ukubi-fleet's write token on its owner's paths;
+# a definition pod's vault does on its one repo only, plus the read-only
+# /api/v1/version, /user and /settings/api tea probes (ADR-0086 amendment
+# 2026-12-07). The bot is a write collaborator and every default branch is
+# protected, so a pod pushes feature branches and opens PRs with tea.
 # ponytail: GH_TOKEN doubles as tea's placeholder; set GITEA_TOKEN in the pod
 # env when gh and GH_TOKEN go.
 ARG TEA_VERSION=0.16.0
