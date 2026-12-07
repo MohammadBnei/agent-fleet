@@ -55,7 +55,13 @@ correctness.
 
 ### 4. Limits and records
 
-- Per run: 5M Starlark steps, 60 s wall time, 50 inner calls, 8 KB printed output (capped per write).
+- Per run: 5M Starlark steps, 60 s wall time, 50 inner calls, 8 KB printed output (capped per write). `result` is
+  shown up to 6000 bytes of JSON. Inner-call arguments are keyword-only. A cyclic or over-100-deep value cannot be
+  encoded (`result`, `json_encode`, `llm_query` data, arguments): it is a script error, never a crash.
+- Memory: Starlark has no allocation hook (`"ab"*(1<<28)` in a loop took 3 GB in 30 steps), so a watchdog polls the
+  heap every 20 ms and cancels the run at 96 MB above its start. The sidecar container's limit is 512Mi (256Mi on a
+  Guaranteed definition pod), so the ceiling sits under both. One allocation between two ticks can still exceed it;
+  the container limit is the hard backstop. `llm_query` takes at most 200 KB of prompt plus data.
 - The transcript records each run as the tool call it is; its result ends with a counters line naming every inner
   call, so the console shows what the script touched.
 - Metrics: `sidecar_code_runs_total{outcome}`, `sidecar_code_inner_calls_total{tool}`,
