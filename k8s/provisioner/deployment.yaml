@@ -58,16 +58,8 @@ spec:
           initialDelaySeconds: 2
           periodSeconds: 10
         env:
-        # TEMPORARY (agent-fleet #499): images now bake FLEET_VERSION from the release (provisioner/Dockerfile), and
-        # this env overrides it. It stays until the first baked image is live, so no sync runs an old image without
-        # a version; then a follow-up removes it and the definitions ref follows each release.
-        # The release this provisioner runs as, and the ref it reads
-        # definitions/ at (docs/adr/0062). Set by hand, as core's is: CI no
-        # longer commits to main, and the deploy-branch pins carry only image
-        # refs, so new images keep reading this tag's definitions until it is
-        # bumped.
-        - name: FLEET_VERSION
-          value: "8.11.2"
+        # FLEET_VERSION (the release, and the ref definitions/ and packs/ are read at, docs/adr/0062) is baked into
+        # the image by docker.yml's version-arg (provisioner/Dockerfile), so each release reads its own definitions.
         - name: NAMESPACE
           value: agent-fleet
         # OTLP/HTTP traces URL in full (docs/adr/0081 §4). Unset = no export.
