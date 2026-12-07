@@ -122,8 +122,8 @@ tea pr edit <n> --description-file body.md
   updating another session's PR.
 - To update the PR, commit and push to the same `refs/for/<base>/<topic>` again.
   Rewritten history needs `-o force-push=true` as well.
-- Never push a branch or a tag. The fleet's Forgejo account is read-only, so the
-  server refuses both.
+- Never push the default branch or a tag. Push a feature branch only when the
+  task says to; the default branch is protected and the server refuses it.
 - Read with `tea`: `tea pr` lists, `tea pr <n> --comments` shows the PR with its
   reviews and comments, `tea pr review-comments <n>` the line comments, and
   `tea api '/repos/{owner}/{repo}/…'` the rest. Outside a `git.bnei.dev` clone,

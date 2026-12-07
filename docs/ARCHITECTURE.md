@@ -528,7 +528,7 @@ is the reason.
   the provisioner's `ListGitHubRepos`); overrides come from infra-bootstrap's
   `gitops/bootstrap/fleet-repo-overrides.yaml`; the console toggles `active`.
   With the provisioner on `FORGE=forgejo` the same RPC lists the repos
-  `ukubi-fleet` is a read collaborator on under `FORGEJO_OWNERS`, with its read
+  `ukubi-fleet` is a collaborator on (write since 2026-12-07, ADR-0086) under `FORGEJO_OWNERS`, with its read
   token. On that switch the sync carries each row by owner/repo (Forgejo ids
   and the host are new; trusted only because repo creation under
   `FORGEJO_OWNERS` is the owner's alone; never off a github.com listing).

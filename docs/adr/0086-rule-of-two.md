@@ -38,7 +38,7 @@
       `ukubi-review` token stays with the provisioner (D3);
     - [ADR-0075](0075-github-app-identity-and-vault-credentials.md): on Forgejo, bot users `ukubi-fleet` and
       `ukubi-review` replace the App (D3);
-    - ADR-0065 §7 and its rollout: on Forgejo, `git.mode: push` proposes through AGit, since `ukubi-fleet` pushes no branch (D3).
+    - ADR-0065 §7 and its rollout: on Forgejo, `git.mode: push` proposed through AGit, since `ukubi-fleet` pushed no branch (D3). *(Amended 2026-12-07, owner: `ukubi-fleet` is a write collaborator; a definition may push a feature branch and open a PR with `tea`. See the 2026-12-07 amendment.)*
 - **Related:** [ADR-0062](0062-defined-agents.md), [ADR-0071](0071-events-reach-sessions-through-the-bridge.md),
   [ADR-0075](0075-github-app-identity-and-vault-credentials.md)
 
@@ -289,6 +289,8 @@ interface and one deck stay.
   - *(Amended 2026-11-21: the provisioner's and core's forge, probation and enforcement code join the list; see the
     amendment's invariants.)*
   - The `ukubi-fleet` App sits in no bypass list.
+    *(Amended 2026-12-07, owner: on Forgejo, `ukubi-fleet` is a write collaborator; the gate is branch protection on
+    each default branch, see the 2026-12-07 amendment.)*
     *(Amended 2026-11-21: on Forgejo, `ukubi-fleet` is a read collaborator in no push or approval allowlist; how
     the owner-only paths are gated there is P2.2 and P5.)*
   - These paths are excluded from ADR-0082 §9's merge right.
@@ -406,7 +408,7 @@ Migration 000039 adds its CHECK `NOT VALID`, so finished patch rows stay as hist
   (`is_fork_pull_request: true`); its run gets no repo secrets but a job token; every run waits for approval unless
   the poster is trusted, and approval is web-only; "Approve always" is ignored for a restricted user and stored per
   repo; an approved run can pick any runner label.
-- **D5. The CI/CD split is a precondition** of trusting `ukubi-fleet` and of resuming the fleet:
+- **D5. The CI/CD split is a precondition** of trusting `ukubi-fleet` and of resuming the fleet *(amended 2026-12-07, owner: the owner accepted the risk below before the split; see the 2026-12-07 amendment)*:
   - CI runs checks only, with no secrets, on the podman runner;
   - CD runs only from `main` and tags, through a deployer the `main` push webhook triggers, which holds the
     persistent builder;
@@ -686,3 +688,23 @@ plan/29 §6.8 has "approve (a heavy strike lands the change)". Under E1 the clic
 the strike plays after. Making the game's own strike the answer would give up G1 to G3 for every admin origin. A
 per-answer passkey (WebAuthn, the payload hash as the challenge) could keep a human in the loop with a game-drawn
 button; it needs passkeys in authentik first, and would be a later amendment.
+
+## Amendment 2026-12-07: `ukubi-fleet` is a write collaborator (owner)
+
+The owner decided, accepting the risk below, that on Forgejo `ukubi-fleet` is a **write** collaborator on every
+fleet repo. This amends D3 and D5 (and the "read collaborator" wording in §5 and the ADR-0065 §7 and ADR-0075
+notes).
+
+- **The boundary is Forgejo branch protection on each default branch**: the push whitelist and the merge whitelist
+  are the owner alone, and force push is off. The bot can push any other branch and cannot touch the default branch
+  or merge.
+- Agents push a feature branch (`fleet/<topic>-<session id prefix>`) and open a PR with `tea`. Merges stay the
+  owner's, or a future merge card's. AGit stays possible and is no longer required.
+- The provisioner's repo listing no longer refuses a repo where the bot holds push; admin is still refused.
+
+**Accepted risk, stated plainly.** A push of a bot branch runs that branch's own workflow files without approval,
+on any runner label the repo can reach, including `ukubi-build`: the CT 103 host runner with the persistent builder
+and the registry credential. A prompt-injected or misbehaving session can therefore run arbitrary code there. This
+contradicts D3 (no branch push) and D5 (CI/CD split as a precondition), which stay the intended end state.
+
+**Revisit trigger:** the first unexpected workflow run from a bot branch, or CD isolated per D5, whichever comes first.

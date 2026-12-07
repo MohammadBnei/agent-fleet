@@ -2,7 +2,7 @@
 
 - **Status:** Accepted — amended by [ADR-0075](0075-github-app-identity-and-vault-credentials.md): a GitHub credential is a minted installation token.
   Amended by [ADR-0086](0086-rule-of-two.md) (2026-11-21, D3): §7 and the rollout: on Forgejo, `git.mode: push` proposes through AGit,
-  since the bot pushes no branch.
+  since the bot pushes no branch. Amended again by ADR-0086 (2026-12-07): the bot is a write collaborator, so a definition may push a feature branch (never the default branch) and open a PR with `tea`.
 - **Date:** 2026-10-19
 - **Related:** [ADR-0064](0064-definition-pod-profile.md) (amended: its INTERIM
   model token, "cannot push" for `git.mode: push`, the open-egress consequence

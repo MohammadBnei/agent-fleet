@@ -22,11 +22,11 @@ with no message has no pod at all (`docs/adr/0048` §1).
 
 With `FORGE=forgejo` (the deployed setting in `k8s/provisioner/deployment.yaml`) a repo is in the
 fleet while the bot user `ukubi-fleet` is a **read** collaborator on it and its owner is in
-`FORGEJO_OWNERS` (provisioner default `MohammadBnei`). A write-access bot is listed in an
+`FORGEJO_OWNERS` (provisioner default `MohammadBnei`). An admin bot is listed in an
 ERROR log line, not in the fleet (`provisioner/internal/forgejo/forgejo.go`). No manifest, no
 redeploy, no console form:
 
-1. **Forgejo**: add `ukubi-fleet` as a read collaborator on the repo. Core's 60s tick inserts the
+1. **Forgejo**: add `ukubi-fleet` as a write collaborator on the repo (ADR-0086, 2026-12-07) and keep the default branch's push and merge whitelists on the owner, no force push. Core's 60s tick inserts the
    row; the base branch is the repo's default branch. The repo arrives **active**; to keep the
    fleet off it, switch it off in the console's Settings → Repos (an inactive repo starts no
    new session; open ones keep working). OPEN: whether the reviewer bot `ukubi-review` needs a
