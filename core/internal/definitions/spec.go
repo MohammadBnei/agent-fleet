@@ -310,7 +310,15 @@ type ClientSpec struct {
 	// new run with PARKED_LIMIT while that many wait on a decision
 	// (docs/adr/0070 §1). Unset is DefaultMaxParked.
 	MaxParked *int `yaml:"maxParked,omitempty" json:"maxParked,omitempty"`
+	// Answers "none" stops this client from answering the gates on the runs it
+	// owns (RespondToPermission, AnswerQuestion, ApprovePlan, AnswerDecision,
+	// SetConfig), so they reach the owner (docs/adr/0089 §2). Empty keeps the
+	// default: a client answers its own runs.
+	Answers string `yaml:"answers,omitempty" json:"answers,omitempty"`
 }
+
+// AnswersNone is ClientSpec.Answers' only non-default value.
+const AnswersNone = "none"
 
 // DefaultMaxParked is a client's maxParked when its file sets none.
 const DefaultMaxParked = 20

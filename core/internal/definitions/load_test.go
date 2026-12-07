@@ -649,6 +649,27 @@ func TestLoad_ClientMaxParked(t *testing.T) {
 	}
 }
 
+// docs/adr/0089 §2: answers is "none" or unset.
+func TestLoad_ClientAnswers(t *testing.T) {
+	for _, tc := range []struct{ line, want, err string }{
+		{"", "", ""},
+		{"  answers: none\n", AnswersNone, ""},
+		{"  answers: all\n", "", `answers must be "none" or unset`},
+	} {
+		y := strings.Replace(clientWith("", "", ""), "  tokenRef:", tc.line+"  tokenRef:", 1)
+		_, valid, fileErrs := LoadAll(map[string][]byte{"definitions/base.yaml": []byte(baseYAML), "definitions/clients/bridge.yaml": []byte(y)})
+		if tc.err != "" {
+			if len(valid) != 0 || len(fileErrs) != 1 || !strings.Contains(fileErrs[0].Error(), tc.err) {
+				t.Errorf("%q: valid %v, errs %v", tc.line, valid, fileErrs)
+			}
+			continue
+		}
+		if len(fileErrs) != 0 || len(valid) != 1 || valid[0].Spec.Answers != tc.want {
+			t.Errorf("%q: valid %v, errs %v", tc.line, valid, fileErrs)
+		}
+	}
+}
+
 // docs/adr/0070 §6 and owner answer 1: limits.maxParks is a positive int,
 // DefaultMaxParks when unset, and absent from effective then, so a frozen
 // row's JSON is unchanged.

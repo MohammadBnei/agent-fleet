@@ -6,12 +6,14 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 
 	"connectrpc.com/connect"
 
 	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
+	"github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1/agentfleetv1connect"
 	"github.com/MohammadBnei/agent-fleet/core/internal/errkeys"
 )
 
@@ -35,6 +37,26 @@ type clientAuth struct {
 }
 
 var errBadToken = errors.New("unknown client token")
+
+// answerCalls are the gate answers a client with answers: none may not make
+// (docs/adr/0089 §2). Stop stays allowed.
+var answerCalls = []string{
+	agentfleetv1connect.AgentServiceRespondToPermissionProcedure,
+	agentfleetv1connect.AgentServiceAnswerQuestionProcedure,
+	agentfleetv1connect.AgentServiceApprovePlanProcedure,
+	agentfleetv1connect.AgentServiceAnswerDecisionProcedure,
+	agentfleetv1connect.AgentServiceSetConfigProcedure,
+}
+
+// noAnswers reports whether the named client's file sets answers: none.
+func (c *clientAuth) noAnswers(name string) bool {
+	for _, cl := range c.clients() {
+		if cl.Name == name {
+			return cl.Spec.Answers == definitions.AnswersNone
+		}
+	}
+	return false
+}
 
 // match returns the client the bearer names, or "".
 func (c *clientAuth) match(h http.Header) string {
@@ -80,6 +102,10 @@ func (c *clientAuth) principal(ctx context.Context, procedure string, h http.Hea
 	if !allowed(procedure, p) {
 		slog.WarnContext(ctx, "agentsvc: refused client call", "client", name, "procedure", procedure)
 		return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("not available to clients"))
+	}
+	if slices.Contains(answerCalls, procedure) && c.noAnswers(name) {
+		slog.WarnContext(ctx, "agentsvc: refused answer from a client with answers: none", "client", name, "procedure", procedure)
+		return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("this client may not answer gates"))
 	}
 	return withPrincipal(ctx, p), nil
 }
