@@ -128,6 +128,21 @@ jobs:
       contents: write
       id-token: write
 
+  foreman:
+    needs: release
+    uses: MohammadBnei/ukubi-ci/.github/workflows/image.yml@9af316b5d779b2d5ef3f55b9f11e20b8bf3f6ce8 # v0.11.1
+    with:
+      runs-on: '["ukubi-build"]'
+      image: agent-fleet-foreman
+      ref: ${{ needs.release.outputs.tag }}
+      dockerfile: foreman/Dockerfile
+      values-file: k8s/image-foreman.yaml
+      values-key: .images.foreman
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      id-token: write
+
   provisioner:
     needs: release
     uses: MohammadBnei/ukubi-ci/.github/workflows/image.yml@9af316b5d779b2d5ef3f55b9f11e20b8bf3f6ce8 # v0.11.1

@@ -93,15 +93,20 @@ func TestEveryDockerfileComponentIsWiredIntoCI(t *testing.T) {
 }
 
 // TestProvisionerPinsReachAManifest: a docker.yml job pinning `.images.<name>`
-// feeds k8s/provisioner/templates/manifests.yaml, which swaps the pin into
+// feeds a chart-wrapper's templates/manifests.yaml (k8s/provisioner, and
+// k8s/foreman since docs/adr/0089), which swaps the pin into
 // every `registry.bnei.lan:5000/agent-fleet-<name>:` ref. A values-key or image
 // name that matches no ref would push and pin an image nothing deploys; the
 // template fails on it too, but only once ArgoCD renders it.
 func TestProvisionerPinsReachAManifest(t *testing.T) {
 	root := repoRoot(t)
-	files, err := filepath.Glob(filepath.Join(root, "k8s", "provisioner", "*.yaml"))
-	if err != nil || len(files) == 0 {
-		t.Fatalf("no manifests under k8s/provisioner (%v)", err)
+	var files []string
+	for _, dir := range []string{"provisioner", "foreman"} {
+		got, err := filepath.Glob(filepath.Join(root, "k8s", dir, "*.yaml"))
+		if err != nil || len(got) == 0 {
+			t.Fatalf("no manifests under k8s/%s (%v)", dir, err)
+		}
+		files = append(files, got...)
 	}
 	var manifests strings.Builder
 	for _, f := range files {
@@ -122,11 +127,11 @@ func TestProvisionerPinsReachAManifest(t *testing.T) {
 			t.Errorf("docker.yml job %q pins .images.%s but builds %q, want agent-fleet-%s", id, name, j.With["image"], name)
 		}
 		if ref := "registry.bnei.lan:5000/agent-fleet-" + name + ":"; !strings.Contains(manifests.String(), ref) {
-			t.Errorf("docker.yml job %q pins .images.%s, but no k8s/provisioner manifest has %s", id, name, ref)
+			t.Errorf("docker.yml job %q pins .images.%s, but no k8s/provisioner or k8s/foreman manifest has %s", id, name, ref)
 		}
 	}
-	if n != 3 {
-		t.Errorf("docker.yml pins %d .images.* images, want 3 (provisioner, worker, sidecar)", n)
+	if n != 4 {
+		t.Errorf("docker.yml pins %d .images.* images, want 4 (provisioner, worker, sidecar, foreman)", n)
 	}
 }
 
