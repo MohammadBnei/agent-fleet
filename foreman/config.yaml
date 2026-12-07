@@ -1,0 +1,18 @@
+# Every foreman profile's config.yaml (docs/adr/0089). Copied over each profile on every start by entrypoint.sh.
+model:
+  provider: anthropic
+  default: claude-sonnet-5-5
+# The tool allow-list (ADR-0089 §2): no terminal, code_execution, file, web, browser, skills, cronjob or delegation.
+# The key Hermes reads is platform_toolsets.<platform> (tools/toolsets.py, _get_platform_tools); the API server's
+# platform is api_server. Verified in the spike-hermes sandbox: no shell tool is offered.
+platform_toolsets:
+  api_server: [memory, session_search, todo, fleet]
+mcp_servers:
+  fleet:
+    command: /opt/hermes/.venv/bin/python3
+    args: ["/foreman/fleet_mcp.py"]
+    env:
+      FLEET_CLIENT_TOKEN_FILE: /run/secrets/foreman/FLEET_CLIENT_TOKEN
+memory:
+  memory_enabled: true
+  user_profile_enabled: false

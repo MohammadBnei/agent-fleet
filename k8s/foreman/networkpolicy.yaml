@@ -1,0 +1,44 @@
+# ADR-0089 §3/§4: only the game server talks to the foremen, and the foremen reach only core's client port,
+# Claude, and DNS.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: foreman
+  namespace: foreman
+spec:
+  endpointSelector:
+    matchLabels: {app.kubernetes.io/name: foreman}
+  ingress:
+  - fromEndpoints:
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: ukubi-game
+    toPorts:
+    - ports:
+      - {port: "8642", protocol: TCP}
+  egress:
+  # AgentService for registered clients (docs/adr/0066 §3); never :8080 or :9090.
+  - toEndpoints:
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: agent-fleet
+        app.kubernetes.io/name: agent-fleet-core
+        app.kubernetes.io/instance: agent-fleet-core
+    toPorts:
+    - ports:
+      - {port: "9091", protocol: TCP}
+  - toFQDNs:
+    - matchName: api.anthropic.com
+    toPorts:
+    - ports:
+      - {port: "443", protocol: TCP}
+  - toEndpoints:
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: kube-system
+        k8s-app: kube-dns
+    toPorts:
+    - ports:
+      - {port: "53", protocol: UDP}
+      - {port: "53", protocol: TCP}
+      rules:
+        dns:
+        - matchName: agent-fleet-core.agent-fleet.svc.cluster.local
+        - matchName: api.anthropic.com

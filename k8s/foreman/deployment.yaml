@@ -1,0 +1,87 @@
+# The village foremen (docs/adr/0089): one Hermes gateway, one profile per village. Namespace `foreman` is
+# created by infra-bootstrap (labelled fleet.bnei.dev/client so core's :9091 admits it).
+#
+# Secret foreman-creds (keys CLAUDE_CODE_OAUTH_TOKEN, FLEET_CLIENT_TOKEN, API_SERVER_KEY) comes from Infisical
+# through infra-bootstrap's InfisicalSecret. It is mounted as files, never env (ADR-0089 §3).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: foreman
+  namespace: foreman
+  labels: {app.kubernetes.io/name: foreman}
+spec:
+  replicas: 1 # one gateway serves every profile; the PVC is RWO
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app.kubernetes.io/name: foreman}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: foreman}
+    spec:
+      automountServiceAccountToken: false
+      shareProcessNamespace: true # pause is PID 1 and reaps orphans; Hermes's own init needs root
+      securityContext:
+        fsGroup: 10000
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+      # Hermes refuses a data dir not owned by its user or writable by others. fsGroup changes no owner.
+      - name: own-data
+        image: registry.bnei.lan:5000/agent-fleet-foreman:latest
+        command: ["/bin/sh", "-c", "chown 10000:10000 /opt/data && chmod 0755 /opt/data"]
+        securityContext:
+          runAsUser: 0
+          runAsNonRoot: false
+          allowPrivilegeEscalation: false
+          capabilities: {drop: [ALL], add: [CHOWN, FOWNER]}
+        volumeMounts:
+        - {name: data, mountPath: /opt/data}
+      containers:
+      - name: foreman
+        image: registry.bnei.lan:5000/agent-fleet-foreman:latest
+        ports:
+        - {name: api, containerPort: 8642}
+        securityContext:
+          runAsUser: 10000
+          runAsGroup: 10000
+          runAsNonRoot: true
+          allowPrivilegeEscalation: false
+          capabilities: {drop: [ALL]}
+        resources:
+          requests: {cpu: 250m, memory: 1Gi}
+          limits: {memory: 2Gi}
+        readinessProbe:
+          httpGet: {path: /health, port: api}
+          periodSeconds: 10
+        volumeMounts:
+        - {name: data, mountPath: /opt/data}
+        - {name: creds, mountPath: /run/secrets/foreman, readOnly: true}
+        - {name: env, mountPath: /run/foreman-env}
+      volumes:
+      - name: data
+        persistentVolumeClaim: {claimName: foreman-data}
+      - name: creds
+        secret: {secretName: foreman-creds, defaultMode: 0440}
+      - name: env
+        emptyDir: {medium: Memory, sizeLimit: 1Mi}
+---
+# Memory and session history (memories/, state.db). Node-local on purpose: a lost volume loses memory, not work.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: foreman-data
+  namespace: foreman
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests: {storage: 5Gi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: foreman
+  namespace: foreman
+spec:
+  selector: {app.kubernetes.io/name: foreman}
+  ports:
+  - {name: api, port: 8642, targetPort: api}

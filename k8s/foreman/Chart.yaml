@@ -1,0 +1,7 @@
+# Not a real chart: the same wrapper as k8s/provisioner, so ArgoCD can layer the deploy branch's image pin
+# (k8s/image-foreman.yaml, values-key .images.foreman) over these plain manifests.
+apiVersion: v2
+name: foreman
+description: agent-fleet village foremen (Hermes), plain manifests with a deploy-branch image pin
+type: application
+version: 0.1.0
