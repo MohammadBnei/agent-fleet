@@ -31,9 +31,17 @@ correctness.
 
 ### 1. One sidecar tool, `run_code(script)`
 
-- The sidecar hosts a Starlark interpreter in-process. `run_code` runs one script and returns what it prints, plus a
+- `run_code` runs one Starlark script and returns what it prints, plus a
   top-level `result` encoded as JSON, plus one trailing line of counters (time, steps, inner calls, llm calls).
-- No second pod, no second process (ADR-0048 §6): the interpreter is a library in the sidecar.
+- One child process per `run_code`, no credentials, memory-bounded by rlimit; tool calls are run by the parent. The
+  sidecar re-executes its own binary with a hidden argument (`coderun-child`): the interpreter is a library, run in
+  that child, not a second pod (ADR-0048 §6 stands: nothing leaves the sidecar's container). The child has an empty
+  environment (three Go runtime settings), no gateway key and no network path.
+- The child runs only the Starlark script. Every inner tool call and every `llm_query` is a request over the child's
+  stdin/stdout (JSON lines, at most 4 MB a message, either way) that the parent carries out with the real handlers,
+  grant filter and gateway key, and answers. The parent counts and enforces the call and llm budgets and the 200 KB
+  `llm_query` input cap. The child prints and marshals `result` itself, under its rlimit, so the parent receives only
+  capped bytes.
 
 ### 2. Inner calls are ordinary tool calls
 
@@ -58,14 +66,19 @@ correctness.
 - Per run: 5M Starlark steps, 60 s wall time, 50 inner calls, 8 KB printed output (capped per write). `result` is
   shown up to 6000 bytes of JSON. Inner-call arguments are keyword-only. A cyclic or over-100-deep value cannot be
   encoded (`result`, `json_encode`, `llm_query` data, arguments): it is a script error, never a crash.
-- Memory, two lines. Starlark has no allocation hook and allows one allocation up to 1 GB (`"ab"*(1<<28)` in a loop
-  took 3 GB in 30 steps), so (1) before compiling, every `*`, `+`, `*=` and `+=` is rewritten to a size-checked
-  builtin that refuses a repetition or concatenation result over 16 MB (strings and bytes by length, lists and tuples at
-  16 bytes an element) before it is built; positions are kept, so errors point at the script. An augmented assignment
-  on a target with a call in it (`x[f()] += 1`) is refused: write `x = x + y`. (2) One process-wide watchdog polls the
-  live heap every 20 ms while any run is active and cancels every active run with "memory limit" above 128 MB. The
-  sidecar container's limit is 512Mi (256Mi on a Guaranteed definition pod); that is the backstop for what slips
-  between ticks (`str.join`, `%` padding and similar). `llm_query` takes at most 200 KB of prompt plus data.
+- Memory: the child sets `RLIMIT_DATA` to 256 MB on itself (Linux; before the interpreter starts) with
+  `GOMEMLIMIT=160MiB`, `GOGC=50`, `GOMAXPROCS=2`. `RLIMIT_DATA`, not `RLIMIT_AS`: it counts private writable memory
+  (the Go heap and stacks), not the address space Go reserves and never touches; a Go program runs normally under it.
+  A child that hits it dies; the parent reports "memory limit" and is untouched. This is the bound for single-step
+  builtins Starlark cannot meter (`"".join`, `str(l)`, `print(l)`, `json_encode`, `result=` marshalling,
+  `list(range(1<<27))`, `.replace`, `%`). The sidecar container allows 512Mi (256Mi Guaranteed), so a child at its
+  cap does not take the container with it. The rlimit is not set under the race detector or off Linux (tests only).
+  The parent kills the child with SIGKILL at the 60 s wall-time limit. As a first line that keeps errors friendly,
+  every `*`, `+`, `*=` and `+=` is rewritten before compiling to a builtin that refuses a repetition or concatenation
+  over 16 MB (strings and bytes by length, lists and tuples at 16 bytes an element) with "result too large" and the
+  script's own line. An augmented assignment on a target with a call in it (`x[f()] += 1`) is refused: write
+  `x = x + y`. Cost measured on Linux arm64: about 8 ms per run, child peak RSS 13 MB (22 MB with a 200k-element
+  list). `llm_query` takes at most 200 KB of prompt plus data.
 - The transcript records each run as the tool call it is; its result ends with a counters line naming every inner
   call, so the console shows what the script touched.
 - Metrics: `sidecar_code_runs_total{outcome}`, `sidecar_code_inner_calls_total{tool}`,
