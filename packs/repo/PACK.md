@@ -122,8 +122,9 @@ tea pr edit <n> --description-file body.md
   updating another session's PR.
 - To update the PR, commit and push to the same `refs/for/<base>/<topic>` again.
   Rewritten history needs `-o force-push=true` as well.
-- Never push the default branch or a tag. Push a feature branch only when the
-  task says to; the default branch is protected and the server refuses it.
+- Never push the default branch, `deploy` or a tag. Where the fleet account holds write on the repo you may push a
+  feature branch and open a PR with `tea pulls create`; where it is read-only (the repo has a `deploy` branch for
+  now) use AGit as above, and the server refuses a branch push.
 - Read with `tea`: `tea pr` lists, `tea pr <n> --comments` shows the PR with its
   reviews and comments, `tea pr review-comments <n>` the line comments, and
   `tea api '/repos/{owner}/{repo}/…'` the rest. Outside a `git.bnei.dev` clone,
@@ -133,11 +134,9 @@ tea pr edit <n> --description-file body.md
   does not count, the reviewer agent's is the only one that does.
 - The vault adds the fleet's Forgejo credential on the wire. If the push or
   `tea` still fails authentication, say so in your result rather than retrying.
-- CI on your PR may sit in `waiting` (Forgejo's `need_approval`): Forgejo holds
-  AGit PRs from an account without write access until Mohammad approves them on
-  the PR page ("Approve always" trusts the fleet on that repo for 3 months).
-  You cannot approve it. Say so in your result, with the PR URL, rather than
-  retrying or pushing again.
+- CI on an AGit PR (a read collaborator) may sit in `waiting` (Forgejo's `need_approval`) until Mohammad approves
+  it on the PR page. You cannot approve it. Say so in your result, with the PR URL, rather than retrying or
+  pushing again. CI on a branch pushed with write access runs unapproved.
 
 ## Other sessions
 

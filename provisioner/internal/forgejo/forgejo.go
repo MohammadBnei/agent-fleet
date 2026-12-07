@@ -1,6 +1,7 @@
 // Package forgejo is the fleet's Forgejo forge (FORGE=forgejo; ADR-0086
-// amendment D3): two bot users, not an App. ukubi-fleet is a read
-// collaborator on each fleet repo and proposes through AGit; ukubi-review
+// amendment D3): two bot users, not an App. ukubi-fleet is a
+// collaborator on each fleet repo (write where no unprotected deploy branch
+// exists, else read and it proposes through AGit; ADR-0086 2026-12-07); ukubi-review
 // posts the reviews, the only agent approval that counts. Forgejo mints no
 // per-repo token, so every token is a mounted file, read per call (a
 // rotation needs no restart), and the repo list is the one boundary: a repo
