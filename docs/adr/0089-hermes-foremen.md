@@ -1,6 +1,6 @@
 # ADR-0089 — Village foremen run on Hermes, and their workers are fleet sessions
 
-- **Status:** Proposed (the owner accepts), 2026-12-07
+- **Status:** Accepted (owner, 2026-12-07)
 - **Date:** 2026-12-07
 - **Plan:** ukubi-docs `plans/2026-12-07-fleet-in-the-game.md` (ukubi-docs #38), step 0 result and build order.
 - **Amends:**
@@ -84,14 +84,15 @@ The spike (2026-12-07, namespace `spike-hermes`, scripts in the owner's `state/s
 
 ### 3. Model and credentials (amends ADR-0086 §6)
 
-- The foreman runs on Claude through its **own** `CLAUDE_CODE_OAUTH_TOKEN` (`FOREMAN_CLAUDE_OAUTH_TOKEN` in Infisical),
-  not the fleet's, so its usage and a leak are separate. The owner mints it. The owner reads the OAuth terms as fine
+- The foreman runs on Claude through `CLAUDE_CODE_OAUTH_TOKEN`. **For now it reuses the fleet's token (owner,
+  2026-12-07)**: shared quota and a shared blast radius, accepted. A separate `FOREMAN_CLAUDE_OAUTH_TOKEN` is the
+  later split; the deploy reads the token from its own secret key so the split is a value change only. The owner reads the OAuth terms as fine
   for their own self-hosted use (ADR-0088 context; not relitigated).
 - Secrets are mounted as files, never as env. The init container renders each profile's `.env` into a memory-backed
   `emptyDir` and symlinks it from the profile, so no secret lands on the PVC. ADR-0086 §6's "no secret in any pod's
   env" is amended for this pod only: Hermes reads credentials from `.env`, and the agent has no file tool to read it.
 - Blast radius, per credential:
-  - the OAuth token: Claude usage on the owner's subscription;
+  - the OAuth token: Claude usage on the owner's subscription, shared with the fleet while the token is shared;
   - `FLEET_CLIENT_TOKEN_FOREMAN`: `Invoke`, read and `Stop` on worker definitions only (no answers, §2);
   - `API_SERVER_KEY`: talk to every village as the owner, so it is owner-equivalent over the foremen. Held by the game
     server only.

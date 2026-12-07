@@ -466,7 +466,7 @@ Any doc, code, comment, or memory that contradicts this file or an
   external orchestrator — see `adr/0002` (superseded) and `adr/0017`.
   Scope: this governs how a session plans and reviews. A village foreman on
   Hermes that talks with the owner and starts fleet runs as an
-  `AgentService` client is allowed if `adr/0089` (proposed) is accepted; it
+  `AgentService` client is allowed (`adr/0089`); it
   also amends `adr/0084` §7 and `adr/0086` §1, §5 and §6.
 - **A new passthrough RPC on `core` for a service that needs no `core`
   state** (named exception: `QueryMetrics` for egress-locked characters, `adr/0084` §6). If `core` would open no connection, write no row and resolve

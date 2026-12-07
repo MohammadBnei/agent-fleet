@@ -80,7 +80,7 @@ Condensed. Full detail + rationale in `agent-fleet/docs/DECISIONS.md` + `docs/ad
 - No orchestration framework (Hermes/OpenClaw rejected) inside a session. Single Agent SDK session
   using real Claude Code skills (doubt-driven-development, architecture-interview)
   for review/elicitation, not a second session (`adr/0017`). Exception: village foremen run on
-  Hermes as an `AgentService` client in front of the fleet (`adr/0089`, proposed).
+  Hermes as an `AgentService` client in front of the fleet (`adr/0089`).
 - **One pod per warm, single-shot, spawned on demand by provisioner.** Not one
   persistent pod per repo, not tied to session lifetime. Pod = ephemeral compute
   attached on demand (Warm, or fresh dispatch), torn down on Stop or idle timeout,
