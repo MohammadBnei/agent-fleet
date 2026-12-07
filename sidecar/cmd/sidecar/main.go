@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/MohammadBnei/agent-fleet/sidecar/internal/coderun"
 	"github.com/MohammadBnei/agent-fleet/sidecar/internal/config"
 	"github.com/MohammadBnei/agent-fleet/sidecar/internal/coreclient"
 	"github.com/MohammadBnei/agent-fleet/sidecar/internal/egress"
@@ -132,7 +133,7 @@ func main() {
 	// direct-dial decision is not reversed — it is moot: there is no second pod
 	// to dial. The sidecar's outbound connections are the one to core it always
 	// had and, in a repo pod, the egress router's tunnels.
-	mcpServer, localAPIServer, healthServer := servers(tr, core, mem, kubeRead(cfg, core), mcpPort, localAPIPort, healthPort)
+	mcpServer, localAPIServer, healthServer := servers(tr, core, mem, kubeRead(cfg, core), mcpPort, localAPIPort, healthPort, mcpserver.WithLLM(codeLLM(cfg)))
 
 	go func() {
 		slog.Info("sidecar mcp listening", "port", mcpPort)
@@ -199,6 +200,12 @@ func kubeRead(cfg config.Config, core mcpserver.KubeAuthorizer) *mcpserver.KubeR
 	return nil
 }
 
+// codeLLM is run_code's llm_query route: the loopback gateway (ADR-0088), which
+// holds the key. Without a key file llm_query is not defined.
+func codeLLM(cfg config.Config) *coderun.LLM {
+	return &coderun.LLM{BaseURL: "http://127.0.0.1:" + cfg.GatewayPort, Model: mcpserver.DefaultCodeModel, KeyFile: cfg.GatewayKeyFile}
+}
+
 // servers builds the sidecar's three listeners. Split out of main purely so
 // the bind addresses are assertable — the ":" that used to be on the first two
 // is the entire reason this function exists, and nothing else in the process
@@ -217,8 +224,8 @@ func kubeRead(cfg config.Config, core mcpserver.KubeAuthorizer) *mcpserver.KubeR
 //
 // tr spans the two agent-facing listeners, outside the access log so its line
 // carries the trace id. Not health: a probe every few seconds is noise.
-func servers(tr *uktel.Tracing, core *coreclient.Client, mem mcpserver.MemoryWriter, kube *mcpserver.KubeRead, mcpPort, localAPIPort, healthPort string) (mcp, localAPI, health *http.Server) {
-	return &http.Server{Addr: "127.0.0.1:" + mcpPort, Handler: tr.Handler("sidecar mcp", withAccessLog("sidecar mcp", mcpserver.New(core, mem, kube))), ErrorLog: slog.NewLogLogger(slog.Default().Handler(), slog.LevelError)},
+func servers(tr *uktel.Tracing, core *coreclient.Client, mem mcpserver.MemoryWriter, kube *mcpserver.KubeRead, mcpPort, localAPIPort, healthPort string, mcpOpts ...mcpserver.Option) (mcp, localAPI, health *http.Server) {
+	return &http.Server{Addr: "127.0.0.1:" + mcpPort, Handler: tr.Handler("sidecar mcp", withAccessLog("sidecar mcp", mcpserver.New(core, mem, kube, mcpOpts...))), ErrorLog: slog.NewLogLogger(slog.Default().Handler(), slog.LevelError)},
 		&http.Server{Addr: "127.0.0.1:" + localAPIPort, Handler: tr.Handler("sidecar local api", withAccessLog("sidecar local api", localapi.New(core))), ErrorLog: slog.NewLogLogger(slog.Default().Handler(), slog.LevelError)},
 		&http.Server{Addr: ":" + healthPort, Handler: withAccessLog("sidecar health", localapi.NewHealth(core)), ErrorLog: slog.NewLogLogger(slog.Default().Handler(), slog.LevelError)}
 }
