@@ -7,6 +7,9 @@
 # pr-mode pod holds no forge credential"). git.branch is only checked non-empty; the real rule is the branch name the
 # prompt asks for and Forgejo's branch protection.
 #
+# Branch protection is the only enforcement: `branch: "fleet/*"` is not enforced by code. ukubi-game is read for now
+# (ADR-0086 addendum 2026-12-07), so this worker cannot push a branch there until `deploy` is protected.
+#
 # Model: deepseek-v4-1-flash on llm-gateway (docs/adr/0088). With no key of its own (LLM_GATEWAY_KEY_FLEET_WORKER_UKUBI_GAME)
 # it runs on the shared definitions key. Not launchable until the vault `worker-ukubi-game` exists in Infisical
 # agent-vault /agent-vault with GH_WORKER_UKUBI_GAME (the bot's write token) and CLAUDE_CODE_OAUTH_TOKEN, and the repo

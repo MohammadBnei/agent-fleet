@@ -1,6 +1,6 @@
 # Mohammad's notes space: SilverBullet at notes.bnei.dev pulls
 # MohammadBnei/notes (infra-bootstrap ADR-0058). docs/adr/0065's push-mode
-# vehicle: it pushes to main through the vault, and nowhere else. Not
+# vehicle: it pushes its one repo through the vault, and nowhere else. (Stale: main is protected on Forgejo and the notes repo is not on Forgejo.) Not
 # launchable until an admin onboards repo `notes` (url exactly
 # https://github.com/MohammadBnei/notes.git) and GH_DEV_NOTES exists in
 # Infisical agent-vault /agent-vault: the warm says which is missing.
