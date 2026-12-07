@@ -709,8 +709,9 @@ On a push to `main` (Forgejo Actions, shared ukubi-ci v0.11.1 workflows):
    CI (their build-only jobs went with the PR image builds, CI/CD split):
    their pins live in `k8s/provisioner/*.yaml` on `main`, which CI no longer
    writes, so they are bumped by a reviewed PR until that Application reads
-   pins from `deploy`. `FLEET_VERSION` is not
-   bumped by CI either. On a PR every image builds and nothing is pushed.
+   pins from `deploy`. The provisioner's `FLEET_VERSION` is baked into its image by
+   `docker.yml`'s `version-arg` (the release being built), so its definitions ref follows
+   each release with no hand bump; core's stays hand-set (display only). On a PR every image builds and nothing is pushed.
 3. ArgoCD syncs `core` (two-source chart Application) and `provisioner`
    (standalone plain-manifest Application). `db/migrations/` is applied by
    the `migration` image as a `PreSync` hook on `core`'s Application
@@ -805,8 +806,9 @@ provisioner's and executor's traces, when they have an endpoint, are their own.
 ### Which build is running
 
 `core` and `provisioner` report the release from their `FLEET_VERSION` env
-(`dev` without it), set in the manifests by hand since CI stopped committing
-to `main`. Images are tagged by the 12-character sha of the commit they were
+(`dev` without it). The provisioner's is baked into its image from the release
+(`X.Y.Z`, or `X.Y.Z+sha12` for an untagged default-branch build, which reads the
+last release's definitions); core's is set in its manifest by hand. Images are tagged by the 12-character sha of the commit they were
 built from; `core` and `migration` are pinned as `<sha12>@<digest>` on the
 `deploy` branch, the others in `k8s/provisioner/*.yaml`. The dashboard SPA
 is compiled into `core`'s binary, so its version is `core`'s.
