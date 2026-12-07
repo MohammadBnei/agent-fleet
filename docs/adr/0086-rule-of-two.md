@@ -708,3 +708,17 @@ and the registry credential. A prompt-injected or misbehaving session can theref
 contradicts D3 (no branch push) and D5 (CI/CD split as a precondition), which stay the intended end state.
 
 **Revisit trigger:** the first unexpected workflow run from a bot branch, or CD isolated per D5, whichever comes first.
+
+### Addendum 2026-12-07 (owner, same day): deploy branches are boundaries too
+
+- **Every deploy-driving branch is a boundary like the default branch.** Write is granted only where no unprotected
+  deploy branch exists. The `deploy` branch holds the image pins ArgoCD deploys; it is unprotected and CI pushes it
+  with the Actions job token. Protecting it is unverified, because the token might be refused.
+- **Interim state (live):** `ukubi-fleet` is back to READ on the 13 repos that have a `deploy` branch: agent-fleet,
+  dream-analyst, drop, editable-blog, has-journal, hq, mountain, pi-lab, ukubi-bridge, ukubi-game, ukubi-meet,
+  ukubi-stt, wird. It keeps WRITE on infra-bootstrap, ukubi-ci, ukubi-go, ukubi-kit, vos-monolith and wedding-2026.
+  The 13 return to write once `deploy` is protected with a whitelist that keeps CI's pin push working.
+- **`worker-ukubi-game` cannot push a branch yet:** its repo, ukubi-game, is read for now. The AGit fallback
+  (`git push origin HEAD:refs/for/<base>/<topic>`) still works for read collaborators.
+- `ukubi-fleet`'s Forgejo `max_repo_creation` is 0, which closes `POST /user/repos` through the `/api/v1/user` meta
+  path of a definition vault (the PATCH returned 200; not verified by readback).
