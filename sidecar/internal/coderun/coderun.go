@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -72,12 +73,24 @@ func Run(ctx context.Context, src string, funcs []Func, llm *LLM) (text string, 
 func run(ctx context.Context, src string, funcs []Func, llm *LLM, start time.Time) (string, string) {
 	ctx, cancel := context.WithTimeout(ctx, MaxWall)
 	defer cancel()
+	// One child at a time per sidecar: caps do not multiply. A second run
+	// waits for the first up to its own wall time.
+	select {
+	case slot <- struct{}{}:
+		defer func() { <-slot }()
+	case <-ctx.Done():
+		return "error: busy: another run_code is still running in this session\n", "busy"
+	}
+	memCap, err := childCap(cgroupDir)
+	if err != nil {
+		return "error: " + err.Error() + "\n", "error"
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		return "error: " + err.Error() + "\n", "error"
 	}
-	cmd := exec.CommandContext(ctx, exe, ChildArg) // SIGKILL at the wall-time limit
-	cmd.Env = childEnv()
+	cmd := exec.CommandContext(ctx, exe, ChildArg, strconv.FormatInt(memCap, 10)) // SIGKILL at the wall-time limit
+	cmd.Env = childEnv(memCap)
 	cmd.WaitDelay = time.Second
 	var stderr tail
 	cmd.Stderr = &stderr
@@ -144,7 +157,11 @@ func run(ctx context.Context, src string, funcs []Func, llm *LLM, start time.Tim
 	var b strings.Builder
 	outcome := "ok"
 	if finished {
-		b.WriteString(done.Out)
+		out := done.Out
+		if lim := MaxOutput + maxResult + 256; len(out) > lim { // the child caps it; a child is not trusted to
+			out = out[:lim] + "\n[output truncated]\n"
+		}
+		b.WriteString(out)
 	}
 	steps := done.Steps
 	fmt.Fprintf(&b, "[run: %s, %d steps, %d inner calls, %d llm calls, %d llm tokens; calls: %s]\n",
@@ -164,7 +181,7 @@ func run(ctx context.Context, src string, funcs []Func, llm *LLM, start time.Tim
 		if detail == "" {
 			detail = fmt.Sprintf("child exited: %v; %s", waitErr, strings.TrimSpace(stderr.String()))
 		}
-		fmt.Fprintf(&b, "error: memory limit (the script was stopped by its %d MB cap): %.300s\n", ChildMemLimit>>20, detail)
+		fmt.Fprintf(&b, "error: memory limit (the script was stopped by its %d MB cap): %.300s\n", memCap>>20, detail)
 	}
 	return b.String(), outcome
 }
@@ -247,10 +264,13 @@ func callLLM(ctx context.Context, l *LLM, m msg, calls, toks *int, trace *[]stri
 }
 
 // childEnv is all the child gets: no secrets, no gateway key, no proxy. The Go
-// runtime settings keep its heap under the rlimit (see ChildMemLimit).
-func childEnv() []string {
-	return []string{"GOMEMLIMIT=160MiB", "GOGC=50", "GOMAXPROCS=2"}
+// runtime settings keep its heap under the rlimit: GOMEMLIMIT is 60% of it.
+func childEnv(memCap int64) []string {
+	return []string{"GOMEMLIMIT=" + strconv.FormatInt(memCap*6/10, 10), "GOGC=50", "GOMAXPROCS=2"}
 }
+
+// slot serialises runs: one child at a time.
+var slot = make(chan struct{}, 1)
 
 // tail keeps the last 512 bytes written to it.
 type tail struct{ b []byte }
