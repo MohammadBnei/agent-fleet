@@ -50,16 +50,16 @@ correctness.
 - A cheap model reads `prompt` plus `data` (any Starlark value, sent as JSON) and returns text. Data stays in the
   script's variables; only what the script prints reaches the session's context.
 - It goes through the sidecar's existing gateway route and key (ADR-0088). A session with no gateway key has no
-  `llm_query`. Its model is the definition's `codeMode.llmModel`, else `deepseek-v4-1-flash`.
+  `llm_query`. Its model is `deepseek-v4-1-flash` in v1 (a per-definition field needs a spec change; later).
 - Depth 1: the sub-model cannot run code. Per run: at most 10 calls and 20k output tokens.
 
 ### 4. Limits and records
 
 - Per run: 5M Starlark steps, 60 s wall time, 50 inner calls, 8 KB printed output (capped per write).
-- The transcript records each run as the tool call it is, with its inner calls listed by name, so the console shows
-  what the script touched.
+- The transcript records each run as the tool call it is; its result ends with a counters line naming every inner
+  call, so the console shows what the script touched.
 - Metrics: `sidecar_code_runs_total{outcome}`, `sidecar_code_inner_calls_total{tool}`,
-  `sidecar_code_llm_tokens_total`.
+  `sidecar_code_llm_tokens_total`, served at the sidecar health port's `/metrics` (not yet scraped).
 
 ### 5. Grown by measurement
 
