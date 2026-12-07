@@ -33,8 +33,7 @@ spec:
   lifecycle: { allow: [single-shot] }
   tools:
     allow: [Read, Edit, Write, Glob, Grep, TodoWrite, "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)",
-            "Bash(git checkout -b:*)", "Bash(git add:*)", "Bash(git commit:*)", "Bash(git push:*)", "Bash(tea pulls create:*)",
-            "Bash(tea pulls list:*)"]
+            "Bash(git checkout -b:*)", "Bash(git add:*)", "Bash(git commit:*)", "Bash(git push:*)", "Bash(tea:*)"]
     deny: ["Edit(.git/**)", "Write(.git/**)", "Edit(.claude/**)", "Write(.claude/**)"]
   sidecarTools: [AskUserQuestion]
   systemPrompt:
