@@ -311,9 +311,8 @@ type ClientSpec struct {
 	// (docs/adr/0070 §1). Unset is DefaultMaxParked.
 	MaxParked *int `yaml:"maxParked,omitempty" json:"maxParked,omitempty"`
 	// Answers "none" stops this client from answering the gates on the runs it
-	// owns (RespondToPermission, AnswerQuestion, ApprovePlan, AnswerDecision,
-	// SetConfig), so they reach the owner (docs/adr/0089 §2). Empty keeps the
-	// default: a client answers its own runs.
+	// owns (the calls in agentsvc's answerCalls), so they reach the owner
+	// (docs/adr/0089 §2). Empty keeps the default: a client answers its own runs.
 	Answers string `yaml:"answers,omitempty" json:"answers,omitempty"`
 }
 
