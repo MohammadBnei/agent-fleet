@@ -1,26 +1,26 @@
 // Package coderun runs one Starlark script for the run_code tool (ADR-0090).
-// The interpreter is a library: no files, no load(), no network of its own.
-// A script reaches the world only through the Funcs it is handed and llm_query.
+//
+// The script runs in a child process: the sidecar re-executes itself with the
+// hidden argument ChildArg, under an rlimit and with an empty environment. The
+// child holds no credential and has no network path; every inner tool call and
+// every llm_query is a request over a pipe that THIS process (the parent)
+// carries out with the real handlers, grants and gateway key. The parent also
+// enforces the call and llm budgets, and kills the child at the wall-time limit.
 package coderun
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"math/big"
 	"net/http"
 	"os"
-	"runtime"
-	"sort"
+	"os/exec"
 	"strings"
-	"sync"
 	"time"
-
-	"go.starlark.net/starlark"
-	"go.starlark.net/syntax"
 )
 
 // Limits per run (ADR-0090 §4, §3).
@@ -31,8 +31,8 @@ const (
 	MaxInnerCalls = 50
 	MaxLLMCalls   = 10
 	MaxLLMInput   = 200 << 10 // bytes of prompt plus data JSON per llm_query
-	MaxHeap       = 128 << 20 // live heap, process-wide, before every run is cancelled (sidecar limit: 512Mi, 256Mi Guaranteed)
 	MaxLLMTokens  = 20_000    // output tokens summed over llm_query calls in one run
+	MaxMsg        = 4 << 20   // bytes of one pipe message, either way
 	maxResult     = 6000      // bytes of the encoded result shown back
 )
 
@@ -60,374 +60,206 @@ func (l *LLM) Available() bool {
 	return err == nil && strings.TrimSpace(string(b)) != ""
 }
 
-type run struct {
-	out       bytes.Buffer
-	inner     int
-	llmCalls  int
-	llmTokens int
-	trace     []string
+// Run executes src in a child process and returns what goes back to the
+// model. A nil or unavailable llm leaves llm_query undefined.
+func Run(ctx context.Context, src string, funcs []Func, llm *LLM) (text string, isErr bool) {
+	start := time.Now()
+	text, outcome := run(ctx, src, funcs, llm, start)
+	runs.inc(outcome)
+	return text, outcome != "ok"
 }
 
-// Run executes src and returns what goes back to the model. A nil or
-// unavailable llm leaves llm_query undefined.
-func Run(ctx context.Context, src string, funcs []Func, llm *LLM) (text string, isErr bool) {
-	r := &run{}
+func run(ctx context.Context, src string, funcs []Func, llm *LLM, start time.Time) (string, string) {
 	ctx, cancel := context.WithTimeout(ctx, MaxWall)
 	defer cancel()
-	th := &starlark.Thread{Name: "run_code", Print: func(_ *starlark.Thread, msg string) { r.write(msg + "\n") }}
-	th.SetMaxExecutionSteps(MaxSteps)
-	defer watch(th)()
-	go func() { <-ctx.Done(); th.Cancel("wall-time limit") }()
+	exe, err := os.Executable()
+	if err != nil {
+		return "error: " + err.Error() + "\n", "error"
+	}
+	cmd := exec.CommandContext(ctx, exe, ChildArg) // SIGKILL at the wall-time limit
+	cmd.Env = childEnv()
+	cmd.WaitDelay = time.Second
+	var stderr tail
+	cmd.Stderr = &stderr
+	in, _ := cmd.StdinPipe()
+	outPipe, _ := cmd.StdoutPipe()
+	if err := cmd.Start(); err != nil {
+		return "error: " + err.Error() + "\n", "error"
+	}
+	rd := bufio.NewReaderSize(outPipe, 64<<10)
 
-	env := starlark.StringDict{"json_encode": starlark.NewBuiltin("json_encode", jsonEncode)}
+	byName := map[string]Func{}
+	names := make([]string, 0, len(funcs))
 	for _, f := range funcs {
-		env[f.Name] = r.innerBuiltin(ctx, f)
+		byName[f.Name] = f
+		names = append(names, f.Name)
 	}
-	if llm.Available() {
-		env["llm_query"] = r.llmBuiltin(ctx, llm)
+	var (
+		inner, llmCalls, llmToks int
+		trace                    []string
+		done                     msg
+		finished                 bool
+		fail                     string // why the parent gave up on the child
+	)
+	send := func(m msg) bool {
+		if err := writeMsg(in, m); err != nil {
+			fail = err.Error()
+			return false
+		}
+		return true
 	}
-
-	start := time.Now()
-	opts := &syntax.FileOptions{While: true, TopLevelControl: true, Set: true, GlobalReassign: true, Recursion: true}
-	for k, v := range guardBuiltins() {
-		env[k] = v
-	}
-	var globals starlark.StringDict
-	f, err := opts.Parse("run_code.star", src, 0)
-	if err == nil {
-		err = guardFile(f)
-	}
-	if err == nil {
-		var prog *starlark.Program
-		if prog, err = starlark.FileProgram(f, env.Has); err == nil {
-			globals, err = prog.Init(th, env)
+	if send(msg{T: "init", Src: src, Funcs: names, LLM: llm.Available()}) {
+		for {
+			var m msg
+			if err := readMsg(rd, &m); err != nil {
+				if errors.Is(err, errTooBig) {
+					fail = fmt.Sprintf("the script's message exceeded the %d byte limit", MaxMsg)
+				}
+				break
+			}
+			if m.T == "done" {
+				done, finished = m, true
+				break
+			}
+			var reply msg
+			switch m.T {
+			case "call":
+				reply = callTool(ctx, byName, m, &inner, &trace)
+			case "llm":
+				reply = callLLM(ctx, llm, m, &llmCalls, &llmToks, &trace)
+			default:
+				reply = msg{T: "reply", Err: "unknown request"}
+			}
+			if !send(reply) {
+				break
+			}
 		}
 	}
+	_ = in.Close()
+	if !finished {
+		_ = cmd.Process.Kill()
+	}
+	waitErr := cmd.Wait()
 
 	var b strings.Builder
-	b.WriteString(r.out.String())
-	if res, ok := globals["result"]; ok {
-		jv, jerr := toJSON(res)
-		j, _ := json.Marshal(jv)
-		if jerr != nil {
-			err = errors.Join(err, fmt.Errorf("result: %w", jerr))
-			j = nil
-		}
-		if len(j) > maxResult {
-			j = append(j[:maxResult:maxResult], "...[truncated]"...)
-		}
-		fmt.Fprintf(&b, "result = %s\n", j)
-	}
-	fmt.Fprintf(&b, "[run: %s, %d steps, %d inner calls, %d llm calls, %d llm tokens; calls: %s]\n",
-		time.Since(start).Round(time.Millisecond), th.ExecutionSteps(), r.inner, r.llmCalls, r.llmTokens, strings.Join(r.trace, ", "))
 	outcome := "ok"
-	if err != nil {
+	if finished {
+		b.WriteString(done.Out)
+	}
+	steps := done.Steps
+	fmt.Fprintf(&b, "[run: %s, %d steps, %d inner calls, %d llm calls, %d llm tokens; calls: %s]\n",
+		time.Since(start).Round(time.Millisecond), steps, inner, llmCalls, llmToks, strings.Join(trace, ", "))
+	switch {
+	case finished && done.Err == "":
+	case finished:
 		outcome = "error"
-		var ee *starlark.EvalError
-		if errors.As(err, &ee) {
-			fmt.Fprintf(&b, "error: %s\n", ee.Backtrace())
-		} else {
-			fmt.Fprintf(&b, "error: %v\n", err)
+		b.WriteString("error: " + done.Err + "\n")
+	case ctx.Err() != nil:
+		outcome = "timeout"
+		b.WriteString("error: wall-time limit\n")
+	default:
+		// The child ended without a verdict: killed by its rlimit or crashed.
+		outcome = "memory"
+		detail := fail
+		if detail == "" {
+			detail = fmt.Sprintf("child exited: %v; %s", waitErr, strings.TrimSpace(stderr.String()))
 		}
-		if ctx.Err() != nil {
-			outcome = "timeout"
-		} else if strings.Contains(err.Error(), "memory limit") {
-			outcome = "memory"
-		}
+		fmt.Fprintf(&b, "error: memory limit (the script was stopped by its %d MB cap): %.300s\n", ChildMemLimit>>20, detail)
 	}
-	runs.inc(outcome)
-	return b.String(), err != nil
+	return b.String(), outcome
 }
 
-// One watchdog serves the whole sidecar while any run is active: if the live
-// heap passes MaxHeap it cancels every active run with "memory limit". Starlark
-// has no allocation hook, so this polls; it is the second line behind the
-// per-operation cap in guard.go, and the container limit is the last.
-var (
-	wdMu     sync.Mutex
-	wdActive = map[*starlark.Thread]struct{}{}
-)
-
-// watch registers th and returns its unregister.
-func watch(th *starlark.Thread) (done func()) {
-	wdMu.Lock()
-	defer wdMu.Unlock()
-	wdActive[th] = struct{}{}
-	if len(wdActive) == 1 {
-		go watchdog()
+func callTool(ctx context.Context, byName map[string]Func, m msg, inner *int, trace *[]string) msg {
+	f, ok := byName[m.Name]
+	if !ok {
+		return msg{T: "reply", Err: "no such function"}
 	}
-	return func() {
-		wdMu.Lock()
-		defer wdMu.Unlock()
-		delete(wdActive, th)
+	if *inner++; *inner > MaxInnerCalls {
+		return msg{T: "reply", Err: fmt.Sprintf("inner call budget (%d) spent", MaxInnerCalls)}
 	}
-}
-
-func watchdog() {
-	tick := time.NewTicker(20 * time.Millisecond)
-	defer tick.Stop()
-	for range tick.C {
-		wdMu.Lock()
-		if len(wdActive) == 0 {
-			wdMu.Unlock()
-			return
-		}
-		wdMu.Unlock()
-		var ms runtime.MemStats
-		runtime.ReadMemStats(&ms)
-		if ms.HeapAlloc <= MaxHeap {
-			continue
-		}
-		runtime.GC() // HeapAlloc counts garbage not yet swept
-		runtime.ReadMemStats(&ms)
-		if ms.HeapAlloc <= MaxHeap {
-			continue
-		}
-		wdMu.Lock()
-		for th := range wdActive {
-			th.Cancel("memory limit")
-		}
-		wdMu.Unlock()
-	}
-}
-
-// write appends one print, capped per write so a single huge print cannot
-// overshoot the output budget.
-func (r *run) write(s string) {
-	room := MaxOutput - r.out.Len()
-	if room <= 0 {
-		return
-	}
-	if len(s) > room {
-		s = s[:room-1] + "\n"
-		r.out.WriteString(s)
-		r.out.WriteString("[output truncated]\n")
-		return
-	}
-	r.out.WriteString(s)
-}
-
-func (r *run) innerBuiltin(ctx context.Context, f Func) *starlark.Builtin {
-	return starlark.NewBuiltin(f.Name, func(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kw []starlark.Tuple) (starlark.Value, error) {
-		if len(args) > 0 {
-			return nil, fmt.Errorf("%s: keyword arguments only", f.Name)
-		}
-		if r.inner++; r.inner > MaxInnerCalls {
-			return nil, fmt.Errorf("inner call budget (%d) spent", MaxInnerCalls)
-		}
-		m := map[string]any{}
-		for _, kv := range kw {
-			jv, err := toJSON(kv[1])
-			if err != nil {
-				return nil, fmt.Errorf("%s: %w", f.Name, err)
-			}
-			m[string(kv[0].(starlark.String))] = jv
-		}
-		r.trace = append(r.trace, f.Name)
-		innerCalls.inc(f.Name)
-		text, err := f.Call(ctx, m)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", f.Name, err)
-		}
-		dec := json.NewDecoder(strings.NewReader(text))
-		dec.UseNumber()
-		var v any
-		if dec.Decode(&v) == nil && !dec.More() {
-			return toStar(v), nil
-		}
-		return starlark.String(text), nil
-	})
-}
-
-func (r *run) llmBuiltin(ctx context.Context, l *LLM) *starlark.Builtin {
-	return starlark.NewBuiltin("llm_query", func(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kw []starlark.Tuple) (starlark.Value, error) {
-		var prompt string
-		var data starlark.Value = starlark.None
-		maxTok := 800
-		if err := starlark.UnpackArgs("llm_query", args, kw, "prompt", &prompt, "data?", &data, "max_tokens?", &maxTok); err != nil {
-			return nil, err
-		}
-		if maxTok < 1 {
-			maxTok = 1
-		}
-		if r.llmCalls >= MaxLLMCalls {
-			return nil, fmt.Errorf("llm_query budget (%d calls) spent", MaxLLMCalls)
-		}
-		if r.llmTokens+maxTok > MaxLLMTokens {
-			return nil, fmt.Errorf("llm_query token budget (%d) spent", MaxLLMTokens)
-		}
-		content := prompt
-		if data != starlark.None {
-			jv, err := toJSON(data)
-			if err != nil {
-				return nil, fmt.Errorf("llm_query: data: %w", err)
-			}
-			j, _ := json.Marshal(jv)
-			content += "\n\n<data>\n" + string(j) + "\n</data>"
-		}
-		if len(content) > MaxLLMInput {
-			return nil, fmt.Errorf("llm_query: prompt plus data is %d bytes, over the %d byte limit; slice the data first", len(content), MaxLLMInput)
-		}
-		r.llmCalls++
-		r.trace = append(r.trace, fmt.Sprintf("llm_query(%d chars)", len(content)))
-		body, _ := json.Marshal(map[string]any{"model": l.Model, "max_tokens": maxTok,
-			"messages": []any{map[string]any{"role": "user", "content": content}}})
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(l.BaseURL, "/")+"/v1/messages", bytes.NewReader(body))
-		if err != nil {
-			return nil, err
-		}
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("anthropic-version", "2023-06-01")
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			return nil, fmt.Errorf("llm_query: %w", err)
-		}
-		defer func() { _ = resp.Body.Close() }()
-		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-		if resp.StatusCode/100 != 2 {
-			return nil, fmt.Errorf("llm_query: HTTP %d: %.200s", resp.StatusCode, raw)
-		}
-		var out struct {
-			Content []struct{ Type, Text string }
-			Usage   struct {
-				OutputTokens int `json:"output_tokens"`
-			}
-		}
-		if err := json.Unmarshal(raw, &out); err != nil {
-			return nil, fmt.Errorf("llm_query: %w", err)
-		}
-		r.llmTokens += out.Usage.OutputTokens
-		llmTokens.add(out.Usage.OutputTokens)
-		var sb strings.Builder
-		for _, c := range out.Content {
-			if c.Type == "text" {
-				sb.WriteString(c.Text)
-			}
-		}
-		return starlark.String(sb.String()), nil
-	})
-}
-
-func jsonEncode(_ *starlark.Thread, _ *starlark.Builtin, args starlark.Tuple, _ []starlark.Tuple) (starlark.Value, error) {
-	if len(args) != 1 {
-		return nil, errors.New("json_encode takes one value")
-	}
-	jv, err := toJSON(args[0])
+	*trace = append(*trace, f.Name)
+	innerCalls.inc(f.Name)
+	text, err := f.Call(ctx, m.Args)
 	if err != nil {
-		return nil, fmt.Errorf("json_encode: %w", err)
+		return msg{T: "reply", Err: err.Error()}
 	}
-	b, _ := json.Marshal(jv)
-	return starlark.String(b), nil
+	if len(text) > MaxMsg/2 { // JSON escaping can double it
+		return msg{T: "reply", Err: fmt.Sprintf("result is %d bytes, over the %d byte limit; narrow the call", len(text), MaxMsg/2)}
+	}
+	return msg{T: "reply", Text: text}
 }
 
-// toStar converts decoded JSON into Starlark values.
-func toStar(v any) starlark.Value {
-	switch x := v.(type) {
-	case nil:
-		return starlark.None
-	case bool:
-		return starlark.Bool(x)
-	case json.Number:
-		if i, ok := new(big.Int).SetString(x.String(), 10); ok {
-			return starlark.MakeBigInt(i)
-		}
-		f, _ := x.Float64()
-		return starlark.Float(f)
-	case float64:
-		if x == float64(int64(x)) {
-			return starlark.MakeInt64(int64(x))
-		}
-		return starlark.Float(x)
-	case string:
-		return starlark.String(x)
-	case []any:
-		l := make([]starlark.Value, len(x))
-		for i, e := range x {
-			l[i] = toStar(e)
-		}
-		return starlark.NewList(l)
-	case map[string]any:
-		keys := make([]string, 0, len(x))
-		for k := range x {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		d := starlark.NewDict(len(x))
-		for _, k := range keys {
-			_ = d.SetKey(starlark.String(k), toStar(x[k]))
-		}
-		return d
+func callLLM(ctx context.Context, l *LLM, m msg, calls, toks *int, trace *[]string) msg {
+	if !l.Available() {
+		return msg{T: "reply", Err: "llm_query is not available"}
 	}
-	return starlark.String(fmt.Sprint(v))
+	maxTok := max(m.Max, 1)
+	if *calls >= MaxLLMCalls {
+		return msg{T: "reply", Err: fmt.Sprintf("llm_query budget (%d calls) spent", MaxLLMCalls)}
+	}
+	if *toks+maxTok > MaxLLMTokens {
+		return msg{T: "reply", Err: fmt.Sprintf("llm_query token budget (%d) spent", MaxLLMTokens)}
+	}
+	if len(m.Text) > MaxLLMInput {
+		return msg{T: "reply", Err: fmt.Sprintf("llm_query: prompt plus data is %d bytes, over the %d byte limit; slice the data first", len(m.Text), MaxLLMInput)}
+	}
+	*calls++
+	*trace = append(*trace, fmt.Sprintf("llm_query(%d chars)", len(m.Text)))
+	body, _ := json.Marshal(map[string]any{"model": l.Model, "max_tokens": maxTok,
+		"messages": []any{map[string]any{"role": "user", "content": m.Text}}})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(l.BaseURL, "/")+"/v1/messages", bytes.NewReader(body))
+	if err != nil {
+		return msg{T: "reply", Err: err.Error()}
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("anthropic-version", "2023-06-01")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return msg{T: "reply", Err: "llm_query: " + err.Error()}
+	}
+	defer func() { _ = resp.Body.Close() }()
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if resp.StatusCode/100 != 2 {
+		return msg{T: "reply", Err: fmt.Sprintf("llm_query: HTTP %d: %.200s", resp.StatusCode, raw)}
+	}
+	var out struct {
+		Content []struct{ Type, Text string }
+		Usage   struct {
+			OutputTokens int `json:"output_tokens"`
+		}
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return msg{T: "reply", Err: "llm_query: " + err.Error()}
+	}
+	*toks += out.Usage.OutputTokens
+	llmTokens.add(out.Usage.OutputTokens)
+	var sb strings.Builder
+	for _, c := range out.Content {
+		if c.Type == "text" {
+			sb.WriteString(c.Text)
+		}
+	}
+	text := sb.String()
+	if len(text) > MaxMsg/2 {
+		text = text[:MaxMsg/2]
+	}
+	return msg{T: "reply", Text: text}
 }
 
-// maxDepth bounds toJSON's recursion; a cycle is refused by name before it.
-const maxDepth = 100
-
-// toJSON converts a Starlark value to JSON-shaped Go values. A cyclic or
-// too deeply nested value is an error: an unguarded recursion would be a Go
-// stack overflow, which kills the whole sidecar.
-func toJSON(v starlark.Value) (any, error) {
-	return (&encoder{seen: map[starlark.Value]bool{}}).enc(v, 0)
+// childEnv is all the child gets: no secrets, no gateway key, no proxy. The Go
+// runtime settings keep its heap under the rlimit (see ChildMemLimit).
+func childEnv() []string {
+	return []string{"GOMEMLIMIT=160MiB", "GOGC=50", "GOMAXPROCS=2"}
 }
 
-type encoder struct{ seen map[starlark.Value]bool } // containers on the current path
+// tail keeps the last 512 bytes written to it.
+type tail struct{ b []byte }
 
-func (e *encoder) enc(v starlark.Value, depth int) (any, error) {
-	if depth > maxDepth {
-		return nil, fmt.Errorf("value nested deeper than %d", maxDepth)
+func (t *tail) Write(p []byte) (int, error) {
+	t.b = append(t.b, p...)
+	if len(t.b) > 512 {
+		t.b = t.b[len(t.b)-512:]
 	}
-	switch x := v.(type) {
-	case starlark.NoneType:
-		return nil, nil
-	case starlark.Bool:
-		return bool(x), nil
-	case starlark.Int:
-		if i, ok := x.Int64(); ok {
-			return i, nil
-		}
-		return x.String(), nil
-	case starlark.Float:
-		return float64(x), nil
-	case starlark.String:
-		return string(x), nil
-	case *starlark.List, *starlark.Dict:
-		if e.seen[v] {
-			return nil, errors.New("cyclic value cannot be encoded")
-		}
-		e.seen[v] = true
-		defer delete(e.seen, v)
-		if l, ok := x.(*starlark.List); ok {
-			out := make([]any, l.Len())
-			for i := range out {
-				var err error
-				if out[i], err = e.enc(l.Index(i), depth+1); err != nil {
-					return nil, err
-				}
-			}
-			return out, nil
-		}
-		m := map[string]any{}
-		for _, kv := range x.(*starlark.Dict).Items() {
-			k, ok := starlark.AsString(kv[0])
-			if !ok {
-				k = kv[0].String()
-			}
-			var err error
-			if m[k], err = e.enc(kv[1], depth+1); err != nil {
-				return nil, err
-			}
-		}
-		return m, nil
-	case starlark.Tuple:
-		out := make([]any, len(x))
-		for i, el := range x {
-			var err error
-			if out[i], err = e.enc(el, depth+1); err != nil {
-				return nil, err
-			}
-		}
-		return out, nil
-	}
-	return v.String(), nil
+	return len(p), nil
 }
+func (t *tail) String() string { return string(t.b) }

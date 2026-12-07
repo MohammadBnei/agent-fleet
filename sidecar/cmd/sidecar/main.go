@@ -26,6 +26,7 @@ import (
 )
 
 func main() {
+	coderun.MaybeChild() // run_code re-executes this binary as its sandboxed child (ADR-0090)
 	// The environment is read here and nowhere else (internal/config). Its
 	// refusals are held until their old places below: the log level comes
 	// first, so the first refusal is already logged as configured, and

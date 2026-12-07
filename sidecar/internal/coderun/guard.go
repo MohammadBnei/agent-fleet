@@ -49,10 +49,14 @@ func guardBuiltins() starlark.StringDict {
 			}
 			if l, ok := x.(*starlark.List); ok {
 				if it, ok := y.(starlark.Iterable); ok { // list += iterable extends x in place
+					var items []starlark.Value // taken first: l += l must double, not loop
 					iter := it.Iterate()
-					defer iter.Done()
 					var v starlark.Value
 					for iter.Next(&v) {
+						items = append(items, v)
+					}
+					iter.Done()
+					for _, v := range items {
 						if err := l.Append(v); err != nil {
 							return nil, err
 						}
