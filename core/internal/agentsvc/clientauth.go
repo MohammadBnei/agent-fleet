@@ -13,8 +13,8 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
-	"github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1/agentfleetv1connect"
 	"github.com/MohammadBnei/agent-fleet/core/internal/errkeys"
+	"github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1/agentfleetv1connect"
 )
 
 // minTokenBytes: a shorter token disables its client (docs/adr/0066 §3).
@@ -48,34 +48,24 @@ var answerCalls = []string{
 	agentfleetv1connect.AgentServiceSetConfigProcedure,
 }
 
-// noAnswers reports whether the named client's file sets answers: none.
-func (c *clientAuth) noAnswers(name string) bool {
-	for _, cl := range c.clients() {
-		if cl.Name == name {
-			return cl.Spec.Answers == definitions.AnswersNone
-		}
-	}
-	return false
-}
-
-// match returns the client the bearer names, or "".
-func (c *clientAuth) match(h http.Header) string {
+// match returns the client the bearer names; ok is false when none does.
+func (c *clientAuth) match(h http.Header) (client definitions.Client, ok bool) {
 	bearer, ok := strings.CutPrefix(h.Get("Authorization"), "Bearer ")
 	if !ok || bearer == "" {
-		return ""
+		return definitions.Client{}, false
 	}
-	matched := ""
+	var matched definitions.Client
 	for _, cl := range c.clients() {
 		if cl.Spec.TokenRef == "" {
 			continue // in-process only
 		}
 		for _, tok := range c.tokens(cl) {
-			if subtle.ConstantTimeCompare([]byte(bearer), []byte(tok)) == 1 && matched == "" {
-				matched = cl.Name
+			if subtle.ConstantTimeCompare([]byte(bearer), []byte(tok)) == 1 && matched.Name == "" {
+				matched = cl
 			}
 		}
 	}
-	return matched
+	return matched, matched.Name != ""
 }
 
 func (c *clientAuth) tokens(cl definitions.Client) []string {
@@ -94,8 +84,9 @@ func (c *clientAuth) tokens(cl definitions.Client) []string {
 }
 
 func (c *clientAuth) principal(ctx context.Context, procedure string, h http.Header) (context.Context, error) {
-	name := c.match(h)
-	if name == "" {
+	cl, ok := c.match(h)
+	name := cl.Name
+	if !ok {
 		return nil, errkeys.Connect(connect.CodeUnauthenticated, errkeys.KeyInternal, errBadToken)
 	}
 	p := Principal{Client: name}
@@ -103,7 +94,7 @@ func (c *clientAuth) principal(ctx context.Context, procedure string, h http.Hea
 		slog.WarnContext(ctx, "agentsvc: refused client call", "client", name, "procedure", procedure)
 		return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("not available to clients"))
 	}
-	if slices.Contains(answerCalls, procedure) && c.noAnswers(name) {
+	if slices.Contains(answerCalls, procedure) && cl.Spec.Answers == definitions.AnswersNone {
 		slog.WarnContext(ctx, "agentsvc: refused answer from a client with answers: none", "client", name, "procedure", procedure)
 		return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("this client may not answer gates"))
 	}

@@ -39,8 +39,8 @@ func TestClientAuth_Match(t *testing.T) {
 		{tokA, ""},
 		{"Bearer " + tokA + "x", ""},
 	} {
-		if got := c.match(h(tc.auth)); got != tc.want {
-			t.Errorf("match(%q) = %q, want %q", tc.auth, got, tc.want)
+		if got, _ := c.match(h(tc.auth)); got.Name != tc.want {
+			t.Errorf("match(%q) = %q, want %q", tc.auth, got.Name, tc.want)
 		}
 	}
 }
@@ -61,7 +61,14 @@ func TestClientAuth_AnswersNone(t *testing.T) {
 		_, err := c.principal(t.Context(), proc, http.Header{"Authorization": {"Bearer " + tok}})
 		return err
 	}
-	for _, proc := range answerCalls {
+	// Named here, not read from answerCalls, so dropping one from the code fails the test.
+	for _, proc := range []string{
+		agentfleetv1connect.AgentServiceRespondToPermissionProcedure,
+		agentfleetv1connect.AgentServiceAnswerQuestionProcedure,
+		agentfleetv1connect.AgentServiceApprovePlanProcedure,
+		agentfleetv1connect.AgentServiceAnswerDecisionProcedure,
+		agentfleetv1connect.AgentServiceSetConfigProcedure,
+	} {
 		if call(tokF, proc) == nil {
 			t.Errorf("foreman %s: allowed, want refused", proc)
 		}
