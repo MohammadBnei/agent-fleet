@@ -32,6 +32,19 @@ jobs:
     permissions:
       contents: read
 
+  # The foreman (docs/adr/0089): its image is built only on main, so the bridge's self-test and the entrypoint's
+  # syntax are checked here too (the image build repeats the self-test).
+  foreman-check:
+    runs-on: k8s-ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: fleet MCP bridge self-test
+        run: python3 foreman/fleet_mcp.py --selftest
+      - name: entrypoint syntax
+        run: sh -n foreman/entrypoint.sh
+      - name: every village has a SOUL.md
+        run: ls foremen/*/SOUL.md
+
   # `bun run test`, not bare `bun test`: the script adds --isolate.
   # session.test.ts mock.module()s ./sidecarClient.js, which is
   # process-global and survives mock.restore().

@@ -38,7 +38,8 @@ spec:
     - ports:
       - {port: "53", protocol: UDP}
       - {port: "53", protocol: TCP}
+      # Any name may be resolved (search-domain expansion under ndots:5 must not be refused, as in every other
+      # cluster CNP); what may be reached is the toFQDNs rule above.
       rules:
         dns:
-        - matchName: agent-fleet-core.agent-fleet.svc.cluster.local
-        - matchName: api.anthropic.com
+        - matchPattern: "*"

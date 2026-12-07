@@ -5,8 +5,13 @@ model:
 # The tool allow-list (ADR-0089 §2): no terminal, code_execution, file, web, browser, skills, cronjob or delegation.
 # The key Hermes reads is platform_toolsets.<platform> (tools/toolsets.py, _get_platform_tools); the API server's
 # platform is api_server. Verified in the spike-hermes sandbox: no shell tool is offered.
+# Every platform the gateway runs gets the list: a platform with no entry falls back to Hermes's default toolset,
+# which includes the terminal. The gateway runs api_server and the cron scheduler; cli covers a `hermes` run in the
+# pod.
 platform_toolsets:
   api_server: [memory, session_search, todo, fleet]
+  cron: [memory, session_search, todo, fleet]
+  cli: [memory, session_search, todo, fleet]
 mcp_servers:
   fleet:
     command: /opt/hermes/.venv/bin/python3
