@@ -412,9 +412,26 @@ push credential)" becomes:
 - `forge` / `forge-api` services in `git.mode: pr` are valid only with `credentials.readOnly: true`;
   without it the loader refuses as before. `readOnly` with `git.mode: push` is refused (a push pod holds the
   write token). Dropping `readOnly` on a re-pin counts as a vault widening (`Widens`).
-- A read-only vault may name owner-wide read paths in addition to the one exact `<owner>/<repo>` path the
-  token is minted for: `/<owner>/*` on `forge` and `/repos/<owner>/*` on `forge-api` (`/api/v1` prefix added
-  on Forgejo). The definition names them explicitly; the provisioner re-checks and accepts them only when
-  the spec is `ReadOnly`, so a write vault can never carry one. Write services stay scoped to one repo.
+- **Raw reads cover non-prose paths only** (rule of two, ADR-0086: an agent that holds private reads and effects
+  must never read an outsider's prose). A `credentials.readOnly` vault takes only `/<owner>/<repo>.git/*` on
+  `forge` and `/repos/<owner>/<repo>/{actions,statuses,git/refs}/*` on `forge-api` (the `/api/v1` prefix is added
+  on Forgejo): git, CI runs, tasks, jobs and logs, commit statuses and refs. Never a bare repo glob, which would
+  also serve pulls, issues, comments and the web UI (on Forgejo the git and API hosts are one). The vault matches
+  by path prefix with no mid-path glob, so each repo is listed explicitly, many allowed. The loader enforces the
+  forms (a test refuses a read-only path to pulls, issues, comments, commits and the bare glob); the provisioner
+  re-checks that a narrow form is accepted only in a `ReadOnly` spec. It still accepts the exact `<owner>/<repo>/*`
+  glob in a read-only spec, as `git.mode: none` reviewers use it. Write services stay scoped to one repo.
+  `GitHubRepo` returns "" for a vault that names several repos, so a read-only vault binds no `repos.url`.
+- **Prose goes through author-filtered tools.** `forge_list(repo, kind, state)`, `forge_read(repo, kind, number)`
+  and `forge_comment(repo, number, body)` (sidecar, then `CoreService.ForgeList/ForgeRead/ForgeComment`, tagged
+  B, B and C, granted by `sidecarTools`, then `ProvisionerService.ListForgeItems/ReadForgeItem/CommentForgeItem`).
+  The filter runs in the provisioner's Forgejo client, below every caller. Trusted authors are
+  `FORGEJO_TRUSTED_LOGINS` plus `ukubi-fleet` and `ukubi-review` (`forgejo.Client.IsTrusted`, the one place that
+  list is named). A title, body or comment by anyone else is returned as `[withheld: author <login>]`; the
+  number, author, state and labels are always shown. `forge_comment` is refused unless the item's author is
+  trusted. Repos are the fleet's repos only (the bot's collaborator list under `FORGEJO_OWNERS`). Only Forgejo
+  implements it; the GitHub App answers FailedPrecondition. Inline PR review comments are not served.
 - The read token's scope is `read:repository`. Issue reads may need `read:issue`; check on first use.
-
+- Residual: CI run titles (`display_title`, a PR's title or a commit message) and job logs are prose from whoever
+  triggered the run. Forgejo runs fork-PR workflows only after approval, so an outsider's text reaches them only
+  if the owner approved the run. Accepted on the owner's call (2026-12-08).
