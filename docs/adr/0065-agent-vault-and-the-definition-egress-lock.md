@@ -397,3 +397,39 @@ needs a `github.com` service; all of a definition's GitHub paths name one
   `vault_token_applied`; `ReconcileVaultsResponse` has `prune_error`. Additions only (`buf breaking` clean). No migration.
 - The provisioner's Role gains `configmaps` create, and get/update on
   `agent-vault-ca` only (the CA).
+
+## Amendment 2026-12-08: a standing agent reads the forge through typed, author-filtered tools
+
+The central ops agent (`ops-lead`) must read Forgejo (CI, pull requests, issues). The rule that a pr-mode definition
+holds no forge credential **stays**. A read-only vault was tried and dropped: the vault matches by path prefix on the
+uncleaned path while Forgejo cleans dot-segments, so `.../actions/../pulls/5` sent with `--path-as-is` would carry the
+read token to outsider prose, and a `.git` prefix also reaches `refs/pull/N/head` (a fork's commits). No path rule can
+close that, so there is no raw forge access at all. Rule of two (ADR-0086): an agent that holds private reads and
+effects never reads an outsider's prose.
+
+- Four tools, sidecar to `CoreService.ForgeList/ForgeRead/ForgeCI/ForgeComment` to `ProvisionerService.ListForgeItems/
+  ReadForgeItem/ReadForgeCI/CommentForgeItem` to the Forgejo client. `forge_list`, `forge_read` and `forge_ci` are
+  tagged B (script reads), `forge_comment` C (an effect). Granted through `sidecarTools`, standing definitions only.
+  The provisioner uses its read token for reads, its write token for the comment, and builds every URL itself from
+  validated names (`[A-Za-z0-9_.-]`, never only dots) and integers; `kind` is an enum and `ref` one slashless segment.
+  A caller's string is never a path.
+- **Trusted authors**: `FORGEJO_TRUSTED_LOGINS` plus `ukubi-fleet` and `ukubi-review` (`forgejo.Client.IsTrusted`, the
+  one place). Everyone else is shown as `untrusted`, never by login (a login is attacker-chosen text), and their prose is
+  `[withheld: author untrusted]`. A non-empty `original_author` (a migrated item or comment) withholds whoever the
+  importing user is. Number, state and labels are always shown; labels count as trusted because only writers create
+  them. The filter assumes every write collaborator on a fleet repo is trusted.
+- `forge_list` withholds a title, `forge_read` a title, body and each comment, unless its own author is trusted.
+- `forge_ci(kind=runs|jobs|log|statuses)`: a run shows its facts (id, status, conclusion, event, head sha, created) and
+  its title and workflow name only when every user it names (trigger user, trigger actor, actor) is trusted and, for a
+  pull request event, the PR's author and its head repo's owner are too (a PR that cannot be found withholds). Job names
+  follow the run. A log is served only for a run that passes the same check (else withheld), the last 64 KB. A status
+  shows its context (if short, ordinary words), state and the host of its target URL, and its description only for a
+  trusted creator.
+- `forge_comment` is refused unless the item's author is trusted and, on a pull request, its head repo's owner is too
+  (a trusted author's PR from someone else's fork is refused). Its idempotency key is core's effect key in a standing
+  turn, else a hash of session, repo, number and body.
+- Only Forgejo implements it; the GitHub App answers FailedPrecondition. Inline PR review comments are not served.
+- Residual risk: a trusted author's text may quote an untrusted one; the status context filter is a heuristic; the run
+  and job field names are the Gitea-style API and were not checked against a live Forgejo (an absent field withholds).
+  The read token's scope is `read:repository`; issue reads may need `read:issue`.
+
