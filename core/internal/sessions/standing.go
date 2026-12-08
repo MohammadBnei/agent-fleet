@@ -196,21 +196,41 @@ type StandingHeadFunc func(name string) (definitions.Head, error)
 // SetStandingHead wires the registry in for the re-pin sweep. Call before Run. Unset, no character is re-pinned.
 func (l *Loop) SetStandingHead(f StandingHeadFunc) { l.standingHead = f }
 
-// SetAutoRoll turns on the release roll (docs/adr/0084 amendment A10): a started character whose live pod was built by
+// SetAutoRoll turns on the release roll (docs/adr/0084 amendment A12): a started character whose live pod was built by
 // a release other than release is replaced through the re-pin drain once it is idle. Call before Run. Unset or "",
 // no pod is rolled for its release.
 func (l *Loop) SetAutoRoll(release string) { l.release = release }
 
-// staleIdle reports whether r's live pod is from another release than core's, this release has not rolled it yet, and
-// the character is idle. Unknown (no recorded release) is not stale.
+// rollRecord is the rolls made for one release: rel, how many (n), and when the last one was (at).
+type rollRecord struct {
+	rel string
+	n   int
+	at  time.Time
+}
+
+const (
+	// MaxRolls and RollSpacing bound the rolls of one character per release: a provisioner behind core still builds
+	// pods of the older release, and each roll would only repeat that.
+	MaxRolls    = 3
+	RollSpacing = 10 * time.Minute
+)
+
+// staleIdle reports whether r's live pod is from another release than core's, the guard allows a roll (fewer than
+// MaxRolls for this release, the last one RollSpacing ago), and the character is idle. Unknown (no recorded release) is not stale.
 func (l *Loop) staleIdle(ctx context.Context, r StandingRow) bool {
-	if l.release == "" || !r.Live || r.Release == "" || r.Release == l.release || l.rolled[r.ID] == l.release {
+	if l.release == "" || !r.Live || r.Release == "" || r.Release == l.release {
+		return false
+	}
+	if g := l.rolled[r.ID]; g.rel == l.release && (g.n >= MaxRolls || time.Since(g.at) < RollSpacing) {
 		return false
 	}
 	idle, err := l.sessions.CharacterIdle(ctx, r.ID)
 	if err != nil {
 		slog.Warn("sessions loop: idle check failed, not rolling", "sessionId", r.ID, "error", err)
 		return false
+	}
+	if idle && l.afterIdle != nil {
+		l.afterIdle()
 	}
 	return idle
 }
@@ -377,6 +397,15 @@ func (l *Loop) repinStanding(ctx context.Context) {
 				slog.Warn("sessions loop: drain failed", "sessionId", r.ID, "error", err)
 				continue
 			}
+			if roll {
+				// Intake is stopped now; a message that landed since the idle check has no turn yet, so
+				// RunningThreads cannot see it. Not idle: keep the pod, and the next tick's failing idle check
+				// reverts the drain.
+				if idle, err := l.sessions.CharacterIdle(ctx, r.ID); err != nil || !idle {
+					slog.Info("sessions loop: character no longer idle, not rolling", "sessionId", r.ID, "error", err)
+					continue
+				}
+			}
 			running, err := l.sessions.RunningThreads(ctx, r.ID)
 			if err != nil {
 				slog.Warn("sessions loop: running threads failed", "sessionId", r.ID, "error", err)
@@ -406,7 +435,11 @@ func (l *Loop) repinStanding(ctx context.Context) {
 		l.forgetRepinAlerts(r.ID)
 		slog.Info("sessions loop: re-pinned a character in place", "sessionId", r.ID, "from", r.SHA, "to", head.SHA)
 		if roll {
-			l.rolled[r.ID] = l.release
+			g := l.rolled[r.ID]
+			if g.rel != l.release {
+				g = rollRecord{rel: l.release}
+			}
+			l.rolled[r.ID] = rollRecord{rel: l.release, n: g.n + 1, at: time.Now()}
 			slog.Info("sessions loop: rolled an idle character onto the new release", "sessionId", r.ID, "definition", r.Definition, "from", r.Release, "to", l.release)
 		}
 	}

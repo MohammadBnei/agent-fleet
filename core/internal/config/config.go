@@ -229,7 +229,7 @@ type Config struct {
 	// Version is the release this binary runs as (FLEET_VERSION, set by deploy on the Deployment); "" = dev.
 	Version string
 	// AutoRollCharacters (FLEET_AUTO_ROLL_CHARACTERS, default on; "off" disables) replaces an idle standing
-	// character's pod when it was built by an older release (docs/adr/0084 amendment A10).
+	// character's pod when it was built by an older release (docs/adr/0084 amendment A12).
 	AutoRollCharacters bool
 	// ClaudeModel is the operator's model override for a repo session whose creator named none (CLAUDE_MODEL,
 	// docs/adr/0077); "" stores NULL and Claude Code picks.
