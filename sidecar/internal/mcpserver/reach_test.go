@@ -44,6 +44,11 @@ func (f *fakeReach) ForgeRead(_ context.Context, repo, kind string, n int64) (*a
 	return &agentfleetv1.ReadForgeItemResponse{Item: &agentfleetv1.ForgeItem{Number: n, Body: "[withheld: author x]"}}, f.err
 }
 
+func (f *fakeReach) ForgeCI(_ context.Context, repo, kind string, run, job int64, ref string) (*agentfleetv1.ReadForgeCIResponse, error) {
+	f.repo, f.title, f.body, f.wait = repo, kind, ref, int32(run+job)
+	return &agentfleetv1.ReadForgeCIResponse{Runs: []*agentfleetv1.ForgeCIRun{{Id: 1, Title: "[withheld: author untrusted]"}}}, f.err
+}
+
 func (f *fakeReach) ForgeComment(_ context.Context, repo string, n int64, body, _ string) (*agentfleetv1.CommentForgeItemResponse, error) {
 	f.repo, f.wait, f.body = repo, int32(n), body
 	return &agentfleetv1.CommentForgeItemResponse{Url: "https://git/c/1"}, f.err
@@ -82,7 +87,7 @@ func TestReachTools(t *testing.T) {
 	for _, tl := range newMCPServer(nil, nil, nil).ListTools() {
 		listed[tl.Tool.Name] = true
 	}
-	for _, n := range []string{"spawn_worker", "wait_for_result", "open_issue", "list_responder_cards", "query_metrics", "speak", "forge_list", "forge_read", "forge_comment"} {
+	for _, n := range []string{"spawn_worker", "wait_for_result", "open_issue", "list_responder_cards", "query_metrics", "speak", "forge_list", "forge_read", "forge_comment", "forge_ci"} {
 		if !listed[n] {
 			t.Errorf("%s is not registered", n)
 		}
@@ -106,10 +111,13 @@ func TestReachTools(t *testing.T) {
 	if txt, isErr := callTool(t, forgeReadHandler(f), map[string]any{"repo": "o/r", "kind": "issues", "number": 9}); isErr || !strings.Contains(txt, `"number":9`) || f.wait != 9 {
 		t.Errorf("forge_read: %q %v %+v", txt, isErr, f)
 	}
+	if txt, isErr := callTool(t, forgeCIHandler(f), map[string]any{"repo": "o/r", "kind": "statuses", "ref": "abc", "run_id": 2, "job_id": 3}); isErr || !strings.Contains(txt, "withheld") || f.title != "statuses" || f.body != "abc" || f.wait != 5 {
+		t.Errorf("forge_ci: %q %v %+v", txt, isErr, f)
+	}
 	if txt, isErr := callTool(t, forgeCommentHandler(f), map[string]any{"repo": "o/r", "number": 4, "body": "ok"}); isErr || !strings.Contains(txt, "c/1") || f.wait != 4 || f.body != "ok" {
 		t.Errorf("forge_comment: %q %v %+v", txt, isErr, f)
 	}
-	for name, h := range map[string]func(context.Context, mcp.CallToolRequest) (*mcp.CallToolResult, error){"list": forgeListHandler(f), "read": forgeReadHandler(f), "comment": forgeCommentHandler(f)} {
+	for name, h := range map[string]func(context.Context, mcp.CallToolRequest) (*mcp.CallToolResult, error){"list": forgeListHandler(f), "ci": forgeCIHandler(f), "read": forgeReadHandler(f), "comment": forgeCommentHandler(f)} {
 		if _, isErr := callTool(t, h, map[string]any{}); !isErr {
 			t.Errorf("forge %s with no arguments must be refused here", name)
 		}

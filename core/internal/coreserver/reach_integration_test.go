@@ -205,6 +205,9 @@ func TestListResponderCards_BoundsAndGrant(t *testing.T) {
 	if _, err := s.ListResponderCards(ctx, &agentfleetv1.ListResponderCardsRequest{SessionId: id, Since: "yesterday"}); code(err) != codes.InvalidArgument {
 		t.Errorf("bad since: %v", err)
 	}
+	if _, err := s.ForgeCI(ctx, &agentfleetv1.ForgeCIRequest{SessionId: id, Repo: "MohammadBnei/notes", Kind: "runs"}); err != nil {
+		t.Errorf("ci: %v", err)
+	}
 	s2, id2, _ := reachCharacter(t, `{"sidecarTools":["send_message"]}`)
 	s2.SetResponderCards(func(context.Context, time.Time, int) ([]*agentfleetv1.ResponderCard, error) {
 		t.Fatal("no grant, no read")
@@ -487,6 +490,10 @@ func (f *fakeProse) ReadForgeItem(context.Context, *agentfleetv1.ReadForgeItemRe
 	return &agentfleetv1.ReadForgeItemResponse{}, nil
 }
 
+func (f *fakeProse) ReadForgeCI(context.Context, *agentfleetv1.ReadForgeCIRequest) (*agentfleetv1.ReadForgeCIResponse, error) {
+	return &agentfleetv1.ReadForgeCIResponse{}, nil
+}
+
 func (f *fakeProse) CommentForgeItem(_ context.Context, r *agentfleetv1.CommentForgeItemRequest) (*agentfleetv1.CommentForgeItemResponse, error) {
 	f.comment = r
 	return &agentfleetv1.CommentForgeItemResponse{Url: "u"}, nil
@@ -496,7 +503,7 @@ func (f *fakeProse) CommentForgeItem(_ context.Context, r *agentfleetv1.CommentF
 // before the provisioner, and the state defaults to open.
 func TestForgeTools_GrantAndShape(t *testing.T) {
 	ctx := context.Background()
-	s, id, _ := reachCharacter(t, `{"sidecarTools":["forge_list","forge_read","forge_comment"],"mode":{"default":"default","allow":["default"]}}`)
+	s, id, _ := reachCharacter(t, `{"sidecarTools":["forge_list","forge_read","forge_comment","forge_ci"],"mode":{"default":"default","allow":["default"]}}`)
 	f := &fakeProse{}
 	s.SetForgeProse(f)
 	if _, err := s.ForgeList(ctx, &agentfleetv1.ForgeListRequest{SessionId: id, Repo: "MohammadBnei/notes", Kind: "pulls"}); err != nil || f.list.GetState() != "open" {

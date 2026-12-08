@@ -53,6 +53,7 @@ type ForgeProse interface {
 	ListForgeItems(ctx context.Context, req *agentfleetv1.ListForgeItemsRequest) (*agentfleetv1.ListForgeItemsResponse, error)
 	ReadForgeItem(ctx context.Context, req *agentfleetv1.ReadForgeItemRequest) (*agentfleetv1.ReadForgeItemResponse, error)
 	CommentForgeItem(ctx context.Context, req *agentfleetv1.CommentForgeItemRequest) (*agentfleetv1.CommentForgeItemResponse, error)
+	ReadForgeCI(ctx context.Context, req *agentfleetv1.ReadForgeCIRequest) (*agentfleetv1.ReadForgeCIResponse, error)
 }
 
 func (s *Server) SetForgeProse(f ForgeProse) { s.forgeProse = f }
@@ -214,6 +215,14 @@ func (s *Server) ForgeRead(ctx context.Context, req *agentfleetv1.ForgeReadReque
 		return nil, status.Error(codes.InvalidArgument, "number is required")
 	}
 	return s.forgeProse.ReadForgeItem(ctx, &agentfleetv1.ReadForgeItemRequest{Repo: req.GetRepo(), Kind: req.GetKind(), Number: req.GetNumber()})
+}
+
+// ForgeCI relays one CI question. The provisioner builds the URL and withholds a person's text.
+func (s *Server) ForgeCI(ctx context.Context, req *agentfleetv1.ForgeCIRequest) (*agentfleetv1.ReadForgeCIResponse, error) {
+	if err := s.forgeGrant(ctx, req.GetSessionId(), "forge_ci", req.GetRepo()); err != nil {
+		return nil, err
+	}
+	return s.forgeProse.ReadForgeCI(ctx, &agentfleetv1.ReadForgeCIRequest{Repo: req.GetRepo(), Kind: req.GetKind(), RunId: req.GetRunId(), JobId: req.GetJobId(), Ref: req.GetRef()})
 }
 
 // ForgeComment comments on an issue or PR; the provisioner refuses one whose author is not trusted.

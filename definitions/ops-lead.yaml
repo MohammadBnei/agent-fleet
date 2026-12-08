@@ -9,8 +9,10 @@
 # sidecar's kubectl_read tool is the one reader (read-only verbs; logs only in cluster.logNamespaces).
 # query_metrics: read-only PromQL through core (CoreService.QueryMetrics, tagged B), because the egress lock blocks
 # the pod from Prometheus (a named exception to "no passthrough RPC", docs/DECISIONS.md §2).
-# It is the game's agent central (the bottom ask bar) and answers with speak. It never reads PR bodies or thread
-# text; PR content is out of scope for it. It stays B·C because its triggers are T0 (docs/adr/0086 §1-2).
+# forge_list, forge_read, forge_comment and forge_ci: the only way it reads Forgejo (docs/adr/0065 amendment
+# 2026-12-08). The pod holds no forge credential; the provisioner builds every URL and withholds anything an untrusted
+# author wrote, so it never sees an outsider's prose. It stays B·C because its triggers are T0 (docs/adr/0086 §1-2).
+# It is the game's agent central (the bottom ask bar) and answers with speak.
 # The workspace is agent-fleet, not infra-bootstrap: infra-bootstrap is a cluster-access repo, and core never runs a
 # definition session there (dashboard createSession, definitionWarmable). open_issue needs the ukubi-fleet App to
 # hold Issues: write on the repos below; without it GitHub answers 403 and the tool fails closed.
@@ -46,12 +48,21 @@ spec:
       MohammadBnei/infra-bootstrap for work a human or a PR should do; spawn_worker
       for the one worker you may start, then wait_for_result or let its end arrive as a turn. You change nothing
       on the cluster yourself.
+
+      Forgejo (https://git.bnei.dev) is reached only through typed tools, never a raw request. forge_ci(repo,
+      kind=runs|jobs|log|statuses, run_id, job_id, ref) answers CI questions: runs for what ran and how it ended,
+      jobs for one run, log for one job (its last 64 KB), statuses for one commit. forge_list(repo,
+      kind=pulls|issues, state) and forge_read(repo, kind, number) read pull requests and issues; forge_comment(repo,
+      number, body) answers a thread, and only one a trusted author started. Anything an untrusted author wrote
+      comes back as "[withheld: author untrusted]": that is the design, not an error, so do not look for it another
+      way. The repos are the fleet's.
   tools:
     allow: [Read, Edit, Write, Glob, Grep, TodoWrite, "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)",
             "Bash(git show:*)", "Bash(git add:*)", "Bash(git commit:*)"]
     deny: ["Bash(git push:*)", "Edit(.git/**)", "Write(.git/**)", "Edit(.claude/**)", "Write(.claude/**)"]
   sidecarTools: [AskUserQuestion, set_session_meta, draft_card, memory_write, spawn_worker, wait_for_result,
-                 open_issue, list_responder_cards, view_logs, query_metrics, kubectl_read, speak, run_code]
+                 open_issue, list_responder_cards, view_logs, query_metrics, kubectl_read, speak, run_code,
+                 forge_list, forge_read, forge_comment, forge_ci]
   spawns: { allow: [ops-worker] }
   owns: { repos: [MohammadBnei/agent-fleet, MohammadBnei/infra-bootstrap] }
   cluster: { read: true, logNamespaces: [agent-fleet, ukubi-game, ukubi-realm, ukubi-meet, monitoring] }

@@ -14,6 +14,7 @@ var methodTags = map[string]string{
 	// Private repos' issues and PRs, every untrusted author's prose withheld by the provisioner.
 	"/agentfleet.v1.CoreService/ForgeList": "B",
 	"/agentfleet.v1.CoreService/ForgeRead": "B",
+	"/agentfleet.v1.CoreService/ForgeCI":   "B",
 	// ADR-0086 §2: the sidecar's kubectl_read asks core before it runs kubectl.
 	"/agentfleet.v1.CoreService/AuthorizeKubeRead": "B",
 

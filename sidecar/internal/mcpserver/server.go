@@ -306,6 +306,14 @@ func newMCPServer(core *coreclient.Client, mem MemoryWriter, kube *KubeRead, opt
 		mcp.WithString("kind", mcp.Required(), mcp.Description("pulls or issues")),
 		mcp.WithNumber("number", mcp.Required()),
 	), forgeReadHandler(core))
+	s.AddTool(mcp.NewTool("forge_ci",
+		mcp.WithDescription("Read CI on the forge: kind runs (recent workflow runs: id, status, conclusion, event, head sha, created, trigger user), jobs (needs run_id), log (needs job_id; the last 64 KB) or statuses (needs ref, a commit sha or a branch without a slash). A run's title and workflow name, a job's name and a log of a run an untrusted user triggered, and a status description by an untrusted creator come back as \"[withheld: author untrusted]\" (not an error). Only for definitions that grant it."),
+		mcp.WithString("repo", mcp.Required(), mcp.Description("owner/name")),
+		mcp.WithString("kind", mcp.Required(), mcp.Description("runs, jobs, log or statuses")),
+		mcp.WithNumber("run_id"),
+		mcp.WithNumber("job_id"),
+		mcp.WithString("ref"),
+	), forgeCIHandler(core))
 	s.AddTool(mcp.NewTool("forge_comment",
 		mcp.WithDescription("Comment on a pull request or issue, as the fleet's bot. Refused unless its author is trusted. Returns the comment's URL. Only for definitions that grant it."),
 		mcp.WithString("repo", mcp.Required(), mcp.Description("owner/name")),
@@ -641,6 +649,7 @@ type Reach interface {
 	ForgeList(ctx context.Context, repo, kind, state string) (*agentfleetv1.ListForgeItemsResponse, error)
 	ForgeRead(ctx context.Context, repo, kind string, number int64) (*agentfleetv1.ReadForgeItemResponse, error)
 	ForgeComment(ctx context.Context, repo string, number int64, body, key string) (*agentfleetv1.CommentForgeItemResponse, error)
+	ForgeCI(ctx context.Context, repo, kind string, runID, jobID int64, ref string) (*agentfleetv1.ReadForgeCIResponse, error)
 	ListResponderCards(ctx context.Context, since string, limit int32) (*agentfleetv1.ListResponderCardsResponse, error)
 	Speak(ctx context.Context, text, face, key string) (bool, error)
 	QueryMetrics(ctx context.Context, query, start, end string, stepSeconds int32) (string, error)
@@ -735,6 +744,22 @@ func forgeReadHandler(core Reach) server.ToolHandlerFunc {
 		}
 		b, _ := json.Marshal(res.GetItem())
 		return mcp.NewToolResultText(truncate(string(b), maxResultBytes, "The thread is longer than this tool returns.")), nil
+	}
+}
+
+func forgeCIHandler(core Reach) server.ToolHandlerFunc {
+	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		repo, kind := req.GetString("repo", ""), req.GetString("kind", "")
+		if repo == "" || kind == "" {
+			return mcp.NewToolResultError("repo and kind are required"), nil
+		}
+		res, err := core.ForgeCI(ctx, repo, kind, int64(req.GetInt("run_id", 0)), int64(req.GetInt("job_id", 0)), req.GetString("ref", ""))
+		if err != nil {
+			slog.Error("mcp forge_ci", "repo", repo, "kind", kind, "error", err)
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+		b, _ := json.Marshal(res)
+		return mcp.NewToolResultText(truncate(string(b), maxResultBytes, "The answer is longer than this tool returns.")), nil
 	}
 }
 

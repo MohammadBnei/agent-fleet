@@ -140,6 +140,16 @@ func TestReach_SessionAndEffectKey(t *testing.T) {
 	if _, err := c.ForgeComment(ctx, "o/r", 5, "hi", "mine"); err != nil || f.comment.GetSessionId() != "s1" || f.comment.GetNumber() != 5 || f.comment.GetIdempotencyKey() != "mine" {
 		t.Fatalf("forge_comment: %v %v", err, f.comment)
 	}
+	// No key: the same comment is the same effect, a different body or number is not.
+	key := func(body string, n int64) string {
+		if _, err := c.ForgeComment(ctx, "o/r", n, body, ""); err != nil {
+			t.Fatal(err)
+		}
+		return f.comment.GetIdempotencyKey()
+	}
+	if k1, k2, k3, k4 := key("a", 1), key("a", 1), key("b", 1), key("a", 2); k1 == "" || k1 != k2 || k1 == k3 || k1 == k4 {
+		t.Errorf("keys %q %q %q %q", k1, k2, k3, k4)
+	}
 	if d, err := c.Speak(ctx, "hi", "happy", "mine"); err != nil || !d || f.speak.GetSessionId() != "s1" || f.speak.GetText() != "hi" || f.speak.GetFace() != "happy" {
 		t.Fatalf("speak: %v %v", err, f.speak)
 	}

@@ -119,6 +119,8 @@ func TestAuth_ReachMethodsFollowTheirTags(t *testing.T) {
 		// Forge reads are B (private repos), the comment is C.
 		{"AB", "ForgeComment", &agentfleetv1.ForgeCommentRequest{SessionId: "s1"}, true},
 		{"AC", "ForgeRead", &agentfleetv1.ForgeReadRequest{SessionId: "s1"}, true},
+		{"AC", "ForgeCI", &agentfleetv1.ForgeCIRequest{SessionId: "s1"}, true},
+		{"AB", "ForgeCI", &agentfleetv1.ForgeCIRequest{SessionId: "s1"}, false},
 		{"AB", "ForgeList", &agentfleetv1.ForgeListRequest{SessionId: "s1"}, false},
 		{"AC", "ForgeComment", &agentfleetv1.ForgeCommentRequest{SessionId: "s1"}, false},
 		{"AC", "ListResponderCards", &agentfleetv1.ListResponderCardsRequest{SessionId: "s1"}, true},

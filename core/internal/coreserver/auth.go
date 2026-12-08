@@ -145,6 +145,9 @@ var callerSessionOf = map[string]func(any) string{
 	"/agentfleet.v1.CoreService/ForgeRead": func(r any) string {
 		return r.(*agentfleetv1.ForgeReadRequest).GetSessionId()
 	},
+	"/agentfleet.v1.CoreService/ForgeCI": func(r any) string {
+		return r.(*agentfleetv1.ForgeCIRequest).GetSessionId()
+	},
 	"/agentfleet.v1.CoreService/ForgeComment": func(r any) string {
 		return r.(*agentfleetv1.ForgeCommentRequest).GetSessionId()
 	},
@@ -229,6 +232,7 @@ var definitionMethods = map[string]bool{
 	"/agentfleet.v1.CoreService/OpenIssue":          true,
 	"/agentfleet.v1.CoreService/ForgeList":          true,
 	"/agentfleet.v1.CoreService/ForgeRead":          true,
+	"/agentfleet.v1.CoreService/ForgeCI":            true,
 	"/agentfleet.v1.CoreService/ForgeComment":       true,
 	"/agentfleet.v1.CoreService/ListResponderCards": true,
 	"/agentfleet.v1.CoreService/ViewLogs":           true,
@@ -266,6 +270,7 @@ var sessionOnlyMethods = map[string]bool{
 	"/agentfleet.v1.CoreService/OpenIssue":            true,
 	"/agentfleet.v1.CoreService/ForgeList":            true,
 	"/agentfleet.v1.CoreService/ForgeRead":            true,
+	"/agentfleet.v1.CoreService/ForgeCI":              true,
 	"/agentfleet.v1.CoreService/ForgeComment":         true,
 	"/agentfleet.v1.CoreService/ListResponderCards":   true,
 	"/agentfleet.v1.CoreService/QueryMetrics":         true,

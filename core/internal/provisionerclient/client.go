@@ -199,6 +199,12 @@ func (c *Client) ReadForgeItem(ctx context.Context, req *agentfleetv1.ReadForgeI
 	return c.rpc.ReadForgeItem(ctx, req)
 }
 
+func (c *Client) ReadForgeCI(ctx context.Context, req *agentfleetv1.ReadForgeCIRequest) (*agentfleetv1.ReadForgeCIResponse, error) {
+	ctx, cancel := context.WithTimeout(ctx, sessionCallTimeout)
+	defer cancel()
+	return c.rpc.ReadForgeCI(ctx, req)
+}
+
 func (c *Client) CommentForgeItem(ctx context.Context, req *agentfleetv1.CommentForgeItemRequest) (*agentfleetv1.CommentForgeItemResponse, error) {
 	ctx, cancel := context.WithTimeout(ctx, sessionCallTimeout)
 	defer cancel()

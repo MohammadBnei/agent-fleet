@@ -8,6 +8,8 @@ package coreclient
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -662,8 +664,23 @@ func (c *Client) ForgeRead(ctx context.Context, repo, kind string, number int64)
 	return res, nil
 }
 
-// ForgeComment comments on an issue or PR whose author is trusted; any other is refused.
+// ForgeCI asks one CI question (runs, jobs, log, statuses); the provisioner builds the URL and withholds a person's text.
+func (c *Client) ForgeCI(ctx context.Context, repo, kind string, runID, jobID int64, ref string) (*agentfleetv1.ReadForgeCIResponse, error) {
+	res, err := c.rpc.ForgeCI(ctx, &agentfleetv1.ForgeCIRequest{SessionId: c.taskID, Repo: repo, Kind: kind, RunId: runID, JobId: jobID, Ref: ref})
+	if err != nil {
+		return nil, fmt.Errorf("ForgeCI: %w", err)
+	}
+	return res, nil
+}
+
+// ForgeComment comments on an issue or PR whose author is trusted; any other is refused. Without a key of the
+// caller's (and outside a standing turn, where core's effect key replaces it) the key is a hash of the session, repo,
+// number and body, so a retry of the same comment is the same effect.
 func (c *Client) ForgeComment(ctx context.Context, repo string, number int64, body, key string) (*agentfleetv1.CommentForgeItemResponse, error) {
+	if key == "" {
+		h := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%s\x00%d\x00%s", c.taskID, repo, number, body)))
+		key = "fc:" + hex.EncodeToString(h[:16])
+	}
 	ek, err := c.effectKey(key)
 	if err != nil {
 		return nil, fmt.Errorf("ForgeComment: %w", err)
