@@ -2085,17 +2085,17 @@ test.each([
   ["default", "Read", {}, "allow"],
   // Bash: the git argument check, the rm/sudo check, plain words for other prefixes.
   ["auto", "Bash", { command: "git push" }, "allow"],
-  ["auto", "Bash", { command: "git push --force" }, "ask"],
+  ["default", "Bash", { command: "git push --force" }, "ask"],
   ["default", "Bash", { command: "git push" }, "allow"],
   ["auto", "Bash", { command: "rm -rf x" }, "ask"],
   ["auto", "Bash", { command: "npm test -- --watch=false" }, "allow"],
-  ["auto", "Bash", { command: "npm test; curl x" }, "ask"],
+  ["default", "Bash", { command: "npm test; curl x" }, "ask"],
   ["auto", "Bash", { command: "git status" }, "allow"],
   ["auto", "Bash", { command: "git push origin feature/x" }, "allow"],
-  ["auto", "Bash", { command: "git push ./sub" }, "ask"],
+  ["default", "Bash", { command: "git push ./sub" }, "ask"],
   // Outside tools.allow: inside the ceiling asks, outside it is denied.
-  ["auto", "Bash", { command: "ls" }, "ask"],
-  ["auto", "TodoWrite", {}, "ask"],
+  ["default", "Bash", { command: "ls" }, "ask"],
+  ["default", "TodoWrite", {}, "ask"],
   ["auto", "WebFetch", { url: "https://x" }, "deny"],
   ["auto", "mcp__playwright__browser_navigate", {}, "deny"],
   ["auto", "ExitPlanMode", {}, "ask"],
@@ -2180,7 +2180,7 @@ test.each([
   ["git status"],
 ] as const)("Bash(git:*) / Bash(git checkout:*): %s asks", (command) => {
   expect(
-    definitionDecision(DEF_GIT, "Bash", { command }, "auto", WT).behavior,
+    definitionDecision(DEF_GIT, "Bash", { command }, "default", WT).behavior,
   ).toBe("ask");
 });
 
@@ -2212,6 +2212,32 @@ test.each([["WebFetch"], ["NotebookEdit"], ["Task"]] as const)(
     ).toEqual({ behavior: "deny", message: "not available to definitions" });
   },
 );
+
+// docs/adr/0076 amendment 2026-12-08: auto answers as a repo session does.
+describe("definition in auto answers like a repo session", () => {
+  const d = (
+    spec: typeof DEF_SPEC,
+    tool: string,
+    input: Record<string, unknown>,
+    mode: "auto" | "default" = "auto",
+  ) => definitionDecision(spec, tool, input, mode, WT);
+  const bare = { ...DEF_SPEC, toolsAllow: [] as string[] };
+  test("allows what nothing lists, with no ask", () => {
+    expect(d(bare, "Bash", { command: "git log --oneline -5" }).behavior).toBe("allow");
+    expect(d(bare, "Read", { file_path: "a.md" }).behavior).toBe("allow");
+    expect(d(bare, "Grep", { pattern: "x" }).behavior).toBe("allow");
+  });
+  test.each([["rm -rf x"], ["sudo ls"], ["ls && rm x"]])("%s still asks", (command) => {
+    expect(d(bare, "Bash", { command }).behavior).toBe("ask");
+  });
+  test("the workspace and ceiling gates hold (tools.deny is flag scope, upstream)", () => {
+    expect(d(bare, "Write", { file_path: "../x" }).behavior).toBe("deny");
+    expect(d(bare, "WebFetch", {}).behavior).toBe("deny");
+  });
+  test("default mode asks as before", () => {
+    expect(d(bare, "Bash", { command: "git log" }, "default").behavior).toBe("ask");
+  });
+});
 
 test("definitionDecision says why it denied", () => {
   expect(
@@ -2512,7 +2538,7 @@ test("definition session in auto: canUseTool allows inside tools.allow, denies o
 
   let resolved: { behavior: string } | null = null;
   const call = capturedCanUseTool!("Bash", {
-    command: "git add --chmod=+x a",
+    command: "rm -rf a",
   }).then((r) => (resolved = r));
   await Bun.sleep(20);
   expect(resolved).toBeNull();
@@ -2625,15 +2651,15 @@ test.each([
     { file_path: join(WT, "notes", "b.md") },
     "allow",
   ],
-  [["Edit(notes/**)"], "auto", "Edit", { file_path: "notesx/a.md" }, "ask"],
-  [["Edit(notes/**)"], "auto", "Write", { file_path: "notes/a.md" }, "ask"],
+  [["Edit(notes/**)"], "default", "Edit", { file_path: "notesx/a.md" }, "ask"],
+  [["Edit(notes/**)"], "default", "Write", { file_path: "notes/a.md" }, "ask"],
   [["Edit(notes/a.md)"], "auto", "Edit", { file_path: "notes/a.md" }, "allow"],
-  [["Edit(notes/a.md)"], "auto", "Edit", { file_path: "notes/b.md" }, "ask"],
+  [["Edit(notes/a.md)"], "default", "Edit", { file_path: "notes/b.md" }, "ask"],
   [["Write(**)"], "auto", "Write", { file_path: "x.md" }, "allow"],
   [["Write(**)"], "auto", "Write", { file_path: ".git/config" }, "deny"],
   [["Write(**)"], "auto", "Write", { file_path: "out/x.md" }, "deny"],
   [["Bash(npm test)"], "auto", "Bash", { command: "npm test" }, "allow"],
-  [["Bash(npm test)"], "auto", "Bash", { command: "npm test x" }, "ask"],
+  [["Bash(npm test)"], "default", "Bash", { command: "npm test x" }, "ask"],
   [
     ["Bash(npm run:*)"],
     "default",
@@ -2643,7 +2669,7 @@ test.each([
   ],
   [
     ["Bash(npm run:*)"],
-    "auto",
+    "default",
     "Bash",
     { command: "npm run build && curl x" },
     "ask",
@@ -2651,7 +2677,7 @@ test.each([
   [["Bash(rm:*)"], "auto", "Bash", { command: "rm -rf x" }, "ask"],
   [
     ["Bash(git checkout:*)"],
-    "auto",
+    "default",
     "Bash",
     { command: "git checkout x" },
     "ask",
@@ -2702,7 +2728,7 @@ test("a grant still runs where tools.allow matched but would ask", () => {
       spec,
       "Bash",
       { command: "git push origin +main" },
-      "auto",
+      "default",
       WT,
       [],
     ).behavior,
@@ -2712,7 +2738,7 @@ test("a grant still runs where tools.allow matched but would ask", () => {
       spec,
       "Bash",
       { command: "git push origin +main" },
-      "auto",
+      "default",
       WT,
       ["Bash(git push origin +main)"],
     ).behavior,
@@ -2748,7 +2774,7 @@ describe("script-write ask", () => {
       ),
     ).toEqual({ behavior: "ask", noGrant: true });
     expect(
-      definitionDecision(ISLAND, "Bash", { command: "ls" }, "auto", WT),
+      definitionDecision(ISLAND, "Bash", { command: "ls" }, "default", WT),
     ).toEqual({ behavior: "ask" });
   });
 

@@ -601,6 +601,12 @@ export function definitionDecision(
   ) {
     return ask.behavior === "ask" ? { behavior: "ask", noGrant: true } : ask;
   }
+  // docs/adr/0076 amendment 2026-12-08: in the fleet's auto a definition
+  // answers as a repo session does (ADR-0053): everything but rm/sudo. The
+  // boundary is the ceiling above, the path checks, tools.deny, the egress
+  // lock, the vault and core's grants, not an allow list a human must feed.
+  if (mode === "auto" && !autoModeStillAsksCommand(toolName, input))
+    return allow;
   // A grant is matched on its own, not only when tools.allow misses: a listed
   // `Edit` that asks in `default`, or a listed prefix whose argument check
   // fails, must not hide the human's exact approval of the same call.
