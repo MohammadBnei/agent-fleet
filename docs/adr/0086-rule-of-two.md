@@ -536,6 +536,9 @@ script could answer a write card itself. That is the reason the rule above exist
     is not reversible "yes". A reversible "yes" option on an agent's card is still answered in place, as ADR-0082 §7
     allows. Answering a card verb through the game's script stays refused with `agent.decision_confirm_required`,
     whose URL now names the frame path as well as the confirm page.
+    *(Amended 2026-12-08, owner, [ADR-0082](0082-decision-cards.md) amendment: this is false now. The game's script
+    answers a core verb in place and `agent.decision_confirm_required` is no longer returned, so the iframe design
+    built on that refusal is moot. The confirm page stays for the console's links.)*
   - The confirm page stays, unchanged, for the console's links and for any admin who wants it top level.
 - **E2. What the frame shows before a write answer.** All of it comes from the stored card:
   - the verb and its typed fields: the catalogue action and its parameters, the target's object ids, for `open_pr`
