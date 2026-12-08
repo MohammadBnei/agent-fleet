@@ -397,3 +397,24 @@ needs a `github.com` service; all of a definition's GitHub paths name one
   `vault_token_applied`; `ReconcileVaultsResponse` has `prune_error`. Additions only (`buf breaking` clean). No migration.
 - The provisioner's Role gains `configmaps` create, and get/update on
   `agent-vault-ca` only (the CA).
+
+## Amendment 2026-12-08: a pr-mode definition may hold a read-only forge credential
+
+The central ops agent (`ops-lead`, `git.mode: pr`) must read Forgejo (CI runs under
+`/api/v1/repos/<o>/<r>/actions/tasks`, PRs, commit statuses) and the egress lock refused `git.bnei.dev`
+because its vault held only `api.anthropic.com`. §7's "forge services only with push (pr mode keeps no
+push credential)" becomes:
+
+- A definition may set `credentials.readOnly: true`. Its vault then holds the forge's **read-only** token
+  (the same mint `git.mode: none` uses: `VaultSpec.ReadOnly`, the provisioner's `Forge.Token(..., readOnly)`,
+  on Forgejo the bot's `FORGEJO_FLEET_READ_TOKEN`, never a mounted `GH_` file). `git.mode: none` stays
+  read-only without the flag.
+- `forge` / `forge-api` services in `git.mode: pr` are valid only with `credentials.readOnly: true`;
+  without it the loader refuses as before. `readOnly` with `git.mode: push` is refused (a push pod holds the
+  write token). Dropping `readOnly` on a re-pin counts as a vault widening (`Widens`).
+- A read-only vault may name owner-wide read paths in addition to the one exact `<owner>/<repo>` path the
+  token is minted for: `/<owner>/*` on `forge` and `/repos/<owner>/*` on `forge-api` (`/api/v1` prefix added
+  on Forgejo). The definition names them explicitly; the provisioner re-checks and accepts them only when
+  the spec is `ReadOnly`, so a write vault can never carry one. Write services stay scoped to one repo.
+- The read token's scope is `read:repository`. Issue reads may need `read:issue`; check on first use.
+
