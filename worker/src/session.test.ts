@@ -4429,6 +4429,7 @@ describe("scriptDecision", () => {
       "Write(.claude/**)",
     ],
   };
+  const BARE = { ...DEF_ALLOW, toolsDeny: ["Edit", "Write"] };
   const PLUG = {
     ...DEF_ALLOW,
     toolsDeny: ["Edit(_plug/**)", "Write(_plug/**)"],
@@ -4485,6 +4486,16 @@ describe("scriptDecision", () => {
     [OPS_LEAD, "auto", "Write", { file_path: ".claude/x" }, "denied"],
     [PLUG, "auto", "Write", { file_path: "_plug/x.js" }, "denied: tools.deny"],
     [PLUG, "auto", "Write", { file_path: "notes/x.md" }, ""],
+    // A bare Edit or Write deny covers every path, the workspace included.
+    [BARE, "auto", "Write", { file_path: "src/x" }, "denied: tools.deny Write"],
+    [
+      BARE,
+      "auto",
+      "Edit",
+      { file_path: "notes/a.md" },
+      "denied: tools.deny Edit",
+    ],
+    [BARE, "auto", "Bash", { command: "ls" }, ""],
   ] as const)("%#: %s %s %j", (spec, mode, tool, input, want) => {
     const got = scriptDecision(
       spec,
@@ -4560,6 +4571,35 @@ test("run_code built-ins: auto runs bash in the worker and logs it; rm and plan-
       })
     ).error,
   ).toStartWith("needs approval");
+  pushHuman("", "abort");
+  await promise;
+}, 10000);
+
+// The SDK can enter plan without asking canUseTool: the stream's EnterPlanMode
+// still puts scripts in plan, and a successful ExitPlanMode takes them out.
+test("run_code built-ins follow a plan entered in the SDK stream", async () => {
+  sessionPermissionMode = "auto";
+  const done = { type: "result", subtype: "success" };
+  roundScripts = [
+    [toolUse("e1", "EnterPlanMode"), done],
+    [toolUse("x1", "ExitPlanMode"), toolResult("x1"), done],
+  ];
+  const promise = runSession();
+  await Bun.sleep(20);
+  const ls = async () =>
+    (
+      await scriptCallHandler!({
+        id: "s",
+        tool: "Bash",
+        input: { command: "ls" },
+      })
+    ).error ?? "";
+  pushHuman("go 0", "discussion");
+  await Bun.sleep(30);
+  expect(await ls()).toStartWith("needs approval");
+  pushHuman("go 1", "discussion");
+  await Bun.sleep(30);
+  expect(await ls()).not.toStartWith("needs approval");
   pushHuman("", "abort");
   await promise;
 }, 10000);

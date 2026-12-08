@@ -724,7 +724,10 @@ function deniedBy(
       ).test(command);
     });
   }
-  return matchesGrant(deny, toolName, input, rel);
+  return (
+    matchesToolRule(deny, toolName, input) ??
+    matchesGrant(deny, toolName, input, rel)
+  );
 }
 
 // A repo session's project deny rules (`.claude/settings.json`), which the
@@ -1747,6 +1750,8 @@ export async function runSession(): Promise<SessionResult> {
   // does not see. run_code's built-ins treat it as plan until ExitPlanMode is
   // allowed or the mode is switched (docs/adr/0090 §2b).
   let scriptPlan = false;
+  // ExitPlanMode tool_use ids whose result clears scriptPlan when it succeeds.
+  const exitPlanCalls = new Set<string>();
   const planTracked = async (
     toolName: string,
     result: Promise<PermissionResult>,
@@ -3222,7 +3227,22 @@ export async function runSession(): Promise<SessionResult> {
           if (block.type === "text") finalText = block.text;
           if (block.type === "tool_use" && block.name === SIDECAR_ASK)
             askCalls.add(block.id);
+          // The SDK can enter plan without asking canUseTool: the stream is
+          // where scripts learn of it (scriptPlan).
+          if (block.type === "tool_use" && block.name === "EnterPlanMode")
+            scriptPlan = true;
+          if (block.type === "tool_use" && block.name === "ExitPlanMode")
+            exitPlanCalls.add(block.id);
         }
+      }
+      if (msg.type === "user" && Array.isArray(msg.message.content)) {
+        for (const block of msg.message.content)
+          if (
+            block.type === "tool_result" &&
+            exitPlanCalls.delete(block.tool_use_id) &&
+            !block.is_error
+          )
+            scriptPlan = false;
       }
       if (msg.type === "user" && Array.isArray(msg.message.content)) {
         for (const block of msg.message.content) {

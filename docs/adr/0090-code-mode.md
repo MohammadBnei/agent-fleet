@@ -84,10 +84,14 @@ correctness.
 - **The worker decides** with `scriptDecision`, which is `fleetDecision`: the function `canUseTool` itself calls for
   every call that is not one of the fleet's own tools (`definitionDecision` for a definition, with its ceiling, path
   checks, grants, island rule and mode; the repo session's `auto` rule otherwise), read with the session's current
-  mode, or `plan` after an `EnterPlanMode` the gate allowed until `ExitPlanMode` is allowed or the mode is switched.
+  mode, or `plan` after an `EnterPlanMode` (allowed by the gate, or seen in the SDK stream, which can enter plan without
+  the callback) until an `ExitPlanMode` is allowed or succeeds, or the mode is switched.
   Deny rules hold first, as the SDK holds them on a direct call: a definition's `tools.deny`, a repo session's
-  project `.claude/settings.json` deny rules (fleet-shared's settings carry none). A Bash deny rule refuses its
-  command anywhere in the text (`cd x && git push`, `sh -c 'git push'`). `FLEET_ASK_RULES` are asks, so in `default`
+  project `.claude/settings.json` deny rules (fleet-shared's settings carry none). A bare `Edit` or `Write` rule covers every
+  path. A Bash deny rule refuses its command anywhere in the text (`cd x && git push`, `sh -c 'git push'`). That is
+  text containment, not a parse: `git -C . push`, `git --no-pager push` or `g=git; $g push` get past it, as they get
+  past the SDK's prefix rule on a direct call. A deny rule is a guard against the obvious form; ops-lead's real
+  boundary for pushes is Forgejo's branch protection. `FLEET_ASK_RULES` are asks, so in `default`
   and `plan` they are refused like any other ask, and in `auto` they run as a direct call does. No new reach, and two
   differences that only narrow:
   - an **ask is a refusal**: the script gets `needs approval: <reason>` and the call does not run. Nothing parks and no
