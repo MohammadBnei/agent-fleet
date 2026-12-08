@@ -195,12 +195,22 @@ func OwnerVault(owner string) string { return OwnerPrefix + strings.ToLower(owne
 // the definitions name.
 const oauthKey = "CLAUDE_CODE_OAUTH_TOKEN"
 
+// EgressHosts are the hosts a definition may open with no credential (core's credentials.egress, docs/adr/0065
+// amendment 2026-12-08): a service with no secret and no paths renders as a passthrough one.
+var EgressHosts = []string{"proxy.golang.org", "sum.golang.org"}
+
 func checkSpec(s Spec, h Hosts) error {
 	if !vaultNameRe.MatchString(s.Name) || strings.HasPrefix(s.Name, "executor-") || strings.HasPrefix(s.Name, OwnerPrefix) {
 		return fmt.Errorf("vault name %q is not a definition vault slug", s.Name)
 	}
 	repos := map[string]bool{}
 	for _, svc := range s.Services {
+		if svc.Secret == "" {
+			if !slices.Contains(EgressHosts, svc.Host) || len(svc.Paths) > 0 {
+				return fmt.Errorf("vault %s: host %q takes a secret, or is no credential-free egress host", s.Name, svc.Host)
+			}
+			continue
+		}
 		if !keyRe.MatchString(svc.Secret) || strings.HasPrefix(svc.Secret, "AGENT_VAULT_") || strings.HasPrefix(svc.Secret, "FLEET_VAULT_") || strings.HasPrefix(svc.Secret, "GITHUB_APP_") || strings.HasPrefix(svc.Secret, "FORGEJO_") {
 			return fmt.Errorf("vault %s: secret %q is not a definition credential key", s.Name, svc.Secret)
 		}
@@ -250,7 +260,12 @@ var forgejoMeta = []string{"/version", "/user", "/settings/api"}
 func render(s Spec, h Hosts) []service {
 	var out []service
 	meta := false
-	for _, svc := range s.Services {
+	for i, svc := range s.Services {
+		if svc.Secret == "" {
+			// No credential: the vault matches the host and lets the request through as it is.
+			out = append(out, service{Name: fmt.Sprintf("egress-%d", i), Host: svc.Host + ":443", Auth: auth{Type: "passthrough"}})
+			continue
+		}
 		if svc.Host == "api.anthropic.com" {
 			out = append(out, service{Name: "anthropic", Host: svc.Host + ":443", Auth: auth{Type: "bearer", Token: svc.Secret}})
 			continue

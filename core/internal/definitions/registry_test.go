@@ -65,3 +65,11 @@ func TestVaultSpec_ReadOnly(t *testing.T) {
 		t.Fatalf("VaultSpec = %v", v)
 	}
 }
+
+// credentials.egress rides the same wire as a service with no secret and no paths.
+func TestVaultSpec_Egress(t *testing.T) {
+	v := VaultSpec(&Spec{Git: &Git{Mode: "none"}, Credentials: &Credentials{Vault: "v", Egress: []string{"proxy.golang.org"}}})
+	if len(v.GetServices()) != 1 || v.GetServices()[0].GetHost() != "proxy.golang.org" || v.GetServices()[0].GetSecret() != "" || len(v.GetServices()[0].GetPaths()) != 0 {
+		t.Fatalf("VaultSpec = %v", v)
+	}
+}
