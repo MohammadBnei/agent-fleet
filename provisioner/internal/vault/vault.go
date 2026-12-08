@@ -207,7 +207,7 @@ func checkSpec(s Spec, h Hosts) error {
 	for _, svc := range s.Services {
 		if svc.Secret == "" {
 			if !slices.Contains(EgressHosts, svc.Host) || len(svc.Paths) > 0 {
-				return fmt.Errorf("vault %s: host %q takes a secret, or is no credential-free egress host", s.Name, svc.Host)
+				return fmt.Errorf("vault %s: host %q needs a secret (not an egress host)", s.Name, svc.Host)
 			}
 			continue
 		}
