@@ -15,6 +15,7 @@ GATEWAY_URL=http://llm-gateway.llm-gateway.svc.cluster.local:8080/v1
 secret() { tr -d '\n' < "$SECRETS/$1"; }
 
 gwkey="$(secret LLM_GATEWAY_KEY)"
+[ -n "$gwkey" ] || { echo "LLM_GATEWAY_KEY is empty" >&2; exit 1; }
 apikey="$(secret API_SERVER_KEY)"
 
 profile() { # dir soul
