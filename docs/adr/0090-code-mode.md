@@ -2,6 +2,8 @@
 
 - **Status:** Accepted (owner, 2026-12-07)
 - **Date:** 2026-12-07
+- **Amended:** 2026-12-08 (owner): §2 covers every granted sidecar tool with an effect cap; new §2b, built-ins through
+  the worker's gate.
 - **Evidence:** the owner's spike and evals, `~/Code/ukubi/state/spike-starlark/` (README, `eval.py`, `eval2.py`).
 - **Related:** [ADR-0048](0048-one-session-one-pod-one-shared-home.md) §6 (no second pod to skip a gate),
   [ADR-0053](0053-the-gate-is-canusetool-not-a-rule-list.md), [ADR-0062](0062-defined-agents.md) (sidecarTools),
@@ -49,9 +51,48 @@ correctness.
   same arguments.
 - An inner call goes through the same handler, the same `grantFilter` and the same core authorization as a direct call.
   A tool the session cannot call does not exist in the script either. `run_code` widens nothing; it only removes turns.
-- **v1 exposes read-only tools only:** `journal_search`, `list_shared_files`, `list_sessions`, `list_responder_cards`,
-  `query_metrics`, `view_logs`, `kubectl_read`, `wait_for_result`. A tool with an effect (send, spawn, publish, write,
-  speak, draft, review) is added only when an eval shows a gain and no loss of correctness (§5).
+- *Amended 2026-12-08 (owner: whole workflows in one script).* The script sees **every sidecar tool the session is
+  granted**, read or effect: `send_message`, `spawn_worker`, `publish_event`, `draft_card`, `speak`, `memory_write`,
+  `open_issue`, `expose`/`unexpose`, `request_service`, the shared-file tools, `journal_write`, `set_session_meta`,
+  `submit_review`, `prompt_agent`, the waits and the reads. Two never: `AskUserQuestion` (no human question from inside
+  a script) and `run_code` itself (no recursion). One table, `mcpserver.scriptTools`, tags each tool read or effect; a
+  tool not in it is not in the script, and a test fails when a registered tool is neither tagged nor excluded.
+- **Effect cap:** at most 10 effect calls per run, inside the 50-call total. Core's own limits stay underneath
+  unchanged (spawn limits, the publish and forge budgets, the card budget, `speak`'s 20 lines a turn).
+- Before an effect call runs, the sidecar asks the worker (over §2b's relay) for the answer `canUseTool` gives that
+  tool directly: the fleet's own tools are allowed, except in `plan`, where the ones that act outside the session
+  (`PLAN_MODE_STILL_ASKS`) ask. In a script that ask is a refusal, so a script in `plan` cannot do what a direct call
+  could not do without a human.
+
+### 2b. Claude Code's built-ins, decided and run by the worker
+
+- The script has `bash(command, timeout=60)`, `read(path, offset=, limit=)`, `write(path, content)`,
+  `edit(path, old, new, replace_all=False)`, `grep(pattern, path=, glob=)` and `glob(pattern, path=)`.
+- **The sidecar does not run them.** ADR-0048 §6 holds: there is no second path around the permission gate, and the
+  sidecar container has no workspace or toolchain. The sidecar relays each call, in Claude Code's own tool and input
+  shape (`Bash` with `command` and `timeout` in ms, `Edit` with `file_path`/`old_string`/...), to the worker over the
+  existing local API: the worker long-polls `GET /script-calls` (25 s, 204 when empty) and posts each answer to
+  `POST /script-calls/{id}`. A call no worker takes within 10 s fails ("no worker"); an answer counts only while the
+  run waits for it.
+- **The worker decides** with `scriptDecision`, which is `fleetDecision`: the function `canUseTool` itself calls for
+  every call that is not one of the fleet's own tools (`definitionDecision` for a definition, with its ceiling, path
+  checks, grants, island rule and mode; the repo session's `auto` rule otherwise), read with the session's current
+  mode. No new reach, and two differences that only narrow:
+  - an **ask is a refusal**: the script gets `needs approval: <reason>` and the call does not run. Nothing parks and no
+    human is asked from inside a script; the agent makes that call outside the script, where it can be approved.
+    A deny returns the denial reason. One-time grants of parked decisions are not spent; remembered grants count.
+  - `Edit`/`Write` stay inside the workspace (outside `.git/`, `.claude/` and git config files) in every session,
+    also in a repo session's `auto`, where a direct call is not path-checked.
+  In `default` and `plan`, `Read`/`Grep`/`Glob` inside the worktree run, as the SDK runs them there without asking.
+- **The worker runs** an allowed call in its own container, as Claude Code would: `bash -c` with the session's cwd
+  and env (the git hooks included), in its own process group killed at the timeout; `fs` for read, write and edit;
+  `grep -rnIE` and `Bun.Glob` (skipping `node_modules` and `.git`). Claude Code's internal tools are not invoked.
+- **Caps:** built-in calls count toward the 50-call total, not the effect cap (the gate bounds them). `bash`'s timeout
+  defaults to 60 s, at most 120 s, and never past the run's remaining wall time (so 60 s in practice: the run's wall
+  time stays 60 s, under the agent's 90 s MCP timeout). Output returned to the script is capped at 64 KB for bash,
+  read and grep, 2000 lines for read and 1000 paths for glob.
+- **Records:** each executed call is a log line and a transcript entry shaped like a direct tool use
+  (`{id, tool, input, via: "run_code"}`), so the console shows what the script did; a refused one is a log line.
 
 ### 3. `llm_query(prompt, data, max_tokens)`
 
@@ -86,7 +127,7 @@ correctness.
   `x = x + y`. Cost measured on Linux arm64: about 8 ms per run, child peak RSS 13 MB (22 MB with a 200k-element
   list). `llm_query` takes at most 200 KB of prompt plus data.
 - The transcript records each run as the tool call it is; its result ends with a counters line naming every inner
-  call, so the console shows what the script touched.
+  call, so the console shows what the script touched. Each built-in the worker runs is also its own entry (§2b).
 - Metrics: `sidecar_code_runs_total{outcome}`, `sidecar_code_inner_calls_total{tool}`,
   `sidecar_code_llm_tokens_total`, served at the sidecar health port's `/metrics` (not yet scraped).
 
@@ -102,7 +143,12 @@ correctness.
 - The sidecar gains a dependency (`go.starlark.net`) and an interpreter to keep bounded.
 - A script can read more per turn than a model would, so the read-only tools' own bounds (the log namespaces, the
   PromQL limits, the journal limits) are what keep it in check, as they are today.
+- A script can also act more per turn (2026-12-08): the effect cap, core's own budgets and the worker's gate bound it.
+  It acts without a turn boundary between calls, so a human watching sees the calls land, not a chance to stop each
+  one; anything that would ask a human still stops the call.
 
 ## Log
 
 - 2026-12-07: v1 scope as above, from evals 1 and 2.
+- 2026-12-08: owner decision, ahead of an eval: every granted sidecar tool (10 effects a run) and the built-ins through
+  the worker's gate (§2, §2b).

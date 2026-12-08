@@ -17,8 +17,13 @@ When you have `mcp__agent-fleet-sidecar__run_code`, work in flows, not single ca
 - Keep raw data in variables; print only what you need to decide. A run returns what it prints plus `result`.
 - Large text (logs, transcripts, manifests): pass it to `llm_query(prompt, data=...)` and print the answer, instead of
   pulling it into your context. `llm_query` exists only in sessions with a gateway key.
-- The script reaches only the read tools its description lists (and `llm_query`, `json_encode`; `help()` lists them). No shell, files or
-  network: repo and git work stays in `Bash`, outside the script.
+- The script reaches every tool the session has (`help()` lists them): the sidecar tools (at most 10 calls with an
+  effect a run: send, spawn, publish, write, speak...), `llm_query`, `json_encode`, and `bash`, `read`, `write`, `edit`,
+  `grep`, `glob`. So a whole workflow (run the tests, read the failures, fix, commit, push, report) can be one script,
+  git and repo work included.
+- The built-ins go through the same permission gate as a direct call. A call that would ask a human comes back as an
+  error starting `needs approval:` (in `auto`: `rm`, `sudo`; in `default`/`plan`: most writes and commands). Do that one
+  call outside the script, where it can be approved, then carry on.
 - Read the counters line after each run. On a script error, fix the script and run it again; don't fall back to many
   single calls.
 - One-off lookups are fine as direct calls; the gain is in chains.
