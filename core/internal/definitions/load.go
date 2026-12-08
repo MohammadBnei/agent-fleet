@@ -61,8 +61,16 @@ var (
 	serviceHosts = []string{ForgeGit, ForgeAPI, "api.anthropic.com"}
 	lifecycles   = []string{"resident", "single-shot", "standing"}
 	// egressHosts: what credentials.egress may open, credential-free (the Go module proxy and its checksum database, and the npm registry).
-	// The provisioner keeps its own copy and re-checks.
-	egressHosts = []string{"proxy.golang.org", "sum.golang.org", "registry.npmjs.org"}
+	// The provisioner keeps its own copy and re-checks. "forge-npm" is a named entry, not a host: the forge's npm
+	// registry path only (ForgeNPMPath), no credential.
+	egressHosts = []string{"proxy.golang.org", "sum.golang.org", "registry.npmjs.org", EgressForgeNPM}
+)
+
+// EgressForgeNPM is the credentials.egress name for the Forgejo npm registry (docs/adr/0065 amendment 2026-12-08);
+// VaultSpec maps it to the forge host and ForgeNPMPath.
+const (
+	EgressForgeNPM = "forge-npm"
+	ForgeNPMPath   = "/api/packages/MohammadBnei/npm/*"
 )
 
 // standingPrincipal is the prefix of a standing character's principal (docs/adr/0084 §2); sessions.StandingPrefix

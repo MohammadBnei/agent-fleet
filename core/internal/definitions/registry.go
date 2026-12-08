@@ -514,6 +514,10 @@ func VaultSpec(s *Spec) *agentfleetv1.VaultSpec {
 		v.Services = append(v.Services, &agentfleetv1.VaultService{Host: host, Paths: paths, Secret: s.Secret})
 	}
 	for _, h := range c.Egress {
+		if h == EgressForgeNPM {
+			v.Services = append(v.Services, &agentfleetv1.VaultService{Host: git, Paths: []string{ForgeNPMPath}})
+			continue
+		}
 		v.Services = append(v.Services, &agentfleetv1.VaultService{Host: h}) // no secret: a passthrough service
 	}
 	return v

@@ -846,3 +846,48 @@ func TestReconcile_EgressPassthrough(t *testing.T) {
 		}
 	}
 }
+
+// forge-npm: a credential-free service on the forge host with the npm path, next to the token services; no token
+// service's path overlaps it, a forge-npm on any other host, path or forge (GitHub) is refused.
+func TestReconcile_ForgeNPMPassthrough(t *testing.T) {
+	const host = "git.bnei.dev"
+	fj := vault.HostsFor("forgejo", host)
+	c, f, _ := setup(t, notesSecrets)
+	c.Hosts = fj
+	spec := vault.Spec{Name: "dev-notes", Services: []vault.Service{
+		{Host: host, Paths: []string{"/MohammadBnei/notes.git/*"}, Secret: "GH_DEV_NOTES"},
+		{Host: host, Paths: []string{"/api/v1/repos/MohammadBnei/notes/*"}, Secret: "GH_DEV_NOTES"},
+		{Host: host, Paths: []string{vault.ForgeNPMPath}},
+		{Host: "api.anthropic.com", Secret: "CLAUDE_CODE_OAUTH_TOKEN"},
+	}}
+	if _, err := c.Reconcile(context.Background(), spec); err != nil {
+		t.Fatal(err)
+	}
+	prefix := host + ":443/api/packages/MohammadBnei/npm/"
+	for _, s := range services(t, f, "dev-notes") {
+		if s.Host == prefix+"*" {
+			if s.Auth.Type != "passthrough" || s.Auth.Token != "" || s.Auth.Username != "" {
+				t.Errorf("npm service = %+v", s)
+			}
+		} else if strings.HasPrefix(s.Host, host+":443/") && strings.HasPrefix(prefix, strings.TrimSuffix(s.Host, "*")) {
+			t.Errorf("token service %s covers the npm path", s.Host)
+		}
+	}
+	for name, svc := range map[string]vault.Service{
+		"other path":     {Host: host, Paths: []string{"/api/packages/Other/npm/*"}},
+		"whole packages": {Host: host, Paths: []string{"/api/packages/*"}},
+		"two paths":      {Host: host, Paths: []string{vault.ForgeNPMPath, "/api/v1/*"}},
+		"no path":        {Host: host},
+		"other host":     {Host: "example.com", Paths: []string{vault.ForgeNPMPath}},
+	} {
+		c, _, _ := setup(t, notesSecrets)
+		c.Hosts = fj
+		if _, err := c.Reconcile(context.Background(), vault.Spec{Name: "dev-notes", Services: []vault.Service{svc}}); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+	gh, _, _ := setup(t, notesSecrets) // GitHub hosts: no forge-npm
+	if _, err := gh.Reconcile(context.Background(), vault.Spec{Name: "dev-notes", Services: []vault.Service{{Host: "github.com", Paths: []string{vault.ForgeNPMPath}}}}); err == nil {
+		t.Error("forge-npm accepted on GitHub")
+	}
+}

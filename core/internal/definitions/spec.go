@@ -127,7 +127,7 @@ type Credentials struct {
 	Vault    string    `yaml:"vault"    json:"vault"`
 	Services []Service `yaml:"services" json:"services"`
 	// Egress are hosts the pod may reach with no credential, a vault service that passes the request through
-	// untouched (docs/adr/0065 amendment 2026-12-08). Only the hosts in egressHosts.
+	// untouched (docs/adr/0065 amendment 2026-12-08). Only the entries in egressHosts (hosts, and "forge-npm": the forge's npm registry path).
 	Egress []string `yaml:"egress,omitempty" json:"egress,omitempty"`
 }
 

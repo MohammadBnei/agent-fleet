@@ -199,6 +199,17 @@ const oauthKey = "CLAUDE_CODE_OAUTH_TOKEN"
 // amendment 2026-12-08): a service with no secret and no paths renders as a passthrough one.
 var EgressHosts = []string{"proxy.golang.org", "sum.golang.org", "registry.npmjs.org"}
 
+// ForgeNPMPath is the one path a credential-free service may open on the forge host: the Forgejo npm registry
+// (core's credentials.egress entry "forge-npm", docs/adr/0065 amendment 2026-12-08). It sits outside every path
+// a forge token service can hold (git globs are /<owner>/<repo>/* with owner "api" refused, API ones /api/v1/...),
+// so the bot token never reaches it. Passthrough sends no credential, so a publish is refused by the forge.
+const ForgeNPMPath = "/api/packages/MohammadBnei/npm/*"
+
+// forgeNPM reports whether svc is the forge-npm passthrough on a Forgejo host.
+func forgeNPM(svc Service, h Hosts) bool {
+	return svc.Secret == "" && h.APIPrefix != "" && svc.Host == h.Git && len(svc.Paths) == 1 && svc.Paths[0] == ForgeNPMPath
+}
+
 func checkSpec(s Spec, h Hosts) error {
 	if !vaultNameRe.MatchString(s.Name) || strings.HasPrefix(s.Name, "executor-") || strings.HasPrefix(s.Name, OwnerPrefix) {
 		return fmt.Errorf("vault name %q is not a definition vault slug", s.Name)
@@ -206,6 +217,9 @@ func checkSpec(s Spec, h Hosts) error {
 	repos := map[string]bool{}
 	for _, svc := range s.Services {
 		if svc.Secret == "" {
+			if forgeNPM(svc, h) {
+				continue
+			}
 			if !slices.Contains(EgressHosts, svc.Host) || len(svc.Paths) > 0 {
 				return fmt.Errorf("vault %s: host %q needs a secret (not an egress host)", s.Name, svc.Host)
 			}
@@ -263,7 +277,7 @@ func render(s Spec, h Hosts) []service {
 	for i, svc := range s.Services {
 		if svc.Secret == "" {
 			// No credential: the vault matches the host and lets the request through as it is.
-			out = append(out, service{Name: fmt.Sprintf("egress-%d", i), Host: svc.Host + ":443", Auth: auth{Type: "passthrough"}})
+			out = append(out, service{Name: fmt.Sprintf("egress-%d", i), Host: svc.Host + ":443" + strings.Join(svc.Paths, ""), Auth: auth{Type: "passthrough"}})
 			continue
 		}
 		if svc.Host == "api.anthropic.com" {

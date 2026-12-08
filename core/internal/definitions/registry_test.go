@@ -73,3 +73,16 @@ func TestVaultSpec_Egress(t *testing.T) {
 		t.Fatalf("VaultSpec = %v", v)
 	}
 }
+
+// forge-npm is the forge host with the npm registry path and no secret; nothing else carries a path without a secret.
+func TestVaultSpec_EgressForgeNPM(t *testing.T) {
+	t.Setenv("FORGE_URL", "https://git.bnei.dev")
+	v := VaultSpec(&Spec{Git: &Git{Mode: "none"}, Credentials: &Credentials{Vault: "v", Egress: []string{"forge-npm"}}})
+	if len(v.GetServices()) != 1 {
+		t.Fatalf("VaultSpec = %v", v)
+	}
+	x := v.GetServices()[0]
+	if x.GetHost() != "git.bnei.dev" || x.GetSecret() != "" || !slices.Equal(x.GetPaths(), []string{"/api/packages/MohammadBnei/npm/*"}) {
+		t.Fatalf("service = %v", x)
+	}
+}
