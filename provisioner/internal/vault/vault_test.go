@@ -819,7 +819,7 @@ func TestReconcile_EgressPassthrough(t *testing.T) {
 	if _, err := c.Reconcile(ctx, s); err != nil {
 		t.Fatal(err)
 	}
-	s.Services = append(s.Services, vault.Service{Host: "proxy.golang.org"}, vault.Service{Host: "sum.golang.org"})
+	s.Services = append(s.Services, vault.Service{Host: "proxy.golang.org"}, vault.Service{Host: "sum.golang.org"}, vault.Service{Host: "registry.npmjs.org"})
 	widened, err := c.Reconcile(ctx, s)
 	if err != nil || !widened {
 		t.Fatalf("widened=%v err=%v", widened, err)
@@ -828,7 +828,7 @@ func TestReconcile_EgressPassthrough(t *testing.T) {
 	for _, x := range services(t, f, "dev-notes") {
 		got[x.Host] = x
 	}
-	for _, h := range []string{"proxy.golang.org:443", "sum.golang.org:443"} {
+	for _, h := range []string{"proxy.golang.org:443", "sum.golang.org:443", "registry.npmjs.org:443"} {
 		if x, ok := got[h]; !ok || x.Auth.Type != "passthrough" || x.Auth.Token != "" {
 			t.Errorf("%s = %+v", h, x)
 		}

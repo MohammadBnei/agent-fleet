@@ -197,7 +197,7 @@ const oauthKey = "CLAUDE_CODE_OAUTH_TOKEN"
 
 // EgressHosts are the hosts a definition may open with no credential (core's credentials.egress, docs/adr/0065
 // amendment 2026-12-08): a service with no secret and no paths renders as a passthrough one.
-var EgressHosts = []string{"proxy.golang.org", "sum.golang.org"}
+var EgressHosts = []string{"proxy.golang.org", "sum.golang.org", "registry.npmjs.org"}
 
 func checkSpec(s Spec, h Hosts) error {
 	if !vaultNameRe.MatchString(s.Name) || strings.HasPrefix(s.Name, "executor-") || strings.HasPrefix(s.Name, OwnerPrefix) {

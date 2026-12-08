@@ -455,7 +455,7 @@ and no service names the Go proxy. Two ways were weighed.
    per repo and per `go.sum` change, and a stale cache silently breaks a build the first time a dependency moves. The
    passthrough is a few lines and moves with the repo.
 
-`credentials.egress: [host, ...]` in a definition. The loader accepts only `proxy.golang.org` and `sum.golang.org`
+`credentials.egress: [host, ...]` in a definition. The loader accepts only `proxy.golang.org`, `sum.golang.org` and `registry.npmjs.org` (the last added 2026-12-08, below)
 (`egressHosts` in `core/internal/definitions/load.go`), so a file cannot open any other host. On the wire it is a
 `VaultService` with a host and no secret and no paths; the provisioner re-checks the host against its own
 `vault.EgressHosts` and renders it as `egress-<n>` with `passthrough` auth, host pinned to `:443` like every service.
@@ -473,3 +473,9 @@ ukubi-game needs `github.com/MohammadBnei/mountain` through `proxy.golang.org`, 
 
 Verification: the passthrough match and the deny policy were checked with `curl` through the proxy (above); not yet
 verified with a full `go mod download` (zips, sumdb). `worker-ukubi-game` enables it.
+
+npm registry (2026-12-08): `registry.npmjs.org` joins the list (core `egressHosts`, provisioner `vault.EgressHosts`) so
+`bun install` can fetch packages in `worker-ukubi-game`. ukubi-game has no `bunfig.toml` or `.npmrc` and its `bun.lock`
+names no other host, so the default registry is the only one needed (tarballs come from the same host). Risk: npm is the
+same exfiltration channel class, since a package name or path encodes data in a request the registry logs. Accepted on
+the same reasoning as the Go proxy: the pod holds placeholders only, and no wider than a repo session.

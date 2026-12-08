@@ -144,6 +144,7 @@ func TestLoad_ChildRules(t *testing.T) {
 		{"literal forgejo host", map[string]string{"git": push, "credentials": `{ vault: valid-child, services: [{ host: git.bnei.dev, paths: ["/o/r/*"], secret: GH_VALID_CHILD }, { host: api.anthropic.com, secret: B }] }`}, `host "git.bnei.dev" is not in`},
 		{"duplicate host", map[string]string{"credentials": `{ vault: valid-child, services: [{ host: api.anthropic.com, secret: A }, { host: api.anthropic.com, secret: B }] }`}, "duplicate"},
 		{"egress ok", map[string]string{"credentials": `{ vault: valid-child, egress: [proxy.golang.org, sum.golang.org], services: [{ host: api.anthropic.com, secret: A }] }`}, ""},
+		{"egress npm ok", map[string]string{"credentials": `{ vault: valid-child, egress: [registry.npmjs.org], services: [{ host: api.anthropic.com, secret: A }] }`}, ""},
 		{"egress arbitrary host", map[string]string{"credentials": `{ vault: valid-child, egress: [example.com], services: [{ host: api.anthropic.com, secret: A }] }`}, `egress: host "example.com" is not in`},
 		{"egress duplicate", map[string]string{"credentials": `{ vault: valid-child, egress: [proxy.golang.org, proxy.golang.org], services: [{ host: api.anthropic.com, secret: A }] }`}, "egress: duplicate"},
 		{"lowercase secret", map[string]string{"credentials": "{ vault: valid-child, services: [{ host: api.anthropic.com, secret: abc }] }"}, "secret"},

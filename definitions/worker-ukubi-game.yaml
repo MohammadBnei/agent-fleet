@@ -23,7 +23,7 @@ spec:
   invokers: [foreman, mac]
   credentials:
     vault: worker-ukubi-game
-    egress: [proxy.golang.org, sum.golang.org] # go test fetches modules; no credential (ADR-0065 amendment 2026-12-08)
+    egress: [proxy.golang.org, sum.golang.org, registry.npmjs.org] # go test and bun install fetch packages; no credential (ADR-0065 amendment 2026-12-08)
     services:
       - { host: forge, paths: ["/MohammadBnei/ukubi-game/*", "/MohammadBnei/ukubi-game.git/*"], secret: GH_WORKER_UKUBI_GAME }
       - { host: forge-api, paths: ["/repos/MohammadBnei/ukubi-game/*"], secret: GH_WORKER_UKUBI_GAME }

@@ -242,6 +242,9 @@ func TestMacClientDrivesWorkerUkubiGame(t *testing.T) {
 				t.Errorf("worker-ukubi-game must allow %s: %v", lc, r.Effective.Lifecycle.Allow)
 			}
 		}
+		if !slices.Contains(r.Effective.Credentials.Egress, "registry.npmjs.org") {
+			t.Errorf("egress %v lacks registry.npmjs.org", r.Effective.Credentials.Egress)
+		}
 		return
 	}
 	t.Fatal("worker-ukubi-game not loaded")

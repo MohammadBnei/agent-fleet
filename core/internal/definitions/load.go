@@ -60,9 +60,9 @@ var (
 	// forge.Hosts), so a file says which credential goes where and the config alone says on which host.
 	serviceHosts = []string{ForgeGit, ForgeAPI, "api.anthropic.com"}
 	lifecycles   = []string{"resident", "single-shot", "standing"}
-	// egressHosts: what credentials.egress may open, credential-free (the Go module proxy and its checksum database).
+	// egressHosts: what credentials.egress may open, credential-free (the Go module proxy and its checksum database, and the npm registry).
 	// The provisioner keeps its own copy and re-checks.
-	egressHosts = []string{"proxy.golang.org", "sum.golang.org"}
+	egressHosts = []string{"proxy.golang.org", "sum.golang.org", "registry.npmjs.org"}
 )
 
 // standingPrincipal is the prefix of a standing character's principal (docs/adr/0084 §2); sessions.StandingPrefix
