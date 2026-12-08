@@ -52,17 +52,20 @@ correctness.
 - An inner call goes through the same handler, the same `grantFilter` and the same core authorization as a direct call.
   A tool the session cannot call does not exist in the script either. `run_code` widens nothing; it only removes turns.
 - *Amended 2026-12-08 (owner: whole workflows in one script).* The script sees **every sidecar tool the session is
-  granted**, read or effect: `send_message`, `spawn_worker`, `publish_event`, `draft_card`, `speak`, `memory_write`,
-  `open_issue`, `expose`/`unexpose`, `request_service`, the shared-file tools, `journal_write`, `set_session_meta`,
-  `submit_review`, `prompt_agent`, the waits and the reads. Two never: `AskUserQuestion` (no human question from inside
-  a script) and `run_code` itself (no recursion). One table, `mcpserver.scriptTools`, tags each tool read or effect; a
-  tool not in it is not in the script, and a test fails when a registered tool is neither tagged nor excluded.
+  granted**, read or effect: `send_message`, `spawn_worker`, `draft_card`, `speak`, `memory_write`, `open_issue`,
+  `get_shared_file_upload_url`, `journal_write`, `set_session_meta`, `submit_review`, the waits and the reads. Never in
+  a script: `AskUserQuestion` (no human question from inside a script), `run_code` itself (no recursion), and every
+  tool a direct call asks a human for in `plan` (the worker's `PLAN_MODE_STILL_ASKS`: `prompt_agent`, `publish_event`,
+  `expose`, `unexpose`, `delete_shared_file`, `request_service`); those stay direct calls. One table,
+  `mcpserver.scriptTools`, tags each tool read or effect, and `mcpserver.notInScript` names the excluded ones; a test
+  fails when a registered tool is in neither, and a worker test fails when `notInScript` misses a name of
+  `PLAN_MODE_STILL_ASKS`.
 - **Effect cap:** at most 10 effect calls per run, inside the 50-call total. Core's own limits stay underneath
-  unchanged (spawn limits, the publish and forge budgets, the card budget, `speak`'s 20 lines a turn).
-- Before an effect call runs, the sidecar asks the worker (over §2b's relay) for the answer `canUseTool` gives that
-  tool directly: the fleet's own tools are allowed, except in `plan`, where the ones that act outside the session
-  (`PLAN_MODE_STILL_ASKS`) ask. In a script that ask is a refusal, so a script in `plan` cannot do what a direct call
-  could not do without a human.
+  unchanged (spawn limits, the forge budgets, the card budget, `speak`'s 20 lines a turn).
+- Every effect left in the script is one a direct call never asks a human for, in any mode (the fleet's own tools
+  are allowed by `canUseTool`, outside the plan carve-out), so the sidecar runs it with no gate answer. *Corrected
+  after review (2026-12-08):* the first build asked the worker's gate over §2b's relay before each effect; that relay
+  is unauthenticated, so the agent could answer the check itself. No gate decision depends on a relay answer now.
 
 ### 2b. Claude Code's built-ins, decided and run by the worker
 
@@ -74,10 +77,19 @@ correctness.
   existing local API: the worker long-polls `GET /script-calls` (25 s, 204 when empty) and posts each answer to
   `POST /script-calls/{id}`. A call no worker takes within 10 s fails ("no worker"); an answer counts only while the
   run waits for it.
+- **The relay is unauthenticated loopback.** Anything in the pod, the agent's own background `curl` included, can take
+  a call or post an answer. That gives the agent nothing it could not do itself (it could run the call in its own
+  Bash), but a call it steals and answers runs nowhere the worker sees, so it gets no transcript record. No gate
+  decision depends on a relay answer: the sidecar learns only a built-in's output.
 - **The worker decides** with `scriptDecision`, which is `fleetDecision`: the function `canUseTool` itself calls for
   every call that is not one of the fleet's own tools (`definitionDecision` for a definition, with its ceiling, path
   checks, grants, island rule and mode; the repo session's `auto` rule otherwise), read with the session's current
-  mode. No new reach, and two differences that only narrow:
+  mode, or `plan` after an `EnterPlanMode` the gate allowed until `ExitPlanMode` is allowed or the mode is switched.
+  Deny rules hold first, as the SDK holds them on a direct call: a definition's `tools.deny`, a repo session's
+  project `.claude/settings.json` deny rules (fleet-shared's settings carry none). A Bash deny rule refuses its
+  command anywhere in the text (`cd x && git push`, `sh -c 'git push'`). `FLEET_ASK_RULES` are asks, so in `default`
+  and `plan` they are refused like any other ask, and in `auto` they run as a direct call does. No new reach, and two
+  differences that only narrow:
   - an **ask is a refusal**: the script gets `needs approval: <reason>` and the call does not run. Nothing parks and no
     human is asked from inside a script; the agent makes that call outside the script, where it can be approved.
     A deny returns the denial reason. One-time grants of parked decisions are not spent; remembered grants count.
@@ -85,14 +97,16 @@ correctness.
     also in a repo session's `auto`, where a direct call is not path-checked.
   In `default` and `plan`, `Read`/`Grep`/`Glob` inside the worktree run, as the SDK runs them there without asking.
 - **The worker runs** an allowed call in its own container, as Claude Code would: `bash -c` with the session's cwd
-  and env (the git hooks included), in its own process group killed at the timeout; `fs` for read, write and edit;
+  and the very env object the SDK gets (the git hooks, `FLEET_DEFINITION_SHA`, the gateway route's env), in its own
+  process group killed at the timeout, after which the answer no longer waits for the pipes; `fs` for read, write and edit;
   `grep -rnIE` and `Bun.Glob` (skipping `node_modules` and `.git`). Claude Code's internal tools are not invoked.
 - **Caps:** built-in calls count toward the 50-call total, not the effect cap (the gate bounds them). `bash`'s timeout
   defaults to 60 s, at most 120 s, and never past the run's remaining wall time (so 60 s in practice: the run's wall
   time stays 60 s, under the agent's 90 s MCP timeout). Output returned to the script is capped at 64 KB for bash,
   read and grep, 2000 lines for read and 1000 paths for glob.
-- **Records:** each executed call is a log line and a transcript entry shaped like a direct tool use
-  (`{id, tool, input, via: "run_code"}`), so the console shows what the script did; a refused one is a log line.
+- **Records:** each executed call is a log line and two transcript entries shaped like a direct tool use and its
+  result (`{id, tool, input, via: "run_code"}`, then `{toolUseId, isError, content}`), so the console shows what the
+  script did and pairs it; a refused one is a log line. glob refuses a pattern with a `..` segment or a leading `/`.
 
 ### 3. `llm_query(prompt, data, max_tokens)`
 
