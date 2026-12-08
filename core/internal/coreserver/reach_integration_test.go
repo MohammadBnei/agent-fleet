@@ -205,9 +205,6 @@ func TestListResponderCards_BoundsAndGrant(t *testing.T) {
 	if _, err := s.ListResponderCards(ctx, &agentfleetv1.ListResponderCardsRequest{SessionId: id, Since: "yesterday"}); code(err) != codes.InvalidArgument {
 		t.Errorf("bad since: %v", err)
 	}
-	if _, err := s.ForgeCI(ctx, &agentfleetv1.ForgeCIRequest{SessionId: id, Repo: "MohammadBnei/notes", Kind: "runs"}); err != nil {
-		t.Errorf("ci: %v", err)
-	}
 	s2, id2, _ := reachCharacter(t, `{"sidecarTools":["send_message"]}`)
 	s2.SetResponderCards(func(context.Context, time.Time, int) ([]*agentfleetv1.ResponderCard, error) {
 		t.Fatal("no grant, no read")
@@ -517,6 +514,9 @@ func TestForgeTools_GrantAndShape(t *testing.T) {
 	}
 	if _, err := s.ForgeComment(ctx, &agentfleetv1.ForgeCommentRequest{SessionId: id, Repo: "MohammadBnei/notes", Number: 1, Body: "x", IdempotencyKey: "k"}); err != nil || f.comment.GetNumber() != 1 {
 		t.Errorf("comment: %v", err)
+	}
+	if _, err := s.ForgeCI(ctx, &agentfleetv1.ForgeCIRequest{SessionId: id, Repo: "MohammadBnei/notes", Kind: "runs"}); err != nil {
+		t.Errorf("ci: %v", err)
 	}
 	s2, id2, _ := reachCharacter(t, reachSpec) // grants none of the forge tools
 	f2 := &fakeProse{}
