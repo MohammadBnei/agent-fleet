@@ -205,8 +205,19 @@ func cloneTail(spec WorkerPodSpec, base string) string {
 # branch; no trap would run), which the agent never ran on, since the worker
 # starts only after this container succeeds: wipe it and clone again. A
 # --no-checkout clone writes no index until the checkout below.
+#
+# A kept tree still gets current remote-tracking refs: the same local-transport
+# fetch as a fresh clone (origin/* only, never the agent's branches), so a
+# standing character re-warmed weeks later does not work from a frozen
+# origin/<base>. The base branch fast-forwards only when it is checked out,
+# clean and not ahead; any other state is the agent's work and stays as is.
 if [ -f %[1]s/.git/fleet-clone-done ] || [ -f %[1]s/.git/index ]; then
-  echo "workspace already has a repository, leaving it alone"
+  echo "workspace already has a repository, refreshing origin/* only"
+  cd %[1]s
+  git fetch --no-tags /repo-cache/%[2]s '+refs/remotes/origin/*:refs/remotes/origin/*' || echo "refresh failed, keeping the old refs"
+  if [ "$(git symbolic-ref --short -q HEAD || true)" = "%[3]s" ] && [ -z "$(git status --porcelain)" ]; then
+    git merge --ff-only -q origin/%[3]s || echo "%[3]s has diverged, left as is"
+  fi
   exit 0
 fi
 mkdir -p %[1]s
