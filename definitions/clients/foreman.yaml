@@ -10,7 +10,8 @@ metadata: { name: foreman }
 spec:
   tokenRef: FLEET_CLIENT_TOKEN_FOREMAN
   answers: none
-  # Checked only by Open; the foreman uses Invoke. Required by the loader.
+  # Checked only by Open; required by the loader. The foreman could Open resident threads too (its actors include the
+  # owner), but its bridge exposes only Invoke, so it never does.
   actors: { allow: [MohammadBnei] }
   # A parked run waits on the owner's card, which the foreman cannot answer; keep the cap small.
   maxParked: 5

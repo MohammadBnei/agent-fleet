@@ -1,5 +1,5 @@
-# A single-shot worker for MohammadBnei/ukubi-game that the village foremen start (docs/adr/0089). It does one job,
-# pushes a feature branch and opens a PR with tea; it never lands work on main. On Forgejo `ukubi-fleet` is a write
+# A worker for MohammadBnei/ukubi-game in two modes: single-shot (the village foremen's Invoke, docs/adr/0089) and
+# resident (the owner's Mac client converses through Open, docs/adr/0066). It pushes a feature branch and opens a PR with tea; it never lands work on main. On Forgejo `ukubi-fleet` is a write
 # collaborator and the default branch is protected (push and merge whitelist = the owner, no force push; ADR-0086
 # amendment 2026-12-07), so the server refuses a push to main and a merge.
 #
@@ -9,6 +9,10 @@
 #
 # Branch protection is the only enforcement: `branch: "fleet/*"` is not enforced by code. ukubi-game is read for now
 # (ADR-0086 addendum 2026-12-07), so this worker cannot push a branch there until `deploy` is protected.
+#
+# Slots: concurrency 3 and a 10m idle timeout, so one idle Mac resident pod cannot block the foremen's Invoke (the slot
+# count covers every live client session of the definition). A resident thread holding an open gate is never idled out
+# and holds its slot until the owner answers.
 #
 # Model: deepseek-v4-1-flash on llm-gateway (docs/adr/0088). With no key of its own (LLM_GATEWAY_KEY_FLEET_WORKER_UKUBI_GAME)
 # it runs on the shared definitions key. Not launchable until the vault `worker-ukubi-game` exists in Infisical
@@ -39,7 +43,10 @@ spec:
   sidecarTools: [AskUserQuestion]
   systemPrompt:
     append: |
-      You work one job on ukubi-game, then stop. Read the job, change only what it needs, and keep the change small.
+      You work on ukubi-game and change only what the job needs; keep the change small. Two modes:
+      - A single-shot job: finish, report the PR URL, stop.
+      - A resident conversation: answer each message, keep the branch and state between messages, and report what
+        changed.
 
       Never push main or any tag, and never merge: the default branch is protected and the owner merges. Land the work
       like this:
@@ -51,4 +58,4 @@ spec:
       5. Report the PR URL in your last message, and stop.
 
       If the job cannot be done, or you need a decision, say so and ask; do not push half-finished work.
-  limits: { maxTurns: 60, timeout: 30m, concurrency: 1, startupBudget: 3m }
+  limits: { maxTurns: 60, timeout: 10m, concurrency: 3, startupBudget: 3m }

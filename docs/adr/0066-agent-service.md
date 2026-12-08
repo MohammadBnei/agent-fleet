@@ -486,3 +486,7 @@ drives `worker-ukubi-game` as a cheaper stand-in for a local subagent. `answers:
 owner, never to the Mac agent. It converses through `Open` (thread key = conversation, each `Open` a message, the
 worker resumes), which needs the definition to allow `resident`; the foreman's `Invoke` keeps `single-shot`, so the
 worker allows both. `actors.allow` is the owner's login, checked by `Open` for a waking message.
+
+Slots: `worker-ukubi-game` has `concurrency: 3` and a 10m idle timeout, because the slot count covers every live client
+session of the definition and one idle Mac resident pod must not block the foremen's `Invoke`. A resident thread holding
+an open gate is never idled out: it holds its slot until the owner answers.
