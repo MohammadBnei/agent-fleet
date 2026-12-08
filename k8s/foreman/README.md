@@ -10,7 +10,7 @@ Owned by infra-bootstrap (#703): the `foreman` namespace (labels `fleet.bnei.dev
 Application `platform-foreman` pointing here.
 
 Owned here, like `k8s/provisioner`: the ServiceAccount `infisical-reader-foreman` and the InfisicalSecret producing
-`foreman-creds` (`CLAUDE_CODE_OAUTH_TOKEN`, for now the fleet's own; `FLEET_CLIENT_TOKEN`, the same value as core's
+`foreman-creds` (`LLM_GATEWAY_KEY`, the foreman's own budget-bounded llm-gateway key; `FLEET_CLIENT_TOKEN`, the same value as core's
 `FLEET_CLIENT_TOKEN_FOREMAN`; `API_SERVER_KEY`, also given to the game server). Identity `f03c3337-…` (`infisicalsecret.yaml`).
 
 Test a change in the `spike-hermes` sandbox first. Talk to a village from inside the cluster:

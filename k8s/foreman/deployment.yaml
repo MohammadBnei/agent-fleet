@@ -1,7 +1,7 @@
 # The village foremen (docs/adr/0089): one Hermes gateway, one profile per village. Namespace `foreman` is
 # created by infra-bootstrap (labelled fleet.bnei.dev/client so core's :9091 admits it).
 #
-# Secret foreman-creds (keys CLAUDE_CODE_OAUTH_TOKEN, FLEET_CLIENT_TOKEN, API_SERVER_KEY) comes from Infisical
+# Secret foreman-creds (keys LLM_GATEWAY_KEY, FLEET_CLIENT_TOKEN, API_SERVER_KEY) comes from Infisical
 # through this directory's InfisicalSecret (see README). It is mounted as files, never env (ADR-0089 §3).
 apiVersion: apps/v1
 kind: Deployment

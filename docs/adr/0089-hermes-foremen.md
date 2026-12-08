@@ -121,6 +121,22 @@ The spike (2026-12-07, namespace `spike-hermes`, scripts in the owner's `state/s
   (2,200 characters). **Revisit trigger:** the first memory entry the owner did not expect, or the first foreman given
   any effect beyond `Invoke`.
 
+## Amendment 2026-12-08: the foreman model is Venice through llm-gateway
+
+Owner goal: test the foreman and its DeepSeek workers without spending Claude. Amends §3 (model and credentials).
+
+- The foreman runs `z-ai-glm-5-3` (Venice, 1M context) through llm-gateway (ADR-0088): Hermes `model.provider: custom`,
+  `base_url: http://llm-gateway.llm-gateway.svc.cluster.local:8080/v1`, key in each profile's `.env` as
+  `OPENAI_API_KEY` (paired with `OPENAI_BASE_URL`, the only host Hermes sends it to). Why GLM 5.3: of the five gateway
+  models it is the newest agentic one, the context fits a foreman's long talks, and the fleet already runs it for an
+  agentic definition (alert-responder). Fallback if its tool calls prove weak: `kimi-k2-7-code`, a one-line change.
+- The credential is `LLM_GATEWAY_KEY`, the foreman's own budget-bounded gateway key (`metadata.app: agent-fleet`, the
+  fence for Venice ids), in `/foreman` of agent-fleet-nygh. `CLAUDE_CODE_OAUTH_TOKEN` is gone from the foreman: Hermes
+  has no `claude-code` skill and no terminal here (§2), so nothing in the pod spawns Claude Code. The foreman's blast
+  radius drops from the owner's Claude subscription to the key's daily token budget.
+- Egress: `api.anthropic.com` is replaced by llm-gateway pods on port 4000 (judged after the Service's :8080 DNAT).
+- Open: Hermes tool-calling quality on this model is unmeasured; the first village talk is the test.
+
 ## Consequences
 
 - Seventeen villages fit in one pod of about 1–2Gi instead of about 30Gi.
