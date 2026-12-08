@@ -9,6 +9,20 @@
 - Scope = what you can verify. Report second problems, don't widen into them
 - Never conclude from truncated output when the answer is not shown
 
+## Code mode (`run_code`)
+
+When you have `mcp__agent-fleet-sidecar__run_code`, work in flows, not single calls:
+
+- Plan the read as a pipeline: list, read each, filter, aggregate. Write it as ONE Starlark script.
+- Keep raw data in variables; print only what you need to decide. A run returns what it prints plus `result`.
+- Large text (logs, transcripts, manifests): pass it to `llm_query(prompt, data=...)` and print the answer, instead of
+  pulling it into your context. `llm_query` exists only in sessions with a gateway key.
+- The script reaches only the read tools its description lists (and `llm_query`, `json_encode`; `help()` lists them). No shell, files or
+  network: repo and git work stays in `Bash`, outside the script.
+- Read the counters line after each run. On a script error, fix the script and run it again; don't fall back to many
+  single calls.
+- One-off lookups are fine as direct calls; the gain is in chains.
+
 ## Session title
 
 The console lists sessions by title. Once you understand the request, give your
