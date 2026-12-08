@@ -52,26 +52,21 @@ def obj(required, **props):
 
 S, I = {"type": "string"}, {"type": "integer"}
 
-# Runs started in this conversation (the bridge lives as long as the foreman's MCP client). The handle the model
-# sees is `run`; core calls it thread_id, and only this file knows.
-RUNS = {}
+# `run` is core's thread id, passed through unchanged. This set only remembers the runs invoked since the bridge
+# started, to name them when core says a run is unknown; core stays the judge, so a run from before a bridge restart
+# still works.
+RUNS = set()
 
 
 class BadRun(Exception):
     pass
 
 
-def known():
-    return ", ".join(RUNS) or "none (invoke first)"
-
-
 def thread(a):
     run = a.get("run")
     if not isinstance(run, str) or not run:
-        raise BadRun(f"missing field `run`: pass the `run` value that invoke returned. Runs from this conversation: {known()}")
-    if RUNS and run not in RUNS:
-        raise BadRun(f"unknown run {run!r}: use the `run` value invoke returned. Runs from this conversation: {known()}")
-    return RUNS.get(run, run)
+        raise BadRun(f"missing field `run`: pass the `run` value that invoke returned. Runs since this bridge started: {sorted(RUNS)}")
+    return run
 
 
 def invoke(a):
@@ -80,7 +75,7 @@ def invoke(a):
     tid = out.get("threadId")
     if RPC_ERROR in out or not tid:
         return out
-    RUNS[tid] = tid
+    RUNS.add(tid)
     return {"run": tid, "next": f"call wait_for_result(run={tid!r})"}
 
 
@@ -88,7 +83,9 @@ def follow(method, build, timeout=lambda a: 30):
     def call(a):
         out = rpc(method, build(a, thread(a)), timeout=timeout(a))
         if out.get(RPC_ERROR) == 404:
-            out["body"] = f"no such run {a['run']!r}. Runs from this conversation: {known()}"
+            # A normal result, not a tool error: Hermes pauses a client after repeated errors.
+            return {"ok": False, "reason": f"unknown run {a['run']!r}: use the run value invoke returned",
+                    "known_runs": sorted(RUNS)}
         return out
     return call
 
@@ -159,21 +156,34 @@ def selftest():
     assert r["isError"]
     _, r = handle({"id": 4, "method": "tools/call", "params": {"name": "invoke", "arguments": {}}})
     assert r["isError"] and "KeyError" in r["content"][0]["text"]
-    # ids: one handle name everywhere, and a wrong id names the valid ones
+    # ids: one handle name everywhere; `run` reaches core as threadId; a 404 is a result naming the known runs
     for n in ("wait_for_result", "transcript", "status"):
         assert TOOLS[n][1]["required"] == ["run"], n
     global rpc
-    real, rpc = rpc, lambda m, b, timeout=30: ({"threadId": "T1"} if m == "Invoke" else {RPC_ERROR: 404, "body": "no such thread"})
+    real, seen = rpc, []
+
+    def stub(m, b, timeout=30):
+        seen.append((m, b))
+        if m == "Invoke":
+            return {"threadId": "T1"}
+        return {} if b["threadId"] in ("T1", "OLD") else {RPC_ERROR: 404, "body": "no such thread"}
+
+    def call(name, args):
+        _, r = handle({"id": 9, "method": "tools/call", "params": {"name": name, "arguments": args}})
+        return r, None if r["isError"] else json.loads(r["content"][0]["text"])
+
+    rpc = stub
     try:
-        _, r = handle({"id": 5, "method": "tools/call", "params": {"name": "status", "arguments": {"run": "x"}}})
-        assert r["isError"] and "invoke first" in r["content"][0]["text"]  # nothing invoked yet: core's 404 is reworded
-        _, r = handle({"id": 6, "method": "tools/call", "params": {"name": "invoke", "arguments": {"definition": "d", "input": "i"}}})
+        r, _ = call("invoke", {"definition": "d", "input": "i"})
         assert json.loads(r["content"][0]["text"])["run"] == "T1" and not r["isError"]
-        for args in ({"thread_id": "T1"}, {"run": "T9"}):
-            _, r = handle({"id": 7, "method": "tools/call", "params": {"name": "transcript", "arguments": args}})
-            assert r["isError"] and "T1" in r["content"][0]["text"], r
-        _, r = handle({"id": 8, "method": "tools/call", "params": {"name": "status", "arguments": {"run": "T1"}}})
-        assert "T1" in r["content"][0]["text"] and "Runs from this conversation" in r["content"][0]["text"]  # 404 reworded
+        for name, method in (("wait_for_result", "WaitForResult"), ("transcript", "GetTranscript"), ("status", "GetStatus")):
+            seen.clear()
+            r, _ = call(name, {"run": "OLD"})  # from before a bridge restart: still passed to core
+            assert not r["isError"] and seen[0][0] == method and seen[0][1]["threadId"] == "OLD", (name, seen)
+        r, out = call("status", {"run": "T9"})
+        assert not r["isError"] and out["ok"] is False and out["known_runs"] == ["T1"] and "T9" in out["reason"], out
+        r, _ = call("status", {"thread_id": "T1"})  # missing `run` is a local error
+        assert r["isError"] and "T1" in r["content"][0]["text"]
     finally:
         rpc = real
     assert wait_seconds({"wait_seconds": 300}) == 60 and wait_seconds({"wait_seconds": -5}) == 0
