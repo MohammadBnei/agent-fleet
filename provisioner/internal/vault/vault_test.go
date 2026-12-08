@@ -809,3 +809,45 @@ type refusingForge struct{}
 func (refusingForge) Token(context.Context, string, string, bool) (string, error) {
 	return "", errors.New("not a fleet repo")
 }
+
+// docs/adr/0065 amendment 2026-12-08: an owner-wide glob (a whole owner's
+// repos) is valid only in a ReadOnly spec, which mints the read token; a
+// write spec naming one is refused before any write.
+func TestReconcile_OwnerWideGlobIsReadOnlyOnly(t *testing.T) {
+	const host = "git.bnei.dev"
+	spec := func(ro bool) vault.Spec {
+		return vault.Spec{Name: "dev-notes", ReadOnly: ro, Services: []vault.Service{
+			{Host: host, Paths: []string{"/MohammadBnei/notes.git/*", "/MohammadBnei/*"}, Secret: "GH_DEV_NOTES"},
+			{Host: host, Paths: []string{"/api/v1/repos/MohammadBnei/notes/*", "/api/v1/repos/MohammadBnei/*"}, Secret: "GH_DEV_NOTES"},
+			{Host: "api.anthropic.com", Secret: "CLAUDE_CODE_OAUTH_TOKEN"},
+		}}
+	}
+	c, f, _ := setup(t, notesSecrets)
+	c.Hosts = vault.HostsFor("forgejo", host)
+	ff := &fakeForge{token: "ro-token"}
+	c.Forge = ff
+	if _, err := c.Reconcile(context.Background(), spec(false)); err == nil {
+		t.Fatal("a write spec took an owner-wide glob")
+	}
+	if len(f.Writes()) != 0 || len(ff.asked) != 0 {
+		t.Errorf("wrote %v or minted %v before refusing", f.Writes(), ff.asked)
+	}
+	if _, err := c.Reconcile(context.Background(), spec(true)); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(ff.asked, []string{"MohammadBnei/notes"}) || !slices.Equal(ff.readOnly, []bool{true}) {
+		t.Errorf("minted %v readOnly=%v, want the read token for the one exact repo", ff.asked, ff.readOnly)
+	}
+	got := map[string]string{}
+	for _, s := range services(t, f, "dev-notes") {
+		got[s.Host] = s.Auth.Type
+	}
+	for _, h := range []string{host + ":443/MohammadBnei/*", host + ":443/api/v1/repos/MohammadBnei/*"} {
+		if got[h] != "basic" {
+			t.Errorf("service %s = %q, want basic (all: %v)", h, got[h], got)
+		}
+	}
+	if v, _ := f.Get("dev-notes"); v.Creds["GH_DEV_NOTES"] != "ro-token" {
+		t.Errorf("GH_DEV_NOTES = %q, want the minted read token", v.Creds["GH_DEV_NOTES"])
+	}
+}
