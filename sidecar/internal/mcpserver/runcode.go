@@ -16,21 +16,28 @@ import (
 
 // scriptTools tags every sidecar tool a run_code script may call (ADR-0090
 // §2): false reads, true has an effect and counts against coderun.MaxEffects.
-// A tool missing here is not in the script: AskUserQuestion (no human
-// question from a script), run_code itself (no recursion), and any new tool
-// until it is tagged (TestScriptToolsTagEveryTool).
+// Every effect here is one a direct call never asks a human for, in any mode,
+// so a script needs no gate answer for it. A tool missing here is not in the
+// script (notInScript, and any new tool until it is tagged:
+// TestScriptToolsTagEveryTool).
 var scriptTools = map[string]bool{
 	"journal_search": false, "list_shared_files": false, "list_sessions": false, "list_responder_cards": false,
 	"query_metrics": false, "view_logs": false, "kubectl_read": false, "wait_for_result": false,
 	"wait_for_messages": false, "wait_for_agent": false, "get_shared_file_download_url": false,
-	"send_message": true, "expose": true, "unexpose": true, "request_service": true,
-	"get_shared_file_upload_url": true, "delete_shared_file": true, "journal_write": true, "memory_write": true,
-	"set_session_meta": true, "publish_event": true, "draft_card": true, "submit_review": true,
-	"spawn_worker": true, "open_issue": true, "speak": true, "prompt_agent": true,
+	"send_message": true, "get_shared_file_upload_url": true, "journal_write": true, "memory_write": true,
+	"set_session_meta": true, "draft_card": true, "submit_review": true,
+	"spawn_worker": true, "open_issue": true, "speak": true,
 }
 
-// notInScript are the registered tools a script never sees.
-var notInScript = map[string]bool{"AskUserQuestion": true, "run_code": true}
+// notInScript are the registered tools a script never sees: AskUserQuestion
+// (no human question from a script), run_code (no recursion), and the tools a
+// direct call asks a human for in plan mode (the worker's
+// PLAN_MODE_STILL_ASKS; worker/src/scriptTools.test.ts checks the two agree).
+// A script cannot ask, and the local API that would carry a gate answer is
+// unauthenticated loopback, so those stay direct calls.
+var notInScript = map[string]bool{"AskUserQuestion": true, "run_code": true,
+	"prompt_agent": true, "delete_shared_file": true, "expose": true, "unexpose": true,
+	"request_service": true, "publish_event": true}
 
 // builtin is one Claude Code tool a script calls through the worker's gate
 // (ADR-0090 §2b): the script's name, the tool, its doc line, and the script's
@@ -90,7 +97,7 @@ type runCode struct {
 	s     *server.MCPServer // set by register, after the server exists
 	base  server.ToolFilterFunc
 	llm   *coderun.LLM
-	relay *coderun.Relay // nil: no built-ins, and effect tools are not checked with the worker
+	relay *coderun.Relay // nil: no built-ins
 }
 
 // available is the sidecar tools this session's scripts may call, from the same filter tools/list uses.
@@ -151,15 +158,8 @@ func (rc *runCode) register(s *server.MCPServer) {
 		registered := s.ListTools()
 		var funcs []coderun.Func
 		for _, t := range rc.available(ctx) {
-			name, handler, effect := t.Name, registered[t.Name].Handler, scriptTools[t.Name]
-			funcs = append(funcs, coderun.Func{Name: name, Effect: effect, Call: func(ctx context.Context, args map[string]any) (string, error) {
-				// An effect asks the worker's gate first, as a direct call's
-				// canUseTool would (plan mode holds some back).
-				if effect && rc.relay != nil {
-					if _, err := rc.relay.Do(ctx, coderun.Call{Tool: "mcp__agent-fleet-sidecar__" + name, Input: args, Check: true}); err != nil {
-						return "", err
-					}
-				}
+			name, handler := t.Name, registered[t.Name].Handler
+			funcs = append(funcs, coderun.Func{Name: name, Effect: scriptTools[name], Call: func(ctx context.Context, args map[string]any) (string, error) {
 				var r mcp.CallToolRequest
 				r.Params.Name = name
 				r.Params.Arguments = args

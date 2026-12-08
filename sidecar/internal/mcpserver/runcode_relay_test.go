@@ -32,7 +32,7 @@ func fakeWorkerFn(t *testing.T, r *coderun.Relay, answer func(coderun.Call) code
 func effectFixture(granted []string, relay *coderun.Relay, calls *[]string) *server.MCPServer {
 	rc := &runCode{base: grantFilter(func(context.Context) ([]string, bool, error) { return granted, true, nil }), relay: relay}
 	s := server.NewMCPServer("t", "0", server.WithToolFilter(rc.filter))
-	for _, n := range []string{"list_sessions", "send_message", "AskUserQuestion"} {
+	for _, n := range []string{"list_sessions", "send_message", "AskUserQuestion", "prompt_agent"} {
 		s.AddTool(mcp.NewTool(n, mcp.WithDescription("Does "+n+".")),
 			func(_ context.Context, r mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 				*calls = append(*calls, r.Params.Name)
@@ -43,28 +43,21 @@ func effectFixture(granted []string, relay *coderun.Relay, calls *[]string) *ser
 	return s
 }
 
-func TestRunCodeEffectToolGrantedAndChecked(t *testing.T) {
-	relay := coderun.NewRelay()
-	var checked []string
-	fakeWorkerFn(t, relay, func(c coderun.Call) coderun.Answer {
-		checked = append(checked, c.Tool)
-		return coderun.Answer{}
-	})
+func TestRunCodeEffectToolGranted(t *testing.T) {
 	var calls []string
-	s := effectFixture([]string{"run_code", "send_message", "AskUserQuestion"}, relay, &calls)
+	s := effectFixture([]string{"run_code", "send_message", "AskUserQuestion", "prompt_agent"}, nil, &calls)
 	out, isErr := runScript(t, s, "result = send_message(text='hi')")
 	if isErr || !strings.Contains(out, `result = {"ok":true}`) || len(calls) != 1 {
 		t.Fatalf("out=%q calls=%v", out, calls)
 	}
-	if len(checked) != 1 || checked[0] != "mcp__agent-fleet-sidecar__send_message" {
-		t.Fatalf("the worker's gate saw %v", checked)
+	// granted, but never in a script: no question, no recursion, nothing plan mode asks for
+	for _, n := range []string{"AskUserQuestion", "run_code", "prompt_agent"} {
+		if out, isErr = runScript(t, s, n+"()"); !isErr || !strings.Contains(out, "undefined") {
+			t.Fatalf("%s: %q", n, out)
+		}
 	}
-	// granted AskUserQuestion is still not in the script
-	if out, isErr = runScript(t, s, "AskUserQuestion()"); !isErr || !strings.Contains(out, "undefined") {
-		t.Fatalf("AskUserQuestion: %q", out)
-	}
-	if out, isErr = runScript(t, s, "run_code(script='1')"); !isErr || !strings.Contains(out, "undefined") {
-		t.Fatalf("run_code: %q", out)
+	if len(calls) != 1 {
+		t.Fatalf("calls=%v", calls)
 	}
 }
 
@@ -73,19 +66,6 @@ func TestRunCodeEffectToolNotGrantedIsAbsent(t *testing.T) {
 	s := effectFixture([]string{"run_code", "list_sessions"}, nil, &calls)
 	out, isErr := runScript(t, s, "send_message(text='hi')")
 	if !isErr || !strings.Contains(out, "undefined") || len(calls) != 0 {
-		t.Fatalf("out=%q calls=%v", out, calls)
-	}
-}
-
-func TestRunCodeEffectRefusedByGateDoesNotRun(t *testing.T) {
-	relay := coderun.NewRelay()
-	fakeWorkerFn(t, relay, func(coderun.Call) coderun.Answer {
-		return coderun.Answer{Error: "needs approval: plan mode"}
-	})
-	var calls []string
-	s := effectFixture([]string{"run_code", "send_message"}, relay, &calls)
-	out, isErr := runScript(t, s, "send_message(text='hi')")
-	if !isErr || !strings.Contains(out, "needs approval: plan mode") || len(calls) != 0 {
 		t.Fatalf("out=%q calls=%v", out, calls)
 	}
 }
@@ -109,7 +89,7 @@ func TestScriptToolsTagEveryTool(t *testing.T) {
 		}
 	}
 	out, isErr := runScript(t, s, "result = help()")
-	if isErr || strings.Contains(out, "AskUserQuestion") || strings.Contains(out, `"run_code"`) ||
+	if isErr || strings.Contains(out, "AskUserQuestion") || strings.Contains(out, `"run_code"`) || strings.Contains(out, "publish_event") ||
 		!strings.Contains(out, `"bash"`) || !strings.Contains(out, `"send_message"`) {
 		t.Fatalf("help: %q", out)
 	}

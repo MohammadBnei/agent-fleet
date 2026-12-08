@@ -16,8 +16,10 @@ import (
 // its own container (ADR-0048 §6). The worker long-polls Next over the local
 // API and posts each answer to Resolve.
 //
-// A Check call asks the worker's gate only (a sidecar effect tool in plan
-// mode); the sidecar then runs the tool's own handler.
+// The local API is unauthenticated loopback: anything in the pod, the agent's
+// own Bash included, can take a call and answer it. That gives the agent
+// nothing it lacks (it could run the call itself), so no gate decision ever
+// depends on a relay answer: the sidecar only learns a built-in's output.
 type Relay struct {
 	calls chan Call
 	mu    sync.Mutex
@@ -31,7 +33,6 @@ type Call struct {
 	ID    string         `json:"id"`
 	Tool  string         `json:"tool"`
 	Input map[string]any `json:"input"`
-	Check bool           `json:"check,omitempty"`
 }
 
 // Answer is the worker's reply: the tool's text, or why it did not run.
