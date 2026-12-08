@@ -1,5 +1,5 @@
 # ADR-0089 §3/§4: only the game server talks to the foremen, and the foremen reach only core's client port,
-# Claude, and DNS.
+# llm-gateway, and DNS.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -25,11 +25,14 @@ spec:
     toPorts:
     - ports:
       - {port: "9091", protocol: TCP}
-  - toFQDNs:
-    - matchName: api.anthropic.com
+  # llm-gateway (ADR-0089 amendment, ADR-0088): the Service answers on :8080 and DNATs to the pod's :4000, which is
+  # what Cilium judges. Venice is reached only through it.
+  - toEndpoints:
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: llm-gateway
     toPorts:
     - ports:
-      - {port: "443", protocol: TCP}
+      - {port: "4000", protocol: TCP}
   # DNS through kube-dns and the node-local cache on the host, as in the other cluster CNPs. Any name may be resolved
   # (search-domain expansion under ndots:5 must not be refused); what may be reached is the toFQDNs rule above.
   - toEndpoints:

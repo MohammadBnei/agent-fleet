@@ -1,7 +1,10 @@
 # Every foreman profile's config.yaml (docs/adr/0089). Copied over each profile on every start by entrypoint.sh.
+# Venice GLM 5.3 through llm-gateway (ADR-0089 amendment). provider custom = any OpenAI-compatible endpoint; the key is
+# OPENAI_API_KEY in the profile's .env, sent only while OPENAI_BASE_URL (same .env) equals base_url exactly.
 model:
-  provider: anthropic
-  default: claude-sonnet-5-5
+  provider: custom
+  default: z-ai-glm-5-3
+  base_url: http://llm-gateway.llm-gateway.svc.cluster.local:8080/v1
 # The tool allow-list (ADR-0089 §2): no terminal, code_execution, file, web, browser, skills, cronjob or delegation.
 # The key Hermes reads is platform_toolsets.<platform> (tools/toolsets.py, _get_platform_tools); the API server's
 # platform is api_server. Verified in the spike-hermes sandbox: no shell tool is offered.

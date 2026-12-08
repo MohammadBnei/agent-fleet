@@ -11,9 +11,10 @@ umask 077
 DATA=/opt/data
 SECRETS=/run/secrets/foreman
 ENVDIR=/run/foreman-env
+GATEWAY_URL=http://llm-gateway.llm-gateway.svc.cluster.local:8080/v1
 secret() { tr -d '\n' < "$SECRETS/$1"; }
 
-oauth="$(secret CLAUDE_CODE_OAUTH_TOKEN)"
+gwkey="$(secret LLM_GATEWAY_KEY)"
 apikey="$(secret API_SERVER_KEY)"
 
 profile() { # dir soul
@@ -22,7 +23,8 @@ profile() { # dir soul
 	cp "$2" "$1/SOUL.md"
 	envfile="$ENVDIR/$(echo "$1" | tr / _).env"
 	# The API key goes into every profile: /p/<village>/ checks the key of that village's profile.
-	printf 'CLAUDE_CODE_OAUTH_TOKEN=%s\nAPI_SERVER_KEY=%s\n' "$oauth" "$apikey" > "$envfile"
+	# Same URL as model.base_url in config.yaml: Hermes sends OPENAI_API_KEY only to the OPENAI_BASE_URL it is paired with.
+	printf 'OPENAI_BASE_URL=%s\nOPENAI_API_KEY=%s\nAPI_SERVER_KEY=%s\n' "$GATEWAY_URL" "$gwkey" "$apikey" > "$envfile"
 	ln -sf "$envfile" "$1/.env"
 }
 
