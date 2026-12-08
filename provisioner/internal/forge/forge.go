@@ -75,9 +75,6 @@ var ErrStaleHead = errors.New("pull request head moved")
 // AGit PR by someone else, or against another base), so nothing is returned.
 var ErrRefused = errors.New("refused")
 
-// ErrUnsupported: this forge has no such API (Forgejo has no jobs or job-log endpoint), so nothing is faked.
-var ErrUnsupported = errors.New("not supported by this forge")
-
 // StatusError is a non-2xx answer from the forge's API: PostReview retries a
 // 422, and grpcserver answers a 4xx but 429 FailedPrecondition.
 type StatusError struct {
@@ -145,24 +142,18 @@ type Prose interface {
 	CommentItem(ctx context.Context, owner, repo string, number int64, body string) (string, error)
 }
 
-// CIQuery is forge_ci's question: Kind is runs, jobs, log or statuses; jobs needs RunID, log JobID, statuses Ref.
+// CIQuery is forge_ci's question: Kind is runs or statuses; statuses needs Ref.
 type CIQuery struct {
-	Kind         string
-	RunID, JobID int64
-	Ref          string
+	Kind string
+	Ref  string
 }
 
-// CIRun, CIJob and CIStatus are the CI facts the author-filtered tool returns. Every field written by a person
-// (a run's title and workflow name, a job's name, a status description) is Withheld unless that person is trusted.
+// CIRun and CIStatus are the CI facts the author-filtered tool returns. Every field written by a person
+// (a run's title and workflow, a status description) is Withheld unless that person is trusted.
 type CIRun struct {
-	ID                                           int64
-	Status, Conclusion, Workflow, Event, HeadSHA string
-	Created, TriggerUser, Title                  string
-}
-
-type CIJob struct {
-	ID                       int64
-	Name, Status, Conclusion string
+	ID                               int64
+	Status, Workflow, Event, HeadSHA string
+	Created, TriggerUser, Title      string
 }
 
 type CIStatus struct {
@@ -171,8 +162,6 @@ type CIStatus struct {
 
 type CIResult struct {
 	Runs     []CIRun
-	Jobs     []CIJob
-	Log      string
 	Statuses []CIStatus
 }
 

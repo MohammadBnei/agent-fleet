@@ -3207,11 +3207,9 @@ type ForgeCIRequest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	Repo      string                 `protobuf:"bytes,2,opt,name=repo,proto3" json:"repo,omitempty"`
-	// runs, jobs, log or statuses.
+	// runs or statuses.
 	Kind          string `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
-	RunId         int64  `protobuf:"varint,4,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
-	JobId         int64  `protobuf:"varint,5,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
-	Ref           string `protobuf:"bytes,6,opt,name=ref,proto3" json:"ref,omitempty"`
+	Ref           string `protobuf:"bytes,4,opt,name=ref,proto3" json:"ref,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3265,20 +3263,6 @@ func (x *ForgeCIRequest) GetKind() string {
 		return x.Kind
 	}
 	return ""
-}
-
-func (x *ForgeCIRequest) GetRunId() int64 {
-	if x != nil {
-		return x.RunId
-	}
-	return 0
-}
-
-func (x *ForgeCIRequest) GetJobId() int64 {
-	if x != nil {
-		return x.JobId
-	}
-	return 0
 }
 
 func (x *ForgeCIRequest) GetRef() string {
@@ -5478,15 +5462,13 @@ const file_agentfleet_v1_core_proto_rawDesc = "" +
 	"\x04repo\x18\x02 \x01(\tR\x04repo\x12\x16\n" +
 	"\x06number\x18\x03 \x01(\x03R\x06number\x12\x12\n" +
 	"\x04body\x18\x04 \x01(\tR\x04body\x12'\n" +
-	"\x0fidempotency_key\x18\x05 \x01(\tR\x0eidempotencyKey\"\x97\x01\n" +
+	"\x0fidempotency_key\x18\x05 \x01(\tR\x0eidempotencyKey\"i\n" +
 	"\x0eForgeCIRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
 	"\x04repo\x18\x02 \x01(\tR\x04repo\x12\x12\n" +
-	"\x04kind\x18\x03 \x01(\tR\x04kind\x12\x15\n" +
-	"\x06run_id\x18\x04 \x01(\x03R\x05runId\x12\x15\n" +
-	"\x06job_id\x18\x05 \x01(\x03R\x05jobId\x12\x10\n" +
-	"\x03ref\x18\x06 \x01(\tR\x03ref\"f\n" +
+	"\x04kind\x18\x03 \x01(\tR\x04kind\x12\x10\n" +
+	"\x03ref\x18\x04 \x01(\tR\x03ref\"f\n" +
 	"\x19ListResponderCardsRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x14\n" +

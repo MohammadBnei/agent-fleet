@@ -2762,12 +2762,10 @@ func (x *CommentForgeItemResponse) GetUrl() string {
 type ReadForgeCIRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Repo  string                 `protobuf:"bytes,1,opt,name=repo,proto3" json:"repo,omitempty"`
-	// runs, jobs, log or statuses.
+	// runs or statuses.
 	Kind string `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
-	// jobs needs run_id, log needs job_id, statuses needs ref (a sha or a slashless branch).
-	RunId         int64  `protobuf:"varint,3,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
-	JobId         int64  `protobuf:"varint,4,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
-	Ref           string `protobuf:"bytes,5,opt,name=ref,proto3" json:"ref,omitempty"`
+	// statuses needs ref (a sha or a slashless branch).
+	Ref           string `protobuf:"bytes,3,opt,name=ref,proto3" json:"ref,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2816,20 +2814,6 @@ func (x *ReadForgeCIRequest) GetKind() string {
 	return ""
 }
 
-func (x *ReadForgeCIRequest) GetRunId() int64 {
-	if x != nil {
-		return x.RunId
-	}
-	return 0
-}
-
-func (x *ReadForgeCIRequest) GetJobId() int64 {
-	if x != nil {
-		return x.JobId
-	}
-	return 0
-}
-
 func (x *ReadForgeCIRequest) GetRef() string {
 	if x != nil {
 		return x.Ref
@@ -2841,13 +2825,12 @@ type ForgeCIRun struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
 	Status        string                 `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"`
-	Conclusion    string                 `protobuf:"bytes,3,opt,name=conclusion,proto3" json:"conclusion,omitempty"`
-	Workflow      string                 `protobuf:"bytes,4,opt,name=workflow,proto3" json:"workflow,omitempty"`
-	Event         string                 `protobuf:"bytes,5,opt,name=event,proto3" json:"event,omitempty"`
-	HeadSha       string                 `protobuf:"bytes,6,opt,name=head_sha,json=headSha,proto3" json:"head_sha,omitempty"`
-	Created       string                 `protobuf:"bytes,7,opt,name=created,proto3" json:"created,omitempty"`
-	TriggerUser   string                 `protobuf:"bytes,8,opt,name=trigger_user,json=triggerUser,proto3" json:"trigger_user,omitempty"`
-	Title         string                 `protobuf:"bytes,9,opt,name=title,proto3" json:"title,omitempty"`
+	Workflow      string                 `protobuf:"bytes,3,opt,name=workflow,proto3" json:"workflow,omitempty"`
+	Event         string                 `protobuf:"bytes,4,opt,name=event,proto3" json:"event,omitempty"`
+	HeadSha       string                 `protobuf:"bytes,5,opt,name=head_sha,json=headSha,proto3" json:"head_sha,omitempty"`
+	Created       string                 `protobuf:"bytes,6,opt,name=created,proto3" json:"created,omitempty"`
+	TriggerUser   string                 `protobuf:"bytes,7,opt,name=trigger_user,json=triggerUser,proto3" json:"trigger_user,omitempty"`
+	Title         string                 `protobuf:"bytes,8,opt,name=title,proto3" json:"title,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2896,13 +2879,6 @@ func (x *ForgeCIRun) GetStatus() string {
 	return ""
 }
 
-func (x *ForgeCIRun) GetConclusion() string {
-	if x != nil {
-		return x.Conclusion
-	}
-	return ""
-}
-
 func (x *ForgeCIRun) GetWorkflow() string {
 	if x != nil {
 		return x.Workflow
@@ -2945,74 +2921,6 @@ func (x *ForgeCIRun) GetTitle() string {
 	return ""
 }
 
-type ForgeCIJob struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Status        string                 `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"`
-	Conclusion    string                 `protobuf:"bytes,4,opt,name=conclusion,proto3" json:"conclusion,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ForgeCIJob) Reset() {
-	*x = ForgeCIJob{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[45]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ForgeCIJob) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ForgeCIJob) ProtoMessage() {}
-
-func (x *ForgeCIJob) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[45]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ForgeCIJob.ProtoReflect.Descriptor instead.
-func (*ForgeCIJob) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{45}
-}
-
-func (x *ForgeCIJob) GetId() int64 {
-	if x != nil {
-		return x.Id
-	}
-	return 0
-}
-
-func (x *ForgeCIJob) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *ForgeCIJob) GetStatus() string {
-	if x != nil {
-		return x.Status
-	}
-	return ""
-}
-
-func (x *ForgeCIJob) GetConclusion() string {
-	if x != nil {
-		return x.Conclusion
-	}
-	return ""
-}
-
 type ForgeCIStatus struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Context       string                 `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
@@ -3026,7 +2934,7 @@ type ForgeCIStatus struct {
 
 func (x *ForgeCIStatus) Reset() {
 	*x = ForgeCIStatus{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[46]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3038,7 +2946,7 @@ func (x *ForgeCIStatus) String() string {
 func (*ForgeCIStatus) ProtoMessage() {}
 
 func (x *ForgeCIStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[46]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3051,7 +2959,7 @@ func (x *ForgeCIStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForgeCIStatus.ProtoReflect.Descriptor instead.
 func (*ForgeCIStatus) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{46}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *ForgeCIStatus) GetContext() string {
@@ -3092,16 +3000,14 @@ func (x *ForgeCIStatus) GetCreator() string {
 type ReadForgeCIResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Runs          []*ForgeCIRun          `protobuf:"bytes,1,rep,name=runs,proto3" json:"runs,omitempty"`
-	Jobs          []*ForgeCIJob          `protobuf:"bytes,2,rep,name=jobs,proto3" json:"jobs,omitempty"`
-	Log           string                 `protobuf:"bytes,3,opt,name=log,proto3" json:"log,omitempty"`
-	Statuses      []*ForgeCIStatus       `protobuf:"bytes,4,rep,name=statuses,proto3" json:"statuses,omitempty"`
+	Statuses      []*ForgeCIStatus       `protobuf:"bytes,2,rep,name=statuses,proto3" json:"statuses,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ReadForgeCIResponse) Reset() {
 	*x = ReadForgeCIResponse{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[47]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3113,7 +3019,7 @@ func (x *ReadForgeCIResponse) String() string {
 func (*ReadForgeCIResponse) ProtoMessage() {}
 
 func (x *ReadForgeCIResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[47]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3126,7 +3032,7 @@ func (x *ReadForgeCIResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadForgeCIResponse.ProtoReflect.Descriptor instead.
 func (*ReadForgeCIResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{47}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *ReadForgeCIResponse) GetRuns() []*ForgeCIRun {
@@ -3134,20 +3040,6 @@ func (x *ReadForgeCIResponse) GetRuns() []*ForgeCIRun {
 		return x.Runs
 	}
 	return nil
-}
-
-func (x *ReadForgeCIResponse) GetJobs() []*ForgeCIJob {
-	if x != nil {
-		return x.Jobs
-	}
-	return nil
-}
-
-func (x *ReadForgeCIResponse) GetLog() string {
-	if x != nil {
-		return x.Log
-	}
-	return ""
 }
 
 func (x *ReadForgeCIResponse) GetStatuses() []*ForgeCIStatus {
@@ -3166,7 +3058,7 @@ type SweepSessionRequest struct {
 
 func (x *SweepSessionRequest) Reset() {
 	*x = SweepSessionRequest{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[48]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3178,7 +3070,7 @@ func (x *SweepSessionRequest) String() string {
 func (*SweepSessionRequest) ProtoMessage() {}
 
 func (x *SweepSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[48]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3191,7 +3083,7 @@ func (x *SweepSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SweepSessionRequest.ProtoReflect.Descriptor instead.
 func (*SweepSessionRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{48}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *SweepSessionRequest) GetSessionId() string {
@@ -3209,7 +3101,7 @@ type SweepSessionResponse struct {
 
 func (x *SweepSessionResponse) Reset() {
 	*x = SweepSessionResponse{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[49]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3221,7 +3113,7 @@ func (x *SweepSessionResponse) String() string {
 func (*SweepSessionResponse) ProtoMessage() {}
 
 func (x *SweepSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[49]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3234,7 +3126,7 @@ func (x *SweepSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SweepSessionResponse.ProtoReflect.Descriptor instead.
 func (*SweepSessionResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{49}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{48}
 }
 
 type SyncRepoCacheRequest struct {
@@ -3247,7 +3139,7 @@ type SyncRepoCacheRequest struct {
 
 func (x *SyncRepoCacheRequest) Reset() {
 	*x = SyncRepoCacheRequest{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[50]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3259,7 +3151,7 @@ func (x *SyncRepoCacheRequest) String() string {
 func (*SyncRepoCacheRequest) ProtoMessage() {}
 
 func (x *SyncRepoCacheRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[50]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3272,7 +3164,7 @@ func (x *SyncRepoCacheRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncRepoCacheRequest.ProtoReflect.Descriptor instead.
 func (*SyncRepoCacheRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{50}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *SyncRepoCacheRequest) GetRepo() string {
@@ -3319,7 +3211,7 @@ type SyncRepoCacheResponse struct {
 
 func (x *SyncRepoCacheResponse) Reset() {
 	*x = SyncRepoCacheResponse{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[51]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3331,7 +3223,7 @@ func (x *SyncRepoCacheResponse) String() string {
 func (*SyncRepoCacheResponse) ProtoMessage() {}
 
 func (x *SyncRepoCacheResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[51]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3344,7 +3236,7 @@ func (x *SyncRepoCacheResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncRepoCacheResponse.ProtoReflect.Descriptor instead.
 func (*SyncRepoCacheResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{51}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *SyncRepoCacheResponse) GetCloned() bool {
@@ -3564,46 +3456,31 @@ const file_agentfleet_v1_provisioner_proto_rawDesc = "" +
 	"\x06number\x18\x02 \x01(\x03R\x06number\x12\x12\n" +
 	"\x04body\x18\x03 \x01(\tR\x04body\",\n" +
 	"\x18CommentForgeItemResponse\x12\x10\n" +
-	"\x03url\x18\x01 \x01(\tR\x03url\"|\n" +
+	"\x03url\x18\x01 \x01(\tR\x03url\"N\n" +
 	"\x12ReadForgeCIRequest\x12\x12\n" +
 	"\x04repo\x18\x01 \x01(\tR\x04repo\x12\x12\n" +
-	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x15\n" +
-	"\x06run_id\x18\x03 \x01(\x03R\x05runId\x12\x15\n" +
-	"\x06job_id\x18\x04 \x01(\x03R\x05jobId\x12\x10\n" +
-	"\x03ref\x18\x05 \x01(\tR\x03ref\"\xf4\x01\n" +
+	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x10\n" +
+	"\x03ref\x18\x03 \x01(\tR\x03ref\"\xd4\x01\n" +
 	"\n" +
 	"ForgeCIRun\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x16\n" +
-	"\x06status\x18\x02 \x01(\tR\x06status\x12\x1e\n" +
-	"\n" +
-	"conclusion\x18\x03 \x01(\tR\n" +
-	"conclusion\x12\x1a\n" +
-	"\bworkflow\x18\x04 \x01(\tR\bworkflow\x12\x14\n" +
-	"\x05event\x18\x05 \x01(\tR\x05event\x12\x19\n" +
-	"\bhead_sha\x18\x06 \x01(\tR\aheadSha\x12\x18\n" +
-	"\acreated\x18\a \x01(\tR\acreated\x12!\n" +
-	"\ftrigger_user\x18\b \x01(\tR\vtriggerUser\x12\x14\n" +
-	"\x05title\x18\t \x01(\tR\x05title\"h\n" +
-	"\n" +
-	"ForgeCIJob\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
-	"\x06status\x18\x03 \x01(\tR\x06status\x12\x1e\n" +
-	"\n" +
-	"conclusion\x18\x04 \x01(\tR\n" +
-	"conclusion\"\x9c\x01\n" +
+	"\x06status\x18\x02 \x01(\tR\x06status\x12\x1a\n" +
+	"\bworkflow\x18\x03 \x01(\tR\bworkflow\x12\x14\n" +
+	"\x05event\x18\x04 \x01(\tR\x05event\x12\x19\n" +
+	"\bhead_sha\x18\x05 \x01(\tR\aheadSha\x12\x18\n" +
+	"\acreated\x18\x06 \x01(\tR\acreated\x12!\n" +
+	"\ftrigger_user\x18\a \x01(\tR\vtriggerUser\x12\x14\n" +
+	"\x05title\x18\b \x01(\tR\x05title\"\x9c\x01\n" +
 	"\rForgeCIStatus\x12\x18\n" +
 	"\acontext\x18\x01 \x01(\tR\acontext\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\x12\x1f\n" +
 	"\vtarget_host\x18\x03 \x01(\tR\n" +
 	"targetHost\x12 \n" +
 	"\vdescription\x18\x04 \x01(\tR\vdescription\x12\x18\n" +
-	"\acreator\x18\x05 \x01(\tR\acreator\"\xbf\x01\n" +
+	"\acreator\x18\x05 \x01(\tR\acreator\"~\n" +
 	"\x13ReadForgeCIResponse\x12-\n" +
-	"\x04runs\x18\x01 \x03(\v2\x19.agentfleet.v1.ForgeCIRunR\x04runs\x12-\n" +
-	"\x04jobs\x18\x02 \x03(\v2\x19.agentfleet.v1.ForgeCIJobR\x04jobs\x12\x10\n" +
-	"\x03log\x18\x03 \x01(\tR\x03log\x128\n" +
-	"\bstatuses\x18\x04 \x03(\v2\x1c.agentfleet.v1.ForgeCIStatusR\bstatuses\"4\n" +
+	"\x04runs\x18\x01 \x03(\v2\x19.agentfleet.v1.ForgeCIRunR\x04runs\x128\n" +
+	"\bstatuses\x18\x02 \x03(\v2\x1c.agentfleet.v1.ForgeCIStatusR\bstatuses\"4\n" +
 	"\x13SweepSessionRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\"\x16\n" +
@@ -3657,7 +3534,7 @@ func file_agentfleet_v1_provisioner_proto_rawDescGZIP() []byte {
 }
 
 var file_agentfleet_v1_provisioner_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_agentfleet_v1_provisioner_proto_msgTypes = make([]protoimpl.MessageInfo, 52)
+var file_agentfleet_v1_provisioner_proto_msgTypes = make([]protoimpl.MessageInfo, 51)
 var file_agentfleet_v1_provisioner_proto_goTypes = []any{
 	(SessionKind)(0),                    // 0: agentfleet.v1.SessionKind
 	(*CreateWorkerPodRequest)(nil),      // 1: agentfleet.v1.CreateWorkerPodRequest
@@ -3705,13 +3582,12 @@ var file_agentfleet_v1_provisioner_proto_goTypes = []any{
 	(*CommentForgeItemResponse)(nil),    // 43: agentfleet.v1.CommentForgeItemResponse
 	(*ReadForgeCIRequest)(nil),          // 44: agentfleet.v1.ReadForgeCIRequest
 	(*ForgeCIRun)(nil),                  // 45: agentfleet.v1.ForgeCIRun
-	(*ForgeCIJob)(nil),                  // 46: agentfleet.v1.ForgeCIJob
-	(*ForgeCIStatus)(nil),               // 47: agentfleet.v1.ForgeCIStatus
-	(*ReadForgeCIResponse)(nil),         // 48: agentfleet.v1.ReadForgeCIResponse
-	(*SweepSessionRequest)(nil),         // 49: agentfleet.v1.SweepSessionRequest
-	(*SweepSessionResponse)(nil),        // 50: agentfleet.v1.SweepSessionResponse
-	(*SyncRepoCacheRequest)(nil),        // 51: agentfleet.v1.SyncRepoCacheRequest
-	(*SyncRepoCacheResponse)(nil),       // 52: agentfleet.v1.SyncRepoCacheResponse
+	(*ForgeCIStatus)(nil),               // 46: agentfleet.v1.ForgeCIStatus
+	(*ReadForgeCIResponse)(nil),         // 47: agentfleet.v1.ReadForgeCIResponse
+	(*SweepSessionRequest)(nil),         // 48: agentfleet.v1.SweepSessionRequest
+	(*SweepSessionResponse)(nil),        // 49: agentfleet.v1.SweepSessionResponse
+	(*SyncRepoCacheRequest)(nil),        // 50: agentfleet.v1.SyncRepoCacheRequest
+	(*SyncRepoCacheResponse)(nil),       // 51: agentfleet.v1.SyncRepoCacheResponse
 }
 var file_agentfleet_v1_provisioner_proto_depIdxs = []int32{
 	3,  // 0: agentfleet.v1.CreateWorkerPodRequest.definition:type_name -> agentfleet.v1.DefinitionPodProfile
@@ -3729,51 +3605,50 @@ var file_agentfleet_v1_provisioner_proto_depIdxs = []int32{
 	36, // 12: agentfleet.v1.ListForgeItemsResponse.items:type_name -> agentfleet.v1.ForgeItem
 	36, // 13: agentfleet.v1.ReadForgeItemResponse.item:type_name -> agentfleet.v1.ForgeItem
 	45, // 14: agentfleet.v1.ReadForgeCIResponse.runs:type_name -> agentfleet.v1.ForgeCIRun
-	46, // 15: agentfleet.v1.ReadForgeCIResponse.jobs:type_name -> agentfleet.v1.ForgeCIJob
-	47, // 16: agentfleet.v1.ReadForgeCIResponse.statuses:type_name -> agentfleet.v1.ForgeCIStatus
-	1,  // 17: agentfleet.v1.ProvisionerService.CreateWorkerPod:input_type -> agentfleet.v1.CreateWorkerPodRequest
-	18, // 18: agentfleet.v1.ProvisionerService.TearDownSession:input_type -> agentfleet.v1.TearDownSessionRequest
-	20, // 19: agentfleet.v1.ProvisionerService.ListWorkerPods:input_type -> agentfleet.v1.ListWorkerPodsRequest
-	10, // 20: agentfleet.v1.ProvisionerService.GetVersion:input_type -> agentfleet.v1.GetVersionRequest
-	23, // 21: agentfleet.v1.ProvisionerService.ExposeSession:input_type -> agentfleet.v1.ExposeSessionRequest
-	25, // 22: agentfleet.v1.ProvisionerService.UnexposeSession:input_type -> agentfleet.v1.UnexposeSessionRequest
-	27, // 23: agentfleet.v1.ProvisionerService.ProvisionService:input_type -> agentfleet.v1.ProvisionServiceRequest
-	51, // 24: agentfleet.v1.ProvisionerService.SyncRepoCache:input_type -> agentfleet.v1.SyncRepoCacheRequest
-	49, // 25: agentfleet.v1.ProvisionerService.SweepSession:input_type -> agentfleet.v1.SweepSessionRequest
-	12, // 26: agentfleet.v1.ProvisionerService.ListDefinitionFiles:input_type -> agentfleet.v1.ListDefinitionFilesRequest
-	7,  // 27: agentfleet.v1.ProvisionerService.ReconcileVaults:input_type -> agentfleet.v1.ReconcileVaultsRequest
-	15, // 28: agentfleet.v1.ProvisionerService.ListGitHubRepos:input_type -> agentfleet.v1.ListGitHubReposRequest
-	30, // 29: agentfleet.v1.ProvisionerService.PostReview:input_type -> agentfleet.v1.PostReviewRequest
-	32, // 30: agentfleet.v1.ProvisionerService.OpenPullRequest:input_type -> agentfleet.v1.OpenPullRequestRequest
-	34, // 31: agentfleet.v1.ProvisionerService.CreateIssue:input_type -> agentfleet.v1.CreateIssueRequest
-	38, // 32: agentfleet.v1.ProvisionerService.ListForgeItems:input_type -> agentfleet.v1.ListForgeItemsRequest
-	40, // 33: agentfleet.v1.ProvisionerService.ReadForgeItem:input_type -> agentfleet.v1.ReadForgeItemRequest
-	42, // 34: agentfleet.v1.ProvisionerService.CommentForgeItem:input_type -> agentfleet.v1.CommentForgeItemRequest
-	44, // 35: agentfleet.v1.ProvisionerService.ReadForgeCI:input_type -> agentfleet.v1.ReadForgeCIRequest
-	6,  // 36: agentfleet.v1.ProvisionerService.CreateWorkerPod:output_type -> agentfleet.v1.CreateWorkerPodResponse
-	19, // 37: agentfleet.v1.ProvisionerService.TearDownSession:output_type -> agentfleet.v1.TearDownSessionResponse
-	22, // 38: agentfleet.v1.ProvisionerService.ListWorkerPods:output_type -> agentfleet.v1.ListWorkerPodsResponse
-	11, // 39: agentfleet.v1.ProvisionerService.GetVersion:output_type -> agentfleet.v1.GetVersionResponse
-	24, // 40: agentfleet.v1.ProvisionerService.ExposeSession:output_type -> agentfleet.v1.ExposeSessionResponse
-	26, // 41: agentfleet.v1.ProvisionerService.UnexposeSession:output_type -> agentfleet.v1.UnexposeSessionResponse
-	28, // 42: agentfleet.v1.ProvisionerService.ProvisionService:output_type -> agentfleet.v1.ProvisionServiceResponse
-	52, // 43: agentfleet.v1.ProvisionerService.SyncRepoCache:output_type -> agentfleet.v1.SyncRepoCacheResponse
-	50, // 44: agentfleet.v1.ProvisionerService.SweepSession:output_type -> agentfleet.v1.SweepSessionResponse
-	14, // 45: agentfleet.v1.ProvisionerService.ListDefinitionFiles:output_type -> agentfleet.v1.ListDefinitionFilesResponse
-	8,  // 46: agentfleet.v1.ProvisionerService.ReconcileVaults:output_type -> agentfleet.v1.ReconcileVaultsResponse
-	17, // 47: agentfleet.v1.ProvisionerService.ListGitHubRepos:output_type -> agentfleet.v1.ListGitHubReposResponse
-	31, // 48: agentfleet.v1.ProvisionerService.PostReview:output_type -> agentfleet.v1.PostReviewResponse
-	33, // 49: agentfleet.v1.ProvisionerService.OpenPullRequest:output_type -> agentfleet.v1.OpenPullRequestResponse
-	35, // 50: agentfleet.v1.ProvisionerService.CreateIssue:output_type -> agentfleet.v1.CreateIssueResponse
-	39, // 51: agentfleet.v1.ProvisionerService.ListForgeItems:output_type -> agentfleet.v1.ListForgeItemsResponse
-	41, // 52: agentfleet.v1.ProvisionerService.ReadForgeItem:output_type -> agentfleet.v1.ReadForgeItemResponse
-	43, // 53: agentfleet.v1.ProvisionerService.CommentForgeItem:output_type -> agentfleet.v1.CommentForgeItemResponse
-	48, // 54: agentfleet.v1.ProvisionerService.ReadForgeCI:output_type -> agentfleet.v1.ReadForgeCIResponse
-	36, // [36:55] is the sub-list for method output_type
-	17, // [17:36] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	46, // 15: agentfleet.v1.ReadForgeCIResponse.statuses:type_name -> agentfleet.v1.ForgeCIStatus
+	1,  // 16: agentfleet.v1.ProvisionerService.CreateWorkerPod:input_type -> agentfleet.v1.CreateWorkerPodRequest
+	18, // 17: agentfleet.v1.ProvisionerService.TearDownSession:input_type -> agentfleet.v1.TearDownSessionRequest
+	20, // 18: agentfleet.v1.ProvisionerService.ListWorkerPods:input_type -> agentfleet.v1.ListWorkerPodsRequest
+	10, // 19: agentfleet.v1.ProvisionerService.GetVersion:input_type -> agentfleet.v1.GetVersionRequest
+	23, // 20: agentfleet.v1.ProvisionerService.ExposeSession:input_type -> agentfleet.v1.ExposeSessionRequest
+	25, // 21: agentfleet.v1.ProvisionerService.UnexposeSession:input_type -> agentfleet.v1.UnexposeSessionRequest
+	27, // 22: agentfleet.v1.ProvisionerService.ProvisionService:input_type -> agentfleet.v1.ProvisionServiceRequest
+	50, // 23: agentfleet.v1.ProvisionerService.SyncRepoCache:input_type -> agentfleet.v1.SyncRepoCacheRequest
+	48, // 24: agentfleet.v1.ProvisionerService.SweepSession:input_type -> agentfleet.v1.SweepSessionRequest
+	12, // 25: agentfleet.v1.ProvisionerService.ListDefinitionFiles:input_type -> agentfleet.v1.ListDefinitionFilesRequest
+	7,  // 26: agentfleet.v1.ProvisionerService.ReconcileVaults:input_type -> agentfleet.v1.ReconcileVaultsRequest
+	15, // 27: agentfleet.v1.ProvisionerService.ListGitHubRepos:input_type -> agentfleet.v1.ListGitHubReposRequest
+	30, // 28: agentfleet.v1.ProvisionerService.PostReview:input_type -> agentfleet.v1.PostReviewRequest
+	32, // 29: agentfleet.v1.ProvisionerService.OpenPullRequest:input_type -> agentfleet.v1.OpenPullRequestRequest
+	34, // 30: agentfleet.v1.ProvisionerService.CreateIssue:input_type -> agentfleet.v1.CreateIssueRequest
+	38, // 31: agentfleet.v1.ProvisionerService.ListForgeItems:input_type -> agentfleet.v1.ListForgeItemsRequest
+	40, // 32: agentfleet.v1.ProvisionerService.ReadForgeItem:input_type -> agentfleet.v1.ReadForgeItemRequest
+	42, // 33: agentfleet.v1.ProvisionerService.CommentForgeItem:input_type -> agentfleet.v1.CommentForgeItemRequest
+	44, // 34: agentfleet.v1.ProvisionerService.ReadForgeCI:input_type -> agentfleet.v1.ReadForgeCIRequest
+	6,  // 35: agentfleet.v1.ProvisionerService.CreateWorkerPod:output_type -> agentfleet.v1.CreateWorkerPodResponse
+	19, // 36: agentfleet.v1.ProvisionerService.TearDownSession:output_type -> agentfleet.v1.TearDownSessionResponse
+	22, // 37: agentfleet.v1.ProvisionerService.ListWorkerPods:output_type -> agentfleet.v1.ListWorkerPodsResponse
+	11, // 38: agentfleet.v1.ProvisionerService.GetVersion:output_type -> agentfleet.v1.GetVersionResponse
+	24, // 39: agentfleet.v1.ProvisionerService.ExposeSession:output_type -> agentfleet.v1.ExposeSessionResponse
+	26, // 40: agentfleet.v1.ProvisionerService.UnexposeSession:output_type -> agentfleet.v1.UnexposeSessionResponse
+	28, // 41: agentfleet.v1.ProvisionerService.ProvisionService:output_type -> agentfleet.v1.ProvisionServiceResponse
+	51, // 42: agentfleet.v1.ProvisionerService.SyncRepoCache:output_type -> agentfleet.v1.SyncRepoCacheResponse
+	49, // 43: agentfleet.v1.ProvisionerService.SweepSession:output_type -> agentfleet.v1.SweepSessionResponse
+	14, // 44: agentfleet.v1.ProvisionerService.ListDefinitionFiles:output_type -> agentfleet.v1.ListDefinitionFilesResponse
+	8,  // 45: agentfleet.v1.ProvisionerService.ReconcileVaults:output_type -> agentfleet.v1.ReconcileVaultsResponse
+	17, // 46: agentfleet.v1.ProvisionerService.ListGitHubRepos:output_type -> agentfleet.v1.ListGitHubReposResponse
+	31, // 47: agentfleet.v1.ProvisionerService.PostReview:output_type -> agentfleet.v1.PostReviewResponse
+	33, // 48: agentfleet.v1.ProvisionerService.OpenPullRequest:output_type -> agentfleet.v1.OpenPullRequestResponse
+	35, // 49: agentfleet.v1.ProvisionerService.CreateIssue:output_type -> agentfleet.v1.CreateIssueResponse
+	39, // 50: agentfleet.v1.ProvisionerService.ListForgeItems:output_type -> agentfleet.v1.ListForgeItemsResponse
+	41, // 51: agentfleet.v1.ProvisionerService.ReadForgeItem:output_type -> agentfleet.v1.ReadForgeItemResponse
+	43, // 52: agentfleet.v1.ProvisionerService.CommentForgeItem:output_type -> agentfleet.v1.CommentForgeItemResponse
+	47, // 53: agentfleet.v1.ProvisionerService.ReadForgeCI:output_type -> agentfleet.v1.ReadForgeCIResponse
+	35, // [35:54] is the sub-list for method output_type
+	16, // [16:35] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_agentfleet_v1_provisioner_proto_init() }
@@ -3787,7 +3662,7 @@ func file_agentfleet_v1_provisioner_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_agentfleet_v1_provisioner_proto_rawDesc), len(file_agentfleet_v1_provisioner_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   52,
+			NumMessages:   51,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

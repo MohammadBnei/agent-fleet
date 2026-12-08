@@ -647,7 +647,7 @@ type Reach interface {
 	ForgeList(ctx context.Context, repo, kind, state string) (*agentfleetv1.ListForgeItemsResponse, error)
 	ForgeRead(ctx context.Context, repo, kind string, number int64) (*agentfleetv1.ReadForgeItemResponse, error)
 	ForgeComment(ctx context.Context, repo string, number int64, body, key string) (*agentfleetv1.CommentForgeItemResponse, error)
-	ForgeCI(ctx context.Context, repo, kind string, runID, jobID int64, ref string) (*agentfleetv1.ReadForgeCIResponse, error)
+	ForgeCI(ctx context.Context, repo, kind, ref string) (*agentfleetv1.ReadForgeCIResponse, error)
 	ListResponderCards(ctx context.Context, since string, limit int32) (*agentfleetv1.ListResponderCardsResponse, error)
 	Speak(ctx context.Context, text, face, key string) (bool, error)
 	QueryMetrics(ctx context.Context, query, start, end string, stepSeconds int32) (string, error)
@@ -751,7 +751,7 @@ func forgeCIHandler(core Reach) server.ToolHandlerFunc {
 		if repo == "" || kind == "" {
 			return mcp.NewToolResultError("repo and kind are required"), nil
 		}
-		res, err := core.ForgeCI(ctx, repo, kind, 0, 0, req.GetString("ref", ""))
+		res, err := core.ForgeCI(ctx, repo, kind, req.GetString("ref", ""))
 		if err != nil {
 			slog.Error("mcp forge_ci", "repo", repo, "kind", kind, "error", err)
 			return mcp.NewToolResultError(err.Error()), nil

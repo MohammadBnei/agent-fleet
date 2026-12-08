@@ -250,7 +250,7 @@ type ciApp struct {
 
 func (a *ciApp) ReadCI(_ context.Context, o, r string, q forge.CIQuery) (forge.CIResult, error) {
 	a.q = q
-	return forge.CIResult{Log: "tail", Runs: []forge.CIRun{{ID: 5, Title: forge.Withheld, TriggerUser: forge.Untrusted}}}, a.err
+	return forge.CIResult{Runs: []forge.CIRun{{ID: 5, Title: forge.Withheld, TriggerUser: forge.Untrusted}}}, a.err
 }
 
 func TestReadForgeCI(t *testing.T) {
@@ -262,8 +262,8 @@ func TestReadForgeCI(t *testing.T) {
 	}
 	a := &ciApp{fakeApp: &fakeApp{}}
 	s.SetForge(a, "git.test")
-	res, err := s.ReadForgeCI(ctx, &agentfleetv1.ReadForgeCIRequest{Repo: "o/r", Kind: "jobs", RunId: 9})
-	if err != nil || res.GetLog() != "tail" || res.GetRuns()[0].GetTitle() != forge.Withheld || a.q.Kind != "jobs" || a.q.RunID != 9 {
+	res, err := s.ReadForgeCI(ctx, &agentfleetv1.ReadForgeCIRequest{Repo: "o/r", Kind: "statuses", Ref: "abc"})
+	if err != nil || res.GetRuns()[0].GetTitle() != forge.Withheld || a.q.Kind != "statuses" || a.q.Ref != "abc" {
 		t.Fatalf("%v %v %+v", res, err, a.q)
 	}
 	if _, err := s.ReadForgeCI(ctx, &agentfleetv1.ReadForgeCIRequest{Repo: "../x", Kind: "runs"}); status.Code(err) != codes.InvalidArgument {

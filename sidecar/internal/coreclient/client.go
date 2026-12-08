@@ -665,8 +665,8 @@ func (c *Client) ForgeRead(ctx context.Context, repo, kind string, number int64)
 }
 
 // ForgeCI asks one CI question (runs, jobs, log, statuses); the provisioner builds the URL and withholds a person's text.
-func (c *Client) ForgeCI(ctx context.Context, repo, kind string, runID, jobID int64, ref string) (*agentfleetv1.ReadForgeCIResponse, error) {
-	res, err := c.rpc.ForgeCI(ctx, &agentfleetv1.ForgeCIRequest{SessionId: c.taskID, Repo: repo, Kind: kind, RunId: runID, JobId: jobID, Ref: ref})
+func (c *Client) ForgeCI(ctx context.Context, repo, kind, ref string) (*agentfleetv1.ReadForgeCIResponse, error) {
+	res, err := c.rpc.ForgeCI(ctx, &agentfleetv1.ForgeCIRequest{SessionId: c.taskID, Repo: repo, Kind: kind, Ref: ref})
 	if err != nil {
 		return nil, fmt.Errorf("ForgeCI: %w", err)
 	}

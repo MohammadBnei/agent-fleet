@@ -587,11 +587,9 @@ message ForgeCommentRequest {
 message ForgeCIRequest {
   string session_id = 1;
   string repo = 2;
-  // runs, jobs, log or statuses.
+  // runs or statuses.
   string kind = 3;
-  int64 run_id = 4;
-  int64 job_id = 5;
-  string ref = 6;
+  string ref = 4;
 }
 
 // ListResponderCardsRequest reads the owner's alert cards and the remediations the first responders filed
@@ -1028,7 +1026,7 @@ service CoreService {
   // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
   // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
   rpc ForgeComment(ForgeCommentRequest) returns (CommentForgeItemResponse);
-  // forge_ci: runs, jobs, a job's log and commit statuses, the URL built by the provisioner, a person's text withheld.
+  // forge_ci: runs and commit statuses, the URL built by the provisioner, a person's text withheld.
   // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
   // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
   rpc ForgeCI(ForgeCIRequest) returns (ReadForgeCIResponse);

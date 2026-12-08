@@ -975,8 +975,6 @@ func forgeProseErr(err error) error {
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, forge.ErrUnsupported):
-		return status.Error(codes.Unimplemented, err.Error())
 	case errors.Is(err, forge.ErrRefused):
 		return status.Error(codes.PermissionDenied, err.Error())
 	case errors.As(err, &se) && se.Status < 500 && se.Status != http.StatusTooManyRequests:
@@ -1051,17 +1049,14 @@ func (s *Server) ReadForgeCI(ctx context.Context, req *agentfleetv1.ReadForgeCIR
 	if s.gh == nil || !ok {
 		return nil, status.Error(codes.FailedPrecondition, "this forge has no CI reads")
 	}
-	res, err := ci.ReadCI(ctx, owner, name, forge.CIQuery{Kind: req.GetKind(), RunID: req.GetRunId(), JobID: req.GetJobId(), Ref: req.GetRef()})
+	res, err := ci.ReadCI(ctx, owner, name, forge.CIQuery{Kind: req.GetKind(), Ref: req.GetRef()})
 	if err != nil {
 		return nil, forgeProseErr(err)
 	}
-	out := &agentfleetv1.ReadForgeCIResponse{Log: res.Log}
+	out := &agentfleetv1.ReadForgeCIResponse{}
 	for _, r := range res.Runs {
-		out.Runs = append(out.Runs, &agentfleetv1.ForgeCIRun{Id: r.ID, Status: r.Status, Conclusion: r.Conclusion, Workflow: r.Workflow, Event: r.Event,
+		out.Runs = append(out.Runs, &agentfleetv1.ForgeCIRun{Id: r.ID, Status: r.Status, Workflow: r.Workflow, Event: r.Event,
 			HeadSha: r.HeadSHA, Created: r.Created, TriggerUser: r.TriggerUser, Title: r.Title})
-	}
-	for _, j := range res.Jobs {
-		out.Jobs = append(out.Jobs, &agentfleetv1.ForgeCIJob{Id: j.ID, Name: j.Name, Status: j.Status, Conclusion: j.Conclusion})
 	}
 	for _, st := range res.Statuses {
 		out.Statuses = append(out.Statuses, &agentfleetv1.ForgeCIStatus{Context: st.Context, State: st.State, TargetHost: st.TargetHost, Description: st.Description, Creator: st.Creator})

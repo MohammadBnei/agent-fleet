@@ -254,7 +254,7 @@ type CoreServiceClient interface {
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	ForgeComment(context.Context, *connect.Request[v1.ForgeCommentRequest]) (*connect.Response[v1.CommentForgeItemResponse], error)
-	// forge_ci: runs, jobs, a job's log and commit statuses, the URL built by the provisioner, a person's text withheld.
+	// forge_ci: runs and commit statuses, the URL built by the provisioner, a person's text withheld.
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	ForgeCI(context.Context, *connect.Request[v1.ForgeCIRequest]) (*connect.Response[v1.ReadForgeCIResponse], error)
@@ -883,7 +883,7 @@ type CoreServiceHandler interface {
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	ForgeComment(context.Context, *connect.Request[v1.ForgeCommentRequest]) (*connect.Response[v1.CommentForgeItemResponse], error)
-	// forge_ci: runs, jobs, a job's log and commit statuses, the URL built by the provisioner, a person's text withheld.
+	// forge_ci: runs and commit statuses, the URL built by the provisioner, a person's text withheld.
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	ForgeCI(context.Context, *connect.Request[v1.ForgeCIRequest]) (*connect.Response[v1.ReadForgeCIResponse], error)

@@ -222,7 +222,7 @@ func (s *Server) ForgeCI(ctx context.Context, req *agentfleetv1.ForgeCIRequest) 
 	if err := s.forgeGrant(ctx, req.GetSessionId(), "forge_ci", req.GetRepo()); err != nil {
 		return nil, err
 	}
-	return s.forgeProse.ReadForgeCI(ctx, &agentfleetv1.ReadForgeCIRequest{Repo: req.GetRepo(), Kind: req.GetKind(), RunId: req.GetRunId(), JobId: req.GetJobId(), Ref: req.GetRef()})
+	return s.forgeProse.ReadForgeCI(ctx, &agentfleetv1.ReadForgeCIRequest{Repo: req.GetRepo(), Kind: req.GetKind(), Ref: req.GetRef()})
 }
 
 // ForgeComment comments on an issue or PR; the provisioner refuses one whose author is not trusted.

@@ -99,14 +99,20 @@ type runTrust struct {
 	pulls       map[string]bool // PR number -> author and head repo owner trusted
 }
 
-// trusted: the trigger user is trusted, the run is not a fork pull request, and for a pull request event the PR's
-// author and its head repo's owner are too (the number is the run's prettyref, "#509"; a PR not found withholds).
+// shownEvents are the events whose title may be shown at all. Any other (issue_comment, issues, release and the rest
+// carry text a stranger can write while the trigger user looks trusted) is withheld.
+var shownEvents = []string{"push", "schedule", "workflow_dispatch"}
+
+// trusted: the event is allow-listed, the trigger user is trusted, the run is not a fork pull request, and for a pull
+// request event the PR's author and its head repo's owner are too (the number is the run's prettyref, "#509"; a PR
+// not found withholds). A push run's title is the head commit message: after the owner rebase-merges an outsider's PR
+// it is the outsider's text, and the merge vouches for it (docs/adr/0065 amendment).
 func (t *runTrust) trusted(ctx context.Context, r runJSON) bool {
 	if r.IsForkPull || !t.c.trusted(r.TriggerUser.Login, r.TriggerUser.OriginalAuthor) {
 		return false
 	}
 	if !r.isPull() {
-		return true
+		return slices.Contains(shownEvents, r.Event) && slices.Contains(shownEvents, r.TriggerEvent)
 	}
 	m := prNumRe.FindStringSubmatch(r.PrettyRef)
 	if m == nil {
@@ -145,7 +151,7 @@ func (t *runTrust) show(ctx context.Context, r runJSON) forge.CIRun {
 
 // ReadCI answers forge_ci with the read token. Every URL is built here from validated names and integers, never
 // from a caller's string, so no path can be passed through (Forgejo cleans dot-segments, the vault does not).
-// This Forgejo has no jobs or job-log API (the jobs path answers 404): those kinds say so rather than guess.
+// This Forgejo has no jobs or job-log API (the jobs path answers 404), so only runs and statuses exist.
 func (c *Client) ReadCI(ctx context.Context, owner, name string, q forge.CIQuery) (forge.CIResult, error) {
 	var out forge.CIResult
 	if err := c.checkRepo(ctx, owner, name); err != nil {
@@ -176,8 +182,6 @@ func (c *Client) ReadCI(ctx context.Context, owner, name string, q forge.CIQuery
 		for _, r := range newest(runs) {
 			out.Runs = append(out.Runs, trust.show(ctx, r))
 		}
-	case "jobs", "log":
-		return out, fmt.Errorf("%s: this Forgejo has no jobs or job-log API: %w", q.Kind, forge.ErrUnsupported)
 	case "statuses":
 		if !refRe.MatchString(q.Ref) || dotted(q.Ref) {
 			return out, fmt.Errorf("ref %q: a commit sha or a branch name without a slash: %w", q.Ref, forge.ErrRefused)
@@ -193,13 +197,13 @@ func (c *Client) ReadCI(ctx context.Context, owner, name string, q forge.CIQuery
 			return out, err
 		}
 		for _, s := range res {
-			st := forge.CIStatus{Context: plain(s.Context), State: plain(s.Status), Description: forge.Withheld, Creator: c.who(s.Creator.Login, s.Creator.OriginalAuthor)}
+			st := forge.CIStatus{Context: forge.Withheld, State: plain(s.Status), Description: forge.Withheld, Creator: c.who(s.Creator.Login, s.Creator.OriginalAuthor)}
 			// A relative target_url (a run of this forge) has no host: nothing to show.
 			if u, err := url.Parse(s.TargetURL); err == nil && hostRe.MatchString(u.Host) {
 				st.TargetHost = u.Host
 			}
 			if c.trusted(s.Creator.Login, s.Creator.OriginalAuthor) {
-				st.Description = s.Description
+				st.Context, st.Description = s.Context, s.Description
 			}
 			out.Statuses = append(out.Statuses, st)
 		}

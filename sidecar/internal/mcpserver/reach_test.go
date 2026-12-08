@@ -44,8 +44,8 @@ func (f *fakeReach) ForgeRead(_ context.Context, repo, kind string, n int64) (*a
 	return &agentfleetv1.ReadForgeItemResponse{Item: &agentfleetv1.ForgeItem{Number: n, Body: "[withheld: author x]"}}, f.err
 }
 
-func (f *fakeReach) ForgeCI(_ context.Context, repo, kind string, run, job int64, ref string) (*agentfleetv1.ReadForgeCIResponse, error) {
-	f.repo, f.title, f.body, f.wait = repo, kind, ref, int32(run+job)
+func (f *fakeReach) ForgeCI(_ context.Context, repo, kind, ref string) (*agentfleetv1.ReadForgeCIResponse, error) {
+	f.repo, f.title, f.body = repo, kind, ref
 	return &agentfleetv1.ReadForgeCIResponse{Runs: []*agentfleetv1.ForgeCIRun{{Id: 1, Title: "[withheld: author untrusted]"}}}, f.err
 }
 

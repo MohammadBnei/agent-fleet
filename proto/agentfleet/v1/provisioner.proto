@@ -442,7 +442,7 @@ service ProvisionerService {
   rpc ReadForgeItem(ReadForgeItemRequest) returns (ReadForgeItemResponse);
   // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
   rpc CommentForgeItem(CommentForgeItemRequest) returns (CommentForgeItemResponse);
-  // CI facts (runs, jobs, a job's log, commit statuses) built from validated names and integers, with every field
+  // CI facts (runs, commit statuses) built from validated names and integers, with every field
   // a person wrote withheld unless that person is trusted.
   // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
   rpc ReadForgeCI(ReadForgeCIRequest) returns (ReadForgeCIResponse);
@@ -553,31 +553,21 @@ message CommentForgeItemResponse {
 
 message ReadForgeCIRequest {
   string repo = 1;
-  // runs, jobs, log or statuses.
+  // runs or statuses.
   string kind = 2;
-  // jobs needs run_id, log needs job_id, statuses needs ref (a sha or a slashless branch).
-  int64 run_id = 3;
-  int64 job_id = 4;
-  string ref = 5;
+  // statuses needs ref (a sha or a slashless branch).
+  string ref = 3;
 }
 
 message ForgeCIRun {
   int64 id = 1;
   string status = 2;
-  string conclusion = 3;
-  string workflow = 4;
-  string event = 5;
-  string head_sha = 6;
-  string created = 7;
-  string trigger_user = 8;
-  string title = 9;
-}
-
-message ForgeCIJob {
-  int64 id = 1;
-  string name = 2;
-  string status = 3;
-  string conclusion = 4;
+  string workflow = 3;
+  string event = 4;
+  string head_sha = 5;
+  string created = 6;
+  string trigger_user = 7;
+  string title = 8;
 }
 
 message ForgeCIStatus {
@@ -590,9 +580,7 @@ message ForgeCIStatus {
 
 message ReadForgeCIResponse {
   repeated ForgeCIRun runs = 1;
-  repeated ForgeCIJob jobs = 2;
-  string log = 3;
-  repeated ForgeCIStatus statuses = 4;
+  repeated ForgeCIStatus statuses = 2;
 }
 
 message SweepSessionRequest {

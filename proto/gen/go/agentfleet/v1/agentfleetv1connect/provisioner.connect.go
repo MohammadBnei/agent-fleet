@@ -147,7 +147,7 @@ type ProvisionerServiceClient interface {
 	ReadForgeItem(context.Context, *connect.Request[v1.ReadForgeItemRequest]) (*connect.Response[v1.ReadForgeItemResponse], error)
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	CommentForgeItem(context.Context, *connect.Request[v1.CommentForgeItemRequest]) (*connect.Response[v1.CommentForgeItemResponse], error)
-	// CI facts (runs, jobs, a job's log, commit statuses) built from validated names and integers, with every field
+	// CI facts (runs, commit statuses) built from validated names and integers, with every field
 	// a person wrote withheld unless that person is trusted.
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	ReadForgeCI(context.Context, *connect.Request[v1.ReadForgeCIRequest]) (*connect.Response[v1.ReadForgeCIResponse], error)
@@ -454,7 +454,7 @@ type ProvisionerServiceHandler interface {
 	ReadForgeItem(context.Context, *connect.Request[v1.ReadForgeItemRequest]) (*connect.Response[v1.ReadForgeItemResponse], error)
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	CommentForgeItem(context.Context, *connect.Request[v1.CommentForgeItemRequest]) (*connect.Response[v1.CommentForgeItemResponse], error)
-	// CI facts (runs, jobs, a job's log, commit statuses) built from validated names and integers, with every field
+	// CI facts (runs, commit statuses) built from validated names and integers, with every field
 	// a person wrote withheld unless that person is trusted.
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	ReadForgeCI(context.Context, *connect.Request[v1.ReadForgeCIRequest]) (*connect.Response[v1.ReadForgeCIResponse], error)
