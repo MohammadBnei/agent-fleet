@@ -611,6 +611,32 @@ minimal `persona` (`home: world`; a display name, role and traits; it adds no li
   return some. That is §1's accepted risk, and `speak` is C, which the session already holds. PR content is out of
   scope for ops-lead. A test pins the reviewed tool set; the prompt-injection test waits for the ask-bar slice (G12).
 
+## Amendment 2026-12-08: an idle character rolls onto a new release
+
+### A12. Release roll
+
+A new fleet release changes the worker and sidecar images and the packs, and a running pod keeps the old ones: the
+owner had to Stop and Start ops-lead by hand. A definition change already moves a character (§3's re-pin drain);
+only the release did not.
+
+- **Stale:** the live pod's `sessions.fleet_version` (stamped by `SetPodImages` from the provisioner's
+  `CreateWorkerPodResponse`, the same value as the pod's `agent-fleet.dev/version` label) differs from core's own
+  `FLEET_VERSION`. A pod with no recorded release is not stale. A definition sha that differs from the synced
+  current one is the existing re-pin and is unchanged.
+- **Idle:** `Store.CharacterIdle`: no turn running (`RunningThreads`), no turn-starting entry waiting at or above a
+  thread's cursor (`ResumeFrom`), and no open decision (question, permission, plan or card). A busy character is
+  left alone and looked at again on the next tick; the roll never starts a drain, so intake is never held for it.
+- **Roll:** the sweep that re-pins (`repinStanding`, run from `Loop.tick`) takes the replacement path it already
+  has for a pod near its token cap (§9): drain, delete the Job, re-pin at the same sha, re-warm on the same tick.
+  Threads, SDK session ids and cursors are kept, as with the console's Stop then Start. No new provisioner path.
+- **Once:** core remembers, in memory, the release each character was last rolled for, so a release rolls a
+  character once even when the provisioner still builds pods of an older release (it deploys on its own pin). A core
+  restart forgets it, and a restart is a release.
+- **Off:** `FLEET_AUTO_ROLL_CHARACTERS=off` (default on). Also off when core has no `FLEET_VERSION`.
+- Each roll is logged (`rolled an idle character onto the new release`, from release, to release). No transcript
+  entry: Stop and Start's entries are the owner's own abort and close, and a roll is neither.
+- A definition change that widens the ceiling, the vault or `cluster.read` still needs the owner's Stop and Start (A11).
+
 ## Appendix: build slices, in order
 
 Each slice is its own PR, with its acceptance tests. Migration numbers are the next free ones at build time.
