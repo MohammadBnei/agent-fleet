@@ -110,21 +110,41 @@ type StandingRow struct {
 	Live, Draining      bool
 	// Aged: the live pod is near its token cap and is replaced, at the same version.
 	Aged bool
+	// Release is the fleet release that built the live pod (sessions.fleet_version), "" when unknown.
+	Release string
 }
 
 // StandingRows lists the started (not stopped, not archived) characters.
 func (s *Store) StandingRows(ctx context.Context) ([]StandingRow, error) {
 	rows, err := s.pool.Query(ctx, `SELECT id::text, definition_name, definition_sha, COALESCE(pod_phase, '') = ANY($1),
-		drain_started_at IS NOT NULL, COALESCE(pod_started_at < now() - make_interval(secs => $2), false) FROM sessions
+		drain_started_at IS NOT NULL, COALESCE(pod_started_at < now() - make_interval(secs => $2), false),
+		COALESCE(fleet_version, '') FROM sessions
 		WHERE lifecycle = 'standing' AND stopped_at IS NULL AND archived_at IS NULL AND definition_name IS NOT NULL`,
 		livePhases, (PodLifetime - ReplaceMargin).Seconds())
 	if err != nil {
 		return nil, fmt.Errorf("standing rows: %w", err)
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (c StandingRow, err error) {
-		err = r.Scan(&c.ID, &c.Definition, &c.SHA, &c.Live, &c.Draining, &c.Aged)
+		err = r.Scan(&c.ID, &c.Definition, &c.SHA, &c.Live, &c.Draining, &c.Aged, &c.Release)
 		return
 	})
+}
+
+// CharacterIdle is true when nothing of the character is in flight: no turn running, no turn-starting entry waiting
+// at or above a thread's cursor, and no open decision (question, permission, plan or card). A roll then loses nothing.
+func (s *Store) CharacterIdle(ctx context.Context, id string) (bool, error) {
+	running, err := s.RunningThreads(ctx, id)
+	if err != nil || len(running) > 0 {
+		return false, err
+	}
+	if _, waiting, err := s.ResumeFrom(ctx, id); err != nil || waiting {
+		return false, err
+	}
+	var open bool
+	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM decisions WHERE session_id = $1 AND state = 'open')`, id).Scan(&open); err != nil {
+		return false, fmt.Errorf("character idle: %w", err)
+	}
+	return !open, nil
 }
 
 // Draining reports whether a re-pin has stopped intake on the character's threads (docs/adr/0084 §3).
@@ -175,6 +195,25 @@ type StandingHeadFunc func(name string) (definitions.Head, error)
 
 // SetStandingHead wires the registry in for the re-pin sweep. Call before Run. Unset, no character is re-pinned.
 func (l *Loop) SetStandingHead(f StandingHeadFunc) { l.standingHead = f }
+
+// SetAutoRoll turns on the release roll (docs/adr/0084 amendment A10): a started character whose live pod was built by
+// a release other than release is replaced through the re-pin drain once it is idle. Call before Run. Unset or "",
+// no pod is rolled for its release.
+func (l *Loop) SetAutoRoll(release string) { l.release = release }
+
+// staleIdle reports whether r's live pod is from another release than core's, this release has not rolled it yet, and
+// the character is idle. Unknown (no recorded release) is not stale.
+func (l *Loop) staleIdle(ctx context.Context, r StandingRow) bool {
+	if l.release == "" || !r.Live || r.Release == "" || r.Release == l.release || l.rolled[r.ID] == l.release {
+		return false
+	}
+	idle, err := l.sessions.CharacterIdle(ctx, r.ID)
+	if err != nil {
+		slog.Warn("sessions loop: idle check failed, not rolling", "sessionId", r.ID, "error", err)
+		return false
+	}
+	return idle
+}
 
 // SetAlert wires the owner notification: a stalled start, a refused re-pin, a revoked character.
 func (l *Loop) SetAlert(f func(ctx context.Context, sessionID, summary string)) { l.alert = f }
@@ -300,6 +339,8 @@ func (l *Loop) repinStanding(ctx context.Context) {
 		}
 		// The pod is near its token cap: replaced through the same drain, at the same version.
 		replace := r.SHA == head.SHA && r.Live && r.Aged
+		roll := !replace && r.SHA == head.SHA && l.staleIdle(ctx, r)
+		replace = replace || roll
 		if r.SHA == head.SHA && !replace {
 			if r.Draining {
 				// Reverted mid-drain: the pod stays, and intake resumes (what it held is read again from the cursor).
@@ -364,6 +405,10 @@ func (l *Loop) repinStanding(ctx context.Context) {
 		delete(l.refused, r.ID)
 		l.forgetRepinAlerts(r.ID)
 		slog.Info("sessions loop: re-pinned a character in place", "sessionId", r.ID, "from", r.SHA, "to", head.SHA)
+		if roll {
+			l.rolled[r.ID] = l.release
+			slog.Info("sessions loop: rolled an idle character onto the new release", "sessionId", r.ID, "definition", r.Definition, "from", r.Release, "to", l.release)
+		}
 	}
 }
 

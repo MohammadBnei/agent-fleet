@@ -228,6 +228,9 @@ type Config struct {
 
 	// Version is the release this binary runs as (FLEET_VERSION, set by deploy on the Deployment); "" = dev.
 	Version string
+	// AutoRollCharacters (FLEET_AUTO_ROLL_CHARACTERS, default on; "off" disables) replaces an idle standing
+	// character's pod when it was built by an older release (docs/adr/0084 amendment A10).
+	AutoRollCharacters bool
 	// ClaudeModel is the operator's model override for a repo session whose creator named none (CLAUDE_MODEL,
 	// docs/adr/0077); "" stores NULL and Claude Code picks.
 	ClaudeModel string
@@ -283,6 +286,7 @@ func Load(getenv func(string) string) (Config, error) {
 	l := &loader{getenv: getenv}
 	c := Config{
 		Version:               getenv("FLEET_VERSION"),
+		AutoRollCharacters:    getenv("FLEET_AUTO_ROLL_CHARACTERS") != "off",
 		ClaudeModel:           getenv("CLAUDE_MODEL"),
 		GatewayModels:         getenv("FLEET_GATEWAY_MODELS") == "on",
 		TokenEnv:              getenv,

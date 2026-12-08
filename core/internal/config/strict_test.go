@@ -16,7 +16,8 @@ import (
 // values here are the ones Load had when it fell back).
 func TestLoadDefaults(t *testing.T) {
 	want := Config{
-		Port: "8080", GRPCPort: "9090", MetricsPort: "9093", ClientPort: "9091", LogLevel: "info",
+		AutoRollCharacters: true,
+		Port:               "8080", GRPCPort: "9090", MetricsPort: "9093", ClientPort: "9091", LogLevel: "info",
 		DBHost: "postgres.bnei.lan", DBPort: 5432, DBName: "agentfleetdb", DBUser: "dbuser_agentfleet",
 		LokiURL:             "http://platform-loki.monitoring.svc.cluster.local:3100",
 		PrometheusURL:       "http://platform-prometheus-kube-p-prometheus.monitoring.svc.cluster.local:9090",

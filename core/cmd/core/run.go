@@ -196,6 +196,9 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 	})
 	// A character follows its definition (docs/adr/0084 §3).
 	sessionLoop.SetStandingHead(defs.Resolve)
+	if cfg.AutoRollCharacters && cfg.Version != "" {
+		sessionLoop.SetAutoRoll(cfg.Version)
+	}
 	sessionLoop.SetOnTick(func(ctx context.Context) {
 		// Before the sync, which returns early on failure: an expired card
 		// must not wait on a healthy registry.

@@ -172,3 +172,11 @@ func TestGatewayModelsKillSwitch(t *testing.T) {
 		}
 	}
 }
+
+func TestAutoRollCharactersKillSwitch(t *testing.T) {
+	for v, want := range map[string]bool{"": true, "on": true, "off": false} {
+		if got := mustLoad(t, map[string]string{"FLEET_AUTO_ROLL_CHARACTERS": v}).AutoRollCharacters; got != want {
+			t.Errorf("FLEET_AUTO_ROLL_CHARACTERS=%q: %v, want %v", v, got, want)
+		}
+	}
+}

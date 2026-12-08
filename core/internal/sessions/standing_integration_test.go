@@ -554,3 +554,93 @@ func TestSetPodImages_StampsPodStart(t *testing.T) {
 		t.Fatalf("pod_started_at not stamped: %v %v", fresh, err)
 	}
 }
+
+func (f *pinFixture) release(t *testing.T, v string) {
+	t.Helper()
+	if _, err := f.pool.Exec(context.Background(), `UPDATE sessions SET fleet_version = $2 WHERE id = $1`, f.id, v); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// An idle character whose pod is from an older release is replaced once (docs/adr/0084 A12); the same release, an
+// unknown release, a busy turn, a waiting entry, an open decision and the flag off are not.
+func TestAutoRoll(t *testing.T) {
+	ctx := context.Background()
+	setup := func(t *testing.T, pod string) *pinFixture {
+		f := newPinFixture(t, effTools, effSame)
+		f.head.SHA = "sha-a"
+		f.live(t)
+		f.release(t, pod)
+		f.loop.SetAutoRoll("v2")
+		openThread(t, f.pool, f.id, "main2", 0)
+		return f
+	}
+	rolled := func(f *pinFixture) bool { return slices.Equal(f.fake.tornWorkers, []string{f.id}) }
+
+	t.Run("stale and idle rolls once", func(t *testing.T) {
+		f := setup(t, "v1")
+		f.loop.keepStanding(ctx)
+		if !rolled(f) || !slices.Equal(f.warm, []string{f.id}) || f.pin(t) != "sha-a" {
+			t.Fatalf("torn %v warm %v pin %s", f.fake.tornWorkers, f.warm, f.pin(t))
+		}
+		// The provisioner still builds v1 pods: the next ticks must not roll again.
+		f.live(t)
+		f.loop.keepStanding(ctx)
+		f.loop.keepStanding(ctx)
+		if len(f.fake.tornWorkers) != 1 {
+			t.Fatalf("rolled more than once: %v", f.fake.tornWorkers)
+		}
+	})
+	t.Run("current is not rolled", func(t *testing.T) {
+		f := setup(t, "v2")
+		f.loop.keepStanding(ctx)
+		if len(f.fake.tornWorkers) != 0 {
+			t.Fatal("a current pod was rolled")
+		}
+	})
+	t.Run("unknown release is not rolled", func(t *testing.T) {
+		f := setup(t, "")
+		f.loop.keepStanding(ctx)
+		if len(f.fake.tornWorkers) != 0 {
+			t.Fatal("a pod with no recorded release was rolled")
+		}
+	})
+	t.Run("busy is not rolled", func(t *testing.T) {
+		f := setup(t, "v1")
+		put(t, f.pool, f.id, 1, "main2", "human", "discussion", "go")
+		put(t, f.pool, f.id, 2, "main2", "agent", "assistant", "working")
+		f.loop.keepStanding(ctx)
+		if len(f.fake.tornWorkers) != 0 {
+			t.Fatal("rolled during a turn")
+		}
+		if d, _ := f.store.Draining(ctx, f.id); d {
+			t.Fatal("a roll must not hold intake")
+		}
+	})
+	t.Run("a waiting message is not rolled", func(t *testing.T) {
+		f := setup(t, "v1")
+		put(t, f.pool, f.id, 1, "main2", "human", "discussion", "hello")
+		f.loop.keepStanding(ctx)
+		if len(f.fake.tornWorkers) != 0 {
+			t.Fatal("rolled with a message waiting")
+		}
+	})
+	t.Run("a pending decision is not rolled", func(t *testing.T) {
+		f := setup(t, "v1")
+		if _, err := f.pool.Exec(ctx, `INSERT INTO decisions (session_id, request_seq, kind, state) VALUES ($1, 1, 'question', 'open')`, f.id); err != nil {
+			t.Fatal(err)
+		}
+		f.loop.keepStanding(ctx)
+		if len(f.fake.tornWorkers) != 0 {
+			t.Fatal("rolled with an open decision")
+		}
+	})
+	t.Run("flag off is not rolled", func(t *testing.T) {
+		f := setup(t, "v1")
+		f.loop.SetAutoRoll("")
+		f.loop.keepStanding(ctx)
+		if len(f.fake.tornWorkers) != 0 {
+			t.Fatal("rolled with auto-roll off")
+		}
+	})
+}
