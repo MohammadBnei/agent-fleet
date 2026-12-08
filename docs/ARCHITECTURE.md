@@ -448,8 +448,10 @@ permission tiers instead of a second, fleet-specific gate on top of them
   [`adr/0067`](adr/0067-shared-and-private-sessions.md) §4). Their `auto` is the
   fleet's: the worker runs the SDK in `default`, so every call that is not
   auto-safe reaches `canUseTool`, where `definitionDecision`
-  (`worker/src/session.ts`) runs a call `tools.allow` matches, asks for the
-  rest of a fixed tool ceiling, and denies anything outside it. An answer can
+  (`worker/src/session.ts`) answers like a repo session in `auto` (everything
+  in the tool ceiling but `rm`/`sudo`, which ask; amended 2026-12-08); in
+  `default` and `plan` it runs a call `tools.allow` matches, asks for the rest
+  of the ceiling, and denies anything outside it. An answer can
   grant the exact rule for the session or (admins) the definition
   (`core/internal/grants`, `session_grants`/`definition_grants`).
 - **Turn/time limits are opt-in, not default.** `MAX_TURNS` aside, nothing

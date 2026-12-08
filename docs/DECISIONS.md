@@ -313,6 +313,7 @@ Any doc, code, comment, or memory that contradicts this file or an
   the GitHub App `ukubi-fleet`; every pod gets its credentials from the vault.
 - [`0076`](adr/0076-definition-sessions-run-in-auto.md) — definition sessions run in
   the fleet's `auto`; their allow list grows by remembered approvals (grants).
+  Amended 2026-12-08: in `auto` they answer as repo sessions do, all but `rm`/`sudo`.
 - [`0077`](adr/0077-claude-code-picks-the-model.md) — Claude Code picks the default
   model; a repo session can pick model and effort.
 - [`0078`](adr/0078-core-on-the-bridge.md) — core signs in to the bridge; reserved

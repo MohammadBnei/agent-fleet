@@ -8,6 +8,7 @@
   `scope`/`rule_form` on AgentService's `RespondToPermission`, so island and client answers
   are `once` only.
 - **Date:** 2026-10-20
+- **Amended:** 2026-12-08 (owner), see the end of this file: §2 step 4 no longer gates `auto`.
 - **Amends:** [ADR-0062](0062-defined-agents.md) (the mode ceiling: `auto`
   is no longer rejected for definitions),
   [ADR-0061](0061-sessions-launch-in-auto.md) (definitions are no longer the
@@ -204,3 +205,24 @@ already accepts.
   Grants) ships next, on DashboardService. Every DashboardService caller is a
   platform-admin, so `definition` scope is open to all of them there; the
   member rule applies when AgentService's member principal lands.
+
+## Amendment 2026-12-08 (owner): `auto` answers as a repo session does
+
+The standing character ops-lead stalled on owner cards for ordinary calls
+(`Bash(git log ...)`, `grep`). Decision: **definition sessions in `auto` answer as
+repo sessions do, everything but `rm`/`sudo`; the boundary is the definition's
+ceiling, the egress lock, the vault and core's grants.**
+
+- In `auto`, after the ceiling, the workspace path checks (§2 step 2) and the
+  sidecar-tool rule (step 3), `definitionDecision` allows every call except
+  Bash that ADR-0053's `autoModeStillAsksCommand` matches (`rm`, `sudo`),
+  which still asks. It is the same function the repo-session `auto` branch uses.
+- Unchanged: `tools.deny` (flag scope), the built-in tools ceiling (step 5's
+  deny), `sidecarTools`, the island script-write ask (ADR-0068 §4),
+  `ExitPlanMode` and every question to the human (`AskUserQuestion` is a
+  sidecar tool, not a permission), `default` and `plan` (§2 as written), and
+  remembered approvals: grants still apply in `default`, and an answer to an
+  `rm`/`sudo` ask still follows §3.
+- §2 step 4's `auto` bullet (allow-list match, git argument check, shell-word
+  check) now describes `default` only; in `auto` the allow list no longer
+  bounds unattended calls beyond the ceiling.
