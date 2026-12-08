@@ -10,9 +10,8 @@
 # Branch protection is the only enforcement: `branch: "fleet/*"` is not enforced by code. ukubi-ui has no deploy
 # branch; main is protected (owner only) and the bot is a write collaborator since 2026-12-08.
 #
-# Slots: concurrency 3 and a 10m idle timeout, so one idle Mac resident pod cannot block the foremen's Invoke (the slot
-# count covers every live client session of the definition). A resident thread holding an open gate is never idled out
-# and holds its slot until the owner answers.
+# Slots: concurrency 3 and a 10m idle timeout, so idle Mac resident pods free their slots soon. A resident thread
+# holding an open gate is never idled out and holds its slot until the owner answers.
 #
 # Model: deepseek-v4-1-flash on llm-gateway (docs/adr/0088). With no key of its own (LLM_GATEWAY_KEY_FLEET_WORKER_UKUBI_UI)
 # it runs on the shared definitions key. Not launchable until the vault `worker-ukubi-ui` exists in Infisical
@@ -51,7 +50,7 @@ spec:
       Never push main or any tag, and never merge: the default branch is protected and the owner merges. Land the work
       like this:
       1. Create a feature branch named `fleet/<short-topic>-<session id prefix>` (the first 8 characters of your
-         session id, lowercase), for example `fleet/fix-jump-3f9a1c2e`.
+         session id, lowercase), for example `fleet/npm-package-3f9a1c2e`.
       2. Commit with a Conventional Commit subject, one commit per concern.
       3. Push that branch to origin: `git push -u origin <branch>`.
       4. Open a PR against main with `tea pulls create --base main --head <branch> --title "<subject>" --description "<what and why>"`.
