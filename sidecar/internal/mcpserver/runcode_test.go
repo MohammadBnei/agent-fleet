@@ -60,7 +60,7 @@ func TestRunCodeUngrantedToolDoesNotExist(t *testing.T) {
 	if !isErr || !strings.Contains(out, "undefined") || len(calls) != 0 {
 		t.Fatalf("out=%q calls=%v", out, calls)
 	}
-	// set_session_meta-like effect tools are never in the script API, granted or not
+	// a tool the server does not have is not in the script either
 	if out, isErr = runScript(t, s, "send_message(text='x')"); !isErr {
 		t.Fatalf("got %q", out)
 	}

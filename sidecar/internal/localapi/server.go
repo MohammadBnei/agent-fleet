@@ -13,6 +13,7 @@
 package localapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -54,7 +55,43 @@ func New(core *coreclient.Client) http.Handler {
 	mux.HandleFunc("POST /permission-mode", permissionModeHandler(core))
 	mux.HandleFunc("POST /grant/consume", grantConsumeHandler(core))
 	mux.HandleFunc("POST /spans", spansHandler(core))
+	mux.HandleFunc("GET /script-calls", scriptCallsHandler(coderun.Worker))
+	mux.HandleFunc("POST /script-calls/{id}", scriptAnswerHandler(coderun.Worker))
 	return mux
+}
+
+// scriptPollWait is how long GET /script-calls holds a poll open with nothing to hand out.
+var scriptPollWait = 25 * time.Second
+
+// scriptCallsHandler hands the worker the next built-in call a run_code
+// script made (ADR-0090 §2b): 200 with the call, or 204 when none came within
+// scriptPollWait. The worker decides and runs it, then posts the answer.
+func scriptCallsHandler(r *coderun.Relay) http.HandlerFunc {
+	return func(w http.ResponseWriter, req *http.Request) {
+		ctx, cancel := context.WithTimeout(req.Context(), scriptPollWait)
+		defer cancel()
+		c, ok := r.Next(ctx)
+		if !ok {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		writeJSON(w, http.StatusOK, c)
+	}
+}
+
+func scriptAnswerHandler(r *coderun.Relay) http.HandlerFunc {
+	return func(w http.ResponseWriter, req *http.Request) {
+		var a coderun.Answer
+		if err := decodeJSON(req, &a); err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return
+		}
+		if !r.Resolve(req.PathValue("id"), a) {
+			writeError(w, http.StatusNotFound, errors.New("no script waits for this call"))
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 // NewHealth is the sidecar's only listener that binds beyond loopback, and it

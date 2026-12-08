@@ -28,6 +28,7 @@ import (
 
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
 
+	"github.com/MohammadBnei/agent-fleet/sidecar/internal/coderun"
 	"github.com/MohammadBnei/agent-fleet/sidecar/internal/coreclient"
 
 	"google.golang.org/grpc/codes"
@@ -139,7 +140,10 @@ func newMCPServer(core *coreclient.Client, mem MemoryWriter, kube *KubeRead, opt
 		f(&o)
 	}
 	opts := []server.ServerOption{server.WithToolCapabilities(true)}
-	rc := &runCode{llm: o.llm}
+	if o.relay == nil {
+		o.relay = coderun.Worker
+	}
+	rc := &runCode{llm: o.llm, relay: o.relay}
 	if core != nil {
 		rc.base = grantFilter(func(ctx context.Context) ([]string, bool, error) {
 			resp, err := core.GetTask(ctx)

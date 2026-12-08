@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
@@ -12,10 +14,49 @@ import (
 	"github.com/MohammadBnei/agent-fleet/sidecar/internal/coderun"
 )
 
-// codeTools are the tools a run_code script may call in v1 (ADR-0090 §2):
-// reads only. A tool with an effect joins this list only on eval evidence.
-var codeTools = []string{"journal_search", "list_shared_files", "list_sessions", "list_responder_cards",
-	"query_metrics", "view_logs", "kubectl_read", "wait_for_result"}
+// scriptTools tags every sidecar tool a run_code script may call (ADR-0090
+// §2): false reads, true has an effect and counts against coderun.MaxEffects.
+// A tool missing here is not in the script: AskUserQuestion (no human
+// question from a script), run_code itself (no recursion), and any new tool
+// until it is tagged (TestScriptToolsTagEveryTool).
+var scriptTools = map[string]bool{
+	"journal_search": false, "list_shared_files": false, "list_sessions": false, "list_responder_cards": false,
+	"query_metrics": false, "view_logs": false, "kubectl_read": false, "wait_for_result": false,
+	"wait_for_messages": false, "wait_for_agent": false, "get_shared_file_download_url": false,
+	"send_message": true, "expose": true, "unexpose": true, "request_service": true,
+	"get_shared_file_upload_url": true, "delete_shared_file": true, "journal_write": true, "memory_write": true,
+	"set_session_meta": true, "publish_event": true, "draft_card": true, "submit_review": true,
+	"spawn_worker": true, "open_issue": true, "speak": true, "prompt_agent": true,
+}
+
+// notInScript are the registered tools a script never sees.
+var notInScript = map[string]bool{"AskUserQuestion": true, "run_code": true}
+
+// builtin is one Claude Code tool a script calls through the worker's gate
+// (ADR-0090 §2b): the script's name, the tool, its doc line, and the script's
+// keyword names mapped to the tool's own input names.
+type builtin struct {
+	name, tool, doc string
+	args            map[string]string
+}
+
+var builtins = []builtin{
+	{"bash", "Bash", "bash(command, timeout=60) - run a shell command in the workspace, as the Bash tool would; timeout in seconds (max 120, and never past the run's wall time); returns the output (64 KB at most) and the exit code",
+		map[string]string{"command": "command", "timeout": "timeout"}},
+	{"read", "Read", "read(path, offset=None, limit=None) - a file's text from line offset (1-based), limit lines (64 KB at most)",
+		map[string]string{"path": "file_path", "offset": "offset", "limit": "limit"}},
+	{"write", "Write", "write(path, content) - write a file in the workspace",
+		map[string]string{"path": "file_path", "content": "content"}},
+	{"edit", "Edit", "edit(path, old, new, replace_all=False) - replace old with new in a workspace file; old must be unique unless replace_all",
+		map[string]string{"path": "file_path", "old": "old_string", "new": "new_string", "replace_all": "replace_all"}},
+	{"grep", "Grep", "grep(pattern, path=None, glob=None) - matching lines as path:line:text (64 KB at most)",
+		map[string]string{"pattern": "pattern", "path": "path", "glob": "glob"}},
+	{"glob", "Glob", "glob(pattern, path=None) - matching file paths, one per line (1000 at most)",
+		map[string]string{"pattern": "pattern", "path": "path"}},
+}
+
+// maxBashTimeout bounds one bash call; the run's wall time bounds it too.
+const maxBashTimeout = 120 * time.Second
 
 // DefaultCodeModel is llm_query's model until a definition can name one.
 // TODO(ADR-0090 §3): read the definition's codeMode.llmModel; the agent spec
@@ -25,13 +66,19 @@ const DefaultCodeModel = "deepseek-v4-1-flash"
 // Option tunes New.
 type Option func(*options)
 
-type options struct{ llm *coderun.LLM }
+type options struct {
+	llm   *coderun.LLM
+	relay *coderun.Relay
+}
 
 // WithLLM gives run_code an llm_query when the session holds a gateway key.
 func WithLLM(l *coderun.LLM) Option { return func(o *options) { o.llm = l } }
 
-const runCodeDoc = `Run a Starlark (Python-like) script that calls this session's read tools and returns only what it prints, plus a top-level variable named result (JSON). Use it to read, filter and summarise several things in ONE call; print summaries, not raw data.
-Tool results arrive as dicts/lists when the tool returns JSON, else as a string. Integers beyond 64 bits are kept exact in the script but come out as strings in result and json_encode. Arguments are keyword-only, with the tool's own argument names. help() returns the names this run can call. No shell, imports, files or network: git and repo work stay in Bash outside the script. Limits per run: 60 s, 50 tool calls, 8 KB printed output.
+// WithRelay replaces the relay to the worker (tests); the default is coderun.Worker.
+func WithRelay(r *coderun.Relay) Option { return func(o *options) { o.relay = r } }
+
+const runCodeDoc = `Run a Starlark (Python-like) script that calls this session's tools and returns only what it prints, plus a top-level variable named result (JSON). Use it to run a whole workflow (read, decide, act) in ONE call; print summaries, not raw data.
+Tool results arrive as dicts/lists when the tool returns JSON, else as a string. Integers beyond 64 bits are kept exact in the script but come out as strings in result and json_encode. Arguments are keyword-only, with the tool's own argument names. help() returns the names this run can call. bash, read, write, edit, grep and glob go through the session's own permission gate: a call that would ask a human fails with "needs approval: ..." instead; do that one outside the script. Limits per run: 60 s, 50 tool calls of which 10 with an effect (sending, spawning, publishing, writing through a sidecar tool), 8 KB printed output.
 Functions available to this session:`
 
 const llmDoc = "\n- llm_query(prompt, data=None, max_tokens=800) -> str: a cheap model reads prompt plus data (any value) and answers; at most 10 calls and 20k output tokens a run. Use it to summarise or classify large data without printing it.\n- json_encode(value) -> str"
@@ -40,20 +87,21 @@ const llmDoc = "\n- llm_query(prompt, data=None, max_tokens=800) -> str: a cheap
 // every tool). An inner call runs the tool's own registered handler, and only
 // for a tool base lets through, so it is exactly as callable as a direct call.
 type runCode struct {
-	s    *server.MCPServer // set by register, after the server exists
-	base server.ToolFilterFunc
-	llm  *coderun.LLM
+	s     *server.MCPServer // set by register, after the server exists
+	base  server.ToolFilterFunc
+	llm   *coderun.LLM
+	relay *coderun.Relay // nil: no built-ins, and effect tools are not checked with the worker
 }
 
-// available is the read tools this session may call, from the same filter tools/list uses.
+// available is the sidecar tools this session's scripts may call, from the same filter tools/list uses.
 func (rc *runCode) available(ctx context.Context) []mcp.Tool {
 	var all []mcp.Tool
-	registered := rc.s.ListTools()
-	for _, n := range codeTools {
-		if st, ok := registered[n]; ok {
+	for n, st := range rc.s.ListTools() {
+		if _, ok := scriptTools[n]; ok {
 			all = append(all, st.Tool)
 		}
 	}
+	sort.Slice(all, func(i, j int) bool { return all[i].Name < all[j].Name })
 	if rc.base == nil {
 		return all
 	}
@@ -74,6 +122,11 @@ func (rc *runCode) filter(ctx context.Context, tools []mcp.Tool) []mcp.Tool {
 		b.WriteString(runCodeDoc)
 		for _, a := range rc.available(ctx) {
 			b.WriteString("\n- " + signature(a))
+		}
+		if rc.relay != nil {
+			for _, bi := range builtins {
+				b.WriteString("\n- " + bi.doc)
+			}
 		}
 		if rc.llm.Available() {
 			b.WriteString(llmDoc)
@@ -98,8 +151,15 @@ func (rc *runCode) register(s *server.MCPServer) {
 		registered := s.ListTools()
 		var funcs []coderun.Func
 		for _, t := range rc.available(ctx) {
-			name, handler := t.Name, registered[t.Name].Handler
-			funcs = append(funcs, coderun.Func{Name: name, Call: func(ctx context.Context, args map[string]any) (string, error) {
+			name, handler, effect := t.Name, registered[t.Name].Handler, scriptTools[t.Name]
+			funcs = append(funcs, coderun.Func{Name: name, Effect: effect, Call: func(ctx context.Context, args map[string]any) (string, error) {
+				// An effect asks the worker's gate first, as a direct call's
+				// canUseTool would (plan mode holds some back).
+				if effect && rc.relay != nil {
+					if _, err := rc.relay.Do(ctx, coderun.Call{Tool: "mcp__agent-fleet-sidecar__" + name, Input: args, Check: true}); err != nil {
+						return "", err
+					}
+				}
 				var r mcp.CallToolRequest
 				r.Params.Name = name
 				r.Params.Arguments = args
@@ -110,12 +170,57 @@ func (rc *runCode) register(s *server.MCPServer) {
 				return resultText(res)
 			}})
 		}
+		if rc.relay != nil {
+			for _, bi := range builtins {
+				funcs = append(funcs, coderun.Func{Name: bi.name, Call: func(ctx context.Context, args map[string]any) (string, error) {
+					in, err := bi.input(ctx, args)
+					if err != nil {
+						return "", err
+					}
+					return rc.relay.Do(ctx, coderun.Call{Tool: bi.tool, Input: in})
+				}})
+			}
+		}
 		out, isErr := coderun.Run(ctx, script, funcs, rc.llm)
 		if isErr {
 			return mcp.NewToolResultError(out), nil
 		}
 		return mcp.NewToolResultText(out), nil
 	})
+}
+
+// input maps the script's keywords to the tool's input. bash's timeout is
+// seconds in the script and milliseconds in the Bash tool's input, clamped to
+// maxBashTimeout and to what is left of the run.
+func (bi builtin) input(ctx context.Context, args map[string]any) (map[string]any, error) {
+	in := map[string]any{}
+	for k, v := range args {
+		to, ok := bi.args[k]
+		if !ok {
+			return nil, fmt.Errorf("unexpected argument %q", k)
+		}
+		in[to] = v
+	}
+	if bi.tool != "Bash" {
+		return in, nil
+	}
+	timeout := 60 * time.Second
+	if v, ok := in["timeout"]; ok {
+		secs, err := strconv.ParseFloat(fmt.Sprint(v), 64)
+		if err != nil || secs <= 0 {
+			return nil, fmt.Errorf("timeout must be a positive number of seconds")
+		}
+		timeout = time.Duration(secs * float64(time.Second))
+	}
+	timeout = min(timeout, maxBashTimeout)
+	if dl, ok := ctx.Deadline(); ok {
+		timeout = min(timeout, time.Until(dl)-2*time.Second)
+	}
+	if timeout <= 0 {
+		return nil, fmt.Errorf("no wall time left for bash")
+	}
+	in["timeout"] = timeout.Milliseconds()
+	return in, nil
 }
 
 // resultText is a tool result's text, or its refusal as an error.

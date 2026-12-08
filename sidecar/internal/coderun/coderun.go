@@ -30,6 +30,7 @@ const (
 	MaxWall       = 60 * time.Second
 	MaxOutput     = 8 << 10
 	MaxInnerCalls = 50
+	MaxEffects    = 10 // inner calls to tools with an effect, inside MaxInnerCalls
 	MaxLLMCalls   = 10
 	MaxLLMInput   = 200 << 10 // bytes of prompt plus data JSON per llm_query
 	MaxLLMTokens  = 20_000    // output tokens summed over llm_query calls in one run
@@ -40,8 +41,9 @@ const (
 // Func is one inner tool. Call gets the script's kwargs as JSON-shaped values
 // and returns the tool's text output.
 type Func struct {
-	Name string
-	Call func(ctx context.Context, args map[string]any) (string, error)
+	Name   string
+	Effect bool // counts against MaxEffects
+	Call   func(ctx context.Context, args map[string]any) (string, error)
 }
 
 // LLM is the route llm_query uses: the sidecar's loopback gateway (ADR-0088),
@@ -108,11 +110,11 @@ func run(ctx context.Context, src string, funcs []Func, llm *LLM, start time.Tim
 		names = append(names, f.Name)
 	}
 	var (
-		inner, llmCalls, llmToks int
-		trace                    []string
-		done                     msg
-		finished                 bool
-		fail                     string // why the parent gave up on the child
+		inner, effects, llmCalls, llmToks int
+		trace                             []string
+		done                              msg
+		finished                          bool
+		fail                              string // why the parent gave up on the child
 	)
 	send := func(m msg) bool {
 		if err := writeMsg(in, m); err != nil {
@@ -137,7 +139,7 @@ func run(ctx context.Context, src string, funcs []Func, llm *LLM, start time.Tim
 			var reply msg
 			switch m.T {
 			case "call":
-				reply = callTool(ctx, byName, m, &inner, &trace)
+				reply = callTool(ctx, byName, m, &inner, &effects, &trace)
 			case "llm":
 				reply = callLLM(ctx, llm, m, &llmCalls, &llmToks, &trace)
 			default:
@@ -186,13 +188,18 @@ func run(ctx context.Context, src string, funcs []Func, llm *LLM, start time.Tim
 	return b.String(), outcome
 }
 
-func callTool(ctx context.Context, byName map[string]Func, m msg, inner *int, trace *[]string) msg {
+func callTool(ctx context.Context, byName map[string]Func, m msg, inner, effects *int, trace *[]string) msg {
 	f, ok := byName[m.Name]
 	if !ok {
 		return msg{T: "reply", Err: "no such function"}
 	}
 	if *inner++; *inner > MaxInnerCalls {
 		return msg{T: "reply", Err: fmt.Sprintf("inner call budget (%d) spent", MaxInnerCalls)}
+	}
+	if f.Effect {
+		if *effects++; *effects > MaxEffects {
+			return msg{T: "reply", Err: fmt.Sprintf("effect call budget (%d) spent: do the rest outside the script", MaxEffects)}
+		}
 	}
 	*trace = append(*trace, f.Name)
 	innerCalls.inc(f.Name)
