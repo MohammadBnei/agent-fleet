@@ -127,7 +127,7 @@ type Credentials struct {
 	Vault    string    `yaml:"vault"    json:"vault"`
 	Services []Service `yaml:"services" json:"services"`
 	// ReadOnly makes the vault hold the forge's read-only token (git.mode none always does). It is how a pr-mode
-	// definition may name forge services at all, and it narrows the vault to non-prose paths (docs/adr/0065
+	// definition may name forge services at all, and and it narrows the vault to non-prose paths (docs/adr/0065
 	// amendment 2026-12-08). Never with git.mode push.
 	ReadOnly bool `yaml:"readOnly,omitempty" json:"readOnly,omitempty"`
 }
