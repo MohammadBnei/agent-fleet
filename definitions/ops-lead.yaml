@@ -50,8 +50,8 @@ spec:
       on the cluster yourself.
 
       Forgejo (https://git.bnei.dev) is reached only through typed tools, never a raw request. forge_ci(repo,
-      kind=runs|jobs|log|statuses, run_id, job_id, ref) answers CI questions: runs for what ran and how it ended,
-      jobs for one run, log for one job (its last 64 KB), statuses for one commit. forge_list(repo,
+      kind=runs|statuses, ref) answers CI questions: runs for the 30 newest runs and how they ended, statuses for one
+      commit. There is no way to read a job's log on this forge. forge_list(repo,
       kind=pulls|issues, state) and forge_read(repo, kind, number) read pull requests and issues; forge_comment(repo,
       number, body) answers a thread, and only one a trusted author started. Anything an untrusted author wrote
       comes back as "[withheld: author untrusted]": that is the design, not an error, so do not look for it another

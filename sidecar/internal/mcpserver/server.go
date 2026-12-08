@@ -307,11 +307,9 @@ func newMCPServer(core *coreclient.Client, mem MemoryWriter, kube *KubeRead, opt
 		mcp.WithNumber("number", mcp.Required()),
 	), forgeReadHandler(core))
 	s.AddTool(mcp.NewTool("forge_ci",
-		mcp.WithDescription("Read CI on the forge: kind runs (recent workflow runs: id, status, conclusion, event, head sha, created, trigger user), jobs (needs run_id), log (needs job_id; the last 64 KB) or statuses (needs ref, a commit sha or a branch without a slash). A run's title and workflow name, a job's name and a log of a run an untrusted user triggered, and a status description by an untrusted creator come back as \"[withheld: author untrusted]\" (not an error). Only for definitions that grant it."),
+		mcp.WithDescription("Read CI on the forge: kind runs (the 30 newest workflow runs: id, status, event, commit sha, created, trigger user, and the run's title and workflow) or statuses (needs ref, a commit sha or a branch without a slash: context, state, description). This forge has no jobs or job-log API, so there is no way to read a log. A run's title and workflow when an untrusted user, or a fork or untrusted pull request, triggered it, and a status description by an untrusted creator come back as \"[withheld: author untrusted]\" (not an error). Only for definitions that grant it."),
 		mcp.WithString("repo", mcp.Required(), mcp.Description("owner/name")),
-		mcp.WithString("kind", mcp.Required(), mcp.Description("runs, jobs, log or statuses")),
-		mcp.WithNumber("run_id"),
-		mcp.WithNumber("job_id"),
+		mcp.WithString("kind", mcp.Required(), mcp.Description("runs or statuses")),
 		mcp.WithString("ref"),
 	), forgeCIHandler(core))
 	s.AddTool(mcp.NewTool("forge_comment",
@@ -753,7 +751,7 @@ func forgeCIHandler(core Reach) server.ToolHandlerFunc {
 		if repo == "" || kind == "" {
 			return mcp.NewToolResultError("repo and kind are required"), nil
 		}
-		res, err := core.ForgeCI(ctx, repo, kind, int64(req.GetInt("run_id", 0)), int64(req.GetInt("job_id", 0)), req.GetString("ref", ""))
+		res, err := core.ForgeCI(ctx, repo, kind, 0, 0, req.GetString("ref", ""))
 		if err != nil {
 			slog.Error("mcp forge_ci", "repo", repo, "kind", kind, "error", err)
 			return mcp.NewToolResultError(err.Error()), nil

@@ -1,15 +1,16 @@
 package forgejo
 
 import (
-	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
-	"unicode/utf8"
+	"time"
 
 	"github.com/MohammadBnei/agent-fleet/provisioner/internal/forge"
 )
@@ -17,17 +18,19 @@ import (
 var _ forge.CI = (*Client)(nil)
 
 const (
-	maxLogBytes = 64 << 10
-	ciLimit     = 30
+	ciLimit = 30
+	// maxRunsBody bounds the runs listing, which Forgejo does not page (limit is ignored: a repo with 786 runs
+	// answers all of them, each with its webhook payload). Read as a stream, never held.
+	maxRunsBody = 64 << 20
 )
 
 var (
 	nameRe = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,100}$`)
-	// refRe is a commit sha or a branch name without a slash: one path segment, escaped again on use.
-	refRe     = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,100}$`)
-	plainRe   = regexp.MustCompile(`^[A-Za-z0-9 ._/:()#-]{0,100}$`)
-	hostRe    = regexp.MustCompile(`^[A-Za-z0-9.:-]{1,253}$`)
-	pullRefRe = regexp.MustCompile(`(?:^|/)pull/([0-9]{1,9})(?:/|$)`)
+	// refRe is a commit sha or a branch name without a slash: one path segment.
+	refRe   = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,100}$`)
+	plainRe = regexp.MustCompile(`^[A-Za-z0-9 ._/:()#-]{0,100}$`)
+	hostRe  = regexp.MustCompile(`^[A-Za-z0-9.:-]{1,253}$`)
+	prNumRe = regexp.MustCompile(`^#([0-9]{1,9})$`)
 )
 
 // dotted reports a name that is only dots: "." and ".." would be cleaned by Forgejo's router.
@@ -52,85 +55,97 @@ type userRef struct {
 	OriginalAuthor string `json:"original_author"`
 }
 
+// runJSON is Forgejo's ActionRun, the keys this tool may read. It has no field for event_payload (the full
+// webhook payload, with PR bodies and comments): the decoder skips it and it can never be passed on.
 type runJSON struct {
-	ID          int64   `json:"id"`
-	Name        string  `json:"name"`
-	Path        string  `json:"path"`
-	Event       string  `json:"event"`
-	Status      string  `json:"status"`
-	Conclusion  string  `json:"conclusion"`
-	HeadSHA     string  `json:"head_sha"`
-	HeadBranch  string  `json:"head_branch"`
-	Ref         string  `json:"ref"`
-	PrettyRef   string  `json:"prettyref"`
-	Title       string  `json:"display_title"`
-	CreatedAt   string  `json:"created_at"`
-	StartedAt   string  `json:"started_at"`
-	TriggerUser userRef `json:"trigger_user"`
-	TriggerActr userRef `json:"trigger_actor"`
-	Actor       userRef `json:"actor"`
+	ID           int64           `json:"id"`
+	Event        string          `json:"event"`
+	TriggerEvent string          `json:"trigger_event"`
+	Status       string          `json:"status"`
+	CommitSHA    string          `json:"commit_sha"`
+	Title        string          `json:"title"`
+	PrettyRef    string          `json:"prettyref"`
+	WorkflowID   string          `json:"workflow_id"`
+	IsForkPull   bool            `json:"is_fork_pull_request"`
+	Created      json.RawMessage `json:"created"`
+	Started      json.RawMessage `json:"started"`
+	TriggerUser  userRef         `json:"trigger_user"`
 }
 
-// triggerTrusted: every user the run names (trigger user, trigger actor, actor) is trusted and at least one is
-// named; for a pull request event the PR's author and its head repo's owner must be too. Fail closed: a pull
-// request event whose PR cannot be found is untrusted.
-func (c *Client) triggerTrusted(ctx context.Context, tok, owner, name string, r runJSON) (login string, ok bool) {
-	users := []userRef{r.TriggerUser, r.TriggerActr, r.Actor}
-	ok = false
-	for _, u := range users {
-		if u.Login == "" && u.OriginalAuthor == "" {
-			continue
-		}
-		if !c.trusted(u.Login, u.OriginalAuthor) {
-			return forge.Untrusted, false
-		}
-		ok, login = true, u.Login
+// rawText is a JSON string or number as text ("" for null or anything else).
+func rawText(r json.RawMessage) string {
+	var v any
+	if json.Unmarshal(r, &v) != nil {
+		return ""
 	}
-	if !ok {
-		return forge.Untrusted, false
+	switch x := v.(type) {
+	case string:
+		return x
+	case float64:
+		return fmt.Sprintf("%.0f", x)
 	}
-	if strings.HasPrefix(r.Event, "pull_request") {
-		var n string
-		for _, s := range []string{r.Ref, r.PrettyRef, r.HeadBranch} {
-			if m := pullRefRe.FindStringSubmatch(s); m != nil {
-				n = m[1]
-				break
-			}
-		}
-		if n == "" {
-			return login, false
-		}
-		var pr struct {
-			OriginalAuthor string `json:"original_author"`
-			User           struct {
-				Login string `json:"login"`
-			} `json:"user"`
-			Head struct {
-				Repo *struct {
-					Owner struct {
-						Login string `json:"login"`
-					} `json:"owner"`
-				} `json:"repo"`
-			} `json:"head"`
-		}
-		if err := c.call(ctx, tok, http.MethodGet, fmt.Sprintf("/repos/%s/%s/pulls/%s", owner, name, n), nil, &pr); err != nil {
-			return login, false
-		}
-		if !c.trusted(pr.User.Login, pr.OriginalAuthor) || pr.Head.Repo == nil || !c.IsTrusted(pr.Head.Repo.Owner.Login) {
-			return login, false
-		}
-	}
-	return login, true
+	return ""
 }
 
-func (c *Client) getRun(ctx context.Context, tok, owner, name string, id int64) (runJSON, error) {
-	var r runJSON
-	err := c.call(ctx, tok, http.MethodGet, fmt.Sprintf("/repos/%s/%s/actions/runs/%d", owner, name, id), nil, &r)
-	return r, err
+func (r runJSON) isPull() bool {
+	return strings.HasPrefix(r.Event, "pull_request") || strings.HasPrefix(r.TriggerEvent, "pull_request")
+}
+
+// runTrust decides, per run, whether the person-written fields (title, workflow) may be shown. Fail closed.
+type runTrust struct {
+	c           *Client
+	tok         string
+	owner, name string
+	pulls       map[string]bool // PR number -> author and head repo owner trusted
+}
+
+// trusted: the trigger user is trusted, the run is not a fork pull request, and for a pull request event the PR's
+// author and its head repo's owner are too (the number is the run's prettyref, "#509"; a PR not found withholds).
+func (t *runTrust) trusted(ctx context.Context, r runJSON) bool {
+	if r.IsForkPull || !t.c.trusted(r.TriggerUser.Login, r.TriggerUser.OriginalAuthor) {
+		return false
+	}
+	if !r.isPull() {
+		return true
+	}
+	m := prNumRe.FindStringSubmatch(r.PrettyRef)
+	if m == nil {
+		return false
+	}
+	if v, ok := t.pulls[m[1]]; ok {
+		return v
+	}
+	var pr struct {
+		OriginalAuthor string `json:"original_author"`
+		User           struct {
+			Login string `json:"login"`
+		} `json:"user"`
+		Head struct {
+			Repo *struct {
+				Owner struct {
+					Login string `json:"login"`
+				} `json:"owner"`
+			} `json:"repo"`
+		} `json:"head"`
+	}
+	ok := t.c.call(ctx, t.tok, http.MethodGet, fmt.Sprintf("/repos/%s/%s/pulls/%s", t.owner, t.name, m[1]), nil, &pr) == nil &&
+		t.c.trusted(pr.User.Login, pr.OriginalAuthor) && pr.Head.Repo != nil && t.c.IsTrusted(pr.Head.Repo.Owner.Login)
+	t.pulls[m[1]] = ok
+	return ok
+}
+
+func (t *runTrust) show(ctx context.Context, r runJSON) forge.CIRun {
+	run := forge.CIRun{ID: r.ID, Status: plain(r.Status), Event: plain(r.Event), HeadSHA: plain(r.CommitSHA),
+		Created: plain(rawText(r.Created)), TriggerUser: forge.Untrusted, Title: forge.Withheld, Workflow: forge.Withheld}
+	if t.trusted(ctx, r) {
+		run.TriggerUser, run.Title, run.Workflow = r.TriggerUser.Login, r.Title, r.WorkflowID
+	}
+	return run
 }
 
 // ReadCI answers forge_ci with the read token. Every URL is built here from validated names and integers, never
 // from a caller's string, so no path can be passed through (Forgejo cleans dot-segments, the vault does not).
+// This Forgejo has no jobs or job-log API (the jobs path answers 404): those kinds say so rather than guess.
 func (c *Client) ReadCI(ctx context.Context, owner, name string, q forge.CIQuery) (forge.CIResult, error) {
 	var out forge.CIResult
 	if err := c.checkRepo(ctx, owner, name); err != nil {
@@ -141,79 +156,28 @@ func (c *Client) ReadCI(ctx context.Context, owner, name string, q forge.CIQuery
 		return out, err
 	}
 	base := fmt.Sprintf("/repos/%s/%s", owner, name)
+	trust := &runTrust{c: c, tok: tok, owner: owner, name: name, pulls: map[string]bool{}}
 	switch q.Kind {
 	case "runs":
-		var res struct {
-			Runs []runJSON `json:"workflow_runs"`
-		}
-		if err := c.call(ctx, tok, http.MethodGet, fmt.Sprintf("%s/actions/runs?limit=%d", base, ciLimit), nil, &res); err != nil {
-			return out, err
-		}
-		for _, r := range res.Runs {
-			login, ok := c.triggerTrusted(ctx, tok, owner, name, r)
-			run := forge.CIRun{ID: r.ID, Status: plain(r.Status), Conclusion: plain(r.Conclusion), Event: plain(r.Event), HeadSHA: plain(r.HeadSHA),
-				Created: plain(firstNonEmpty(r.CreatedAt, r.StartedAt)), TriggerUser: login, Title: forge.Withheld, Workflow: forge.Withheld}
-			if !ok {
-				run.TriggerUser = forge.Untrusted
-			} else {
-				run.Title, run.Workflow = r.Title, firstNonEmpty(r.Name, r.Path)
-			}
-			out.Runs = append(out.Runs, run)
-		}
-	case "jobs":
-		if q.RunID <= 0 {
-			return out, fmt.Errorf("run_id is required: %w", forge.ErrRefused)
-		}
-		r, err := c.getRun(ctx, tok, owner, name, q.RunID)
+		var runs []runJSON
+		// ponytail: limit and page are sent but this Forgejo ignores them; the stream is read whole (bounded) and the
+		// newest ciLimit kept. Page it server-side if Forgejo ever honours them.
+		err := c.stream(ctx, tok, fmt.Sprintf("%s/actions/runs?limit=%d&page=1", base, ciLimit), func(dec *json.Decoder) error {
+			return decodeRuns(dec, func(r runJSON) {
+				runs = append(runs, r)
+				if len(runs) >= 4*ciLimit {
+					runs = newest(runs)
+				}
+			})
+		})
 		if err != nil {
 			return out, err
 		}
-		_, trusted := c.triggerTrusted(ctx, tok, owner, name, r)
-		var res struct {
-			Jobs []struct {
-				ID         int64  `json:"id"`
-				Name       string `json:"name"`
-				Status     string `json:"status"`
-				Conclusion string `json:"conclusion"`
-			} `json:"jobs"`
+		for _, r := range newest(runs) {
+			out.Runs = append(out.Runs, trust.show(ctx, r))
 		}
-		if err := c.call(ctx, tok, http.MethodGet, fmt.Sprintf("%s/actions/runs/%d/jobs", base, q.RunID), nil, &res); err != nil {
-			return out, err
-		}
-		for _, j := range res.Jobs {
-			job := forge.CIJob{ID: j.ID, Status: plain(j.Status), Conclusion: plain(j.Conclusion), Name: forge.Withheld}
-			if trusted {
-				job.Name = j.Name
-			}
-			out.Jobs = append(out.Jobs, job)
-		}
-	case "log":
-		if q.JobID <= 0 {
-			return out, fmt.Errorf("job_id is required: %w", forge.ErrRefused)
-		}
-		var job struct {
-			RunID int64 `json:"run_id"`
-		}
-		if err := c.call(ctx, tok, http.MethodGet, fmt.Sprintf("%s/actions/jobs/%d", base, q.JobID), nil, &job); err != nil {
-			return out, err
-		}
-		if job.RunID <= 0 {
-			out.Log = forge.Withheld // the job names no run to judge: fail closed
-			return out, nil
-		}
-		r, err := c.getRun(ctx, tok, owner, name, job.RunID)
-		if err != nil {
-			return out, err
-		}
-		if _, ok := c.triggerTrusted(ctx, tok, owner, name, r); !ok {
-			out.Log = forge.Withheld
-			return out, nil
-		}
-		b, err := c.callRaw(ctx, tok, fmt.Sprintf("%s/actions/jobs/%d/logs", base, q.JobID))
-		if err != nil {
-			return out, err
-		}
-		out.Log = tail(b, maxLogBytes)
+	case "jobs", "log":
+		return out, fmt.Errorf("%s: this Forgejo has no jobs or job-log API: %w", q.Kind, forge.ErrUnsupported)
 	case "statuses":
 		if !refRe.MatchString(q.Ref) || dotted(q.Ref) {
 			return out, fmt.Errorf("ref %q: a commit sha or a branch name without a slash: %w", q.Ref, forge.ErrRefused)
@@ -221,7 +185,6 @@ func (c *Client) ReadCI(ctx context.Context, owner, name string, q forge.CIQuery
 		var res []struct {
 			Context     string  `json:"context"`
 			Status      string  `json:"status"`
-			State       string  `json:"state"`
 			TargetURL   string  `json:"target_url"`
 			Description string  `json:"description"`
 			Creator     userRef `json:"creator"`
@@ -230,7 +193,8 @@ func (c *Client) ReadCI(ctx context.Context, owner, name string, q forge.CIQuery
 			return out, err
 		}
 		for _, s := range res {
-			st := forge.CIStatus{Context: plain(s.Context), State: plain(firstNonEmpty(s.Status, s.State)), Description: forge.Withheld, Creator: c.who(s.Creator.Login, s.Creator.OriginalAuthor)}
+			st := forge.CIStatus{Context: plain(s.Context), State: plain(s.Status), Description: forge.Withheld, Creator: c.who(s.Creator.Login, s.Creator.OriginalAuthor)}
+			// A relative target_url (a run of this forge) has no host: nothing to show.
 			if u, err := url.Parse(s.TargetURL); err == nil && hostRe.MatchString(u.Host) {
 				st.TargetHost = u.Host
 			}
@@ -240,47 +204,73 @@ func (c *Client) ReadCI(ctx context.Context, owner, name string, q forge.CIQuery
 			out.Statuses = append(out.Statuses, st)
 		}
 	default:
-		return out, fmt.Errorf("kind %q: want runs, jobs, log or statuses: %w", q.Kind, forge.ErrRefused)
+		return out, fmt.Errorf("kind %q: want runs or statuses: %w", q.Kind, forge.ErrRefused)
 	}
 	return out, nil
 }
 
-func firstNonEmpty(a, b string) string {
-	if a != "" {
-		return a
+// newest keeps the ciLimit highest ids, newest first.
+func newest(runs []runJSON) []runJSON {
+	slices.SortFunc(runs, func(a, b runJSON) int { return int(b.ID - a.ID) })
+	if len(runs) > ciLimit {
+		runs = runs[:ciLimit]
 	}
-	return b
+	return runs
 }
 
-// tail is the last max bytes of b, starting on a rune boundary, with a note when it cut.
-func tail(b []byte, max int) string {
-	if len(b) <= max {
-		return string(b)
+// decodeRuns walks {"total_count":..., "workflow_runs":[...]} one run at a time.
+func decodeRuns(dec *json.Decoder, each func(runJSON)) error {
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return fmt.Errorf("forgejo: runs: not an object")
 	}
-	b = b[len(b)-max:]
-	for len(b) > 0 && !utf8.RuneStart(b[0]) {
-		b = b[1:]
+	for dec.More() {
+		k, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		if k != "workflow_runs" {
+			var skip json.RawMessage
+			if err := dec.Decode(&skip); err != nil {
+				return err
+			}
+			continue
+		}
+		if t, err := dec.Token(); err != nil || t != json.Delim('[') {
+			return fmt.Errorf("forgejo: runs: workflow_runs is not a list")
+		}
+		for dec.More() {
+			var r runJSON
+			if err := dec.Decode(&r); err != nil {
+				return err
+			}
+			each(r)
+		}
+		if _, err := dec.Token(); err != nil {
+			return err
+		}
 	}
-	return "[log cut: the last 64 KB]\n" + string(b)
+	return nil
 }
 
-// callRaw GETs a plain-text body with the token. Errors carry the path and status, never the body.
-func (c *Client) callRaw(ctx context.Context, tok, path string) ([]byte, error) {
+// stream GETs path with the token and hands the body, capped at maxRunsBody, to fn as a JSON decoder.
+func (c *Client) stream(ctx context.Context, tok, path string, fn func(*json.Decoder) error) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.URL+"/api/v1"+path, nil)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	req.Header.Set("Authorization", "token "+tok)
-	resp, err := c.HTTP.Do(req)
+	req.Header.Set("Accept", "application/json")
+	hc := *c.HTTP
+	hc.Timeout = 60 * time.Second // the whole listing is read
+	resp, err := hc.Do(req)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
+	p := strings.SplitN(path, "?", 2)[0]
 	if resp.StatusCode/100 != 2 {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
-		return nil, &forge.StatusError{Status: resp.StatusCode, Msg: fmt.Sprintf("forgejo: GET %s: %d", path, resp.StatusCode)}
+		return &forge.StatusError{Status: resp.StatusCode, Msg: fmt.Sprintf("forgejo: GET %s: %d", p, resp.StatusCode)}
 	}
-	var buf bytes.Buffer
-	_, err = io.Copy(&buf, io.LimitReader(resp.Body, 16<<20))
-	return buf.Bytes(), err
+	return fn(json.NewDecoder(io.LimitReader(resp.Body, maxRunsBody)))
 }

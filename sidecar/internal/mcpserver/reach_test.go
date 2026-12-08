@@ -111,7 +111,7 @@ func TestReachTools(t *testing.T) {
 	if txt, isErr := callTool(t, forgeReadHandler(f), map[string]any{"repo": "o/r", "kind": "issues", "number": 9}); isErr || !strings.Contains(txt, `"number":9`) || f.wait != 9 {
 		t.Errorf("forge_read: %q %v %+v", txt, isErr, f)
 	}
-	if txt, isErr := callTool(t, forgeCIHandler(f), map[string]any{"repo": "o/r", "kind": "statuses", "ref": "abc", "run_id": 2, "job_id": 3}); isErr || !strings.Contains(txt, "withheld") || f.title != "statuses" || f.body != "abc" || f.wait != 5 {
+	if txt, isErr := callTool(t, forgeCIHandler(f), map[string]any{"repo": "o/r", "kind": "statuses", "ref": "abc"}); isErr || !strings.Contains(txt, "withheld") || f.title != "statuses" || f.body != "abc" {
 		t.Errorf("forge_ci: %q %v %+v", txt, isErr, f)
 	}
 	if txt, isErr := callTool(t, forgeCommentHandler(f), map[string]any{"repo": "o/r", "number": 4, "body": "ok"}); isErr || !strings.Contains(txt, "c/1") || f.wait != 4 || f.body != "ok" {

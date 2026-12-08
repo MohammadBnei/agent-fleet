@@ -975,6 +975,8 @@ func forgeProseErr(err error) error {
 	switch {
 	case err == nil:
 		return nil
+	case errors.Is(err, forge.ErrUnsupported):
+		return status.Error(codes.Unimplemented, err.Error())
 	case errors.Is(err, forge.ErrRefused):
 		return status.Error(codes.PermissionDenied, err.Error())
 	case errors.As(err, &se) && se.Status < 500 && se.Status != http.StatusTooManyRequests:

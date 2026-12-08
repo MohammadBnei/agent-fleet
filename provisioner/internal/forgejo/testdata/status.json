@@ -1,0 +1,9 @@
+{
+  "id": 5,
+  "status": "failure",
+  "target_url": "/MohammadBnei/notes/actions/runs/778/jobs/0",
+  "description": "Failing after 2m0s",
+  "url": "https://git.bnei.dev/api/v1/repos/MohammadBnei/notes/statuses/0123456789abcdef0123456789abcdef01234567",
+  "context": "ci / build (pull_request)",
+  "creator": {"id": 2, "login": "ukubi-fleet"}
+}

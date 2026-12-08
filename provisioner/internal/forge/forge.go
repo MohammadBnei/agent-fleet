@@ -75,6 +75,9 @@ var ErrStaleHead = errors.New("pull request head moved")
 // AGit PR by someone else, or against another base), so nothing is returned.
 var ErrRefused = errors.New("refused")
 
+// ErrUnsupported: this forge has no such API (Forgejo has no jobs or job-log endpoint), so nothing is faked.
+var ErrUnsupported = errors.New("not supported by this forge")
+
 // StatusError is a non-2xx answer from the forge's API: PostReview retries a
 // 422, and grpcserver answers a 4xx but 429 FailedPrecondition.
 type StatusError struct {

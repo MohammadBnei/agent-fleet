@@ -419,17 +419,22 @@ effects never reads an outsider's prose.
   importing user is. Number, state and labels are always shown; labels count as trusted because only writers create
   them. The filter assumes every write collaborator on a fleet repo is trusted.
 - `forge_list` withholds a title, `forge_read` a title, body and each comment, unless its own author is trusted.
-- `forge_ci(kind=runs|jobs|log|statuses)`: a run shows its facts (id, status, conclusion, event, head sha, created) and
-  its title and workflow name only when every user it names (trigger user, trigger actor, actor) is trusted and, for a
-  pull request event, the PR's author and its head repo's owner are too (a PR that cannot be found withholds). Job names
-  follow the run. A log is served only for a run that passes the same check (else withheld), the last 64 KB. A status
-  shows its context (if short, ordinary words), state and the host of its target URL, and its description only for a
-  trusted creator.
+- `forge_ci(kind=runs|statuses)`, checked against the live Forgejo 2026-12-08. The runs listing ignores `limit` and
+  answers every run (786 on agent-fleet), each with `event_payload`, the full webhook with PR bodies: the provisioner
+  streams it (at most 64 MB), keeps the 30 highest ids, and its run struct has no field for `event_payload`, so it
+  cannot be decoded or passed on (a test plants prose there). A run shows its facts (id, status, event, commit sha,
+  created) and its title and workflow only when the trigger user is trusted, `is_fork_pull_request` is false and, for a
+  pull request event, the PR (number from `prettyref`, "#509") has a trusted author and a trusted head repo owner (a PR
+  not found withholds). There are no jobs or job-log endpoints on this Forgejo (the jobs path answers 404, tasks 500):
+  those kinds answer "not supported by this forge", nothing is faked, so a log cannot be read. A status shows its
+  context (if short, ordinary words), status and the host of an absolute target URL (a relative one has none), and its
+  description only for a trusted creator.
 - `forge_comment` is refused unless the item's author is trusted and, on a pull request, its head repo's owner is too
   (a trusted author's PR from someone else's fork is refused). Its idempotency key is core's effect key in a standing
   turn, else a hash of session, repo, number and body.
 - Only Forgejo implements it; the GitHub App answers FailedPrecondition. Inline PR review comments are not served.
 - Residual risk: a trusted author's text may quote an untrusted one; the status context filter is a heuristic; the run
-  and job field names are the Gitea-style API and were not checked against a live Forgejo (an absent field withholds).
+  list is read whole (up to 64 MB, 60 s) because Forgejo does not page it. The run and status shapes were checked
+  against the live Forgejo; the issue and PR shapes were not.
   The read token's scope is `read:repository`; issue reads may need `read:issue`.
 
