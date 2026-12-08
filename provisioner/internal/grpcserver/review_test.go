@@ -190,11 +190,11 @@ type proseApp struct {
 }
 
 func (p *proseApp) ListItems(_ context.Context, o, r, kind, state string) ([]forge.Item, error) {
-	return []forge.Item{{Number: 1, Title: forge.Withheld("x"), Author: "x", State: state, Labels: []string{kind}}}, p.err
+	return []forge.Item{{Number: 1, Title: forge.Withheld, Author: "x", State: state, Labels: []string{kind}}}, p.err
 }
 
 func (p *proseApp) ReadItem(_ context.Context, _, _, _ string, n int64) (forge.Item, error) {
-	return forge.Item{Number: n, Body: "b", Comments: []forge.Comment{{Author: "x", Body: forge.Withheld("x")}}}, p.err
+	return forge.Item{Number: n, Body: "b", Comments: []forge.Comment{{Author: "x", Body: forge.Withheld}}}, p.err
 }
 
 func (p *proseApp) CommentItem(context.Context, string, string, int64, string) (string, error) {
@@ -214,11 +214,11 @@ func TestForgeItems(t *testing.T) {
 	p := &proseApp{fakeApp: &fakeApp{}}
 	s.SetForge(p, "git.test")
 	l, err := s.ListForgeItems(ctx, &agentfleetv1.ListForgeItemsRequest{Repo: "o/r", Kind: "pulls", State: "open"})
-	if err != nil || len(l.GetItems()) != 1 || l.GetItems()[0].GetTitle() != "[withheld: author x]" || l.GetItems()[0].GetLabels()[0] != "pulls" {
+	if err != nil || len(l.GetItems()) != 1 || l.GetItems()[0].GetTitle() != "[withheld: author untrusted]" || l.GetItems()[0].GetLabels()[0] != "pulls" {
 		t.Fatalf("list: %v %v", l, err)
 	}
 	r, err := s.ReadForgeItem(ctx, &agentfleetv1.ReadForgeItemRequest{Repo: "o/r", Kind: "issues", Number: 7})
-	if err != nil || r.GetItem().GetNumber() != 7 || r.GetItem().GetComments()[0].GetBody() != "[withheld: author x]" {
+	if err != nil || r.GetItem().GetNumber() != 7 || r.GetItem().GetComments()[0].GetBody() != "[withheld: author untrusted]" {
 		t.Fatalf("read: %v %v", r, err)
 	}
 	if c, err := s.CommentForgeItem(ctx, &agentfleetv1.CommentForgeItemRequest{Repo: "o/r", Number: 7, Body: "hi"}); err != nil || c.GetUrl() != "https://x/c/1" {
@@ -239,5 +239,38 @@ func TestForgeItems(t *testing.T) {
 		if _, e := s.CommentForgeItem(ctx, &agentfleetv1.CommentForgeItemRequest{Repo: "o/r", Number: 1, Body: "x"}); status.Code(e) != want {
 			t.Errorf("%v: %v, want %v", err, e, want)
 		}
+	}
+}
+
+type ciApp struct {
+	*fakeApp
+	q   forge.CIQuery
+	err error
+}
+
+func (a *ciApp) ReadCI(_ context.Context, o, r string, q forge.CIQuery) (forge.CIResult, error) {
+	a.q = q
+	return forge.CIResult{Log: "tail", Runs: []forge.CIRun{{ID: 5, Title: forge.Withheld, TriggerUser: forge.Untrusted}}}, a.err
+}
+
+func TestReadForgeCI(t *testing.T) {
+	s, _, _ := newTestServer(t)
+	ctx := context.Background()
+	s.SetForge(&fakeApp{}, "github.com")
+	if _, err := s.ReadForgeCI(ctx, &agentfleetv1.ReadForgeCIRequest{Repo: "o/r", Kind: "runs"}); status.Code(err) != codes.FailedPrecondition {
+		t.Errorf("a forge without CI: %v", err)
+	}
+	a := &ciApp{fakeApp: &fakeApp{}}
+	s.SetForge(a, "git.test")
+	res, err := s.ReadForgeCI(ctx, &agentfleetv1.ReadForgeCIRequest{Repo: "o/r", Kind: "jobs", RunId: 9})
+	if err != nil || res.GetLog() != "tail" || res.GetRuns()[0].GetTitle() != forge.Withheld || a.q.Kind != "jobs" || a.q.RunID != 9 {
+		t.Fatalf("%v %v %+v", res, err, a.q)
+	}
+	if _, err := s.ReadForgeCI(ctx, &agentfleetv1.ReadForgeCIRequest{Repo: "../x", Kind: "runs"}); status.Code(err) != codes.InvalidArgument {
+		t.Errorf("repo shape: %v", err)
+	}
+	a.err = fmt.Errorf("kind: %w", forge.ErrRefused)
+	if _, err := s.ReadForgeCI(ctx, &agentfleetv1.ReadForgeCIRequest{Repo: "o/r", Kind: "pulls"}); status.Code(err) != codes.PermissionDenied {
+		t.Errorf("a refusal: %v", err)
 	}
 }

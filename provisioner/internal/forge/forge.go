@@ -124,8 +124,12 @@ type Comment struct {
 	Author, Body string
 }
 
-// Withheld is what stands where an untrusted author's prose would be.
-func Withheld(author string) string { return "[withheld: author " + author + "]" }
+// Untrusted is how any login the fleet does not trust is shown, and Withheld stands where such an author's prose
+// would be. The login itself is never echoed: it is attacker-chosen text too.
+const (
+	Untrusted = "untrusted"
+	Withheld  = "[withheld: author untrusted]"
+)
 
 // Prose is the forge's author-filtered read of issues and pull requests, and
 // the trusted-only comment. Optional: the GitHub App does not implement it.
@@ -136,4 +140,40 @@ type Prose interface {
 	ReadItem(ctx context.Context, owner, repo, kind string, number int64) (Item, error)
 	// CommentItem comments on an issue or PR whose author is trusted and returns the comment's URL.
 	CommentItem(ctx context.Context, owner, repo string, number int64, body string) (string, error)
+}
+
+// CIQuery is forge_ci's question: Kind is runs, jobs, log or statuses; jobs needs RunID, log JobID, statuses Ref.
+type CIQuery struct {
+	Kind         string
+	RunID, JobID int64
+	Ref          string
+}
+
+// CIRun, CIJob and CIStatus are the CI facts the author-filtered tool returns. Every field written by a person
+// (a run's title and workflow name, a job's name, a status description) is Withheld unless that person is trusted.
+type CIRun struct {
+	ID                                           int64
+	Status, Conclusion, Workflow, Event, HeadSHA string
+	Created, TriggerUser, Title                  string
+}
+
+type CIJob struct {
+	ID                       int64
+	Name, Status, Conclusion string
+}
+
+type CIStatus struct {
+	Context, State, TargetHost, Description, Creator string
+}
+
+type CIResult struct {
+	Runs     []CIRun
+	Jobs     []CIJob
+	Log      string
+	Statuses []CIStatus
+}
+
+// CI is the forge's CI surface. Optional, like Prose.
+type CI interface {
+	ReadCI(ctx context.Context, owner, repo string, q CIQuery) (CIResult, error)
 }

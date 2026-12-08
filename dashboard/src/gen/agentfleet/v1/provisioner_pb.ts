@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file agentfleet/v1/provisioner.proto.
  */
 export const file_agentfleet_v1_provisioner: GenFile = /*@__PURE__*/
-  fileDesc("Ch9hZ2VudGZsZWV0L3YxL3Byb3Zpc2lvbmVyLnByb3RvEg1hZ2VudGZsZWV0LnYxIpgDChZDcmVhdGVXb3JrZXJQb2RSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDAoEcmVwbxgCIAEoCRIQCghyZXBvX3VybBgDIAEoCRITCgtiYXNlX2JyYW5jaBgEIAEoCRIXCgtkZXNjcmlwdGlvbhgFIAEoCUICGAESEAoIbGVhc2VfaWQYBiABKAkSGQoRcmVzdW1lX3Nlc3Npb25faWQYByABKAkSFwoPcmVzdW1lX2Zyb21fc2VxGAggASgDEhEKCXRvb2xfa2V5cxgKIAMoCRINCgVpbWFnZRgMIAEoCRI3CgpkZWZpbml0aW9uGA0gASgLMiMuYWdlbnRmbGVldC52MS5EZWZpbml0aW9uUG9kUHJvZmlsZRIpCgZnZW5vbWUYDiADKAsyGS5hZ2VudGZsZWV0LnYxLkdlbm9tZUZpbGUSJQodZGVmaW5pdGlvbl9zaGFyZWRfZ2F0ZXdheV9rZXkYDyABKAhKBAgJEApKBAgLEAxSCGd1aWRhbmNlUhNzZXJ2aWNlX2luZ3JlZGllbnRzIigKCkdlbm9tZUZpbGUSDAoEcGF0aBgBIAEoCRIMCgRib2R5GAIgASgJIqUCChREZWZpbml0aW9uUG9kUHJvZmlsZRIMCgRuYW1lGAEgASgJEhcKD2dpdF9hdXRob3JfbmFtZRgCIAEoCRIYChBnaXRfYXV0aG9yX2VtYWlsGAMgASgJEicKBXZhdWx0GAQgASgLMhguYWdlbnRmbGVldC52MS5WYXVsdFNwZWMSFwoPdGltZW91dF9zZWNvbmRzGAUgASgDEgsKA2NwdRgGIAEoCRIOCgZtZW1vcnkYByABKAkSEgoKZ3VhcmFudGVlZBgIIAEoCBIRCgl0cnVzdF9zZXQYCSABKAkSEAoIc3RhbmRpbmcYCiABKAgSFAoMY2x1c3Rlcl9yZWFkGAsgASgIEh4KFmNsdXN0ZXJfbG9nX25hbWVzcGFjZXMYDCADKAkiWwoJVmF1bHRTcGVjEgwKBG5hbWUYASABKAkSLQoIc2VydmljZXMYAiADKAsyGy5hZ2VudGZsZWV0LnYxLlZhdWx0U2VydmljZRIRCglyZWFkX29ubHkYAyABKAgiOwoMVmF1bHRTZXJ2aWNlEgwKBGhvc3QYASABKAkSDQoFcGF0aHMYAiADKAkSDgoGc2VjcmV0GAMgASgJIsgBChdDcmVhdGVXb3JrZXJQb2RSZXNwb25zZRIQCghwb2RfbmFtZRgBIAEoCRIUCgx3b3JrZXJfaW1hZ2UYAiABKAkSFQoNc2lkZWNhcl9pbWFnZRgDIAEoCRIiChpkZWZpbml0aW9uX3Byb2ZpbGVfYXBwbGllZBgEIAEoCBIbChN2YXVsdF90b2tlbl9hcHBsaWVkGAUgASgIEhYKDmdlbm9tZV9hcHBsaWVkGAYgASgIEhUKDWZsZWV0X3ZlcnNpb24YByABKAkiQgoWUmVjb25jaWxlVmF1bHRzUmVxdWVzdBIoCgZ2YXVsdHMYASADKAsyGC5hZ2VudGZsZWV0LnYxLlZhdWx0U3BlYyJbChdSZWNvbmNpbGVWYXVsdHNSZXNwb25zZRIrCgdyZXN1bHRzGAEgAygLMhouYWdlbnRmbGVldC52MS5WYXVsdFJlc3VsdBITCgtwcnVuZV9lcnJvchgCIAEoCSIqCgtWYXVsdFJlc3VsdBIMCgRuYW1lGAEgASgJEg0KBWVycm9yGAIgASgJIhMKEUdldFZlcnNpb25SZXF1ZXN0Im0KEkdldFZlcnNpb25SZXNwb25zZRIPCgd2ZXJzaW9uGAEgASgJEhQKDHdvcmtlcl9pbWFnZRgCIAEoCRIVCg1zaWRlY2FyX2ltYWdlGAMgASgJEhkKEWdhdGV3YXlfa2V5X25hbWVzGAQgAygJIhwKGkxpc3REZWZpbml0aW9uRmlsZXNSZXF1ZXN0Ii8KDkRlZmluaXRpb25GaWxlEgwKBHBhdGgYASABKAkSDwoHY29udGVudBgCIAEoDCJYChtMaXN0RGVmaW5pdGlvbkZpbGVzUmVzcG9uc2USLAoFZmlsZXMYASADKAsyHS5hZ2VudGZsZWV0LnYxLkRlZmluaXRpb25GaWxlEgsKA3NoYRgCIAEoCSIYChZMaXN0R2l0SHViUmVwb3NSZXF1ZXN0ImQKCkdpdEh1YlJlcG8SCgoCaWQYASABKAMSEQoJZnVsbF9uYW1lGAIgASgJEgwKBG5hbWUYAyABKAkSEQoJY2xvbmVfdXJsGAQgASgJEhYKDmRlZmF1bHRfYnJhbmNoGAUgASgJIkMKF0xpc3RHaXRIdWJSZXBvc1Jlc3BvbnNlEigKBXJlcG9zGAEgAygLMhkuYWdlbnRmbGVldC52MS5HaXRIdWJSZXBvIlYKFlRlYXJEb3duU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIoCgRraW5kGAIgASgOMhouYWdlbnRmbGVldC52MS5TZXNzaW9uS2luZCIsChdUZWFyRG93blNlc3Npb25SZXNwb25zZRIRCgl0b3JuX2Rvd24YASABKAgiFwoVTGlzdFdvcmtlclBvZHNSZXF1ZXN0IkQKDUxpdmVXb3JrZXJQb2QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIQCghwb2RfbmFtZRgCIAEoCRINCgVwaGFzZRgDIAEoCSJEChZMaXN0V29ya2VyUG9kc1Jlc3BvbnNlEioKBHBvZHMYASADKAsyHC5hZ2VudGZsZWV0LnYxLkxpdmVXb3JrZXJQb2QiOAoURXhwb3NlU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIMCgRwb3J0GAIgASgFIiQKFUV4cG9zZVNlc3Npb25SZXNwb25zZRILCgN1cmwYASABKAkiLAoWVW5leHBvc2VTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJIhkKF1VuZXhwb3NlU2Vzc2lvblJlc3BvbnNlIkkKF1Byb3Zpc2lvblNlcnZpY2VSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDAoEcmVwbxgCIAEoCRIMCgRraW5kGAMgASgJIicKGFByb3Zpc2lvblNlcnZpY2VSZXNwb25zZRILCgNkc24YASABKAkiOQoNUmV2aWV3Q29tbWVudBIMCgRwYXRoGAEgASgJEgwKBGxpbmUYAiABKAUSDAoEYm9keRgDIAEoCSKOAQoRUG9zdFJldmlld1JlcXVlc3QSDAoEcmVwbxgBIAEoCRIKCgJwchgCIAEoAxIQCghoZWFkX3NoYRgDIAEoCRIPCgd2ZXJkaWN0GAQgASgJEgwKBGJvZHkYBSABKAkSLgoIY29tbWVudHMYBiADKAsyHC5hZ2VudGZsZWV0LnYxLlJldmlld0NvbW1lbnQiTQoSUG9zdFJldmlld1Jlc3BvbnNlEhIKCnJldmlld191cmwYASABKAkSDQoFZXZlbnQYAiABKAkSFAoMc3RhdHVzX3N0YXRlGAMgASgJImUKFk9wZW5QdWxsUmVxdWVzdFJlcXVlc3QSDAoEcmVwbxgBIAEoCRIOCgZicmFuY2gYAiABKAkSEAoIaGVhZF9zaGEYAyABKAkSDQoFdGl0bGUYBCABKAkSDAoEYm9keRgFIAEoCSImChdPcGVuUHVsbFJlcXVlc3RSZXNwb25zZRILCgN1cmwYASABKAkiPwoSQ3JlYXRlSXNzdWVSZXF1ZXN0EgwKBHJlcG8YASABKAkSDQoFdGl0bGUYAiABKAkSDAoEYm9keRgDIAEoCSIiChNDcmVhdGVJc3N1ZVJlc3BvbnNlEgsKA3VybBgBIAEoCSKaAQoJRm9yZ2VJdGVtEg4KBm51bWJlchgBIAEoAxINCgV0aXRsZRgCIAEoCRIOCgZhdXRob3IYAyABKAkSDQoFc3RhdGUYBCABKAkSDgoGbGFiZWxzGAUgAygJEgwKBGJvZHkYBiABKAkSMQoIY29tbWVudHMYByADKAsyHy5hZ2VudGZsZWV0LnYxLkZvcmdlSXRlbUNvbW1lbnQiMAoQRm9yZ2VJdGVtQ29tbWVudBIOCgZhdXRob3IYASABKAkSDAoEYm9keRgCIAEoCSJCChVMaXN0Rm9yZ2VJdGVtc1JlcXVlc3QSDAoEcmVwbxgBIAEoCRIMCgRraW5kGAIgASgJEg0KBXN0YXRlGAMgASgJIkEKFkxpc3RGb3JnZUl0ZW1zUmVzcG9uc2USJwoFaXRlbXMYASADKAsyGC5hZ2VudGZsZWV0LnYxLkZvcmdlSXRlbSJCChRSZWFkRm9yZ2VJdGVtUmVxdWVzdBIMCgRyZXBvGAEgASgJEgwKBGtpbmQYAiABKAkSDgoGbnVtYmVyGAMgASgDIj8KFVJlYWRGb3JnZUl0ZW1SZXNwb25zZRImCgRpdGVtGAEgASgLMhguYWdlbnRmbGVldC52MS5Gb3JnZUl0ZW0iRQoXQ29tbWVudEZvcmdlSXRlbVJlcXVlc3QSDAoEcmVwbxgBIAEoCRIOCgZudW1iZXIYAiABKAMSDAoEYm9keRgDIAEoCSInChhDb21tZW50Rm9yZ2VJdGVtUmVzcG9uc2USCwoDdXJsGAEgASgJIikKE1N3ZWVwU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCSIWChRTd2VlcFNlc3Npb25SZXNwb25zZSI2ChRTeW5jUmVwb0NhY2hlUmVxdWVzdBIMCgRyZXBvGAEgASgJEhAKCHJlcG9fdXJsGAIgASgJInoKFVN5bmNSZXBvQ2FjaGVSZXNwb25zZRIOCgZjbG9uZWQYASABKAgSDAoEaGVhZBgCIAEoCRIYChBjb21taXRzX2FkdmFuY2VkGAMgASgFEhMKC2R1cmF0aW9uX21zGAQgASgDEhQKDGhlYWRfY2hhbmdlZBgFIAEoCCpcCgtTZXNzaW9uS2luZBIcChhTRVNTSU9OX0tJTkRfVU5TUEVDSUZJRUQQABIXChNTRVNTSU9OX0tJTkRfV09SS0VSEAEiBAgCEAIqEFNFU1NJT05fS0lORF9FMkUyvw0KElByb3Zpc2lvbmVyU2VydmljZRJgCg9DcmVhdGVXb3JrZXJQb2QSJS5hZ2VudGZsZWV0LnYxLkNyZWF0ZVdvcmtlclBvZFJlcXVlc3QaJi5hZ2VudGZsZWV0LnYxLkNyZWF0ZVdvcmtlclBvZFJlc3BvbnNlEmAKD1RlYXJEb3duU2Vzc2lvbhIlLmFnZW50ZmxlZXQudjEuVGVhckRvd25TZXNzaW9uUmVxdWVzdBomLmFnZW50ZmxlZXQudjEuVGVhckRvd25TZXNzaW9uUmVzcG9uc2USXQoOTGlzdFdvcmtlclBvZHMSJC5hZ2VudGZsZWV0LnYxLkxpc3RXb3JrZXJQb2RzUmVxdWVzdBolLmFnZW50ZmxlZXQudjEuTGlzdFdvcmtlclBvZHNSZXNwb25zZRJRCgpHZXRWZXJzaW9uEiAuYWdlbnRmbGVldC52MS5HZXRWZXJzaW9uUmVxdWVzdBohLmFnZW50ZmxlZXQudjEuR2V0VmVyc2lvblJlc3BvbnNlEloKDUV4cG9zZVNlc3Npb24SIy5hZ2VudGZsZWV0LnYxLkV4cG9zZVNlc3Npb25SZXF1ZXN0GiQuYWdlbnRmbGVldC52MS5FeHBvc2VTZXNzaW9uUmVzcG9uc2USYAoPVW5leHBvc2VTZXNzaW9uEiUuYWdlbnRmbGVldC52MS5VbmV4cG9zZVNlc3Npb25SZXF1ZXN0GiYuYWdlbnRmbGVldC52MS5VbmV4cG9zZVNlc3Npb25SZXNwb25zZRJjChBQcm92aXNpb25TZXJ2aWNlEiYuYWdlbnRmbGVldC52MS5Qcm92aXNpb25TZXJ2aWNlUmVxdWVzdBonLmFnZW50ZmxlZXQudjEuUHJvdmlzaW9uU2VydmljZVJlc3BvbnNlEloKDVN5bmNSZXBvQ2FjaGUSIy5hZ2VudGZsZWV0LnYxLlN5bmNSZXBvQ2FjaGVSZXF1ZXN0GiQuYWdlbnRmbGVldC52MS5TeW5jUmVwb0NhY2hlUmVzcG9uc2USVwoMU3dlZXBTZXNzaW9uEiIuYWdlbnRmbGVldC52MS5Td2VlcFNlc3Npb25SZXF1ZXN0GiMuYWdlbnRmbGVldC52MS5Td2VlcFNlc3Npb25SZXNwb25zZRJsChNMaXN0RGVmaW5pdGlvbkZpbGVzEikuYWdlbnRmbGVldC52MS5MaXN0RGVmaW5pdGlvbkZpbGVzUmVxdWVzdBoqLmFnZW50ZmxlZXQudjEuTGlzdERlZmluaXRpb25GaWxlc1Jlc3BvbnNlEmAKD1JlY29uY2lsZVZhdWx0cxIlLmFnZW50ZmxlZXQudjEuUmVjb25jaWxlVmF1bHRzUmVxdWVzdBomLmFnZW50ZmxlZXQudjEuUmVjb25jaWxlVmF1bHRzUmVzcG9uc2USYAoPTGlzdEdpdEh1YlJlcG9zEiUuYWdlbnRmbGVldC52MS5MaXN0R2l0SHViUmVwb3NSZXF1ZXN0GiYuYWdlbnRmbGVldC52MS5MaXN0R2l0SHViUmVwb3NSZXNwb25zZRJRCgpQb3N0UmV2aWV3EiAuYWdlbnRmbGVldC52MS5Qb3N0UmV2aWV3UmVxdWVzdBohLmFnZW50ZmxlZXQudjEuUG9zdFJldmlld1Jlc3BvbnNlEmAKD09wZW5QdWxsUmVxdWVzdBIlLmFnZW50ZmxlZXQudjEuT3BlblB1bGxSZXF1ZXN0UmVxdWVzdBomLmFnZW50ZmxlZXQudjEuT3BlblB1bGxSZXF1ZXN0UmVzcG9uc2USVAoLQ3JlYXRlSXNzdWUSIS5hZ2VudGZsZWV0LnYxLkNyZWF0ZUlzc3VlUmVxdWVzdBoiLmFnZW50ZmxlZXQudjEuQ3JlYXRlSXNzdWVSZXNwb25zZRJdCg5MaXN0Rm9yZ2VJdGVtcxIkLmFnZW50ZmxlZXQudjEuTGlzdEZvcmdlSXRlbXNSZXF1ZXN0GiUuYWdlbnRmbGVldC52MS5MaXN0Rm9yZ2VJdGVtc1Jlc3BvbnNlEloKDVJlYWRGb3JnZUl0ZW0SIy5hZ2VudGZsZWV0LnYxLlJlYWRGb3JnZUl0ZW1SZXF1ZXN0GiQuYWdlbnRmbGVldC52MS5SZWFkRm9yZ2VJdGVtUmVzcG9uc2USYwoQQ29tbWVudEZvcmdlSXRlbRImLmFnZW50ZmxlZXQudjEuQ29tbWVudEZvcmdlSXRlbVJlcXVlc3QaJy5hZ2VudGZsZWV0LnYxLkNvbW1lbnRGb3JnZUl0ZW1SZXNwb25zZUJNWktnaXRodWIuY29tL01vaGFtbWFkQm5laS9hZ2VudC1mbGVldC9wcm90by9nZW4vZ28vYWdlbnRmbGVldC92MTthZ2VudGZsZWV0djFiBnByb3RvMw");
+  fileDesc("Ch9hZ2VudGZsZWV0L3YxL3Byb3Zpc2lvbmVyLnByb3RvEg1hZ2VudGZsZWV0LnYxIpgDChZDcmVhdGVXb3JrZXJQb2RSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDAoEcmVwbxgCIAEoCRIQCghyZXBvX3VybBgDIAEoCRITCgtiYXNlX2JyYW5jaBgEIAEoCRIXCgtkZXNjcmlwdGlvbhgFIAEoCUICGAESEAoIbGVhc2VfaWQYBiABKAkSGQoRcmVzdW1lX3Nlc3Npb25faWQYByABKAkSFwoPcmVzdW1lX2Zyb21fc2VxGAggASgDEhEKCXRvb2xfa2V5cxgKIAMoCRINCgVpbWFnZRgMIAEoCRI3CgpkZWZpbml0aW9uGA0gASgLMiMuYWdlbnRmbGVldC52MS5EZWZpbml0aW9uUG9kUHJvZmlsZRIpCgZnZW5vbWUYDiADKAsyGS5hZ2VudGZsZWV0LnYxLkdlbm9tZUZpbGUSJQodZGVmaW5pdGlvbl9zaGFyZWRfZ2F0ZXdheV9rZXkYDyABKAhKBAgJEApKBAgLEAxSCGd1aWRhbmNlUhNzZXJ2aWNlX2luZ3JlZGllbnRzIigKCkdlbm9tZUZpbGUSDAoEcGF0aBgBIAEoCRIMCgRib2R5GAIgASgJIqUCChREZWZpbml0aW9uUG9kUHJvZmlsZRIMCgRuYW1lGAEgASgJEhcKD2dpdF9hdXRob3JfbmFtZRgCIAEoCRIYChBnaXRfYXV0aG9yX2VtYWlsGAMgASgJEicKBXZhdWx0GAQgASgLMhguYWdlbnRmbGVldC52MS5WYXVsdFNwZWMSFwoPdGltZW91dF9zZWNvbmRzGAUgASgDEgsKA2NwdRgGIAEoCRIOCgZtZW1vcnkYByABKAkSEgoKZ3VhcmFudGVlZBgIIAEoCBIRCgl0cnVzdF9zZXQYCSABKAkSEAoIc3RhbmRpbmcYCiABKAgSFAoMY2x1c3Rlcl9yZWFkGAsgASgIEh4KFmNsdXN0ZXJfbG9nX25hbWVzcGFjZXMYDCADKAkiWwoJVmF1bHRTcGVjEgwKBG5hbWUYASABKAkSLQoIc2VydmljZXMYAiADKAsyGy5hZ2VudGZsZWV0LnYxLlZhdWx0U2VydmljZRIRCglyZWFkX29ubHkYAyABKAgiOwoMVmF1bHRTZXJ2aWNlEgwKBGhvc3QYASABKAkSDQoFcGF0aHMYAiADKAkSDgoGc2VjcmV0GAMgASgJIsgBChdDcmVhdGVXb3JrZXJQb2RSZXNwb25zZRIQCghwb2RfbmFtZRgBIAEoCRIUCgx3b3JrZXJfaW1hZ2UYAiABKAkSFQoNc2lkZWNhcl9pbWFnZRgDIAEoCRIiChpkZWZpbml0aW9uX3Byb2ZpbGVfYXBwbGllZBgEIAEoCBIbChN2YXVsdF90b2tlbl9hcHBsaWVkGAUgASgIEhYKDmdlbm9tZV9hcHBsaWVkGAYgASgIEhUKDWZsZWV0X3ZlcnNpb24YByABKAkiQgoWUmVjb25jaWxlVmF1bHRzUmVxdWVzdBIoCgZ2YXVsdHMYASADKAsyGC5hZ2VudGZsZWV0LnYxLlZhdWx0U3BlYyJbChdSZWNvbmNpbGVWYXVsdHNSZXNwb25zZRIrCgdyZXN1bHRzGAEgAygLMhouYWdlbnRmbGVldC52MS5WYXVsdFJlc3VsdBITCgtwcnVuZV9lcnJvchgCIAEoCSIqCgtWYXVsdFJlc3VsdBIMCgRuYW1lGAEgASgJEg0KBWVycm9yGAIgASgJIhMKEUdldFZlcnNpb25SZXF1ZXN0Im0KEkdldFZlcnNpb25SZXNwb25zZRIPCgd2ZXJzaW9uGAEgASgJEhQKDHdvcmtlcl9pbWFnZRgCIAEoCRIVCg1zaWRlY2FyX2ltYWdlGAMgASgJEhkKEWdhdGV3YXlfa2V5X25hbWVzGAQgAygJIhwKGkxpc3REZWZpbml0aW9uRmlsZXNSZXF1ZXN0Ii8KDkRlZmluaXRpb25GaWxlEgwKBHBhdGgYASABKAkSDwoHY29udGVudBgCIAEoDCJYChtMaXN0RGVmaW5pdGlvbkZpbGVzUmVzcG9uc2USLAoFZmlsZXMYASADKAsyHS5hZ2VudGZsZWV0LnYxLkRlZmluaXRpb25GaWxlEgsKA3NoYRgCIAEoCSIYChZMaXN0R2l0SHViUmVwb3NSZXF1ZXN0ImQKCkdpdEh1YlJlcG8SCgoCaWQYASABKAMSEQoJZnVsbF9uYW1lGAIgASgJEgwKBG5hbWUYAyABKAkSEQoJY2xvbmVfdXJsGAQgASgJEhYKDmRlZmF1bHRfYnJhbmNoGAUgASgJIkMKF0xpc3RHaXRIdWJSZXBvc1Jlc3BvbnNlEigKBXJlcG9zGAEgAygLMhkuYWdlbnRmbGVldC52MS5HaXRIdWJSZXBvIlYKFlRlYXJEb3duU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIoCgRraW5kGAIgASgOMhouYWdlbnRmbGVldC52MS5TZXNzaW9uS2luZCIsChdUZWFyRG93blNlc3Npb25SZXNwb25zZRIRCgl0b3JuX2Rvd24YASABKAgiFwoVTGlzdFdvcmtlclBvZHNSZXF1ZXN0IkQKDUxpdmVXb3JrZXJQb2QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIQCghwb2RfbmFtZRgCIAEoCRINCgVwaGFzZRgDIAEoCSJEChZMaXN0V29ya2VyUG9kc1Jlc3BvbnNlEioKBHBvZHMYASADKAsyHC5hZ2VudGZsZWV0LnYxLkxpdmVXb3JrZXJQb2QiOAoURXhwb3NlU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIMCgRwb3J0GAIgASgFIiQKFUV4cG9zZVNlc3Npb25SZXNwb25zZRILCgN1cmwYASABKAkiLAoWVW5leHBvc2VTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJIhkKF1VuZXhwb3NlU2Vzc2lvblJlc3BvbnNlIkkKF1Byb3Zpc2lvblNlcnZpY2VSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDAoEcmVwbxgCIAEoCRIMCgRraW5kGAMgASgJIicKGFByb3Zpc2lvblNlcnZpY2VSZXNwb25zZRILCgNkc24YASABKAkiOQoNUmV2aWV3Q29tbWVudBIMCgRwYXRoGAEgASgJEgwKBGxpbmUYAiABKAUSDAoEYm9keRgDIAEoCSKOAQoRUG9zdFJldmlld1JlcXVlc3QSDAoEcmVwbxgBIAEoCRIKCgJwchgCIAEoAxIQCghoZWFkX3NoYRgDIAEoCRIPCgd2ZXJkaWN0GAQgASgJEgwKBGJvZHkYBSABKAkSLgoIY29tbWVudHMYBiADKAsyHC5hZ2VudGZsZWV0LnYxLlJldmlld0NvbW1lbnQiTQoSUG9zdFJldmlld1Jlc3BvbnNlEhIKCnJldmlld191cmwYASABKAkSDQoFZXZlbnQYAiABKAkSFAoMc3RhdHVzX3N0YXRlGAMgASgJImUKFk9wZW5QdWxsUmVxdWVzdFJlcXVlc3QSDAoEcmVwbxgBIAEoCRIOCgZicmFuY2gYAiABKAkSEAoIaGVhZF9zaGEYAyABKAkSDQoFdGl0bGUYBCABKAkSDAoEYm9keRgFIAEoCSImChdPcGVuUHVsbFJlcXVlc3RSZXNwb25zZRILCgN1cmwYASABKAkiPwoSQ3JlYXRlSXNzdWVSZXF1ZXN0EgwKBHJlcG8YASABKAkSDQoFdGl0bGUYAiABKAkSDAoEYm9keRgDIAEoCSIiChNDcmVhdGVJc3N1ZVJlc3BvbnNlEgsKA3VybBgBIAEoCSKaAQoJRm9yZ2VJdGVtEg4KBm51bWJlchgBIAEoAxINCgV0aXRsZRgCIAEoCRIOCgZhdXRob3IYAyABKAkSDQoFc3RhdGUYBCABKAkSDgoGbGFiZWxzGAUgAygJEgwKBGJvZHkYBiABKAkSMQoIY29tbWVudHMYByADKAsyHy5hZ2VudGZsZWV0LnYxLkZvcmdlSXRlbUNvbW1lbnQiMAoQRm9yZ2VJdGVtQ29tbWVudBIOCgZhdXRob3IYASABKAkSDAoEYm9keRgCIAEoCSJCChVMaXN0Rm9yZ2VJdGVtc1JlcXVlc3QSDAoEcmVwbxgBIAEoCRIMCgRraW5kGAIgASgJEg0KBXN0YXRlGAMgASgJIkEKFkxpc3RGb3JnZUl0ZW1zUmVzcG9uc2USJwoFaXRlbXMYASADKAsyGC5hZ2VudGZsZWV0LnYxLkZvcmdlSXRlbSJCChRSZWFkRm9yZ2VJdGVtUmVxdWVzdBIMCgRyZXBvGAEgASgJEgwKBGtpbmQYAiABKAkSDgoGbnVtYmVyGAMgASgDIj8KFVJlYWRGb3JnZUl0ZW1SZXNwb25zZRImCgRpdGVtGAEgASgLMhguYWdlbnRmbGVldC52MS5Gb3JnZUl0ZW0iRQoXQ29tbWVudEZvcmdlSXRlbVJlcXVlc3QSDAoEcmVwbxgBIAEoCRIOCgZudW1iZXIYAiABKAMSDAoEYm9keRgDIAEoCSInChhDb21tZW50Rm9yZ2VJdGVtUmVzcG9uc2USCwoDdXJsGAEgASgJIl0KElJlYWRGb3JnZUNJUmVxdWVzdBIMCgRyZXBvGAEgASgJEgwKBGtpbmQYAiABKAkSDgoGcnVuX2lkGAMgASgDEg4KBmpvYl9pZBgEIAEoAxILCgNyZWYYBSABKAkipQEKCkZvcmdlQ0lSdW4SCgoCaWQYASABKAMSDgoGc3RhdHVzGAIgASgJEhIKCmNvbmNsdXNpb24YAyABKAkSEAoId29ya2Zsb3cYBCABKAkSDQoFZXZlbnQYBSABKAkSEAoIaGVhZF9zaGEYBiABKAkSDwoHY3JlYXRlZBgHIAEoCRIUCgx0cmlnZ2VyX3VzZXIYCCABKAkSDQoFdGl0bGUYCSABKAkiSgoKRm9yZ2VDSUpvYhIKCgJpZBgBIAEoAxIMCgRuYW1lGAIgASgJEg4KBnN0YXR1cxgDIAEoCRISCgpjb25jbHVzaW9uGAQgASgJImoKDUZvcmdlQ0lTdGF0dXMSDwoHY29udGV4dBgBIAEoCRINCgVzdGF0ZRgCIAEoCRITCgt0YXJnZXRfaG9zdBgDIAEoCRITCgtkZXNjcmlwdGlvbhgEIAEoCRIPCgdjcmVhdG9yGAUgASgJIqQBChNSZWFkRm9yZ2VDSVJlc3BvbnNlEicKBHJ1bnMYASADKAsyGS5hZ2VudGZsZWV0LnYxLkZvcmdlQ0lSdW4SJwoEam9icxgCIAMoCzIZLmFnZW50ZmxlZXQudjEuRm9yZ2VDSUpvYhILCgNsb2cYAyABKAkSLgoIc3RhdHVzZXMYBCADKAsyHC5hZ2VudGZsZWV0LnYxLkZvcmdlQ0lTdGF0dXMiKQoTU3dlZXBTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJIhYKFFN3ZWVwU2Vzc2lvblJlc3BvbnNlIjYKFFN5bmNSZXBvQ2FjaGVSZXF1ZXN0EgwKBHJlcG8YASABKAkSEAoIcmVwb191cmwYAiABKAkiegoVU3luY1JlcG9DYWNoZVJlc3BvbnNlEg4KBmNsb25lZBgBIAEoCBIMCgRoZWFkGAIgASgJEhgKEGNvbW1pdHNfYWR2YW5jZWQYAyABKAUSEwoLZHVyYXRpb25fbXMYBCABKAMSFAoMaGVhZF9jaGFuZ2VkGAUgASgIKlwKC1Nlc3Npb25LaW5kEhwKGFNFU1NJT05fS0lORF9VTlNQRUNJRklFRBAAEhcKE1NFU1NJT05fS0lORF9XT1JLRVIQASIECAIQAioQU0VTU0lPTl9LSU5EX0UyRTKVDgoSUHJvdmlzaW9uZXJTZXJ2aWNlEmAKD0NyZWF0ZVdvcmtlclBvZBIlLmFnZW50ZmxlZXQudjEuQ3JlYXRlV29ya2VyUG9kUmVxdWVzdBomLmFnZW50ZmxlZXQudjEuQ3JlYXRlV29ya2VyUG9kUmVzcG9uc2USYAoPVGVhckRvd25TZXNzaW9uEiUuYWdlbnRmbGVldC52MS5UZWFyRG93blNlc3Npb25SZXF1ZXN0GiYuYWdlbnRmbGVldC52MS5UZWFyRG93blNlc3Npb25SZXNwb25zZRJdCg5MaXN0V29ya2VyUG9kcxIkLmFnZW50ZmxlZXQudjEuTGlzdFdvcmtlclBvZHNSZXF1ZXN0GiUuYWdlbnRmbGVldC52MS5MaXN0V29ya2VyUG9kc1Jlc3BvbnNlElEKCkdldFZlcnNpb24SIC5hZ2VudGZsZWV0LnYxLkdldFZlcnNpb25SZXF1ZXN0GiEuYWdlbnRmbGVldC52MS5HZXRWZXJzaW9uUmVzcG9uc2USWgoNRXhwb3NlU2Vzc2lvbhIjLmFnZW50ZmxlZXQudjEuRXhwb3NlU2Vzc2lvblJlcXVlc3QaJC5hZ2VudGZsZWV0LnYxLkV4cG9zZVNlc3Npb25SZXNwb25zZRJgCg9VbmV4cG9zZVNlc3Npb24SJS5hZ2VudGZsZWV0LnYxLlVuZXhwb3NlU2Vzc2lvblJlcXVlc3QaJi5hZ2VudGZsZWV0LnYxLlVuZXhwb3NlU2Vzc2lvblJlc3BvbnNlEmMKEFByb3Zpc2lvblNlcnZpY2USJi5hZ2VudGZsZWV0LnYxLlByb3Zpc2lvblNlcnZpY2VSZXF1ZXN0GicuYWdlbnRmbGVldC52MS5Qcm92aXNpb25TZXJ2aWNlUmVzcG9uc2USWgoNU3luY1JlcG9DYWNoZRIjLmFnZW50ZmxlZXQudjEuU3luY1JlcG9DYWNoZVJlcXVlc3QaJC5hZ2VudGZsZWV0LnYxLlN5bmNSZXBvQ2FjaGVSZXNwb25zZRJXCgxTd2VlcFNlc3Npb24SIi5hZ2VudGZsZWV0LnYxLlN3ZWVwU2Vzc2lvblJlcXVlc3QaIy5hZ2VudGZsZWV0LnYxLlN3ZWVwU2Vzc2lvblJlc3BvbnNlEmwKE0xpc3REZWZpbml0aW9uRmlsZXMSKS5hZ2VudGZsZWV0LnYxLkxpc3REZWZpbml0aW9uRmlsZXNSZXF1ZXN0GiouYWdlbnRmbGVldC52MS5MaXN0RGVmaW5pdGlvbkZpbGVzUmVzcG9uc2USYAoPUmVjb25jaWxlVmF1bHRzEiUuYWdlbnRmbGVldC52MS5SZWNvbmNpbGVWYXVsdHNSZXF1ZXN0GiYuYWdlbnRmbGVldC52MS5SZWNvbmNpbGVWYXVsdHNSZXNwb25zZRJgCg9MaXN0R2l0SHViUmVwb3MSJS5hZ2VudGZsZWV0LnYxLkxpc3RHaXRIdWJSZXBvc1JlcXVlc3QaJi5hZ2VudGZsZWV0LnYxLkxpc3RHaXRIdWJSZXBvc1Jlc3BvbnNlElEKClBvc3RSZXZpZXcSIC5hZ2VudGZsZWV0LnYxLlBvc3RSZXZpZXdSZXF1ZXN0GiEuYWdlbnRmbGVldC52MS5Qb3N0UmV2aWV3UmVzcG9uc2USYAoPT3BlblB1bGxSZXF1ZXN0EiUuYWdlbnRmbGVldC52MS5PcGVuUHVsbFJlcXVlc3RSZXF1ZXN0GiYuYWdlbnRmbGVldC52MS5PcGVuUHVsbFJlcXVlc3RSZXNwb25zZRJUCgtDcmVhdGVJc3N1ZRIhLmFnZW50ZmxlZXQudjEuQ3JlYXRlSXNzdWVSZXF1ZXN0GiIuYWdlbnRmbGVldC52MS5DcmVhdGVJc3N1ZVJlc3BvbnNlEl0KDkxpc3RGb3JnZUl0ZW1zEiQuYWdlbnRmbGVldC52MS5MaXN0Rm9yZ2VJdGVtc1JlcXVlc3QaJS5hZ2VudGZsZWV0LnYxLkxpc3RGb3JnZUl0ZW1zUmVzcG9uc2USWgoNUmVhZEZvcmdlSXRlbRIjLmFnZW50ZmxlZXQudjEuUmVhZEZvcmdlSXRlbVJlcXVlc3QaJC5hZ2VudGZsZWV0LnYxLlJlYWRGb3JnZUl0ZW1SZXNwb25zZRJjChBDb21tZW50Rm9yZ2VJdGVtEiYuYWdlbnRmbGVldC52MS5Db21tZW50Rm9yZ2VJdGVtUmVxdWVzdBonLmFnZW50ZmxlZXQudjEuQ29tbWVudEZvcmdlSXRlbVJlc3BvbnNlElQKC1JlYWRGb3JnZUNJEiEuYWdlbnRmbGVldC52MS5SZWFkRm9yZ2VDSVJlcXVlc3QaIi5hZ2VudGZsZWV0LnYxLlJlYWRGb3JnZUNJUmVzcG9uc2VCTVpLZ2l0aHViLmNvbS9Nb2hhbW1hZEJuZWkvYWdlbnQtZmxlZXQvcHJvdG8vZ2VuL2dvL2FnZW50ZmxlZXQvdjE7YWdlbnRmbGVldHYxYgZwcm90bzM");
 
 /**
  * Fetches the repo's clone cache and creates the session's pod, synchronously,
@@ -1385,6 +1385,205 @@ export const CommentForgeItemResponseSchema: GenMessage<CommentForgeItemResponse
   messageDesc(file_agentfleet_v1_provisioner, 42);
 
 /**
+ * @generated from message agentfleet.v1.ReadForgeCIRequest
+ */
+export type ReadForgeCIRequest = Message<"agentfleet.v1.ReadForgeCIRequest"> & {
+  /**
+   * @generated from field: string repo = 1;
+   */
+  repo: string;
+
+  /**
+   * runs, jobs, log or statuses.
+   *
+   * @generated from field: string kind = 2;
+   */
+  kind: string;
+
+  /**
+   * jobs needs run_id, log needs job_id, statuses needs ref (a sha or a slashless branch).
+   *
+   * @generated from field: int64 run_id = 3;
+   */
+  runId: bigint;
+
+  /**
+   * @generated from field: int64 job_id = 4;
+   */
+  jobId: bigint;
+
+  /**
+   * @generated from field: string ref = 5;
+   */
+  ref: string;
+};
+
+/**
+ * Describes the message agentfleet.v1.ReadForgeCIRequest.
+ * Use `create(ReadForgeCIRequestSchema)` to create a new message.
+ */
+export const ReadForgeCIRequestSchema: GenMessage<ReadForgeCIRequest> = /*@__PURE__*/
+  messageDesc(file_agentfleet_v1_provisioner, 43);
+
+/**
+ * @generated from message agentfleet.v1.ForgeCIRun
+ */
+export type ForgeCIRun = Message<"agentfleet.v1.ForgeCIRun"> & {
+  /**
+   * @generated from field: int64 id = 1;
+   */
+  id: bigint;
+
+  /**
+   * @generated from field: string status = 2;
+   */
+  status: string;
+
+  /**
+   * @generated from field: string conclusion = 3;
+   */
+  conclusion: string;
+
+  /**
+   * @generated from field: string workflow = 4;
+   */
+  workflow: string;
+
+  /**
+   * @generated from field: string event = 5;
+   */
+  event: string;
+
+  /**
+   * @generated from field: string head_sha = 6;
+   */
+  headSha: string;
+
+  /**
+   * @generated from field: string created = 7;
+   */
+  created: string;
+
+  /**
+   * @generated from field: string trigger_user = 8;
+   */
+  triggerUser: string;
+
+  /**
+   * @generated from field: string title = 9;
+   */
+  title: string;
+};
+
+/**
+ * Describes the message agentfleet.v1.ForgeCIRun.
+ * Use `create(ForgeCIRunSchema)` to create a new message.
+ */
+export const ForgeCIRunSchema: GenMessage<ForgeCIRun> = /*@__PURE__*/
+  messageDesc(file_agentfleet_v1_provisioner, 44);
+
+/**
+ * @generated from message agentfleet.v1.ForgeCIJob
+ */
+export type ForgeCIJob = Message<"agentfleet.v1.ForgeCIJob"> & {
+  /**
+   * @generated from field: int64 id = 1;
+   */
+  id: bigint;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string status = 3;
+   */
+  status: string;
+
+  /**
+   * @generated from field: string conclusion = 4;
+   */
+  conclusion: string;
+};
+
+/**
+ * Describes the message agentfleet.v1.ForgeCIJob.
+ * Use `create(ForgeCIJobSchema)` to create a new message.
+ */
+export const ForgeCIJobSchema: GenMessage<ForgeCIJob> = /*@__PURE__*/
+  messageDesc(file_agentfleet_v1_provisioner, 45);
+
+/**
+ * @generated from message agentfleet.v1.ForgeCIStatus
+ */
+export type ForgeCIStatus = Message<"agentfleet.v1.ForgeCIStatus"> & {
+  /**
+   * @generated from field: string context = 1;
+   */
+  context: string;
+
+  /**
+   * @generated from field: string state = 2;
+   */
+  state: string;
+
+  /**
+   * @generated from field: string target_host = 3;
+   */
+  targetHost: string;
+
+  /**
+   * @generated from field: string description = 4;
+   */
+  description: string;
+
+  /**
+   * @generated from field: string creator = 5;
+   */
+  creator: string;
+};
+
+/**
+ * Describes the message agentfleet.v1.ForgeCIStatus.
+ * Use `create(ForgeCIStatusSchema)` to create a new message.
+ */
+export const ForgeCIStatusSchema: GenMessage<ForgeCIStatus> = /*@__PURE__*/
+  messageDesc(file_agentfleet_v1_provisioner, 46);
+
+/**
+ * @generated from message agentfleet.v1.ReadForgeCIResponse
+ */
+export type ReadForgeCIResponse = Message<"agentfleet.v1.ReadForgeCIResponse"> & {
+  /**
+   * @generated from field: repeated agentfleet.v1.ForgeCIRun runs = 1;
+   */
+  runs: ForgeCIRun[];
+
+  /**
+   * @generated from field: repeated agentfleet.v1.ForgeCIJob jobs = 2;
+   */
+  jobs: ForgeCIJob[];
+
+  /**
+   * @generated from field: string log = 3;
+   */
+  log: string;
+
+  /**
+   * @generated from field: repeated agentfleet.v1.ForgeCIStatus statuses = 4;
+   */
+  statuses: ForgeCIStatus[];
+};
+
+/**
+ * Describes the message agentfleet.v1.ReadForgeCIResponse.
+ * Use `create(ReadForgeCIResponseSchema)` to create a new message.
+ */
+export const ReadForgeCIResponseSchema: GenMessage<ReadForgeCIResponse> = /*@__PURE__*/
+  messageDesc(file_agentfleet_v1_provisioner, 47);
+
+/**
  * @generated from message agentfleet.v1.SweepSessionRequest
  */
 export type SweepSessionRequest = Message<"agentfleet.v1.SweepSessionRequest"> & {
@@ -1399,7 +1598,7 @@ export type SweepSessionRequest = Message<"agentfleet.v1.SweepSessionRequest"> &
  * Use `create(SweepSessionRequestSchema)` to create a new message.
  */
 export const SweepSessionRequestSchema: GenMessage<SweepSessionRequest> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 43);
+  messageDesc(file_agentfleet_v1_provisioner, 48);
 
 /**
  * @generated from message agentfleet.v1.SweepSessionResponse
@@ -1412,7 +1611,7 @@ export type SweepSessionResponse = Message<"agentfleet.v1.SweepSessionResponse">
  * Use `create(SweepSessionResponseSchema)` to create a new message.
  */
 export const SweepSessionResponseSchema: GenMessage<SweepSessionResponse> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 44);
+  messageDesc(file_agentfleet_v1_provisioner, 49);
 
 /**
  * @generated from message agentfleet.v1.SyncRepoCacheRequest
@@ -1434,7 +1633,7 @@ export type SyncRepoCacheRequest = Message<"agentfleet.v1.SyncRepoCacheRequest">
  * Use `create(SyncRepoCacheRequestSchema)` to create a new message.
  */
 export const SyncRepoCacheRequestSchema: GenMessage<SyncRepoCacheRequest> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 45);
+  messageDesc(file_agentfleet_v1_provisioner, 50);
 
 /**
  * No error field: gRPC already carries one, and git.Manager.run puts git's
@@ -1494,7 +1693,7 @@ export type SyncRepoCacheResponse = Message<"agentfleet.v1.SyncRepoCacheResponse
  * Use `create(SyncRepoCacheResponseSchema)` to create a new message.
  */
 export const SyncRepoCacheResponseSchema: GenMessage<SyncRepoCacheResponse> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 46);
+  messageDesc(file_agentfleet_v1_provisioner, 51);
 
 /**
  * Which kind of pod an operation targets.
@@ -1721,6 +1920,18 @@ export const ProvisionerService: GenService<{
     methodKind: "unary";
     input: typeof CommentForgeItemRequestSchema;
     output: typeof CommentForgeItemResponseSchema;
+  },
+  /**
+   * CI facts (runs, jobs, a job's log, commit statuses) built from validated names and integers, with every field
+   * a person wrote withheld unless that person is trusted.
+   * buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+   *
+   * @generated from rpc agentfleet.v1.ProvisionerService.ReadForgeCI
+   */
+  readForgeCI: {
+    methodKind: "unary";
+    input: typeof ReadForgeCIRequestSchema;
+    output: typeof ReadForgeCIResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_agentfleet_v1_provisioner, 0);

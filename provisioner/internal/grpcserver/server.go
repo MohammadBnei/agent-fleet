@@ -1039,6 +1039,34 @@ func (s *Server) CommentForgeItem(ctx context.Context, req *agentfleetv1.Comment
 	return &agentfleetv1.CommentForgeItemResponse{Url: u}, nil
 }
 
+// ReadForgeCI answers forge_ci. The forge client builds every URL from validated names and integers.
+func (s *Server) ReadForgeCI(ctx context.Context, req *agentfleetv1.ReadForgeCIRequest) (*agentfleetv1.ReadForgeCIResponse, error) {
+	owner, name, _ := strings.Cut(req.GetRepo(), "/")
+	if !reviewRepoRe.MatchString(req.GetRepo()) || strings.Trim(owner, ".") == "" || strings.Trim(name, ".") == "" {
+		return nil, status.Errorf(codes.InvalidArgument, "repo %q is not owner/name", req.GetRepo())
+	}
+	ci, ok := s.gh.(forge.CI)
+	if s.gh == nil || !ok {
+		return nil, status.Error(codes.FailedPrecondition, "this forge has no CI reads")
+	}
+	res, err := ci.ReadCI(ctx, owner, name, forge.CIQuery{Kind: req.GetKind(), RunID: req.GetRunId(), JobID: req.GetJobId(), Ref: req.GetRef()})
+	if err != nil {
+		return nil, forgeProseErr(err)
+	}
+	out := &agentfleetv1.ReadForgeCIResponse{Log: res.Log}
+	for _, r := range res.Runs {
+		out.Runs = append(out.Runs, &agentfleetv1.ForgeCIRun{Id: r.ID, Status: r.Status, Conclusion: r.Conclusion, Workflow: r.Workflow, Event: r.Event,
+			HeadSha: r.HeadSHA, Created: r.Created, TriggerUser: r.TriggerUser, Title: r.Title})
+	}
+	for _, j := range res.Jobs {
+		out.Jobs = append(out.Jobs, &agentfleetv1.ForgeCIJob{Id: j.ID, Name: j.Name, Status: j.Status, Conclusion: j.Conclusion})
+	}
+	for _, st := range res.Statuses {
+		out.Statuses = append(out.Statuses, &agentfleetv1.ForgeCIStatus{Context: st.Context, State: st.State, TargetHost: st.TargetHost, Description: st.Description, Creator: st.Creator})
+	}
+	return out, nil
+}
+
 // ListGitHubRepos is core's repos sync source (docs/adr/0074, amended by
 // 0075 §4): every repo of the ukubi-fleet App's allowlisted installations.
 // A failed listing is an error, never a shorter list.

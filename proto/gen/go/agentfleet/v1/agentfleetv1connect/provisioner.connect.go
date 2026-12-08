@@ -87,6 +87,9 @@ const (
 	// ProvisionerServiceCommentForgeItemProcedure is the fully-qualified name of the
 	// ProvisionerService's CommentForgeItem RPC.
 	ProvisionerServiceCommentForgeItemProcedure = "/agentfleet.v1.ProvisionerService/CommentForgeItem"
+	// ProvisionerServiceReadForgeCIProcedure is the fully-qualified name of the ProvisionerService's
+	// ReadForgeCI RPC.
+	ProvisionerServiceReadForgeCIProcedure = "/agentfleet.v1.ProvisionerService/ReadForgeCI"
 )
 
 // ProvisionerServiceClient is a client for the agentfleet.v1.ProvisionerService service.
@@ -144,6 +147,10 @@ type ProvisionerServiceClient interface {
 	ReadForgeItem(context.Context, *connect.Request[v1.ReadForgeItemRequest]) (*connect.Response[v1.ReadForgeItemResponse], error)
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	CommentForgeItem(context.Context, *connect.Request[v1.CommentForgeItemRequest]) (*connect.Response[v1.CommentForgeItemResponse], error)
+	// CI facts (runs, jobs, a job's log, commit statuses) built from validated names and integers, with every field
+	// a person wrote withheld unless that person is trusted.
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	ReadForgeCI(context.Context, *connect.Request[v1.ReadForgeCIRequest]) (*connect.Response[v1.ReadForgeCIResponse], error)
 }
 
 // NewProvisionerServiceClient constructs a client for the agentfleet.v1.ProvisionerService service.
@@ -265,6 +272,12 @@ func NewProvisionerServiceClient(httpClient connect.HTTPClient, baseURL string, 
 			connect.WithSchema(provisionerServiceMethods.ByName("CommentForgeItem")),
 			connect.WithClientOptions(opts...),
 		),
+		readForgeCI: connect.NewClient[v1.ReadForgeCIRequest, v1.ReadForgeCIResponse](
+			httpClient,
+			baseURL+ProvisionerServiceReadForgeCIProcedure,
+			connect.WithSchema(provisionerServiceMethods.ByName("ReadForgeCI")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -288,6 +301,7 @@ type provisionerServiceClient struct {
 	listForgeItems      *connect.Client[v1.ListForgeItemsRequest, v1.ListForgeItemsResponse]
 	readForgeItem       *connect.Client[v1.ReadForgeItemRequest, v1.ReadForgeItemResponse]
 	commentForgeItem    *connect.Client[v1.CommentForgeItemRequest, v1.CommentForgeItemResponse]
+	readForgeCI         *connect.Client[v1.ReadForgeCIRequest, v1.ReadForgeCIResponse]
 }
 
 // CreateWorkerPod calls agentfleet.v1.ProvisionerService.CreateWorkerPod.
@@ -380,6 +394,11 @@ func (c *provisionerServiceClient) CommentForgeItem(ctx context.Context, req *co
 	return c.commentForgeItem.CallUnary(ctx, req)
 }
 
+// ReadForgeCI calls agentfleet.v1.ProvisionerService.ReadForgeCI.
+func (c *provisionerServiceClient) ReadForgeCI(ctx context.Context, req *connect.Request[v1.ReadForgeCIRequest]) (*connect.Response[v1.ReadForgeCIResponse], error) {
+	return c.readForgeCI.CallUnary(ctx, req)
+}
+
 // ProvisionerServiceHandler is an implementation of the agentfleet.v1.ProvisionerService service.
 type ProvisionerServiceHandler interface {
 	CreateWorkerPod(context.Context, *connect.Request[v1.CreateWorkerPodRequest]) (*connect.Response[v1.CreateWorkerPodResponse], error)
@@ -435,6 +454,10 @@ type ProvisionerServiceHandler interface {
 	ReadForgeItem(context.Context, *connect.Request[v1.ReadForgeItemRequest]) (*connect.Response[v1.ReadForgeItemResponse], error)
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	CommentForgeItem(context.Context, *connect.Request[v1.CommentForgeItemRequest]) (*connect.Response[v1.CommentForgeItemResponse], error)
+	// CI facts (runs, jobs, a job's log, commit statuses) built from validated names and integers, with every field
+	// a person wrote withheld unless that person is trusted.
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	ReadForgeCI(context.Context, *connect.Request[v1.ReadForgeCIRequest]) (*connect.Response[v1.ReadForgeCIResponse], error)
 }
 
 // NewProvisionerServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -552,6 +575,12 @@ func NewProvisionerServiceHandler(svc ProvisionerServiceHandler, opts ...connect
 		connect.WithSchema(provisionerServiceMethods.ByName("CommentForgeItem")),
 		connect.WithHandlerOptions(opts...),
 	)
+	provisionerServiceReadForgeCIHandler := connect.NewUnaryHandler(
+		ProvisionerServiceReadForgeCIProcedure,
+		svc.ReadForgeCI,
+		connect.WithSchema(provisionerServiceMethods.ByName("ReadForgeCI")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/agentfleet.v1.ProvisionerService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ProvisionerServiceCreateWorkerPodProcedure:
@@ -590,6 +619,8 @@ func NewProvisionerServiceHandler(svc ProvisionerServiceHandler, opts ...connect
 			provisionerServiceReadForgeItemHandler.ServeHTTP(w, r)
 		case ProvisionerServiceCommentForgeItemProcedure:
 			provisionerServiceCommentForgeItemHandler.ServeHTTP(w, r)
+		case ProvisionerServiceReadForgeCIProcedure:
+			provisionerServiceReadForgeCIHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -669,4 +700,8 @@ func (UnimplementedProvisionerServiceHandler) ReadForgeItem(context.Context, *co
 
 func (UnimplementedProvisionerServiceHandler) CommentForgeItem(context.Context, *connect.Request[v1.CommentForgeItemRequest]) (*connect.Response[v1.CommentForgeItemResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.ProvisionerService.CommentForgeItem is not implemented"))
+}
+
+func (UnimplementedProvisionerServiceHandler) ReadForgeCI(context.Context, *connect.Request[v1.ReadForgeCIRequest]) (*connect.Response[v1.ReadForgeCIResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.ProvisionerService.ReadForgeCI is not implemented"))
 }

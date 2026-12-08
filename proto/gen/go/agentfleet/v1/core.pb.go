@@ -3203,6 +3203,91 @@ func (x *ForgeCommentRequest) GetIdempotencyKey() string {
 	return ""
 }
 
+type ForgeCIRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Repo      string                 `protobuf:"bytes,2,opt,name=repo,proto3" json:"repo,omitempty"`
+	// runs, jobs, log or statuses.
+	Kind          string `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
+	RunId         int64  `protobuf:"varint,4,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	JobId         int64  `protobuf:"varint,5,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
+	Ref           string `protobuf:"bytes,6,opt,name=ref,proto3" json:"ref,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ForgeCIRequest) Reset() {
+	*x = ForgeCIRequest{}
+	mi := &file_agentfleet_v1_core_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ForgeCIRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ForgeCIRequest) ProtoMessage() {}
+
+func (x *ForgeCIRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_agentfleet_v1_core_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ForgeCIRequest.ProtoReflect.Descriptor instead.
+func (*ForgeCIRequest) Descriptor() ([]byte, []int) {
+	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *ForgeCIRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *ForgeCIRequest) GetRepo() string {
+	if x != nil {
+		return x.Repo
+	}
+	return ""
+}
+
+func (x *ForgeCIRequest) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *ForgeCIRequest) GetRunId() int64 {
+	if x != nil {
+		return x.RunId
+	}
+	return 0
+}
+
+func (x *ForgeCIRequest) GetJobId() int64 {
+	if x != nil {
+		return x.JobId
+	}
+	return 0
+}
+
+func (x *ForgeCIRequest) GetRef() string {
+	if x != nil {
+		return x.Ref
+	}
+	return ""
+}
+
 // ListResponderCardsRequest reads the owner's alert cards and the remediations the first responders filed
 // (docs/adr/0084 §5). Never pushed: the character calls it.
 type ListResponderCardsRequest struct {
@@ -3218,7 +3303,7 @@ type ListResponderCardsRequest struct {
 
 func (x *ListResponderCardsRequest) Reset() {
 	*x = ListResponderCardsRequest{}
-	mi := &file_agentfleet_v1_core_proto_msgTypes[43]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3230,7 +3315,7 @@ func (x *ListResponderCardsRequest) String() string {
 func (*ListResponderCardsRequest) ProtoMessage() {}
 
 func (x *ListResponderCardsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_core_proto_msgTypes[43]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3243,7 +3328,7 @@ func (x *ListResponderCardsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListResponderCardsRequest.ProtoReflect.Descriptor instead.
 func (*ListResponderCardsRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{43}
+	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *ListResponderCardsRequest) GetSessionId() string {
@@ -3285,7 +3370,7 @@ type CoreQueryMetricsRequest struct {
 
 func (x *CoreQueryMetricsRequest) Reset() {
 	*x = CoreQueryMetricsRequest{}
-	mi := &file_agentfleet_v1_core_proto_msgTypes[44]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3297,7 +3382,7 @@ func (x *CoreQueryMetricsRequest) String() string {
 func (*CoreQueryMetricsRequest) ProtoMessage() {}
 
 func (x *CoreQueryMetricsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_core_proto_msgTypes[44]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3310,7 +3395,7 @@ func (x *CoreQueryMetricsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CoreQueryMetricsRequest.ProtoReflect.Descriptor instead.
 func (*CoreQueryMetricsRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{44}
+	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *CoreQueryMetricsRequest) GetSessionId() string {
@@ -3358,7 +3443,7 @@ type CoreQueryMetricsResponse struct {
 
 func (x *CoreQueryMetricsResponse) Reset() {
 	*x = CoreQueryMetricsResponse{}
-	mi := &file_agentfleet_v1_core_proto_msgTypes[45]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3370,7 +3455,7 @@ func (x *CoreQueryMetricsResponse) String() string {
 func (*CoreQueryMetricsResponse) ProtoMessage() {}
 
 func (x *CoreQueryMetricsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_core_proto_msgTypes[45]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3383,7 +3468,7 @@ func (x *CoreQueryMetricsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CoreQueryMetricsResponse.ProtoReflect.Descriptor instead.
 func (*CoreQueryMetricsResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{45}
+	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *CoreQueryMetricsResponse) GetResultJson() string {
@@ -3415,7 +3500,7 @@ type ResponderCard struct {
 
 func (x *ResponderCard) Reset() {
 	*x = ResponderCard{}
-	mi := &file_agentfleet_v1_core_proto_msgTypes[46]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3427,7 +3512,7 @@ func (x *ResponderCard) String() string {
 func (*ResponderCard) ProtoMessage() {}
 
 func (x *ResponderCard) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_core_proto_msgTypes[46]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3440,7 +3525,7 @@ func (x *ResponderCard) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResponderCard.ProtoReflect.Descriptor instead.
 func (*ResponderCard) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{46}
+	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *ResponderCard) GetId() string {
@@ -3513,7 +3598,7 @@ type SpeakRequest struct {
 
 func (x *SpeakRequest) Reset() {
 	*x = SpeakRequest{}
-	mi := &file_agentfleet_v1_core_proto_msgTypes[47]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3525,7 +3610,7 @@ func (x *SpeakRequest) String() string {
 func (*SpeakRequest) ProtoMessage() {}
 
 func (x *SpeakRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_core_proto_msgTypes[47]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3538,7 +3623,7 @@ func (x *SpeakRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpeakRequest.ProtoReflect.Descriptor instead.
 func (*SpeakRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{47}
+	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *SpeakRequest) GetSessionId() string {
@@ -3579,7 +3664,7 @@ type SpeakResponse struct {
 
 func (x *SpeakResponse) Reset() {
 	*x = SpeakResponse{}
-	mi := &file_agentfleet_v1_core_proto_msgTypes[48]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3591,7 +3676,7 @@ func (x *SpeakResponse) String() string {
 func (*SpeakResponse) ProtoMessage() {}
 
 func (x *SpeakResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_core_proto_msgTypes[48]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3604,7 +3689,7 @@ func (x *SpeakResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpeakResponse.ProtoReflect.Descriptor instead.
 func (*SpeakResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{48}
+	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *SpeakResponse) GetDelivered() bool {
@@ -3623,7 +3708,7 @@ type ListResponderCardsResponse struct {
 
 func (x *ListResponderCardsResponse) Reset() {
 	*x = ListResponderCardsResponse{}
-	mi := &file_agentfleet_v1_core_proto_msgTypes[49]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3635,7 +3720,7 @@ func (x *ListResponderCardsResponse) String() string {
 func (*ListResponderCardsResponse) ProtoMessage() {}
 
 func (x *ListResponderCardsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_core_proto_msgTypes[49]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3648,7 +3733,7 @@ func (x *ListResponderCardsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListResponderCardsResponse.ProtoReflect.Descriptor instead.
 func (*ListResponderCardsResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{49}
+	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *ListResponderCardsResponse) GetCards() []*ResponderCard {
@@ -3673,7 +3758,7 @@ type AppendJournalRequest struct {
 
 func (x *AppendJournalRequest) Reset() {
 	*x = AppendJournalRequest{}
-	mi := &file_agentfleet_v1_core_proto_msgTypes[50]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3685,7 +3770,7 @@ func (x *AppendJournalRequest) String() string {
 func (*AppendJournalRequest) ProtoMessage() {}
 
 func (x *AppendJournalRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_core_proto_msgTypes[50]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3698,7 +3783,7 @@ func (x *AppendJournalRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppendJournalRequest.ProtoReflect.Descriptor instead.
 func (*AppendJournalRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{50}
+	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *AppendJournalRequest) GetRepo() string {
@@ -3744,7 +3829,7 @@ type AppendJournalResponse struct {
 
 func (x *AppendJournalResponse) Reset() {
 	*x = AppendJournalResponse{}
-	mi := &file_agentfleet_v1_core_proto_msgTypes[51]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3756,7 +3841,7 @@ func (x *AppendJournalResponse) String() string {
 func (*AppendJournalResponse) ProtoMessage() {}
 
 func (x *AppendJournalResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_core_proto_msgTypes[51]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3769,7 +3854,7 @@ func (x *AppendJournalResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppendJournalResponse.ProtoReflect.Descriptor instead.
 func (*AppendJournalResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{51}
+	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{52}
 }
 
 // AuthorizeMemoryWrite is the sidecar's memory_write asking core first (ADR-0086 §2, §5). Core reads the session's
@@ -3785,7 +3870,7 @@ type AuthorizeMemoryWriteRequest struct {
 
 func (x *AuthorizeMemoryWriteRequest) Reset() {
 	*x = AuthorizeMemoryWriteRequest{}
-	mi := &file_agentfleet_v1_core_proto_msgTypes[52]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3797,7 +3882,7 @@ func (x *AuthorizeMemoryWriteRequest) String() string {
 func (*AuthorizeMemoryWriteRequest) ProtoMessage() {}
 
 func (x *AuthorizeMemoryWriteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_core_proto_msgTypes[52]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3810,7 +3895,7 @@ func (x *AuthorizeMemoryWriteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthorizeMemoryWriteRequest.ProtoReflect.Descriptor instead.
 func (*AuthorizeMemoryWriteRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{52}
+	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *AuthorizeMemoryWriteRequest) GetSessionId() string {
@@ -3836,7 +3921,7 @@ type AuthorizeMemoryWriteResponse struct {
 
 func (x *AuthorizeMemoryWriteResponse) Reset() {
 	*x = AuthorizeMemoryWriteResponse{}
-	mi := &file_agentfleet_v1_core_proto_msgTypes[53]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3848,7 +3933,7 @@ func (x *AuthorizeMemoryWriteResponse) String() string {
 func (*AuthorizeMemoryWriteResponse) ProtoMessage() {}
 
 func (x *AuthorizeMemoryWriteResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_core_proto_msgTypes[53]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3861,7 +3946,7 @@ func (x *AuthorizeMemoryWriteResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthorizeMemoryWriteResponse.ProtoReflect.Descriptor instead.
 func (*AuthorizeMemoryWriteResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{53}
+	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *AuthorizeMemoryWriteResponse) GetQuarantine() bool {
@@ -3884,7 +3969,7 @@ type AuthorizeKubeReadRequest struct {
 
 func (x *AuthorizeKubeReadRequest) Reset() {
 	*x = AuthorizeKubeReadRequest{}
-	mi := &file_agentfleet_v1_core_proto_msgTypes[54]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3896,7 +3981,7 @@ func (x *AuthorizeKubeReadRequest) String() string {
 func (*AuthorizeKubeReadRequest) ProtoMessage() {}
 
 func (x *AuthorizeKubeReadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_core_proto_msgTypes[54]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3909,7 +3994,7 @@ func (x *AuthorizeKubeReadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthorizeKubeReadRequest.ProtoReflect.Descriptor instead.
 func (*AuthorizeKubeReadRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{54}
+	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *AuthorizeKubeReadRequest) GetSessionId() string {
@@ -3934,7 +4019,7 @@ type AuthorizeKubeReadResponse struct {
 
 func (x *AuthorizeKubeReadResponse) Reset() {
 	*x = AuthorizeKubeReadResponse{}
-	mi := &file_agentfleet_v1_core_proto_msgTypes[55]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3946,7 +4031,7 @@ func (x *AuthorizeKubeReadResponse) String() string {
 func (*AuthorizeKubeReadResponse) ProtoMessage() {}
 
 func (x *AuthorizeKubeReadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_core_proto_msgTypes[55]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3959,7 +4044,7 @@ func (x *AuthorizeKubeReadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthorizeKubeReadResponse.ProtoReflect.Descriptor instead.
 func (*AuthorizeKubeReadResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{55}
+	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{56}
 }
 
 // JournalEntry also backs dashboard.proto's GetJournal (imported from
@@ -3981,7 +4066,7 @@ type JournalEntry struct {
 
 func (x *JournalEntry) Reset() {
 	*x = JournalEntry{}
-	mi := &file_agentfleet_v1_core_proto_msgTypes[56]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3993,7 +4078,7 @@ func (x *JournalEntry) String() string {
 func (*JournalEntry) ProtoMessage() {}
 
 func (x *JournalEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_core_proto_msgTypes[56]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4006,7 +4091,7 @@ func (x *JournalEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JournalEntry.ProtoReflect.Descriptor instead.
 func (*JournalEntry) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{56}
+	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *JournalEntry) GetId() int64 {
@@ -4078,7 +4163,7 @@ type SearchJournalRequest struct {
 
 func (x *SearchJournalRequest) Reset() {
 	*x = SearchJournalRequest{}
-	mi := &file_agentfleet_v1_core_proto_msgTypes[57]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4090,7 +4175,7 @@ func (x *SearchJournalRequest) String() string {
 func (*SearchJournalRequest) ProtoMessage() {}
 
 func (x *SearchJournalRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_core_proto_msgTypes[57]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4103,7 +4188,7 @@ func (x *SearchJournalRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchJournalRequest.ProtoReflect.Descriptor instead.
 func (*SearchJournalRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{57}
+	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *SearchJournalRequest) GetRepo() string {
@@ -4150,7 +4235,7 @@ type SearchJournalResponse struct {
 
 func (x *SearchJournalResponse) Reset() {
 	*x = SearchJournalResponse{}
-	mi := &file_agentfleet_v1_core_proto_msgTypes[58]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4162,7 +4247,7 @@ func (x *SearchJournalResponse) String() string {
 func (*SearchJournalResponse) ProtoMessage() {}
 
 func (x *SearchJournalResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_core_proto_msgTypes[58]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4175,7 +4260,7 @@ func (x *SearchJournalResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchJournalResponse.ProtoReflect.Descriptor instead.
 func (*SearchJournalResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{58}
+	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *SearchJournalResponse) GetEntries() []*JournalEntry {
@@ -4207,7 +4292,7 @@ type SaveAgentSessionIdRequest struct {
 
 func (x *SaveAgentSessionIdRequest) Reset() {
 	*x = SaveAgentSessionIdRequest{}
-	mi := &file_agentfleet_v1_core_proto_msgTypes[59]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4219,7 +4304,7 @@ func (x *SaveAgentSessionIdRequest) String() string {
 func (*SaveAgentSessionIdRequest) ProtoMessage() {}
 
 func (x *SaveAgentSessionIdRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_core_proto_msgTypes[59]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4232,7 +4317,7 @@ func (x *SaveAgentSessionIdRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveAgentSessionIdRequest.ProtoReflect.Descriptor instead.
 func (*SaveAgentSessionIdRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{59}
+	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *SaveAgentSessionIdRequest) GetSessionId() string {
@@ -4278,7 +4363,7 @@ type SaveAgentSessionIdResponse struct {
 
 func (x *SaveAgentSessionIdResponse) Reset() {
 	*x = SaveAgentSessionIdResponse{}
-	mi := &file_agentfleet_v1_core_proto_msgTypes[60]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4290,7 +4375,7 @@ func (x *SaveAgentSessionIdResponse) String() string {
 func (*SaveAgentSessionIdResponse) ProtoMessage() {}
 
 func (x *SaveAgentSessionIdResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_core_proto_msgTypes[60]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4303,7 +4388,7 @@ func (x *SaveAgentSessionIdResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveAgentSessionIdResponse.ProtoReflect.Descriptor instead.
 func (*SaveAgentSessionIdResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{60}
+	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{61}
 }
 
 // Git diff/branch/elapsed-time/tool-call-summary telemetry, pushed by the
@@ -4331,7 +4416,7 @@ type PushToolTelemetryRequest struct {
 
 func (x *PushToolTelemetryRequest) Reset() {
 	*x = PushToolTelemetryRequest{}
-	mi := &file_agentfleet_v1_core_proto_msgTypes[61]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4343,7 +4428,7 @@ func (x *PushToolTelemetryRequest) String() string {
 func (*PushToolTelemetryRequest) ProtoMessage() {}
 
 func (x *PushToolTelemetryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_core_proto_msgTypes[61]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4356,7 +4441,7 @@ func (x *PushToolTelemetryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PushToolTelemetryRequest.ProtoReflect.Descriptor instead.
 func (*PushToolTelemetryRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{61}
+	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *PushToolTelemetryRequest) GetSessionId() string {
@@ -4398,7 +4483,7 @@ type PushToolTelemetryResponse struct {
 
 func (x *PushToolTelemetryResponse) Reset() {
 	*x = PushToolTelemetryResponse{}
-	mi := &file_agentfleet_v1_core_proto_msgTypes[62]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4410,7 +4495,7 @@ func (x *PushToolTelemetryResponse) String() string {
 func (*PushToolTelemetryResponse) ProtoMessage() {}
 
 func (x *PushToolTelemetryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_core_proto_msgTypes[62]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4423,7 +4508,7 @@ func (x *PushToolTelemetryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PushToolTelemetryResponse.ProtoReflect.Descriptor instead.
 func (*PushToolTelemetryResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{62}
+	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *PushToolTelemetryResponse) GetWantedPaths() []string {
@@ -4450,7 +4535,7 @@ type StreamHumanMessagesRequest struct {
 
 func (x *StreamHumanMessagesRequest) Reset() {
 	*x = StreamHumanMessagesRequest{}
-	mi := &file_agentfleet_v1_core_proto_msgTypes[63]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4462,7 +4547,7 @@ func (x *StreamHumanMessagesRequest) String() string {
 func (*StreamHumanMessagesRequest) ProtoMessage() {}
 
 func (x *StreamHumanMessagesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_core_proto_msgTypes[63]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4475,7 +4560,7 @@ func (x *StreamHumanMessagesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamHumanMessagesRequest.ProtoReflect.Descriptor instead.
 func (*StreamHumanMessagesRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{63}
+	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *StreamHumanMessagesRequest) GetSessionId() string {
@@ -4524,7 +4609,7 @@ type WorkerSpan struct {
 
 func (x *WorkerSpan) Reset() {
 	*x = WorkerSpan{}
-	mi := &file_agentfleet_v1_core_proto_msgTypes[64]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4536,7 +4621,7 @@ func (x *WorkerSpan) String() string {
 func (*WorkerSpan) ProtoMessage() {}
 
 func (x *WorkerSpan) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_core_proto_msgTypes[64]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4549,7 +4634,7 @@ func (x *WorkerSpan) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkerSpan.ProtoReflect.Descriptor instead.
 func (*WorkerSpan) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{64}
+	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *WorkerSpan) GetName() string {
@@ -4627,7 +4712,7 @@ type ExportSpansRequest struct {
 
 func (x *ExportSpansRequest) Reset() {
 	*x = ExportSpansRequest{}
-	mi := &file_agentfleet_v1_core_proto_msgTypes[65]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4639,7 +4724,7 @@ func (x *ExportSpansRequest) String() string {
 func (*ExportSpansRequest) ProtoMessage() {}
 
 func (x *ExportSpansRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_core_proto_msgTypes[65]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4652,7 +4737,7 @@ func (x *ExportSpansRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportSpansRequest.ProtoReflect.Descriptor instead.
 func (*ExportSpansRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{65}
+	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *ExportSpansRequest) GetSessionId() string {
@@ -4679,7 +4764,7 @@ type ExportSpansResponse struct {
 
 func (x *ExportSpansResponse) Reset() {
 	*x = ExportSpansResponse{}
-	mi := &file_agentfleet_v1_core_proto_msgTypes[66]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4691,7 +4776,7 @@ func (x *ExportSpansResponse) String() string {
 func (*ExportSpansResponse) ProtoMessage() {}
 
 func (x *ExportSpansResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_core_proto_msgTypes[66]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4704,7 +4789,7 @@ func (x *ExportSpansResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportSpansResponse.ProtoReflect.Descriptor instead.
 func (*ExportSpansResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{66}
+	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *ExportSpansResponse) GetAccepted() int32 {
@@ -4730,7 +4815,7 @@ type QueryLogsRequest struct {
 
 func (x *QueryLogsRequest) Reset() {
 	*x = QueryLogsRequest{}
-	mi := &file_agentfleet_v1_core_proto_msgTypes[67]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4742,7 +4827,7 @@ func (x *QueryLogsRequest) String() string {
 func (*QueryLogsRequest) ProtoMessage() {}
 
 func (x *QueryLogsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_core_proto_msgTypes[67]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4755,7 +4840,7 @@ func (x *QueryLogsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryLogsRequest.ProtoReflect.Descriptor instead.
 func (*QueryLogsRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{67}
+	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *QueryLogsRequest) GetSessionId() string {
@@ -4829,7 +4914,7 @@ type LogEntry struct {
 
 func (x *LogEntry) Reset() {
 	*x = LogEntry{}
-	mi := &file_agentfleet_v1_core_proto_msgTypes[68]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4841,7 +4926,7 @@ func (x *LogEntry) String() string {
 func (*LogEntry) ProtoMessage() {}
 
 func (x *LogEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_core_proto_msgTypes[68]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4854,7 +4939,7 @@ func (x *LogEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogEntry.ProtoReflect.Descriptor instead.
 func (*LogEntry) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{68}
+	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *LogEntry) GetTimestamp() string {
@@ -4916,7 +5001,7 @@ type QueryLogsResponse struct {
 
 func (x *QueryLogsResponse) Reset() {
 	*x = QueryLogsResponse{}
-	mi := &file_agentfleet_v1_core_proto_msgTypes[69]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4928,7 +5013,7 @@ func (x *QueryLogsResponse) String() string {
 func (*QueryLogsResponse) ProtoMessage() {}
 
 func (x *QueryLogsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_core_proto_msgTypes[69]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4941,7 +5026,7 @@ func (x *QueryLogsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryLogsResponse.ProtoReflect.Descriptor instead.
 func (*QueryLogsResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{69}
+	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *QueryLogsResponse) GetEntries() []*LogEntry {
@@ -4979,7 +5064,7 @@ type ViewLogsRequest struct {
 
 func (x *ViewLogsRequest) Reset() {
 	*x = ViewLogsRequest{}
-	mi := &file_agentfleet_v1_core_proto_msgTypes[70]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4991,7 +5076,7 @@ func (x *ViewLogsRequest) String() string {
 func (*ViewLogsRequest) ProtoMessage() {}
 
 func (x *ViewLogsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_core_proto_msgTypes[70]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5004,7 +5089,7 @@ func (x *ViewLogsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ViewLogsRequest.ProtoReflect.Descriptor instead.
 func (*ViewLogsRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{70}
+	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *ViewLogsRequest) GetComponent() string {
@@ -5086,7 +5171,7 @@ type ViewLogsResponse struct {
 
 func (x *ViewLogsResponse) Reset() {
 	*x = ViewLogsResponse{}
-	mi := &file_agentfleet_v1_core_proto_msgTypes[71]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5098,7 +5183,7 @@ func (x *ViewLogsResponse) String() string {
 func (*ViewLogsResponse) ProtoMessage() {}
 
 func (x *ViewLogsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_core_proto_msgTypes[71]
+	mi := &file_agentfleet_v1_core_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5111,7 +5196,7 @@ func (x *ViewLogsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ViewLogsResponse.ProtoReflect.Descriptor instead.
 func (*ViewLogsResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{71}
+	return file_agentfleet_v1_core_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *ViewLogsResponse) GetLogsText() string {
@@ -5393,7 +5478,15 @@ const file_agentfleet_v1_core_proto_rawDesc = "" +
 	"\x04repo\x18\x02 \x01(\tR\x04repo\x12\x16\n" +
 	"\x06number\x18\x03 \x01(\x03R\x06number\x12\x12\n" +
 	"\x04body\x18\x04 \x01(\tR\x04body\x12'\n" +
-	"\x0fidempotency_key\x18\x05 \x01(\tR\x0eidempotencyKey\"f\n" +
+	"\x0fidempotency_key\x18\x05 \x01(\tR\x0eidempotencyKey\"\x97\x01\n" +
+	"\x0eForgeCIRequest\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
+	"\x04repo\x18\x02 \x01(\tR\x04repo\x12\x12\n" +
+	"\x04kind\x18\x03 \x01(\tR\x04kind\x12\x15\n" +
+	"\x06run_id\x18\x04 \x01(\x03R\x05runId\x12\x15\n" +
+	"\x06job_id\x18\x05 \x01(\x03R\x05jobId\x12\x10\n" +
+	"\x03ref\x18\x06 \x01(\tR\x03ref\"f\n" +
 	"\x19ListResponderCardsRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x14\n" +
@@ -5567,7 +5660,7 @@ const file_agentfleet_v1_core_proto_rawDesc = "" +
 	"\x10WorkerSpanStatus\x12\"\n" +
 	"\x1eWORKER_SPAN_STATUS_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15WORKER_SPAN_STATUS_OK\x10\x01\x12\x1c\n" +
-	"\x18WORKER_SPAN_STATUS_ERROR\x10\x022\xaa\x1c\n" +
+	"\x18WORKER_SPAN_STATUS_ERROR\x10\x022\xf8\x1c\n" +
 	"\vCoreService\x12T\n" +
 	"\x0fReportPodEvents\x12\x17.agentfleet.v1.PodEvent\x1a&.agentfleet.v1.ReportPodEventsResponse(\x01\x12O\n" +
 	"\vSendMessage\x12!.agentfleet.v1.SendMessageRequest\x1a\x1d.agentfleet.v1.AppendResponse\x12h\n" +
@@ -5606,7 +5699,8 @@ const file_agentfleet_v1_core_proto_rawDesc = "" +
 	"\tOpenIssue\x12\x1f.agentfleet.v1.OpenIssueRequest\x1a .agentfleet.v1.OpenIssueResponse\x12S\n" +
 	"\tForgeList\x12\x1f.agentfleet.v1.ForgeListRequest\x1a%.agentfleet.v1.ListForgeItemsResponse\x12R\n" +
 	"\tForgeRead\x12\x1f.agentfleet.v1.ForgeReadRequest\x1a$.agentfleet.v1.ReadForgeItemResponse\x12[\n" +
-	"\fForgeComment\x12\".agentfleet.v1.ForgeCommentRequest\x1a'.agentfleet.v1.CommentForgeItemResponse\x12i\n" +
+	"\fForgeComment\x12\".agentfleet.v1.ForgeCommentRequest\x1a'.agentfleet.v1.CommentForgeItemResponse\x12L\n" +
+	"\aForgeCI\x12\x1d.agentfleet.v1.ForgeCIRequest\x1a\".agentfleet.v1.ReadForgeCIResponse\x12i\n" +
 	"\x12ListResponderCards\x12(.agentfleet.v1.ListResponderCardsRequest\x1a).agentfleet.v1.ListResponderCardsResponse\x12_\n" +
 	"\fQueryMetrics\x12&.agentfleet.v1.CoreQueryMetricsRequest\x1a'.agentfleet.v1.CoreQueryMetricsResponse\x12B\n" +
 	"\x05Speak\x12\x1b.agentfleet.v1.SpeakRequest\x1a\x1c.agentfleet.v1.SpeakResponseBMZKgithub.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1;agentfleetv1b\x06proto3"
@@ -5624,7 +5718,7 @@ func file_agentfleet_v1_core_proto_rawDescGZIP() []byte {
 }
 
 var file_agentfleet_v1_core_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_agentfleet_v1_core_proto_msgTypes = make([]protoimpl.MessageInfo, 75)
+var file_agentfleet_v1_core_proto_msgTypes = make([]protoimpl.MessageInfo, 76)
 var file_agentfleet_v1_core_proto_goTypes = []any{
 	(CoreErrorKey)(0),                    // 0: agentfleet.v1.CoreErrorKey
 	(PodPhase)(0),                        // 1: agentfleet.v1.PodPhase
@@ -5672,80 +5766,82 @@ var file_agentfleet_v1_core_proto_goTypes = []any{
 	(*ForgeListRequest)(nil),             // 43: agentfleet.v1.ForgeListRequest
 	(*ForgeReadRequest)(nil),             // 44: agentfleet.v1.ForgeReadRequest
 	(*ForgeCommentRequest)(nil),          // 45: agentfleet.v1.ForgeCommentRequest
-	(*ListResponderCardsRequest)(nil),    // 46: agentfleet.v1.ListResponderCardsRequest
-	(*CoreQueryMetricsRequest)(nil),      // 47: agentfleet.v1.CoreQueryMetricsRequest
-	(*CoreQueryMetricsResponse)(nil),     // 48: agentfleet.v1.CoreQueryMetricsResponse
-	(*ResponderCard)(nil),                // 49: agentfleet.v1.ResponderCard
-	(*SpeakRequest)(nil),                 // 50: agentfleet.v1.SpeakRequest
-	(*SpeakResponse)(nil),                // 51: agentfleet.v1.SpeakResponse
-	(*ListResponderCardsResponse)(nil),   // 52: agentfleet.v1.ListResponderCardsResponse
-	(*AppendJournalRequest)(nil),         // 53: agentfleet.v1.AppendJournalRequest
-	(*AppendJournalResponse)(nil),        // 54: agentfleet.v1.AppendJournalResponse
-	(*AuthorizeMemoryWriteRequest)(nil),  // 55: agentfleet.v1.AuthorizeMemoryWriteRequest
-	(*AuthorizeMemoryWriteResponse)(nil), // 56: agentfleet.v1.AuthorizeMemoryWriteResponse
-	(*AuthorizeKubeReadRequest)(nil),     // 57: agentfleet.v1.AuthorizeKubeReadRequest
-	(*AuthorizeKubeReadResponse)(nil),    // 58: agentfleet.v1.AuthorizeKubeReadResponse
-	(*JournalEntry)(nil),                 // 59: agentfleet.v1.JournalEntry
-	(*SearchJournalRequest)(nil),         // 60: agentfleet.v1.SearchJournalRequest
-	(*SearchJournalResponse)(nil),        // 61: agentfleet.v1.SearchJournalResponse
-	(*SaveAgentSessionIdRequest)(nil),    // 62: agentfleet.v1.SaveAgentSessionIdRequest
-	(*SaveAgentSessionIdResponse)(nil),   // 63: agentfleet.v1.SaveAgentSessionIdResponse
-	(*PushToolTelemetryRequest)(nil),     // 64: agentfleet.v1.PushToolTelemetryRequest
-	(*PushToolTelemetryResponse)(nil),    // 65: agentfleet.v1.PushToolTelemetryResponse
-	(*StreamHumanMessagesRequest)(nil),   // 66: agentfleet.v1.StreamHumanMessagesRequest
-	(*WorkerSpan)(nil),                   // 67: agentfleet.v1.WorkerSpan
-	(*ExportSpansRequest)(nil),           // 68: agentfleet.v1.ExportSpansRequest
-	(*ExportSpansResponse)(nil),          // 69: agentfleet.v1.ExportSpansResponse
-	(*QueryLogsRequest)(nil),             // 70: agentfleet.v1.QueryLogsRequest
-	(*LogEntry)(nil),                     // 71: agentfleet.v1.LogEntry
-	(*QueryLogsResponse)(nil),            // 72: agentfleet.v1.QueryLogsResponse
-	(*ViewLogsRequest)(nil),              // 73: agentfleet.v1.ViewLogsRequest
-	(*ViewLogsResponse)(nil),             // 74: agentfleet.v1.ViewLogsResponse
-	nil,                                  // 75: agentfleet.v1.GetSessionResponse.ThreadSessionIdsEntry
-	nil,                                  // 76: agentfleet.v1.WorkerSpan.AttributesEntry
-	nil,                                  // 77: agentfleet.v1.WorkerSpan.IntAttributesEntry
-	(SessionKind)(0),                     // 78: agentfleet.v1.SessionKind
-	(TranscriptEntryType)(0),             // 79: agentfleet.v1.TranscriptEntryType
-	(*CardSubject)(nil),                  // 80: agentfleet.v1.CardSubject
-	(*CardOption)(nil),                   // 81: agentfleet.v1.CardOption
-	(*ReviewComment)(nil),                // 82: agentfleet.v1.ReviewComment
-	(*ReadTranscriptSinceRequest)(nil),   // 83: agentfleet.v1.ReadTranscriptSinceRequest
-	(*ListFilesRequest)(nil),             // 84: agentfleet.v1.ListFilesRequest
-	(*GetFileUploadUrlRequest)(nil),      // 85: agentfleet.v1.GetFileUploadUrlRequest
-	(*GetFileDownloadUrlRequest)(nil),    // 86: agentfleet.v1.GetFileDownloadUrlRequest
-	(*DeleteFileRequest)(nil),            // 87: agentfleet.v1.DeleteFileRequest
-	(*ReadTranscriptSinceResponse)(nil),  // 88: agentfleet.v1.ReadTranscriptSinceResponse
-	(*TranscriptEntry)(nil),              // 89: agentfleet.v1.TranscriptEntry
-	(*ListFilesResponse)(nil),            // 90: agentfleet.v1.ListFilesResponse
-	(*GetFileUploadUrlResponse)(nil),     // 91: agentfleet.v1.GetFileUploadUrlResponse
-	(*GetFileDownloadUrlResponse)(nil),   // 92: agentfleet.v1.GetFileDownloadUrlResponse
-	(*DeleteFileResponse)(nil),           // 93: agentfleet.v1.DeleteFileResponse
-	(*WaitForResultResponse)(nil),        // 94: agentfleet.v1.WaitForResultResponse
-	(*ListForgeItemsResponse)(nil),       // 95: agentfleet.v1.ListForgeItemsResponse
-	(*ReadForgeItemResponse)(nil),        // 96: agentfleet.v1.ReadForgeItemResponse
-	(*CommentForgeItemResponse)(nil),     // 97: agentfleet.v1.CommentForgeItemResponse
+	(*ForgeCIRequest)(nil),               // 46: agentfleet.v1.ForgeCIRequest
+	(*ListResponderCardsRequest)(nil),    // 47: agentfleet.v1.ListResponderCardsRequest
+	(*CoreQueryMetricsRequest)(nil),      // 48: agentfleet.v1.CoreQueryMetricsRequest
+	(*CoreQueryMetricsResponse)(nil),     // 49: agentfleet.v1.CoreQueryMetricsResponse
+	(*ResponderCard)(nil),                // 50: agentfleet.v1.ResponderCard
+	(*SpeakRequest)(nil),                 // 51: agentfleet.v1.SpeakRequest
+	(*SpeakResponse)(nil),                // 52: agentfleet.v1.SpeakResponse
+	(*ListResponderCardsResponse)(nil),   // 53: agentfleet.v1.ListResponderCardsResponse
+	(*AppendJournalRequest)(nil),         // 54: agentfleet.v1.AppendJournalRequest
+	(*AppendJournalResponse)(nil),        // 55: agentfleet.v1.AppendJournalResponse
+	(*AuthorizeMemoryWriteRequest)(nil),  // 56: agentfleet.v1.AuthorizeMemoryWriteRequest
+	(*AuthorizeMemoryWriteResponse)(nil), // 57: agentfleet.v1.AuthorizeMemoryWriteResponse
+	(*AuthorizeKubeReadRequest)(nil),     // 58: agentfleet.v1.AuthorizeKubeReadRequest
+	(*AuthorizeKubeReadResponse)(nil),    // 59: agentfleet.v1.AuthorizeKubeReadResponse
+	(*JournalEntry)(nil),                 // 60: agentfleet.v1.JournalEntry
+	(*SearchJournalRequest)(nil),         // 61: agentfleet.v1.SearchJournalRequest
+	(*SearchJournalResponse)(nil),        // 62: agentfleet.v1.SearchJournalResponse
+	(*SaveAgentSessionIdRequest)(nil),    // 63: agentfleet.v1.SaveAgentSessionIdRequest
+	(*SaveAgentSessionIdResponse)(nil),   // 64: agentfleet.v1.SaveAgentSessionIdResponse
+	(*PushToolTelemetryRequest)(nil),     // 65: agentfleet.v1.PushToolTelemetryRequest
+	(*PushToolTelemetryResponse)(nil),    // 66: agentfleet.v1.PushToolTelemetryResponse
+	(*StreamHumanMessagesRequest)(nil),   // 67: agentfleet.v1.StreamHumanMessagesRequest
+	(*WorkerSpan)(nil),                   // 68: agentfleet.v1.WorkerSpan
+	(*ExportSpansRequest)(nil),           // 69: agentfleet.v1.ExportSpansRequest
+	(*ExportSpansResponse)(nil),          // 70: agentfleet.v1.ExportSpansResponse
+	(*QueryLogsRequest)(nil),             // 71: agentfleet.v1.QueryLogsRequest
+	(*LogEntry)(nil),                     // 72: agentfleet.v1.LogEntry
+	(*QueryLogsResponse)(nil),            // 73: agentfleet.v1.QueryLogsResponse
+	(*ViewLogsRequest)(nil),              // 74: agentfleet.v1.ViewLogsRequest
+	(*ViewLogsResponse)(nil),             // 75: agentfleet.v1.ViewLogsResponse
+	nil,                                  // 76: agentfleet.v1.GetSessionResponse.ThreadSessionIdsEntry
+	nil,                                  // 77: agentfleet.v1.WorkerSpan.AttributesEntry
+	nil,                                  // 78: agentfleet.v1.WorkerSpan.IntAttributesEntry
+	(SessionKind)(0),                     // 79: agentfleet.v1.SessionKind
+	(TranscriptEntryType)(0),             // 80: agentfleet.v1.TranscriptEntryType
+	(*CardSubject)(nil),                  // 81: agentfleet.v1.CardSubject
+	(*CardOption)(nil),                   // 82: agentfleet.v1.CardOption
+	(*ReviewComment)(nil),                // 83: agentfleet.v1.ReviewComment
+	(*ReadTranscriptSinceRequest)(nil),   // 84: agentfleet.v1.ReadTranscriptSinceRequest
+	(*ListFilesRequest)(nil),             // 85: agentfleet.v1.ListFilesRequest
+	(*GetFileUploadUrlRequest)(nil),      // 86: agentfleet.v1.GetFileUploadUrlRequest
+	(*GetFileDownloadUrlRequest)(nil),    // 87: agentfleet.v1.GetFileDownloadUrlRequest
+	(*DeleteFileRequest)(nil),            // 88: agentfleet.v1.DeleteFileRequest
+	(*ReadTranscriptSinceResponse)(nil),  // 89: agentfleet.v1.ReadTranscriptSinceResponse
+	(*TranscriptEntry)(nil),              // 90: agentfleet.v1.TranscriptEntry
+	(*ListFilesResponse)(nil),            // 91: agentfleet.v1.ListFilesResponse
+	(*GetFileUploadUrlResponse)(nil),     // 92: agentfleet.v1.GetFileUploadUrlResponse
+	(*GetFileDownloadUrlResponse)(nil),   // 93: agentfleet.v1.GetFileDownloadUrlResponse
+	(*DeleteFileResponse)(nil),           // 94: agentfleet.v1.DeleteFileResponse
+	(*WaitForResultResponse)(nil),        // 95: agentfleet.v1.WaitForResultResponse
+	(*ListForgeItemsResponse)(nil),       // 96: agentfleet.v1.ListForgeItemsResponse
+	(*ReadForgeItemResponse)(nil),        // 97: agentfleet.v1.ReadForgeItemResponse
+	(*CommentForgeItemResponse)(nil),     // 98: agentfleet.v1.CommentForgeItemResponse
+	(*ReadForgeCIResponse)(nil),          // 99: agentfleet.v1.ReadForgeCIResponse
 }
 var file_agentfleet_v1_core_proto_depIdxs = []int32{
-	78, // 0: agentfleet.v1.PodEvent.kind:type_name -> agentfleet.v1.SessionKind
+	79, // 0: agentfleet.v1.PodEvent.kind:type_name -> agentfleet.v1.SessionKind
 	1,  // 1: agentfleet.v1.PodEvent.phase:type_name -> agentfleet.v1.PodPhase
-	79, // 2: agentfleet.v1.SendMessageRequest.type:type_name -> agentfleet.v1.TranscriptEntryType
+	80, // 2: agentfleet.v1.SendMessageRequest.type:type_name -> agentfleet.v1.TranscriptEntryType
 	16, // 3: agentfleet.v1.ListPeerSessionsResponse.sessions:type_name -> agentfleet.v1.SessionSummary
 	15, // 4: agentfleet.v1.GetSessionResponse.session:type_name -> agentfleet.v1.Session
 	25, // 5: agentfleet.v1.GetSessionResponse.agent_spec:type_name -> agentfleet.v1.AgentSpec
-	75, // 6: agentfleet.v1.GetSessionResponse.thread_session_ids:type_name -> agentfleet.v1.GetSessionResponse.ThreadSessionIdsEntry
-	80, // 7: agentfleet.v1.DraftCardRequest.subject:type_name -> agentfleet.v1.CardSubject
-	81, // 8: agentfleet.v1.DraftCardRequest.options:type_name -> agentfleet.v1.CardOption
-	82, // 9: agentfleet.v1.SubmitReviewRequest.comments:type_name -> agentfleet.v1.ReviewComment
-	49, // 10: agentfleet.v1.ListResponderCardsResponse.cards:type_name -> agentfleet.v1.ResponderCard
-	59, // 11: agentfleet.v1.SearchJournalResponse.entries:type_name -> agentfleet.v1.JournalEntry
+	76, // 6: agentfleet.v1.GetSessionResponse.thread_session_ids:type_name -> agentfleet.v1.GetSessionResponse.ThreadSessionIdsEntry
+	81, // 7: agentfleet.v1.DraftCardRequest.subject:type_name -> agentfleet.v1.CardSubject
+	82, // 8: agentfleet.v1.DraftCardRequest.options:type_name -> agentfleet.v1.CardOption
+	83, // 9: agentfleet.v1.SubmitReviewRequest.comments:type_name -> agentfleet.v1.ReviewComment
+	50, // 10: agentfleet.v1.ListResponderCardsResponse.cards:type_name -> agentfleet.v1.ResponderCard
+	60, // 11: agentfleet.v1.SearchJournalResponse.entries:type_name -> agentfleet.v1.JournalEntry
 	2,  // 12: agentfleet.v1.WorkerSpan.status:type_name -> agentfleet.v1.WorkerSpanStatus
-	76, // 13: agentfleet.v1.WorkerSpan.attributes:type_name -> agentfleet.v1.WorkerSpan.AttributesEntry
-	77, // 14: agentfleet.v1.WorkerSpan.int_attributes:type_name -> agentfleet.v1.WorkerSpan.IntAttributesEntry
-	67, // 15: agentfleet.v1.ExportSpansRequest.spans:type_name -> agentfleet.v1.WorkerSpan
-	71, // 16: agentfleet.v1.QueryLogsResponse.entries:type_name -> agentfleet.v1.LogEntry
+	77, // 13: agentfleet.v1.WorkerSpan.attributes:type_name -> agentfleet.v1.WorkerSpan.AttributesEntry
+	78, // 14: agentfleet.v1.WorkerSpan.int_attributes:type_name -> agentfleet.v1.WorkerSpan.IntAttributesEntry
+	68, // 15: agentfleet.v1.ExportSpansRequest.spans:type_name -> agentfleet.v1.WorkerSpan
+	72, // 16: agentfleet.v1.QueryLogsResponse.entries:type_name -> agentfleet.v1.LogEntry
 	3,  // 17: agentfleet.v1.CoreService.ReportPodEvents:input_type -> agentfleet.v1.PodEvent
 	5,  // 18: agentfleet.v1.CoreService.SendMessage:input_type -> agentfleet.v1.SendMessageRequest
-	83, // 19: agentfleet.v1.CoreService.WaitForMessages:input_type -> agentfleet.v1.ReadTranscriptSinceRequest
+	84, // 19: agentfleet.v1.CoreService.WaitForMessages:input_type -> agentfleet.v1.ReadTranscriptSinceRequest
 	7,  // 20: agentfleet.v1.CoreService.AskUserQuestion:input_type -> agentfleet.v1.AskUserQuestionRequest
 	9,  // 21: agentfleet.v1.CoreService.Expose:input_type -> agentfleet.v1.ExposeRequest
 	11, // 22: agentfleet.v1.CoreService.Unexpose:input_type -> agentfleet.v1.UnexposeRequest
@@ -5753,19 +5849,19 @@ var file_agentfleet_v1_core_proto_depIdxs = []int32{
 	23, // 24: agentfleet.v1.CoreService.GetSession:input_type -> agentfleet.v1.GetSessionRequest
 	28, // 25: agentfleet.v1.CoreService.SetPermissionMode:input_type -> agentfleet.v1.SetPermissionModeRequest
 	30, // 26: agentfleet.v1.CoreService.UpdateSessionMeta:input_type -> agentfleet.v1.UpdateSessionMetaRequest
-	53, // 27: agentfleet.v1.CoreService.AppendJournal:input_type -> agentfleet.v1.AppendJournalRequest
-	55, // 28: agentfleet.v1.CoreService.AuthorizeMemoryWrite:input_type -> agentfleet.v1.AuthorizeMemoryWriteRequest
-	57, // 29: agentfleet.v1.CoreService.AuthorizeKubeRead:input_type -> agentfleet.v1.AuthorizeKubeReadRequest
-	60, // 30: agentfleet.v1.CoreService.SearchJournal:input_type -> agentfleet.v1.SearchJournalRequest
-	62, // 31: agentfleet.v1.CoreService.SaveAgentSessionId:input_type -> agentfleet.v1.SaveAgentSessionIdRequest
-	64, // 32: agentfleet.v1.CoreService.PushToolTelemetry:input_type -> agentfleet.v1.PushToolTelemetryRequest
-	68, // 33: agentfleet.v1.CoreService.ExportSpans:input_type -> agentfleet.v1.ExportSpansRequest
-	66, // 34: agentfleet.v1.CoreService.StreamHumanMessages:input_type -> agentfleet.v1.StreamHumanMessagesRequest
-	84, // 35: agentfleet.v1.CoreService.ListFiles:input_type -> agentfleet.v1.ListFilesRequest
-	85, // 36: agentfleet.v1.CoreService.GetFileUploadUrl:input_type -> agentfleet.v1.GetFileUploadUrlRequest
-	86, // 37: agentfleet.v1.CoreService.GetFileDownloadUrl:input_type -> agentfleet.v1.GetFileDownloadUrlRequest
-	87, // 38: agentfleet.v1.CoreService.DeleteFile:input_type -> agentfleet.v1.DeleteFileRequest
-	73, // 39: agentfleet.v1.CoreService.ViewLogs:input_type -> agentfleet.v1.ViewLogsRequest
+	54, // 27: agentfleet.v1.CoreService.AppendJournal:input_type -> agentfleet.v1.AppendJournalRequest
+	56, // 28: agentfleet.v1.CoreService.AuthorizeMemoryWrite:input_type -> agentfleet.v1.AuthorizeMemoryWriteRequest
+	58, // 29: agentfleet.v1.CoreService.AuthorizeKubeRead:input_type -> agentfleet.v1.AuthorizeKubeReadRequest
+	61, // 30: agentfleet.v1.CoreService.SearchJournal:input_type -> agentfleet.v1.SearchJournalRequest
+	63, // 31: agentfleet.v1.CoreService.SaveAgentSessionId:input_type -> agentfleet.v1.SaveAgentSessionIdRequest
+	65, // 32: agentfleet.v1.CoreService.PushToolTelemetry:input_type -> agentfleet.v1.PushToolTelemetryRequest
+	69, // 33: agentfleet.v1.CoreService.ExportSpans:input_type -> agentfleet.v1.ExportSpansRequest
+	67, // 34: agentfleet.v1.CoreService.StreamHumanMessages:input_type -> agentfleet.v1.StreamHumanMessagesRequest
+	85, // 35: agentfleet.v1.CoreService.ListFiles:input_type -> agentfleet.v1.ListFilesRequest
+	86, // 36: agentfleet.v1.CoreService.GetFileUploadUrl:input_type -> agentfleet.v1.GetFileUploadUrlRequest
+	87, // 37: agentfleet.v1.CoreService.GetFileDownloadUrl:input_type -> agentfleet.v1.GetFileDownloadUrlRequest
+	88, // 38: agentfleet.v1.CoreService.DeleteFile:input_type -> agentfleet.v1.DeleteFileRequest
+	74, // 39: agentfleet.v1.CoreService.ViewLogs:input_type -> agentfleet.v1.ViewLogsRequest
 	17, // 40: agentfleet.v1.CoreService.ListPeerSessions:input_type -> agentfleet.v1.ListPeerSessionsRequest
 	19, // 41: agentfleet.v1.CoreService.PromptSession:input_type -> agentfleet.v1.PromptSessionRequest
 	21, // 42: agentfleet.v1.CoreService.WaitForSessionState:input_type -> agentfleet.v1.WaitForSessionStateRequest
@@ -5779,50 +5875,52 @@ var file_agentfleet_v1_core_proto_depIdxs = []int32{
 	43, // 50: agentfleet.v1.CoreService.ForgeList:input_type -> agentfleet.v1.ForgeListRequest
 	44, // 51: agentfleet.v1.CoreService.ForgeRead:input_type -> agentfleet.v1.ForgeReadRequest
 	45, // 52: agentfleet.v1.CoreService.ForgeComment:input_type -> agentfleet.v1.ForgeCommentRequest
-	46, // 53: agentfleet.v1.CoreService.ListResponderCards:input_type -> agentfleet.v1.ListResponderCardsRequest
-	47, // 54: agentfleet.v1.CoreService.QueryMetrics:input_type -> agentfleet.v1.CoreQueryMetricsRequest
-	50, // 55: agentfleet.v1.CoreService.Speak:input_type -> agentfleet.v1.SpeakRequest
-	4,  // 56: agentfleet.v1.CoreService.ReportPodEvents:output_type -> agentfleet.v1.ReportPodEventsResponse
-	6,  // 57: agentfleet.v1.CoreService.SendMessage:output_type -> agentfleet.v1.AppendResponse
-	88, // 58: agentfleet.v1.CoreService.WaitForMessages:output_type -> agentfleet.v1.ReadTranscriptSinceResponse
-	8,  // 59: agentfleet.v1.CoreService.AskUserQuestion:output_type -> agentfleet.v1.AskUserQuestionResponse
-	10, // 60: agentfleet.v1.CoreService.Expose:output_type -> agentfleet.v1.ExposeResponse
-	12, // 61: agentfleet.v1.CoreService.Unexpose:output_type -> agentfleet.v1.UnexposeResponse
-	14, // 62: agentfleet.v1.CoreService.RequestService:output_type -> agentfleet.v1.RequestServiceResponse
-	24, // 63: agentfleet.v1.CoreService.GetSession:output_type -> agentfleet.v1.GetSessionResponse
-	29, // 64: agentfleet.v1.CoreService.SetPermissionMode:output_type -> agentfleet.v1.SetPermissionModeResponse
-	31, // 65: agentfleet.v1.CoreService.UpdateSessionMeta:output_type -> agentfleet.v1.UpdateSessionMetaResponse
-	54, // 66: agentfleet.v1.CoreService.AppendJournal:output_type -> agentfleet.v1.AppendJournalResponse
-	56, // 67: agentfleet.v1.CoreService.AuthorizeMemoryWrite:output_type -> agentfleet.v1.AuthorizeMemoryWriteResponse
-	58, // 68: agentfleet.v1.CoreService.AuthorizeKubeRead:output_type -> agentfleet.v1.AuthorizeKubeReadResponse
-	61, // 69: agentfleet.v1.CoreService.SearchJournal:output_type -> agentfleet.v1.SearchJournalResponse
-	63, // 70: agentfleet.v1.CoreService.SaveAgentSessionId:output_type -> agentfleet.v1.SaveAgentSessionIdResponse
-	65, // 71: agentfleet.v1.CoreService.PushToolTelemetry:output_type -> agentfleet.v1.PushToolTelemetryResponse
-	69, // 72: agentfleet.v1.CoreService.ExportSpans:output_type -> agentfleet.v1.ExportSpansResponse
-	89, // 73: agentfleet.v1.CoreService.StreamHumanMessages:output_type -> agentfleet.v1.TranscriptEntry
-	90, // 74: agentfleet.v1.CoreService.ListFiles:output_type -> agentfleet.v1.ListFilesResponse
-	91, // 75: agentfleet.v1.CoreService.GetFileUploadUrl:output_type -> agentfleet.v1.GetFileUploadUrlResponse
-	92, // 76: agentfleet.v1.CoreService.GetFileDownloadUrl:output_type -> agentfleet.v1.GetFileDownloadUrlResponse
-	93, // 77: agentfleet.v1.CoreService.DeleteFile:output_type -> agentfleet.v1.DeleteFileResponse
-	74, // 78: agentfleet.v1.CoreService.ViewLogs:output_type -> agentfleet.v1.ViewLogsResponse
-	18, // 79: agentfleet.v1.CoreService.ListPeerSessions:output_type -> agentfleet.v1.ListPeerSessionsResponse
-	20, // 80: agentfleet.v1.CoreService.PromptSession:output_type -> agentfleet.v1.PromptSessionResponse
-	22, // 81: agentfleet.v1.CoreService.WaitForSessionState:output_type -> agentfleet.v1.WaitForSessionStateResponse
-	35, // 82: agentfleet.v1.CoreService.PublishEvent:output_type -> agentfleet.v1.PublishEventResponse
-	27, // 83: agentfleet.v1.CoreService.ConsumeGrant:output_type -> agentfleet.v1.ConsumeGrantResponse
-	34, // 84: agentfleet.v1.CoreService.DraftCard:output_type -> agentfleet.v1.DraftCardResponse
-	37, // 85: agentfleet.v1.CoreService.SubmitReview:output_type -> agentfleet.v1.SubmitReviewResponse
-	39, // 86: agentfleet.v1.CoreService.SpawnWorker:output_type -> agentfleet.v1.SpawnWorkerResponse
-	94, // 87: agentfleet.v1.CoreService.WaitForSpawn:output_type -> agentfleet.v1.WaitForResultResponse
-	42, // 88: agentfleet.v1.CoreService.OpenIssue:output_type -> agentfleet.v1.OpenIssueResponse
-	95, // 89: agentfleet.v1.CoreService.ForgeList:output_type -> agentfleet.v1.ListForgeItemsResponse
-	96, // 90: agentfleet.v1.CoreService.ForgeRead:output_type -> agentfleet.v1.ReadForgeItemResponse
-	97, // 91: agentfleet.v1.CoreService.ForgeComment:output_type -> agentfleet.v1.CommentForgeItemResponse
-	52, // 92: agentfleet.v1.CoreService.ListResponderCards:output_type -> agentfleet.v1.ListResponderCardsResponse
-	48, // 93: agentfleet.v1.CoreService.QueryMetrics:output_type -> agentfleet.v1.CoreQueryMetricsResponse
-	51, // 94: agentfleet.v1.CoreService.Speak:output_type -> agentfleet.v1.SpeakResponse
-	56, // [56:95] is the sub-list for method output_type
-	17, // [17:56] is the sub-list for method input_type
+	46, // 53: agentfleet.v1.CoreService.ForgeCI:input_type -> agentfleet.v1.ForgeCIRequest
+	47, // 54: agentfleet.v1.CoreService.ListResponderCards:input_type -> agentfleet.v1.ListResponderCardsRequest
+	48, // 55: agentfleet.v1.CoreService.QueryMetrics:input_type -> agentfleet.v1.CoreQueryMetricsRequest
+	51, // 56: agentfleet.v1.CoreService.Speak:input_type -> agentfleet.v1.SpeakRequest
+	4,  // 57: agentfleet.v1.CoreService.ReportPodEvents:output_type -> agentfleet.v1.ReportPodEventsResponse
+	6,  // 58: agentfleet.v1.CoreService.SendMessage:output_type -> agentfleet.v1.AppendResponse
+	89, // 59: agentfleet.v1.CoreService.WaitForMessages:output_type -> agentfleet.v1.ReadTranscriptSinceResponse
+	8,  // 60: agentfleet.v1.CoreService.AskUserQuestion:output_type -> agentfleet.v1.AskUserQuestionResponse
+	10, // 61: agentfleet.v1.CoreService.Expose:output_type -> agentfleet.v1.ExposeResponse
+	12, // 62: agentfleet.v1.CoreService.Unexpose:output_type -> agentfleet.v1.UnexposeResponse
+	14, // 63: agentfleet.v1.CoreService.RequestService:output_type -> agentfleet.v1.RequestServiceResponse
+	24, // 64: agentfleet.v1.CoreService.GetSession:output_type -> agentfleet.v1.GetSessionResponse
+	29, // 65: agentfleet.v1.CoreService.SetPermissionMode:output_type -> agentfleet.v1.SetPermissionModeResponse
+	31, // 66: agentfleet.v1.CoreService.UpdateSessionMeta:output_type -> agentfleet.v1.UpdateSessionMetaResponse
+	55, // 67: agentfleet.v1.CoreService.AppendJournal:output_type -> agentfleet.v1.AppendJournalResponse
+	57, // 68: agentfleet.v1.CoreService.AuthorizeMemoryWrite:output_type -> agentfleet.v1.AuthorizeMemoryWriteResponse
+	59, // 69: agentfleet.v1.CoreService.AuthorizeKubeRead:output_type -> agentfleet.v1.AuthorizeKubeReadResponse
+	62, // 70: agentfleet.v1.CoreService.SearchJournal:output_type -> agentfleet.v1.SearchJournalResponse
+	64, // 71: agentfleet.v1.CoreService.SaveAgentSessionId:output_type -> agentfleet.v1.SaveAgentSessionIdResponse
+	66, // 72: agentfleet.v1.CoreService.PushToolTelemetry:output_type -> agentfleet.v1.PushToolTelemetryResponse
+	70, // 73: agentfleet.v1.CoreService.ExportSpans:output_type -> agentfleet.v1.ExportSpansResponse
+	90, // 74: agentfleet.v1.CoreService.StreamHumanMessages:output_type -> agentfleet.v1.TranscriptEntry
+	91, // 75: agentfleet.v1.CoreService.ListFiles:output_type -> agentfleet.v1.ListFilesResponse
+	92, // 76: agentfleet.v1.CoreService.GetFileUploadUrl:output_type -> agentfleet.v1.GetFileUploadUrlResponse
+	93, // 77: agentfleet.v1.CoreService.GetFileDownloadUrl:output_type -> agentfleet.v1.GetFileDownloadUrlResponse
+	94, // 78: agentfleet.v1.CoreService.DeleteFile:output_type -> agentfleet.v1.DeleteFileResponse
+	75, // 79: agentfleet.v1.CoreService.ViewLogs:output_type -> agentfleet.v1.ViewLogsResponse
+	18, // 80: agentfleet.v1.CoreService.ListPeerSessions:output_type -> agentfleet.v1.ListPeerSessionsResponse
+	20, // 81: agentfleet.v1.CoreService.PromptSession:output_type -> agentfleet.v1.PromptSessionResponse
+	22, // 82: agentfleet.v1.CoreService.WaitForSessionState:output_type -> agentfleet.v1.WaitForSessionStateResponse
+	35, // 83: agentfleet.v1.CoreService.PublishEvent:output_type -> agentfleet.v1.PublishEventResponse
+	27, // 84: agentfleet.v1.CoreService.ConsumeGrant:output_type -> agentfleet.v1.ConsumeGrantResponse
+	34, // 85: agentfleet.v1.CoreService.DraftCard:output_type -> agentfleet.v1.DraftCardResponse
+	37, // 86: agentfleet.v1.CoreService.SubmitReview:output_type -> agentfleet.v1.SubmitReviewResponse
+	39, // 87: agentfleet.v1.CoreService.SpawnWorker:output_type -> agentfleet.v1.SpawnWorkerResponse
+	95, // 88: agentfleet.v1.CoreService.WaitForSpawn:output_type -> agentfleet.v1.WaitForResultResponse
+	42, // 89: agentfleet.v1.CoreService.OpenIssue:output_type -> agentfleet.v1.OpenIssueResponse
+	96, // 90: agentfleet.v1.CoreService.ForgeList:output_type -> agentfleet.v1.ListForgeItemsResponse
+	97, // 91: agentfleet.v1.CoreService.ForgeRead:output_type -> agentfleet.v1.ReadForgeItemResponse
+	98, // 92: agentfleet.v1.CoreService.ForgeComment:output_type -> agentfleet.v1.CommentForgeItemResponse
+	99, // 93: agentfleet.v1.CoreService.ForgeCI:output_type -> agentfleet.v1.ReadForgeCIResponse
+	53, // 94: agentfleet.v1.CoreService.ListResponderCards:output_type -> agentfleet.v1.ListResponderCardsResponse
+	49, // 95: agentfleet.v1.CoreService.QueryMetrics:output_type -> agentfleet.v1.CoreQueryMetricsResponse
+	52, // 96: agentfleet.v1.CoreService.Speak:output_type -> agentfleet.v1.SpeakResponse
+	57, // [57:97] is the sub-list for method output_type
+	17, // [17:57] is the sub-list for method input_type
 	17, // [17:17] is the sub-list for extension type_name
 	17, // [17:17] is the sub-list for extension extendee
 	0,  // [0:17] is the sub-list for field type_name
@@ -5846,7 +5944,7 @@ func file_agentfleet_v1_core_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_agentfleet_v1_core_proto_rawDesc), len(file_agentfleet_v1_core_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   75,
+			NumMessages:   76,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

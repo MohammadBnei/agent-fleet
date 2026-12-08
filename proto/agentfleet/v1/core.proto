@@ -584,6 +584,16 @@ message ForgeCommentRequest {
   string idempotency_key = 5;
 }
 
+message ForgeCIRequest {
+  string session_id = 1;
+  string repo = 2;
+  // runs, jobs, log or statuses.
+  string kind = 3;
+  int64 run_id = 4;
+  int64 job_id = 5;
+  string ref = 6;
+}
+
 // ListResponderCardsRequest reads the owner's alert cards and the remediations the first responders filed
 // (docs/adr/0084 §5). Never pushed: the character calls it.
 message ListResponderCardsRequest {
@@ -1018,6 +1028,10 @@ service CoreService {
   // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
   // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
   rpc ForgeComment(ForgeCommentRequest) returns (CommentForgeItemResponse);
+  // forge_ci: runs, jobs, a job's log and commit statuses, the URL built by the provisioner, a person's text withheld.
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  rpc ForgeCI(ForgeCIRequest) returns (ReadForgeCIResponse);
   // The first responders' cards and remediations, typed fields only.
   rpc ListResponderCards(ListResponderCardsRequest) returns (ListResponderCardsResponse);
   // Read-only PromQL over core's promclient: a named exception to "no passthrough RPC" because the egress lock

@@ -37,6 +37,7 @@ const (
 	ProvisionerService_ListForgeItems_FullMethodName      = "/agentfleet.v1.ProvisionerService/ListForgeItems"
 	ProvisionerService_ReadForgeItem_FullMethodName       = "/agentfleet.v1.ProvisionerService/ReadForgeItem"
 	ProvisionerService_CommentForgeItem_FullMethodName    = "/agentfleet.v1.ProvisionerService/CommentForgeItem"
+	ProvisionerService_ReadForgeCI_FullMethodName         = "/agentfleet.v1.ProvisionerService/ReadForgeCI"
 )
 
 // ProvisionerServiceClient is the client API for ProvisionerService service.
@@ -96,6 +97,10 @@ type ProvisionerServiceClient interface {
 	ReadForgeItem(ctx context.Context, in *ReadForgeItemRequest, opts ...grpc.CallOption) (*ReadForgeItemResponse, error)
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	CommentForgeItem(ctx context.Context, in *CommentForgeItemRequest, opts ...grpc.CallOption) (*CommentForgeItemResponse, error)
+	// CI facts (runs, jobs, a job's log, commit statuses) built from validated names and integers, with every field
+	// a person wrote withheld unless that person is trusted.
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	ReadForgeCI(ctx context.Context, in *ReadForgeCIRequest, opts ...grpc.CallOption) (*ReadForgeCIResponse, error)
 }
 
 type provisionerServiceClient struct {
@@ -286,6 +291,16 @@ func (c *provisionerServiceClient) CommentForgeItem(ctx context.Context, in *Com
 	return out, nil
 }
 
+func (c *provisionerServiceClient) ReadForgeCI(ctx context.Context, in *ReadForgeCIRequest, opts ...grpc.CallOption) (*ReadForgeCIResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReadForgeCIResponse)
+	err := c.cc.Invoke(ctx, ProvisionerService_ReadForgeCI_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ProvisionerServiceServer is the server API for ProvisionerService service.
 // All implementations must embed UnimplementedProvisionerServiceServer
 // for forward compatibility.
@@ -343,6 +358,10 @@ type ProvisionerServiceServer interface {
 	ReadForgeItem(context.Context, *ReadForgeItemRequest) (*ReadForgeItemResponse, error)
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	CommentForgeItem(context.Context, *CommentForgeItemRequest) (*CommentForgeItemResponse, error)
+	// CI facts (runs, jobs, a job's log, commit statuses) built from validated names and integers, with every field
+	// a person wrote withheld unless that person is trusted.
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	ReadForgeCI(context.Context, *ReadForgeCIRequest) (*ReadForgeCIResponse, error)
 	mustEmbedUnimplementedProvisionerServiceServer()
 }
 
@@ -406,6 +425,9 @@ func (UnimplementedProvisionerServiceServer) ReadForgeItem(context.Context, *Rea
 }
 func (UnimplementedProvisionerServiceServer) CommentForgeItem(context.Context, *CommentForgeItemRequest) (*CommentForgeItemResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CommentForgeItem not implemented")
+}
+func (UnimplementedProvisionerServiceServer) ReadForgeCI(context.Context, *ReadForgeCIRequest) (*ReadForgeCIResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReadForgeCI not implemented")
 }
 func (UnimplementedProvisionerServiceServer) mustEmbedUnimplementedProvisionerServiceServer() {}
 func (UnimplementedProvisionerServiceServer) testEmbeddedByValue()                            {}
@@ -752,6 +774,24 @@ func _ProvisionerService_CommentForgeItem_Handler(srv interface{}, ctx context.C
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ProvisionerService_ReadForgeCI_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReadForgeCIRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ProvisionerServiceServer).ReadForgeCI(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ProvisionerService_ReadForgeCI_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ProvisionerServiceServer).ReadForgeCI(ctx, req.(*ReadForgeCIRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ProvisionerService_ServiceDesc is the grpc.ServiceDesc for ProvisionerService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -830,6 +870,10 @@ var ProvisionerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CommentForgeItem",
 			Handler:    _ProvisionerService_CommentForgeItem_Handler,
+		},
+		{
+			MethodName: "ReadForgeCI",
+			Handler:    _ProvisionerService_ReadForgeCI_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

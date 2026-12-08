@@ -442,6 +442,10 @@ service ProvisionerService {
   rpc ReadForgeItem(ReadForgeItemRequest) returns (ReadForgeItemResponse);
   // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
   rpc CommentForgeItem(CommentForgeItemRequest) returns (CommentForgeItemResponse);
+  // CI facts (runs, jobs, a job's log, commit statuses) built from validated names and integers, with every field
+  // a person wrote withheld unless that person is trusted.
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  rpc ReadForgeCI(ReadForgeCIRequest) returns (ReadForgeCIResponse);
 }
 
 // One inline review comment, on the PR head's version of the file.
@@ -545,6 +549,50 @@ message CommentForgeItemRequest {
 
 message CommentForgeItemResponse {
   string url = 1;
+}
+
+message ReadForgeCIRequest {
+  string repo = 1;
+  // runs, jobs, log or statuses.
+  string kind = 2;
+  // jobs needs run_id, log needs job_id, statuses needs ref (a sha or a slashless branch).
+  int64 run_id = 3;
+  int64 job_id = 4;
+  string ref = 5;
+}
+
+message ForgeCIRun {
+  int64 id = 1;
+  string status = 2;
+  string conclusion = 3;
+  string workflow = 4;
+  string event = 5;
+  string head_sha = 6;
+  string created = 7;
+  string trigger_user = 8;
+  string title = 9;
+}
+
+message ForgeCIJob {
+  int64 id = 1;
+  string name = 2;
+  string status = 3;
+  string conclusion = 4;
+}
+
+message ForgeCIStatus {
+  string context = 1;
+  string state = 2;
+  string target_host = 3;
+  string description = 4;
+  string creator = 5;
+}
+
+message ReadForgeCIResponse {
+  repeated ForgeCIRun runs = 1;
+  repeated ForgeCIJob jobs = 2;
+  string log = 3;
+  repeated ForgeCIStatus statuses = 4;
 }
 
 message SweepSessionRequest {

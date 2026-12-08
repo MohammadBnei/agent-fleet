@@ -128,6 +128,8 @@ const (
 	// CoreServiceForgeCommentProcedure is the fully-qualified name of the CoreService's ForgeComment
 	// RPC.
 	CoreServiceForgeCommentProcedure = "/agentfleet.v1.CoreService/ForgeComment"
+	// CoreServiceForgeCIProcedure is the fully-qualified name of the CoreService's ForgeCI RPC.
+	CoreServiceForgeCIProcedure = "/agentfleet.v1.CoreService/ForgeCI"
 	// CoreServiceListResponderCardsProcedure is the fully-qualified name of the CoreService's
 	// ListResponderCards RPC.
 	CoreServiceListResponderCardsProcedure = "/agentfleet.v1.CoreService/ListResponderCards"
@@ -252,6 +254,10 @@ type CoreServiceClient interface {
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	ForgeComment(context.Context, *connect.Request[v1.ForgeCommentRequest]) (*connect.Response[v1.CommentForgeItemResponse], error)
+	// forge_ci: runs, jobs, a job's log and commit statuses, the URL built by the provisioner, a person's text withheld.
+	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	ForgeCI(context.Context, *connect.Request[v1.ForgeCIRequest]) (*connect.Response[v1.ReadForgeCIResponse], error)
 	// The first responders' cards and remediations, typed fields only.
 	ListResponderCards(context.Context, *connect.Request[v1.ListResponderCardsRequest]) (*connect.Response[v1.ListResponderCardsResponse], error)
 	// Read-only PromQL over core's promclient: a named exception to "no passthrough RPC" because the egress lock
@@ -492,6 +498,12 @@ func NewCoreServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(coreServiceMethods.ByName("ForgeComment")),
 			connect.WithClientOptions(opts...),
 		),
+		forgeCI: connect.NewClient[v1.ForgeCIRequest, v1.ReadForgeCIResponse](
+			httpClient,
+			baseURL+CoreServiceForgeCIProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("ForgeCI")),
+			connect.WithClientOptions(opts...),
+		),
 		listResponderCards: connect.NewClient[v1.ListResponderCardsRequest, v1.ListResponderCardsResponse](
 			httpClient,
 			baseURL+CoreServiceListResponderCardsProcedure,
@@ -551,6 +563,7 @@ type coreServiceClient struct {
 	forgeList            *connect.Client[v1.ForgeListRequest, v1.ListForgeItemsResponse]
 	forgeRead            *connect.Client[v1.ForgeReadRequest, v1.ReadForgeItemResponse]
 	forgeComment         *connect.Client[v1.ForgeCommentRequest, v1.CommentForgeItemResponse]
+	forgeCI              *connect.Client[v1.ForgeCIRequest, v1.ReadForgeCIResponse]
 	listResponderCards   *connect.Client[v1.ListResponderCardsRequest, v1.ListResponderCardsResponse]
 	queryMetrics         *connect.Client[v1.CoreQueryMetricsRequest, v1.CoreQueryMetricsResponse]
 	speak                *connect.Client[v1.SpeakRequest, v1.SpeakResponse]
@@ -736,6 +749,11 @@ func (c *coreServiceClient) ForgeComment(ctx context.Context, req *connect.Reque
 	return c.forgeComment.CallUnary(ctx, req)
 }
 
+// ForgeCI calls agentfleet.v1.CoreService.ForgeCI.
+func (c *coreServiceClient) ForgeCI(ctx context.Context, req *connect.Request[v1.ForgeCIRequest]) (*connect.Response[v1.ReadForgeCIResponse], error) {
+	return c.forgeCI.CallUnary(ctx, req)
+}
+
 // ListResponderCards calls agentfleet.v1.CoreService.ListResponderCards.
 func (c *coreServiceClient) ListResponderCards(ctx context.Context, req *connect.Request[v1.ListResponderCardsRequest]) (*connect.Response[v1.ListResponderCardsResponse], error) {
 	return c.listResponderCards.CallUnary(ctx, req)
@@ -865,6 +883,10 @@ type CoreServiceHandler interface {
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	ForgeComment(context.Context, *connect.Request[v1.ForgeCommentRequest]) (*connect.Response[v1.CommentForgeItemResponse], error)
+	// forge_ci: runs, jobs, a job's log and commit statuses, the URL built by the provisioner, a person's text withheld.
+	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	ForgeCI(context.Context, *connect.Request[v1.ForgeCIRequest]) (*connect.Response[v1.ReadForgeCIResponse], error)
 	// The first responders' cards and remediations, typed fields only.
 	ListResponderCards(context.Context, *connect.Request[v1.ListResponderCardsRequest]) (*connect.Response[v1.ListResponderCardsResponse], error)
 	// Read-only PromQL over core's promclient: a named exception to "no passthrough RPC" because the egress lock
@@ -1101,6 +1123,12 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(coreServiceMethods.ByName("ForgeComment")),
 		connect.WithHandlerOptions(opts...),
 	)
+	coreServiceForgeCIHandler := connect.NewUnaryHandler(
+		CoreServiceForgeCIProcedure,
+		svc.ForgeCI,
+		connect.WithSchema(coreServiceMethods.ByName("ForgeCI")),
+		connect.WithHandlerOptions(opts...),
+	)
 	coreServiceListResponderCardsHandler := connect.NewUnaryHandler(
 		CoreServiceListResponderCardsProcedure,
 		svc.ListResponderCards,
@@ -1193,6 +1221,8 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 			coreServiceForgeReadHandler.ServeHTTP(w, r)
 		case CoreServiceForgeCommentProcedure:
 			coreServiceForgeCommentHandler.ServeHTTP(w, r)
+		case CoreServiceForgeCIProcedure:
+			coreServiceForgeCIHandler.ServeHTTP(w, r)
 		case CoreServiceListResponderCardsProcedure:
 			coreServiceListResponderCardsHandler.ServeHTTP(w, r)
 		case CoreServiceQueryMetricsProcedure:
@@ -1350,6 +1380,10 @@ func (UnimplementedCoreServiceHandler) ForgeRead(context.Context, *connect.Reque
 
 func (UnimplementedCoreServiceHandler) ForgeComment(context.Context, *connect.Request[v1.ForgeCommentRequest]) (*connect.Response[v1.CommentForgeItemResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.CoreService.ForgeComment is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) ForgeCI(context.Context, *connect.Request[v1.ForgeCIRequest]) (*connect.Response[v1.ReadForgeCIResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.CoreService.ForgeCI is not implemented"))
 }
 
 func (UnimplementedCoreServiceHandler) ListResponderCards(context.Context, *connect.Request[v1.ListResponderCardsRequest]) (*connect.Response[v1.ListResponderCardsResponse], error) {
