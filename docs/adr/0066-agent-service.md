@@ -478,3 +478,11 @@ An ESLint import rule keeps embed code off `DashboardService`.
 5. SDK helpers. The QA gate is the plan's P4 row: six sequential invokes,
    then a seventh, with no wedge; a bad image shows `IMAGE_PULL`;
    `/dashboard-e2e` stays green.
+
+## Amendment 2026-12-08: the `mac` client
+
+The owner's Mac Claude Code session is a client (`definitions/clients/mac.yaml`, token `FLEET_CLIENT_TOKEN_MAC`) that
+drives `worker-ukubi-game` as a cheaper stand-in for a local subagent. `answers: none`, so a worker's gates go to the
+owner, never to the Mac agent. It converses through `Open` (thread key = conversation, each `Open` a message, the
+worker resumes), which needs the definition to allow `resident`; the foreman's `Invoke` keeps `single-shot`, so the
+worker allows both. `actors.allow` is the owner's login, checked by `Open` for a waking message.
