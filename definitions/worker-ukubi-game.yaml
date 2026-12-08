@@ -31,7 +31,7 @@ spec:
   workspace: { kind: repo, repo: ukubi-game }
   model: { default: deepseek-v4-1-flash, allow: [deepseek-v4-1-flash] }
   git: { mode: push, branch: "fleet/*", identity: { name: fleet-worker-ukubi-game, email: fleet-worker-ukubi-game@bnei.dev } }
-  lifecycle: { allow: [single-shot] }
+  lifecycle: { allow: [single-shot, resident] }
   tools:
     allow: [Read, Edit, Write, Glob, Grep, TodoWrite, "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)",
             "Bash(git checkout -b:*)", "Bash(git add:*)", "Bash(git commit:*)", "Bash(git push:*)", "Bash(tea:*)"]
