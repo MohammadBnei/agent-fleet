@@ -1,0 +1,19 @@
+# The owner's Mac Claude Code session as a client of core's :9091 (docs/adr/0066 §3). It drives Venice workers
+# directly, as a cheaper stand-in for a local subagent (owner decision 2026-12-08). Its bearer is
+# FLEET_CLIENT_TOKEN_MAC in Infisical agent-fleet-nygh /core; the Mac holds the same value locally. Unset or shorter
+# than 32 bytes, the client is disabled.
+#
+# answers: none: core refuses gate answers from this client, so a worker's gates reach the owner, never the Mac agent.
+# actors.allow is checked by Open (a waking message names the actor it acts for).
+# definitions lists worker definitions only, and each lists `mac` in its invokers.
+apiVersion: fleet.bnei.dev/v1alpha1
+kind: AgentClient
+metadata: { name: mac }
+spec:
+  tokenRef: FLEET_CLIENT_TOKEN_MAC
+  answers: none
+  actors: { allow: [MohammadBnei] }
+  # A parked run waits on the owner's card; keep the cap small.
+  maxParked: 3
+  definitions:
+    - worker-ukubi-game

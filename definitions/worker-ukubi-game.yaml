@@ -20,7 +20,7 @@ metadata: { name: worker-ukubi-game }
 spec:
   extends: workspace-base
   audience: { group: platform-admins }
-  invokers: [foreman]
+  invokers: [foreman, mac]
   credentials:
     vault: worker-ukubi-game
     egress: [proxy.golang.org, sum.golang.org] # go test fetches modules; no credential (ADR-0065 amendment 2026-12-08)
