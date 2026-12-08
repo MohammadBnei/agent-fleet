@@ -351,3 +351,11 @@ func TestSecondRunIsBusyNotParallel(t *testing.T) {
 		t.Fatalf("slot not released: %q", out)
 	}
 }
+
+// help() lists what the run can call; dir() needs an argument in Starlark.
+func TestHelpListsCallables(t *testing.T) {
+	out, isErr := runS(t, "print(help())\n")
+	if isErr || !strings.Contains(out, "json_encode") {
+		t.Fatalf("help: %q", out)
+	}
+}

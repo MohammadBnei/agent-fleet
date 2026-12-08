@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -93,6 +94,20 @@ func (c *child) run(init msg) msg {
 	for k, v := range guardBuiltins() {
 		env[k] = v
 	}
+	// help() lists what this run can call (Starlark's dir() needs an argument).
+	names := []string{"json_encode"}
+	names = append(names, init.Funcs...)
+	if init.LLM {
+		names = append(names, "llm_query")
+	}
+	sort.Strings(names)
+	env["help"] = starlark.NewBuiltin("help", func(_ *starlark.Thread, _ *starlark.Builtin, _ starlark.Tuple, _ []starlark.Tuple) (starlark.Value, error) {
+		vals := make([]starlark.Value, len(names))
+		for i, n := range names {
+			vals[i] = starlark.String(n)
+		}
+		return starlark.NewList(vals), nil
+	})
 
 	opts := &syntax.FileOptions{While: true, TopLevelControl: true, Set: true, GlobalReassign: true, Recursion: true}
 	var globals starlark.StringDict

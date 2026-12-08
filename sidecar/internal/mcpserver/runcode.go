@@ -31,7 +31,7 @@ type options struct{ llm *coderun.LLM }
 func WithLLM(l *coderun.LLM) Option { return func(o *options) { o.llm = l } }
 
 const runCodeDoc = `Run a Starlark (Python-like) script that calls this session's read tools and returns only what it prints, plus a top-level variable named result (JSON). Use it to read, filter and summarise several things in ONE call; print summaries, not raw data.
-Tool results arrive as dicts/lists when the tool returns JSON, else as a string. Integers beyond 64 bits are kept exact in the script but come out as strings in result and json_encode. Arguments are keyword-only, with the tool's own argument names. No imports, files or network. Limits per run: 60 s, 50 tool calls, 8 KB printed output.
+Tool results arrive as dicts/lists when the tool returns JSON, else as a string. Integers beyond 64 bits are kept exact in the script but come out as strings in result and json_encode. Arguments are keyword-only, with the tool's own argument names. help() returns the names this run can call. No shell, imports, files or network: git and repo work stay in Bash outside the script. Limits per run: 60 s, 50 tool calls, 8 KB printed output.
 Functions available to this session:`
 
 const llmDoc = "\n- llm_query(prompt, data=None, max_tokens=800) -> str: a cheap model reads prompt plus data (any value) and answers; at most 10 calls and 20k output tokens a run. Use it to summarise or classify large data without printing it.\n- json_encode(value) -> str"
