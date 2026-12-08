@@ -25,9 +25,13 @@ from AgentService:
 |---|---|---|---|---|
 | 1: single lookups (6 tasks) | 6/6 / 6/6 | 18 / 19 | 146k / 136k | $0.64 / $0.61 |
 | 2: chained flows (5 tasks) | 5/5 / 5/5 | 48 / 24 | 331k / 133k | $1.46 / $0.64 |
+| 3: full flows, built-ins + fleet reads (6 tasks × 4 runs, per-task mean) | 24/24 / 24/24 | 5.2 / 4.2 | 13.2k / 3.6k | $0.070 / $0.031 |
 
 Single lookups tie. Chained flows (list, read each, aggregate) halve the turns and cut cost by 56%, at equal
 correctness.
+Eval 3 (2026-12-08, after the decision in the Log) adds Bash/Read/Grep/Glob as script builtins against plain Claude
+Code on a clone of this repo. Repo- or shell-only tasks tie (one shell pipeline already chains). The task chaining
+every thread's transcript with each definition's file costs 4.5x less with 7x less context; overall cost is 56% lower.
 
 ## Decision
 
@@ -170,3 +174,5 @@ correctness.
 - 2026-12-07: v1 scope as above, from evals 1 and 2.
 - 2026-12-08: owner decision, ahead of an eval: every granted sidecar tool (10 effects a run) and the built-ins through
   the worker's gate (§2, §2b).
+- 2026-12-08: eval 3 (`eval3.py`, `eval3-results.json` in the spike directory) confirms the widened scope on full
+  flows: equal correctness, 56% lower cost; the gain sits in chained reads, not in single shell pipelines.
