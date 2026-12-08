@@ -74,10 +74,12 @@ type Loop struct {
 	alert        func(ctx context.Context, sessionID, summary string)
 	alerted      map[string]map[string]bool // session -> alert kind
 	refused      map[string]bool            // sessions whose pin is revoked or widened: not re-warmed
-	// release is core's own release (SetAutoRoll); rolled is the release each character was last rolled for, so a
-	// release rolls a character once even if the new pod still reports an older one.
+	// release is core's own release (SetAutoRoll); rolled is, per character, the rolls made for that release, so a
+	// provisioner that still builds older pods is not chased in a loop (rollGuard).
 	release string
-	rolled  map[string]string
+	rolled  map[string]rollRecord
+	// afterIdle runs between the idle check and the drain; a test lands a message there.
+	afterIdle func()
 }
 
 // defaultAnswerTimeout is limits.answerTimeout unset (docs/adr/0070 §6).
@@ -114,7 +116,7 @@ func NewLoop(store *Store, p Provisioner, stopGrace, startupStall, idleTimeout, 
 		jobMissingSince: map[string]time.Time{},
 		alerted:         map[string]map[string]bool{},
 		refused:         map[string]bool{},
-		rolled:          map[string]string{},
+		rolled:          map[string]rollRecord{},
 	}
 }
 

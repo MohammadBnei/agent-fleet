@@ -629,9 +629,10 @@ only the release did not.
 - **Roll:** the sweep that re-pins (`repinStanding`, run from `Loop.tick`) takes the replacement path it already
   has for a pod near its token cap (§9): drain, delete the Job, re-pin at the same sha, re-warm on the same tick.
   Threads, SDK session ids and cursors are kept, as with the console's Stop then Start. No new provisioner path.
-- **Once:** core remembers, in memory, the release each character was last rolled for, so a release rolls a
-  character once even when the provisioner still builds pods of an older release (it deploys on its own pin). A core
-  restart forgets it, and a restart is a release.
+- **Bounded:** core remembers, in memory, per character the rolls made for this release: at most three, ten minutes
+  apart (`MaxRolls`, `RollSpacing`). The provisioner deploys on its own pin, so a core ahead of it still gets pods of
+  the older release and may roll a character on them, and a core running behind the provisioner rolls newer pods
+  during a rollout; the guard bounds both. It resets on a core restart, which is a release.
 - **Off:** `FLEET_AUTO_ROLL_CHARACTERS=off` (default on). Also off when core has no `FLEET_VERSION`.
 - Each roll is logged (`rolled an idle character onto the new release`, from release, to release). No transcript
   entry: Stop and Start's entries are the owner's own abort and close, and a roll is neither.

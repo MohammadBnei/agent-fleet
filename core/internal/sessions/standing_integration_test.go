@@ -577,18 +577,51 @@ func TestAutoRoll(t *testing.T) {
 	}
 	rolled := func(f *pinFixture) bool { return slices.Equal(f.fake.tornWorkers, []string{f.id}) }
 
-	t.Run("stale and idle rolls once", func(t *testing.T) {
+	t.Run("stale and idle rolls, spaced and at most three times", func(t *testing.T) {
 		f := setup(t, "v1")
 		f.loop.keepStanding(ctx)
 		if !rolled(f) || !slices.Equal(f.warm, []string{f.id}) || f.pin(t) != "sha-a" {
 			t.Fatalf("torn %v warm %v pin %s", f.fake.tornWorkers, f.warm, f.pin(t))
 		}
-		// The provisioner still builds v1 pods: the next ticks must not roll again.
+		// The provisioner still builds v1 pods: nothing rolls inside the spacing window.
 		f.live(t)
 		f.loop.keepStanding(ctx)
 		f.loop.keepStanding(ctx)
 		if len(f.fake.tornWorkers) != 1 {
-			t.Fatalf("rolled more than once: %v", f.fake.tornWorkers)
+			t.Fatalf("rolled inside the window: %v", f.fake.tornWorkers)
+		}
+		age := func() {
+			g := f.loop.rolled[f.id]
+			g.at = time.Now().Add(-RollSpacing - time.Minute)
+			f.loop.rolled[f.id] = g
+		}
+		for want := 2; want <= MaxRolls; want++ {
+			age()
+			f.live(t)
+			f.loop.keepStanding(ctx)
+			if len(f.fake.tornWorkers) != want {
+				t.Fatalf("roll %d after the window: torn %d", want, len(f.fake.tornWorkers))
+			}
+		}
+		age()
+		f.live(t)
+		f.loop.keepStanding(ctx)
+		if len(f.fake.tornWorkers) != MaxRolls {
+			t.Fatalf("rolled past the %dth attempt: %d", MaxRolls, len(f.fake.tornWorkers))
+		}
+	})
+	t.Run("a message landing after the idle check is not rolled", func(t *testing.T) {
+		f := setup(t, "v1")
+		f.loop.afterIdle = func() { put(t, f.pool, f.id, 1, "main2", "human", "discussion", "late") }
+		f.loop.keepStanding(ctx)
+		if len(f.fake.tornWorkers) != 0 || f.pin(t) != "sha-a" {
+			t.Fatalf("rolled over a late message: torn %v", f.fake.tornWorkers)
+		}
+		// The next tick's idle check fails, and the existing revert branch ends the drain.
+		f.loop.afterIdle = nil
+		f.loop.keepStanding(ctx)
+		if d, _ := f.store.Draining(ctx, f.id); d || len(f.fake.tornWorkers) != 0 {
+			t.Fatalf("draining %v torn %v; want the drain ended and no teardown", d, f.fake.tornWorkers)
 		}
 	})
 	t.Run("current is not rolled", func(t *testing.T) {
@@ -643,4 +676,20 @@ func TestAutoRoll(t *testing.T) {
 			t.Fatal("rolled with auto-roll off")
 		}
 	})
+}
+
+// A stale pod whose definition sha also moved is re-pinned by the existing drain, not rolled: no roll is recorded.
+func TestAutoRoll_ARepinWins(t *testing.T) {
+	ctx := context.Background()
+	f := newPinFixture(t, effTools, effSame)
+	f.live(t)
+	f.release(t, "v1")
+	f.loop.SetAutoRoll("v2")
+	f.loop.keepStanding(ctx)
+	if !slices.Equal(f.fake.tornWorkers, []string{f.id}) || f.pin(t) != "sha-b" {
+		t.Fatalf("torn %v pin %s", f.fake.tornWorkers, f.pin(t))
+	}
+	if len(f.loop.rolled) != 0 {
+		t.Fatalf("a re-pin was counted as a roll: %v", f.loop.rolled)
+	}
 }
