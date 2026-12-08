@@ -161,12 +161,6 @@ func TestLoad_ChildRules(t *testing.T) {
 		{"github app key", map[string]string{"credentials": "{ vault: valid-child, services: [{ host: api.anthropic.com, secret: GITHUB_APP_PRIVATE_KEY }] }"}, "provisioner's own"},
 		{"github in pr mode", map[string]string{"credentials": `{ vault: valid-child, services: [{ host: forge, paths: ["/o/r/*"], secret: A }, { host: api.anthropic.com, secret: B }] }`}, "git.mode push"},
 		{"api.github in pr mode", map[string]string{"credentials": `{ vault: valid-child, services: [{ host: forge-api, paths: ["/repos/o/r/*"], secret: A }, { host: api.anthropic.com, secret: B }] }`}, "git.mode push"},
-		// docs/adr/0065 amendment 2026-12-08: a pr-mode pod may hold the read-only forge token, never a write one.
-		{"readOnly github in pr mode ok", map[string]string{"credentials": `{ vault: valid-child, readOnly: true, services: [{ host: forge, paths: ["/o/r/*"], secret: GH_VALID_CHILD }, { host: api.anthropic.com, secret: B }] }`}, ""},
-		{"readOnly owner-wide read in pr mode ok", map[string]string{"credentials": `{ vault: valid-child, readOnly: true, services: [{ host: forge, paths: ["/o/r/*", "/o/*"], secret: GH_VALID_CHILD }, { host: forge-api, paths: ["/repos/o/r/*", "/repos/o/*"], secret: GH_VALID_CHILD }, { host: api.anthropic.com, secret: B }] }`}, ""},
-		{"owner-wide path without readOnly", map[string]string{"git": push, "credentials": `{ vault: valid-child, services: [{ host: forge, paths: ["/o/r/*", "/o/*"], secret: GH_VALID_CHILD }, { host: api.anthropic.com, secret: B }] }`}, "credentials.services[forge].paths"},
-		{"readOnly with push", map[string]string{"git": push, "credentials": `{ vault: valid-child, readOnly: true, services: [{ host: forge, paths: ["/o/r/*"], secret: GH_VALID_CHILD }, { host: api.anthropic.com, secret: B }] }`}, "cannot be set with git.mode push"},
-		{"readOnly owner-wide only", map[string]string{"credentials": `{ vault: valid-child, readOnly: true, services: [{ host: forge-api, paths: ["/repos/o/*"], secret: GH_VALID_CHILD }, { host: api.anthropic.com, secret: B }] }`}, "exact <owner>/<repo> path"},
 		{"push without github", map[string]string{"git": push}, "git.mode push needs a forge"},
 		// A read-only reviewer: GitHub credentials, but the vault mints read scopes.
 		{"github in none mode", map[string]string{"git": none, "credentials": `{ vault: valid-child, services: [{ host: forge, paths: ["/o/r/*"], secret: GH_VALID_CHILD }, { host: api.anthropic.com, secret: B }] }`}, ""},
@@ -460,19 +454,6 @@ func TestValidate_RejectsBypassOnAStoredSpec(t *testing.T) {
 	}
 }
 
-func TestValidServicePathWide(t *testing.T) {
-	for host, p := range map[string]string{ForgeGit: "/o/*", ForgeAPI: "/repos/o/*"} {
-		if validServicePath(host, p, false) || !validServicePath(host, p, true) {
-			t.Errorf("%s %s: want wide only", host, p)
-		}
-	}
-	for _, p := range []string{"/*", "/../*", "/o/r/x/*", "/o"} {
-		if validServicePath(ForgeGit, p, true) {
-			t.Errorf("%s: want rejected even wide", p)
-		}
-	}
-}
-
 func TestValidServicePath(t *testing.T) {
 	ok := map[string][]string{
 		ForgeGit: {"/o/r/*", "/o/r.git/*", "/opus-tech-hq/workspace.git/*"},
@@ -484,14 +465,14 @@ func TestValidServicePath(t *testing.T) {
 	}
 	for host, ps := range ok {
 		for _, p := range ps {
-			if !validServicePath(host, p, false) {
+			if !validServicePath(host, p) {
 				t.Errorf("%s %s: want accepted", host, p)
 			}
 		}
 	}
 	for host, ps := range bad {
 		for _, p := range ps {
-			if validServicePath(host, p, false) {
+			if validServicePath(host, p) {
 				t.Errorf("%s %s: want rejected", host, p)
 			}
 		}

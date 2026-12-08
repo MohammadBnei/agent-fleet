@@ -126,10 +126,6 @@ type Embed struct {
 type Credentials struct {
 	Vault    string    `yaml:"vault"    json:"vault"`
 	Services []Service `yaml:"services" json:"services"`
-	// ReadOnly makes the vault hold the forge's read-only token (git.mode none always does). It is how a pr-mode
-	// definition may name forge services at all, and the only way an owner-wide path is valid (docs/adr/0065
-	// amendment 2026-12-08). Never with git.mode push.
-	ReadOnly bool `yaml:"readOnly,omitempty" json:"readOnly,omitempty"`
 }
 
 // A Service's Host is api.anthropic.com, or ForgeGit or ForgeAPI: the forge's git and API, whichever forge FORGE_URL

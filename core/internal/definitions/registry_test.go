@@ -61,14 +61,6 @@ func TestVaultSpec_ReadOnly(t *testing.T) {
 	if i < 0 || j < 0 || !got[i].GetReadOnly() || got[j].GetReadOnly() {
 		t.Fatalf("Vaults = %v", got)
 	}
-	pr := spec("pr")
-	if VaultSpec(pr).GetReadOnly() {
-		t.Fatal("pr without credentials.readOnly must stay a write vault")
-	}
-	pr.Credentials.ReadOnly = true
-	if !VaultSpec(pr).GetReadOnly() {
-		t.Fatal("pr with credentials.readOnly must be a read-only vault")
-	}
 	if v := VaultSpec(spec("none")); !v.GetReadOnly() || len(v.GetServices()) != 1 {
 		t.Fatalf("VaultSpec = %v", v)
 	}

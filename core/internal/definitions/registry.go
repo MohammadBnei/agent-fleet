@@ -499,7 +499,7 @@ func (r *Registry) Vaults() []*agentfleetv1.VaultSpec {
 func VaultSpec(s *Spec) *agentfleetv1.VaultSpec {
 	c := s.Credentials
 	git, api, prefix := forge.Hosts()
-	v := &agentfleetv1.VaultSpec{Name: c.Vault, ReadOnly: c.ReadOnly || (s.Git != nil && s.Git.Mode == "none")}
+	v := &agentfleetv1.VaultSpec{Name: c.Vault, ReadOnly: s.Git != nil && s.Git.Mode == "none"}
 	for _, s := range c.Services {
 		host, paths := s.Host, s.Paths
 		switch s.Host {

@@ -126,9 +126,6 @@ var (
 	apiPath     = regexp.MustCompile(`^/repos/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/\*$`)
 	referenceRe = regexp.MustCompile(`^\$\{.*\}$`)
 	ownerSegRe  = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9_.-]*$`)
-	// An owner-wide read glob, taken only by a ReadOnly spec (docs/adr/0065 amendment 2026-12-08).
-	gitOwnerPath = regexp.MustCompile(`^/([A-Za-z0-9_.-]+)/\*$`)
-	apiOwnerPath = regexp.MustCompile(`^/repos/([A-Za-z0-9_.-]+)/\*$`)
 )
 
 // Hosts is where a forge serves git and its API: GitHub's two hosts, or one
@@ -177,28 +174,6 @@ func (h Hosts) repoOf(host, p string) (owner, repo string, api, ok bool) {
 		return m[1], strings.TrimSuffix(m[2], ".git"), false, true
 	}
 	return "", "", false, false
-}
-
-// ownerOf is the owner an owner-wide glob on host names (/<owner>/* on the git
-// host, <APIPrefix>/repos/<owner>/* on the API host), and whether it is an API
-// path. Same traps as repoOf.
-func (h Hosts) ownerOf(host, p string) (owner string, api, ok bool) {
-	seg := strings.Split(p, "/")
-	if slices.Contains(seg, ".") || slices.Contains(seg, "..") {
-		return "", false, false
-	}
-	if rest, found := strings.CutPrefix(p, h.APIPrefix); host == h.API && found {
-		if m := apiOwnerPath.FindStringSubmatch(rest); m != nil {
-			return m[1], true, true
-		}
-	}
-	if m := gitOwnerPath.FindStringSubmatch(p); host == h.Git && m != nil {
-		if h.Git == h.API && h.APIPrefix != "" && m[1] == strings.Split(h.APIPrefix, "/")[1] {
-			return "", false, false
-		}
-		return m[1], false, true
-	}
-	return "", false, false
 }
 
 // GitHubKey is the only secret key a vault's GitHub services may name:
@@ -250,9 +225,6 @@ func checkSpec(s Spec, h Hosts) error {
 		}
 		for _, p := range svc.Paths {
 			owner, repo, _, ok := h.repoOf(svc.Host, p)
-			if _, _, wide := h.ownerOf(svc.Host, p); !ok && wide && s.ReadOnly {
-				continue // read-only owner-wide glob: reads only, so it names no repo
-			}
 			if !ok {
 				return fmt.Errorf("vault %s: path %q on %s is not an exact repo glob", s.Name, p, svc.Host)
 			}
@@ -284,11 +256,7 @@ func render(s Spec, h Hosts) []service {
 			continue
 		}
 		for i, p := range svc.Paths {
-			_, _, api, _ := h.repoOf(svc.Host, p)
-			if _, oapi, ok := h.ownerOf(svc.Host, p); ok && s.ReadOnly {
-				api = oapi
-			}
-			if api {
+			if _, _, api, _ := h.repoOf(svc.Host, p); api {
 				// GitHub's API takes a Bearer token; Forgejo's takes Basic
 				// x-access-token:<token>, as the owner vault does.
 				a := auth{Type: "bearer", Token: svc.Secret}
@@ -637,11 +605,8 @@ func specRepo(s Spec, h Hosts) (owner, repo string, ok bool) {
 		if len(svc.Paths) == 0 || (svc.Host != h.Git && svc.Host != h.API) {
 			continue
 		}
-		for _, p := range svc.Paths {
-			if owner, repo, _, ok := h.repoOf(svc.Host, p); ok {
-				return owner, repo, true
-			}
-		}
+		owner, repo, _, ok := h.repoOf(svc.Host, svc.Paths[0])
+		return owner, repo, ok
 	}
 	return "", "", false
 }

@@ -30,7 +30,7 @@ func vaultCovers(old, next *Credentials) bool {
 	if next == nil {
 		return true
 	}
-	if old == nil || old.Vault != next.Vault || (old.ReadOnly && !next.ReadOnly) {
+	if old == nil || old.Vault != next.Vault {
 		return false
 	}
 	for _, n := range next.Services {
