@@ -325,12 +325,15 @@ widening of [ADR-0084](0084-long-lived-agents.md) A8 from characters to every at
 ## Amendment 2026-12-08: a surface answers every option in place
 
 **Status: Accepted** (owner, 2026-12-08: "treat sign-in security from authentik, not from the fleet"). This amends §7.
-An admin on an admin surface (an origin in `FLEET_ADMIN_ORIGINS`, e.g. `https://game.bnei.dev`) answers any option of
-a card in place, Allow once and a plan's Approve included. `agent.decision_confirm_required` is no longer returned
-by `AnswerDecision`, and `confirmFirst` (with `Principal.fleet`) is deleted. What stays: a surface answers a
-question, permission or plan only by a card option id (no raw behavior, scope, mode or withdraw); `surfaceCalls` is
-unchanged; islands (non-admin origins) are not surfaces and stay member-only and read-only; core's confirm page
-(`/decisions/confirm`) still serves `ForkEntity`'s start card (ADR-0084).
+An admin on an admin surface (an origin in `FLEET_ADMIN_ORIGINS`, e.g. `https://game.bnei.dev`) now answers EVERY
+option in place: a permission's Allow (once or remembered by option), a plan's Approve, any card option including
+the core verbs (`catalogue` actions, `open_pr`, `open_session`), and free `own_text`. `AnswerDecision` no longer
+returns `agent.decision_confirm_required`, and `confirmFirst` (with `Principal.fleet`) is deleted. What stays: a
+surface answers a question, permission or plan only by a card option id (no raw behavior, scope, mode or withdraw);
+`surfaceCalls` is unchanged; islands (non-admin origins) are not surfaces and stay member-only and read-only; core's
+confirm page (`/decisions/confirm`) still serves the console's links and `ForkEntity`'s start card (ADR-0084).
 
-**Accepted risk:** a script running in the game page, under the owner's authentik session, can approve tool runs and
-plans with no further sign-in. The boundary is the authentik sign-in, the exact admin-origin list, and the page's CSP.
+**Accepted risk:** a script running in the game page, under the owner's authentik session, can with no further
+sign-in approve tool runs (Bash and the rest) and plans, run catalogue actions (cluster restarts and the like), open
+PRs, start `BC` sessions, and answer cards in the owner's own words. The boundary is the authentik sign-in, the exact
+admin-origin list, and the page's CSP.
