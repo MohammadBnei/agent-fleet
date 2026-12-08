@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -173,21 +172,26 @@ func TestAnswerDecision_Card(t *testing.T) {
 		t.Errorf("a surface's deck: %v", err)
 	}
 	rec, _ := decs.Get(ctx, surfaceCard)
-	v := strconv.FormatInt(rec.Version, 10)
-	for m, u := range map[*agentfleetv1.AnswerDecisionRequest]string{
-		{DecisionId: surfaceCard, OptionId: "2"}:    "https://fleet.bnei.dev/decisions/confirm?id=" + surfaceCard + "&option=2&v=" + v,
-		{DecisionId: surfaceCard, OwnText: "later"}: "https://fleet.bnei.dev/decisions/confirm?id=" + surfaceCard + "&option=&own_text=later&v=" + v,
-	} {
-		if err := fromSurface(m); errkeys.Of(err) != errkeys.KeyDecisionConfirmRequired || !strings.HasSuffix(err.Error(), u) || state(surfaceCard) != decisions.Open {
-			t.Errorf("surface %v: %v, %s", m, err, state(surfaceCard))
-		}
+	// docs/adr/0082 §7 (amended 2026-12-08): a surface answers any option in place, close_threads included.
+	if err := fromSurface(&agentfleetv1.AnswerDecisionRequest{DecisionId: surfaceCard, OptionId: "2"}); err != nil || state(surfaceCard) != decisions.Answered {
+		t.Errorf("a surface's option: %v, %s", err, state(surfaceCard))
 	}
+	if got, _ := store.Get(ctx, writer5); got.ArchivedAt == nil {
+		t.Error("a surface's close_threads left its thread open")
+	}
+	textCard := draft(thread("forge/o/r/pr/8"), 8, keep, closeAll)
+	if err := fromSurface(&agentfleetv1.AnswerDecisionRequest{DecisionId: textCard, OwnText: "later"}); err != nil || state(textCard) != decisions.Answered {
+		t.Errorf("a surface's own text: %v, %s", err, state(textCard))
+	}
+	// The confirm page still answers, and refuses a card changed since it was shown.
 	rootID := auth.Identity{Sub: "root", Email: "root@bnei.dev", Groups: []string{auth.RequiredGroup}}
-	if _, _, err := s.ConfirmCard(ctx, rootID, surfaceCard, "2", "", rec.Version-1); errkeys.Of(err) != errkeys.KeyDecisionStale || state(surfaceCard) != decisions.Open {
-		t.Errorf("ConfirmCard on an older version: %v, %s", err, state(surfaceCard))
+	pageCard := draft(thread("forge/o/r/pr/9"), 9, keep, closeAll)
+	rec, _ = decs.Get(ctx, pageCard)
+	if _, _, err := s.ConfirmCard(ctx, rootID, pageCard, "2", "", rec.Version-1); errkeys.Of(err) != errkeys.KeyDecisionStale || state(pageCard) != decisions.Open {
+		t.Errorf("ConfirmCard on an older version: %v, %s", err, state(pageCard))
 	}
-	if ok, _, err := s.ConfirmCard(ctx, rootID, surfaceCard, "", "later", rec.Version); err != nil || !ok || state(surfaceCard) != decisions.Answered {
-		t.Errorf("ConfirmCard: %v, %s", err, state(surfaceCard))
+	if ok, _, err := s.ConfirmCard(ctx, rootID, pageCard, "", "later", rec.Version); err != nil || !ok || state(pageCard) != decisions.Answered {
+		t.Errorf("ConfirmCard: %v, %s", err, state(pageCard))
 	}
 	// A confirmed close_threads is a card's answer still: its threads close.
 	writer7 := thread("forge/o/r/pr/7")
@@ -198,10 +202,6 @@ func TestAnswerDecision_Card(t *testing.T) {
 	}
 	if got, _ := store.Get(ctx, writer7); got.ArchivedAt == nil {
 		t.Error("a confirmed close_threads left its thread open")
-	}
-	yesCard := draft(thread("forge/o/r/pr/6"), 6, keep, closeAll)
-	if err := fromSurface(&agentfleetv1.AnswerDecisionRequest{DecisionId: yesCard, OptionId: "1"}); err != nil || state(yesCard) != decisions.Answered {
-		t.Errorf("a surface's reversible yes: %v, %s", err, state(yesCard))
 	}
 
 	// The answered card stays listed though close_threads archived its writer.
