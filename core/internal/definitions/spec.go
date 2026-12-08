@@ -126,6 +126,9 @@ type Embed struct {
 type Credentials struct {
 	Vault    string    `yaml:"vault"    json:"vault"`
 	Services []Service `yaml:"services" json:"services"`
+	// Egress are hosts the pod may reach with no credential, a vault service that passes the request through
+	// untouched (docs/adr/0065 amendment 2026-12-08). Only the hosts in egressHosts.
+	Egress []string `yaml:"egress,omitempty" json:"egress,omitempty"`
 }
 
 // A Service's Host is api.anthropic.com, or ForgeGit or ForgeAPI: the forge's git and API, whichever forge FORGE_URL

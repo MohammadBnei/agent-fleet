@@ -33,6 +33,9 @@ func vaultCovers(old, next *Credentials) bool {
 	if old == nil || old.Vault != next.Vault {
 		return false
 	}
+	if !subset(next.Egress, old.Egress) {
+		return false
+	}
 	for _, n := range next.Services {
 		ok := false
 		for _, o := range old.Services {

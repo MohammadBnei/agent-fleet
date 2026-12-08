@@ -26,6 +26,7 @@ func TestWidens(t *testing.T) {
 		{"log namespace added", func(s *Spec) { s.Cluster = &Cluster{LogNamespaces: []string{"agent-fleet"}} }, true, false},
 		{"log job added", func(s *Spec) { s.Cluster = &Cluster{LogJobs: []string{"forgejo-actions"}} }, true, false},
 		{"cluster read on", func(s *Spec) { s.Cluster = &Cluster{Read: true} }, true, false},
+		{"egress added", func(s *Spec) { s.Credentials.Egress = []string{"proxy.golang.org"} }, false, true},
 		{"path added", func(s *Spec) { s.Credentials.Services[0].Paths = append(s.Credentials.Services[0].Paths, "/repos/c/d") }, false, true},
 		{"service added", func(s *Spec) {
 			s.Credentials.Services = append(s.Credentials.Services, Service{Host: "h", Secret: "S"})

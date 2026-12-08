@@ -60,6 +60,9 @@ var (
 	// forge.Hosts), so a file says which credential goes where and the config alone says on which host.
 	serviceHosts = []string{ForgeGit, ForgeAPI, "api.anthropic.com"}
 	lifecycles   = []string{"resident", "single-shot", "standing"}
+	// egressHosts: what credentials.egress may open, credential-free (the Go module proxy and its checksum database).
+	// The provisioner keeps its own copy and re-checks.
+	egressHosts = []string{"proxy.golang.org", "sum.golang.org"}
 )
 
 // standingPrincipal is the prefix of a standing character's principal (docs/adr/0084 §2); sessions.StandingPrefix
@@ -508,6 +511,14 @@ func validate(name string, s *Spec) error {
 		}
 		if len(c.Services) == 0 {
 			bad("credentials.services must not be empty")
+		}
+		for i, h := range c.Egress {
+			if !slices.Contains(egressHosts, h) {
+				bad("credentials.egress: host %q is not in %v", h, egressHosts)
+			}
+			if slices.Contains(c.Egress[:i], h) {
+				bad("credentials.egress: duplicate host %q", h)
+			}
 		}
 		seen := map[string]bool{}
 		for _, svc := range c.Services {

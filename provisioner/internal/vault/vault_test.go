@@ -809,3 +809,40 @@ type refusingForge struct{}
 func (refusingForge) Token(context.Context, string, string, bool) (string, error) {
 	return "", errors.New("not a fleet repo")
 }
+
+// A credential-free egress host is a passthrough service the vault lets through with deny as the policy; a widening
+// revokes sessions, and any other host with no secret is refused.
+func TestReconcile_EgressPassthrough(t *testing.T) {
+	c, f, _ := setup(t, notesSecrets)
+	ctx := context.Background()
+	s := notesSpec()
+	if _, err := c.Reconcile(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	s.Services = append(s.Services, vault.Service{Host: "proxy.golang.org"}, vault.Service{Host: "sum.golang.org"})
+	widened, err := c.Reconcile(ctx, s)
+	if err != nil || !widened {
+		t.Fatalf("widened=%v err=%v", widened, err)
+	}
+	got := map[string]svc{}
+	for _, x := range services(t, f, "dev-notes") {
+		got[x.Host] = x
+	}
+	for _, h := range []string{"proxy.golang.org:443", "sum.golang.org:443"} {
+		if x, ok := got[h]; !ok || x.Auth.Type != "passthrough" || x.Auth.Token != "" {
+			t.Errorf("%s = %+v", h, x)
+		}
+	}
+	if v, _ := f.Get("dev-notes"); v.Policy != "deny" {
+		t.Errorf("policy %q", v.Policy)
+	}
+	f.ResetLog()
+	if _, err := c.Reconcile(ctx, s); err != nil || len(f.Writes()) != 0 {
+		t.Errorf("unchanged reconcile wrote %v (%v)", f.Writes(), err)
+	}
+	for _, bad := range []vault.Service{{Host: "example.com"}, {Host: "proxy.golang.org", Paths: []string{"/x"}}, {Host: "github.com", Paths: []string{"/MohammadBnei/notes/*"}}} {
+		if _, err := c.Reconcile(ctx, vault.Spec{Name: "dev-notes", Services: []vault.Service{bad}}); err == nil {
+			t.Errorf("%+v accepted", bad)
+		}
+	}
+}

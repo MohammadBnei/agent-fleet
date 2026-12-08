@@ -441,3 +441,29 @@ effects never reads an outsider's prose.
   against the live Forgejo; the issue and PR shapes were not.
   The read token's scope is `read:repository`; issue reads may need `read:issue`.
 
+
+## Amendment 2026-12-08: credential-free egress for the Go module proxy
+
+A definition pod runs `go test` and cannot fetch modules: its egress is the vault proxy under `unmatched_host_policy=deny`,
+and no service names the Go proxy. Two ways were weighed.
+
+1. **A passthrough service** (chosen). Agent Vault v0.40.0 accepts `auth: {type: passthrough}` on a service: the host is
+   matched, the request goes out unchanged, no credential is read. Checked against a throwaway v0.40.0 container
+   2026-12-08 (no cluster): with the vault on `deny`, a request through the proxy to `proxy.golang.org` and
+   `sum.golang.org` answered 200 and to `example.org` 403.
+2. A read-only GOMODCACHE filled by the provisioner: rejected. It needs a Go toolchain in the provisioner, a fill step
+   per repo and per `go.sum` change, and a stale cache silently breaks a build the first time a dependency moves. The
+   passthrough is a few lines and moves with the repo.
+
+`credentials.egress: [host, ...]` in a definition. The loader accepts only `proxy.golang.org` and `sum.golang.org`
+(`egressHosts` in `core/internal/definitions/load.go`), so a file cannot open any other host. On the wire it is a
+`VaultService` with a host and no secret and no paths; the provisioner re-checks the host against its own
+`vault.EgressHosts` and renders it as `egress-<n>` with `passthrough` auth, host pinned to `:443` like every service.
+The sidecar's egress router sends exactly the vault's service hosts to the vault, so the host needs no other wiring; Go
+reads `HTTPS_PROXY` and the CA the pod already has. A new egress host is a widening (`vaultCovers`): the vault's live
+sessions are revoked and re-judged like any added service.
+
+Risks: the module proxy is a public service, so a definition with it can read any public module (and send data in a
+request path to it, as to any allowed host: the pod has no private data the proxy could not already be asked about
+through the model's own egress, and the vault's deny policy still refuses every other host). It carries no credential.
+`worker-ukubi-game` enables it.

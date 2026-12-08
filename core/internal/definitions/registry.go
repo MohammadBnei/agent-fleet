@@ -513,5 +513,8 @@ func VaultSpec(s *Spec) *agentfleetv1.VaultSpec {
 		}
 		v.Services = append(v.Services, &agentfleetv1.VaultService{Host: host, Paths: paths, Secret: s.Secret})
 	}
+	for _, h := range c.Egress {
+		v.Services = append(v.Services, &agentfleetv1.VaultService{Host: h}) // no secret: a passthrough service
+	}
 	return v
 }
