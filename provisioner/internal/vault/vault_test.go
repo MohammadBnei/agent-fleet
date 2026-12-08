@@ -810,39 +810,50 @@ func (refusingForge) Token(context.Context, string, string, bool) (string, error
 	return "", errors.New("not a fleet repo")
 }
 
-// docs/adr/0065 amendment 2026-12-08: an owner-wide glob (a whole owner's
-// repos) is valid only in a ReadOnly spec, which mints the read token; a
-// write spec naming one is refused before any write.
-func TestReconcile_OwnerWideGlobIsReadOnlyOnly(t *testing.T) {
+// docs/adr/0065 amendment 2026-12-08: narrow per-repo read globs (.git, actions, statuses, git/refs), many repos
+// at once, are valid only in a ReadOnly spec, which mints the read token; a write spec naming one is refused
+// before any write, and so is a wider or prose-serving path. (The exact /<o>/<r>/* repo glob stays valid in a ReadOnly
+// spec: git.mode none reviewers use it; core's loader is what narrows a credentials.readOnly vault to the forms above.)
+func TestReconcile_NarrowReadGlobsAreReadOnlyOnly(t *testing.T) {
 	const host = "git.bnei.dev"
-	spec := func(ro bool) vault.Spec {
+	spec := func(ro bool, api ...string) vault.Spec {
 		return vault.Spec{Name: "dev-notes", ReadOnly: ro, Services: []vault.Service{
-			{Host: host, Paths: []string{"/MohammadBnei/notes.git/*", "/MohammadBnei/*"}, Secret: "GH_DEV_NOTES"},
-			{Host: host, Paths: []string{"/api/v1/repos/MohammadBnei/notes/*", "/api/v1/repos/MohammadBnei/*"}, Secret: "GH_DEV_NOTES"},
+			{Host: host, Paths: []string{"/MohammadBnei/notes.git/*", "/MohammadBnei/other.git/*"}, Secret: "GH_DEV_NOTES"},
+			{Host: host, Paths: api, Secret: "GH_DEV_NOTES"},
 			{Host: "api.anthropic.com", Secret: "CLAUDE_CODE_OAUTH_TOKEN"},
 		}}
 	}
+	good := []string{"/api/v1/repos/MohammadBnei/notes/actions/*", "/api/v1/repos/MohammadBnei/other/statuses/*", "/api/v1/repos/MohammadBnei/other/git/refs/*"}
 	c, f, _ := setup(t, notesSecrets)
 	c.Hosts = vault.HostsFor("forgejo", host)
 	ff := &fakeForge{token: "ro-token"}
 	c.Forge = ff
-	if _, err := c.Reconcile(context.Background(), spec(false)); err == nil {
-		t.Fatal("a write spec took an owner-wide glob")
+	if _, err := c.Reconcile(context.Background(), spec(false, good...)); err == nil {
+		t.Fatal("a write spec took narrow read globs")
 	}
 	if len(f.Writes()) != 0 || len(ff.asked) != 0 {
 		t.Errorf("wrote %v or minted %v before refusing", f.Writes(), ff.asked)
 	}
-	if _, err := c.Reconcile(context.Background(), spec(true)); err != nil {
+	for _, bad := range []string{"/api/v1/repos/MohammadBnei/notes/pulls/*", "/api/v1/repos/MohammadBnei/notes/issues/*",
+		"/api/v1/repos/MohammadBnei/*", "/api/v1/repos/MohammadBnei/*/actions/*", "/MohammadBnei/*"} {
+		if _, err := c.Reconcile(context.Background(), spec(true, bad)); err == nil {
+			t.Errorf("read-only spec accepted %s", bad)
+		}
+	}
+	if len(f.Writes()) != 0 {
+		t.Errorf("wrote %v before refusing", f.Writes())
+	}
+	if _, err := c.Reconcile(context.Background(), spec(true, good...)); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(ff.asked, []string{"MohammadBnei/notes"}) || !slices.Equal(ff.readOnly, []bool{true}) {
-		t.Errorf("minted %v readOnly=%v, want the read token for the one exact repo", ff.asked, ff.readOnly)
+		t.Errorf("minted %v readOnly=%v, want the read token", ff.asked, ff.readOnly)
 	}
 	got := map[string]string{}
 	for _, s := range services(t, f, "dev-notes") {
 		got[s.Host] = s.Auth.Type
 	}
-	for _, h := range []string{host + ":443/MohammadBnei/*", host + ":443/api/v1/repos/MohammadBnei/*"} {
+	for _, h := range []string{host + ":443/MohammadBnei/other.git/*", host + ":443/api/v1/repos/MohammadBnei/other/git/refs/*", host + ":443/api/v1/repos/MohammadBnei/notes/actions/*"} {
 		if got[h] != "basic" {
 			t.Errorf("service %s = %q, want basic (all: %v)", h, got[h], got)
 		}

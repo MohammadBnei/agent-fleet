@@ -162,11 +162,18 @@ func TestLoad_ChildRules(t *testing.T) {
 		{"github in pr mode", map[string]string{"credentials": `{ vault: valid-child, services: [{ host: forge, paths: ["/o/r/*"], secret: A }, { host: api.anthropic.com, secret: B }] }`}, "git.mode push"},
 		{"api.github in pr mode", map[string]string{"credentials": `{ vault: valid-child, services: [{ host: forge-api, paths: ["/repos/o/r/*"], secret: A }, { host: api.anthropic.com, secret: B }] }`}, "git.mode push"},
 		// docs/adr/0065 amendment 2026-12-08: a pr-mode pod may hold the read-only forge token, never a write one.
-		{"readOnly github in pr mode ok", map[string]string{"credentials": `{ vault: valid-child, readOnly: true, services: [{ host: forge, paths: ["/o/r/*"], secret: GH_VALID_CHILD }, { host: api.anthropic.com, secret: B }] }`}, ""},
-		{"readOnly owner-wide read in pr mode ok", map[string]string{"credentials": `{ vault: valid-child, readOnly: true, services: [{ host: forge, paths: ["/o/r/*", "/o/*"], secret: GH_VALID_CHILD }, { host: forge-api, paths: ["/repos/o/r/*", "/repos/o/*"], secret: GH_VALID_CHILD }, { host: api.anthropic.com, secret: B }] }`}, ""},
+		{"readOnly in pr mode ok", map[string]string{"credentials": `{ vault: valid-child, readOnly: true, services: [{ host: forge, paths: ["/o/r.git/*"], secret: GH_VALID_CHILD }, { host: api.anthropic.com, secret: B }] }`}, ""},
+		{"readOnly many repos ok", map[string]string{"credentials": `{ vault: valid-child, readOnly: true, services: [{ host: forge, paths: ["/o/r.git/*", "/o/x.git/*"], secret: GH_VALID_CHILD }, { host: forge-api, paths: ["/repos/o/r/actions/*", "/repos/o/x/statuses/*", "/repos/o/x/git/refs/*"], secret: GH_VALID_CHILD }, { host: api.anthropic.com, secret: B }] }`}, ""},
+		{"readOnly refuses the bare repo glob", map[string]string{"credentials": `{ vault: valid-child, readOnly: true, services: [{ host: forge, paths: ["/o/r/*"], secret: GH_VALID_CHILD }, { host: api.anthropic.com, secret: B }] }`}, "credentials.services[forge].paths"},
+		{"readOnly refuses the owner glob", map[string]string{"credentials": `{ vault: valid-child, readOnly: true, services: [{ host: forge, paths: ["/o/*"], secret: GH_VALID_CHILD }, { host: api.anthropic.com, secret: B }] }`}, "credentials.services[forge].paths"},
+		{"readOnly refuses api repo glob", map[string]string{"credentials": `{ vault: valid-child, readOnly: true, services: [{ host: forge-api, paths: ["/repos/o/r/*"], secret: GH_VALID_CHILD }, { host: api.anthropic.com, secret: B }] }`}, "credentials.services[forge-api].paths"},
+		{"readOnly refuses api pulls", map[string]string{"credentials": `{ vault: valid-child, readOnly: true, services: [{ host: forge-api, paths: ["/repos/o/r/pulls/*"], secret: GH_VALID_CHILD }, { host: api.anthropic.com, secret: B }] }`}, "credentials.services[forge-api].paths"},
+		{"readOnly refuses api issues", map[string]string{"credentials": `{ vault: valid-child, readOnly: true, services: [{ host: forge-api, paths: ["/repos/o/r/issues/*"], secret: GH_VALID_CHILD }, { host: api.anthropic.com, secret: B }] }`}, "credentials.services[forge-api].paths"},
+		{"readOnly refuses issue comments", map[string]string{"credentials": `{ vault: valid-child, readOnly: true, services: [{ host: forge-api, paths: ["/repos/o/r/issues/comments/*"], secret: GH_VALID_CHILD }, { host: api.anthropic.com, secret: B }] }`}, "credentials.services[forge-api].paths"},
+		{"readOnly refuses a mid-path glob", map[string]string{"credentials": `{ vault: valid-child, readOnly: true, services: [{ host: forge-api, paths: ["/repos/o/*/actions/*"], secret: GH_VALID_CHILD }, { host: api.anthropic.com, secret: B }] }`}, "credentials.services[forge-api].paths"},
 		{"owner-wide path without readOnly", map[string]string{"git": push, "credentials": `{ vault: valid-child, services: [{ host: forge, paths: ["/o/r/*", "/o/*"], secret: GH_VALID_CHILD }, { host: api.anthropic.com, secret: B }] }`}, "credentials.services[forge].paths"},
-		{"readOnly with push", map[string]string{"git": push, "credentials": `{ vault: valid-child, readOnly: true, services: [{ host: forge, paths: ["/o/r/*"], secret: GH_VALID_CHILD }, { host: api.anthropic.com, secret: B }] }`}, "cannot be set with git.mode push"},
-		{"readOnly owner-wide only", map[string]string{"credentials": `{ vault: valid-child, readOnly: true, services: [{ host: forge-api, paths: ["/repos/o/*"], secret: GH_VALID_CHILD }, { host: api.anthropic.com, secret: B }] }`}, "exact <owner>/<repo> path"},
+		{"narrow api path without readOnly", map[string]string{"git": push, "credentials": `{ vault: valid-child, services: [{ host: forge, paths: ["/o/r/*"], secret: GH_VALID_CHILD }, { host: forge-api, paths: ["/repos/o/r/actions/*"], secret: GH_VALID_CHILD }, { host: api.anthropic.com, secret: B }] }`}, "credentials.services[forge-api].paths"},
+		{"readOnly with push", map[string]string{"git": push, "credentials": `{ vault: valid-child, readOnly: true, services: [{ host: forge, paths: ["/o/r.git/*"], secret: GH_VALID_CHILD }, { host: api.anthropic.com, secret: B }] }`}, "cannot be set with git.mode push"},
 		{"push without github", map[string]string{"git": push}, "git.mode push needs a forge"},
 		// A read-only reviewer: GitHub credentials, but the vault mints read scopes.
 		{"github in none mode", map[string]string{"git": none, "credentials": `{ vault: valid-child, services: [{ host: forge, paths: ["/o/r/*"], secret: GH_VALID_CHILD }, { host: api.anthropic.com, secret: B }] }`}, ""},
@@ -460,15 +467,25 @@ func TestValidate_RejectsBypassOnAStoredSpec(t *testing.T) {
 	}
 }
 
-func TestValidServicePathWide(t *testing.T) {
-	for host, p := range map[string]string{ForgeGit: "/o/*", ForgeAPI: "/repos/o/*"} {
-		if validServicePath(host, p, false) || !validServicePath(host, p, true) {
-			t.Errorf("%s %s: want wide only", host, p)
+func TestValidServicePathReadOnly(t *testing.T) {
+	ok := map[string][]string{ForgeGit: {"/o/r.git/*"}, ForgeAPI: {"/repos/o/r/actions/*", "/repos/o/r/statuses/*", "/repos/o/r/git/refs/*"}}
+	bad := map[string][]string{
+		ForgeGit: {"/o/r/*", "/o/*", "/o/r.git", "/o/../r.git/*"},
+		ForgeAPI: {"/repos/o/r/*", "/repos/o/*", "/repos/o/r/pulls/*", "/repos/o/r/issues/*", "/repos/o/r/issues/comments/*", "/repos/o/r/commits/*",
+			"/repos/o/*/actions/*", "/repos/o/r/actions/runs/*", "/repos/o/r/git/*", "/repos/o/r/actions"},
+	}
+	for host, ps := range ok {
+		for _, p := range ps {
+			if !validServicePath(host, p, true) {
+				t.Errorf("%s %s: want accepted read-only", host, p)
+			}
 		}
 	}
-	for _, p := range []string{"/*", "/../*", "/o/r/x/*", "/o"} {
-		if validServicePath(ForgeGit, p, true) {
-			t.Errorf("%s: want rejected even wide", p)
+	for host, ps := range bad {
+		for _, p := range ps {
+			if validServicePath(host, p, true) {
+				t.Errorf("%s %s: want rejected read-only", host, p)
+			}
 		}
 	}
 }

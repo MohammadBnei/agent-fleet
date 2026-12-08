@@ -202,10 +202,27 @@ func TestOpsLeadToolsStayReviewed(t *testing.T) {
 			t.Error("ops-lead must have speak")
 		}
 		allowed := []string{"AskUserQuestion", "set_session_meta", "draft_card", "memory_write", "spawn_worker",
-			"wait_for_result", "open_issue", "list_responder_cards", "view_logs", "query_metrics", "speak", "kubectl_read", "run_code"}
+			"wait_for_result", "open_issue", "list_responder_cards", "view_logs", "query_metrics", "speak", "kubectl_read", "run_code",
+			"forge_list", "forge_read", "forge_comment"}
 		for _, tool := range r.Effective.SidecarTools {
 			if !slices.Contains(allowed, tool) {
 				t.Errorf("ops-lead tool %q is not in the reviewed B·C set", tool)
+			}
+		}
+		// Rule of two (docs/adr/0086): no raw vault path may carry an outsider's prose; that goes through forge_*.
+		if !r.Effective.Credentials.ReadOnly {
+			t.Error("ops-lead's vault must be read-only")
+		}
+		for _, svc := range r.Effective.Credentials.Services {
+			for _, p := range svc.Paths {
+				for _, prose := range []string{"/pulls", "/issues", "/comments", "/commits", "/contents", "/raw"} {
+					if strings.Contains(p, prose) {
+						t.Errorf("ops-lead vault path %q can serve outsider prose", p)
+					}
+				}
+				if svc.Host == ForgeGit && !strings.HasSuffix(p, ".git/*") {
+					t.Errorf("ops-lead git path %q is not a .git path (the web UI shares the host)", p)
+				}
 			}
 		}
 		return

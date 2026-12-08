@@ -50,9 +50,10 @@ var (
 	EffortLevels   = []string{"low", "medium", "high", "xhigh", "max"}
 	toolCeiling    = []string{"Read", "Edit", "Write", "Glob", "Grep", "Bash", "TodoWrite"}
 	sidecarCeiling = []string{"AskUserQuestion", "send_message", "wait_for_messages", "set_session_meta", "publish_event", "draft_card", "submit_review", "memory_write",
-		"spawn_worker", "wait_for_result", "open_issue", "list_responder_cards", "view_logs", "query_metrics", "speak", "kubectl_read", "run_code"}
+		"spawn_worker", "wait_for_result", "open_issue", "list_responder_cards", "view_logs", "query_metrics", "speak", "kubectl_read", "run_code",
+		"forge_list", "forge_read", "forge_comment"}
 	// reachTools are a standing character's alone (ADR-0084 §6).
-	reachTools = []string{"spawn_worker", "wait_for_result", "open_issue", "list_responder_cards", "speak"}
+	reachTools = []string{"spawn_worker", "wait_for_result", "open_issue", "list_responder_cards", "speak", "forge_list", "forge_read", "forge_comment"}
 	// readTools are reads tagged B (ADR-0086): a standing character's, and a first responder's (A·B reads, never acts).
 	readTools = []string{"view_logs", "query_metrics"}
 	// serviceHosts: forge and forge-api are the forge FORGE_URL names, its git and its API (VaultSpec maps them to
@@ -85,20 +86,22 @@ var (
 	originRe     = regexp.MustCompile(`^https://([a-z0-9-]+(\.[a-z0-9-]+)*)(:[0-9]{1,5})?$`)
 	githubPath   = regexp.MustCompile(`^/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(\.git)?/\*$`)
 	apiPath      = regexp.MustCompile(`^/repos/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/\*$`)
-	// An owner-wide read path, valid only in a credentials.readOnly vault.
-	githubOwnerPath = regexp.MustCompile(`^/[A-Za-z0-9_.-]+/\*$`)
-	apiOwnerPath    = regexp.MustCompile(`^/repos/[A-Za-z0-9_.-]+/\*$`)
-	envKeyRe        = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
-	repoRe          = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
-	emailRe         = regexp.MustCompile(`^[^@\s]+@[^@\s]+$`)
-	skillRe         = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
-	toolAllow       = regexp.MustCompile(`^([A-Za-z]+)(\((.+)\))?$`)
-	toolDeny        = regexp.MustCompile(`^([A-Za-z_]+)(\((.+)\))?$`)
-	cpuRe           = regexp.MustCompile(`^([0-9]+)(m?)$`)
-	memoryRe        = regexp.MustCompile(`^([0-9]+)(Mi|Gi)$`)
-	homeRe          = regexp.MustCompile(`^(world|village:[a-z0-9-]+|building:[a-z][a-z0-9-]*:[A-Za-z0-9._/-]+)$`)
-	portraitRe      = regexp.MustCompile(`^[a-z0-9-]{1,64}$`)
-	loginRe         = regexp.MustCompile(`^[A-Za-z0-9-]{1,39}$`)
+	// A credentials.readOnly vault takes only these narrow forms (docs/adr/0065 amendment 2026-12-08): the vault
+	// matches by path prefix with no mid-path glob, so a path never ends in a bare repo glob (that would cover
+	// pulls, issues, comments and the web UI, all outsider prose). One repo per path, listed explicitly.
+	githubReadPath = regexp.MustCompile(`^/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\.git/\*$`)
+	apiReadPath    = regexp.MustCompile(`^/repos/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/(actions|statuses|git/refs)/\*$`)
+	envKeyRe       = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
+	repoRe         = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
+	emailRe        = regexp.MustCompile(`^[^@\s]+@[^@\s]+$`)
+	skillRe        = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+	toolAllow      = regexp.MustCompile(`^([A-Za-z]+)(\((.+)\))?$`)
+	toolDeny       = regexp.MustCompile(`^([A-Za-z_]+)(\((.+)\))?$`)
+	cpuRe          = regexp.MustCompile(`^([0-9]+)(m?)$`)
+	memoryRe       = regexp.MustCompile(`^([0-9]+)(Mi|Gi)$`)
+	homeRe         = regexp.MustCompile(`^(world|village:[a-z0-9-]+|building:[a-z][a-z0-9-]*:[A-Za-z0-9._/-]+)$`)
+	portraitRe     = regexp.MustCompile(`^[a-z0-9-]{1,64}$`)
+	loginRe        = regexp.MustCompile(`^[A-Za-z0-9-]{1,39}$`)
 )
 
 // Result is one AgentDefinition file after load.
@@ -545,7 +548,7 @@ func validate(name string, s *Spec) error {
 				}
 				for _, p := range svc.Paths {
 					if !validServicePath(svc.Host, p, c.ReadOnly) {
-						bad("credentials.services[%s].paths: %q must be exactly /<owner>/<repo>/* or /<owner>/<repo>.git/* (forge-api: /repos/<owner>/<repo>/*; credentials.readOnly also takes /<owner>/* and /repos/<owner>/*)", svc.Host, p)
+						bad("credentials.services[%s].paths: %q must be exactly /<owner>/<repo>/* or /<owner>/<repo>.git/* (forge-api: /repos/<owner>/<repo>/*; a credentials.readOnly vault takes only /<owner>/<repo>.git/* and forge-api /repos/<owner>/<repo>/{actions,statuses,git/refs}/*)", svc.Host, p)
 					}
 				}
 			}
@@ -568,7 +571,7 @@ func validate(name string, s *Spec) error {
 				gh = gh || x.Host == ForgeGit || x.Host == ForgeAPI
 				git = git || x.Host == ForgeGit
 			}
-			if len(repoSet(s.Credentials)) > 1 {
+			if len(repoSet(s.Credentials)) > 1 && !s.Credentials.ReadOnly {
 				bad("credentials: every forge / forge-api path must name one <owner>/<repo>")
 			}
 		}
@@ -579,9 +582,6 @@ func validate(name string, s *Spec) error {
 			}
 			if ro && s.Git.Mode == "push" {
 				bad("credentials.readOnly cannot be set with git.mode push (a push pod holds the write token)")
-			}
-			if ro && gh && len(repoSet(s.Credentials)) == 0 {
-				bad("credentials.readOnly: name one exact <owner>/<repo> path too (the vault mints its token for that repo)")
 			}
 			if s.Git.Mode == "push" && !git {
 				bad("git.mode push needs a forge credentials service")
@@ -1036,12 +1036,17 @@ func shapeList(errs *[]error, field string, list []string, forbidden string) {
 // validServicePath enforces spike 3: the vault matches by prefix with no
 // normalisation, so a path must be anchored, end in exactly one "/*", and
 // carry no "." / ".." segment and no "%".
-func validServicePath(host, p string, wide bool) bool {
-	re, owner := githubPath, githubOwnerPath
-	if host == ForgeAPI {
-		re, owner = apiPath, apiOwnerPath
+func validServicePath(host, p string, readOnly bool) bool {
+	re := githubPath
+	switch {
+	case host == ForgeAPI && readOnly:
+		re = apiReadPath
+	case host == ForgeAPI:
+		re = apiPath
+	case readOnly:
+		re = githubReadPath
 	}
-	if !re.MatchString(p) && (!wide || !owner.MatchString(p)) {
+	if !re.MatchString(p) {
 		return false
 	}
 	for _, seg := range strings.Split(p, "/") {
@@ -1060,7 +1065,7 @@ func repoSet(c *Credentials) map[string]bool {
 	}
 	for _, svc := range c.Services {
 		for _, p := range svc.Paths {
-			if !validServicePath(svc.Host, p, false) {
+			if !validServicePath(svc.Host, p, c.ReadOnly) {
 				continue
 			}
 			seg := strings.Split(p, "/") // "", owner, repo[.git], "*"
@@ -1080,7 +1085,11 @@ func repoSet(c *Credentials) map[string]bool {
 // GitHubRepo is the one "<owner>/<repo>" a valid spec's GitHub credentials
 // name, "" when it has none (docs/adr/0065 §6: the warm binds repos.url to it).
 func GitHubRepo(c *Credentials) string {
-	for r := range repoSet(c) {
+	set := repoSet(c)
+	if len(set) != 1 { // a read-only vault may list many repos; none of them is "the" bound one
+		return ""
+	}
+	for r := range set {
 		return r
 	}
 	return ""
