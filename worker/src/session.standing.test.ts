@@ -33,7 +33,6 @@ let scriptCallHandler:
       id: string;
       tool: string;
       input: Record<string, unknown>;
-      check?: boolean;
     }) => Promise<{ text?: string; error?: string }>)
   | null = null;
 

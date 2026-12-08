@@ -89,7 +89,6 @@ let scriptCallHandler:
       id: string;
       tool: string;
       input: Record<string, unknown>;
-      check?: boolean;
     }) => Promise<{ text?: string; error?: string }>)
   | null = null;
 
@@ -4419,6 +4418,21 @@ describe("gateway route", () => {
 // with an ask turned into a refusal.
 describe("scriptDecision", () => {
   const ISLAND = { ...DEF_ALLOW, scriptAsk: true };
+  // definitions/ops-lead.yaml's tools.deny.
+  const OPS_LEAD = {
+    ...DEF_ALLOW,
+    toolsDeny: [
+      "Bash(git push:*)",
+      "Edit(.git/**)",
+      "Write(.git/**)",
+      "Edit(.claude/**)",
+      "Write(.claude/**)",
+    ],
+  };
+  const PLUG = {
+    ...DEF_ALLOW,
+    toolsDeny: ["Edit(_plug/**)", "Write(_plug/**)"],
+  };
   test.each([
     // repo session
     [undefined, "auto", "Bash", { command: "bun test" }, ""],
@@ -4444,6 +4458,33 @@ describe("scriptDecision", () => {
       { command: "echo x > notes/a.md" },
       "needs approval",
     ],
+    // tools.deny holds in a script as on a direct call (ops-lead's list).
+    [
+      OPS_LEAD,
+      "auto",
+      "Bash",
+      { command: "git push origin main" },
+      "denied: tools.deny",
+    ],
+    [
+      OPS_LEAD,
+      "auto",
+      "Bash",
+      { command: "cd x && git  push" },
+      "denied: tools.deny",
+    ],
+    [
+      OPS_LEAD,
+      "auto",
+      "Bash",
+      { command: "sh -c 'git push'" },
+      "denied: tools.deny",
+    ],
+    [OPS_LEAD, "auto", "Bash", { command: "git pushy" }, ""],
+    [OPS_LEAD, "auto", "Bash", { command: "git log" }, ""],
+    [OPS_LEAD, "auto", "Write", { file_path: ".claude/x" }, "denied"],
+    [PLUG, "auto", "Write", { file_path: "_plug/x.js" }, "denied: tools.deny"],
+    [PLUG, "auto", "Write", { file_path: "notes/x.md" }, ""],
   ] as const)("%#: %s %s %j", (spec, mode, tool, input, want) => {
     const got = scriptDecision(
       spec,
@@ -4454,6 +4495,21 @@ describe("scriptDecision", () => {
     ).error;
     if (want === "") expect(got).toBeUndefined();
     else expect(got).toStartWith(want);
+  });
+
+  test("a repo session's project deny rules hold", () => {
+    const wt = mkdtempSync(join(tmpdir(), "wt-deny-"));
+    mkdirSync(join(wt, ".claude"));
+    writeFileSync(
+      join(wt, ".claude", "settings.json"),
+      JSON.stringify({ permissions: { deny: ["Bash(terraform apply:*)"] } }),
+    );
+    const bash = (command: string) =>
+      scriptDecision(undefined, "Bash", { command }, "auto", wt).error;
+    expect(bash("terraform apply -auto-approve")).toStartWith(
+      "denied: tools.deny",
+    );
+    expect(bash("terraform plan")).toBeUndefined();
   });
 });
 
@@ -4477,6 +4533,11 @@ test("run_code built-ins: auto runs bash in the worker and logs it; rm and plan-
     tool: "Bash",
     input: { command: "echo from-script" },
   });
+  // and its result, paired by id, so the console does not show it running
+  const result = pushedMessages.find(
+    (m) => m.type === "user" && m.text.includes(JSON.parse(logged!.text).id),
+  );
+  expect(JSON.parse(result!.text).toolUseId).toBe(JSON.parse(logged!.text).id);
   const rm = await scriptCallHandler!({
     id: "c2",
     tool: "Bash",
@@ -4487,17 +4548,17 @@ test("run_code built-ins: auto runs bash in the worker and logs it; rm and plan-
   expect(pushedMessages.filter((m) => m.type === "permission_request")).toEqual(
     [],
   );
-  // A sidecar effect tool: allowed in auto, held back in plan.
-  const send = "mcp__agent-fleet-sidecar__prompt_agent";
+  // A model-entered plan the worker's mode does not see: built-ins act as in plan.
+  const enter = await capturedCanUseTool!("EnterPlanMode", {});
+  expect(enter.behavior).toBe("allow");
   expect(
-    (await scriptCallHandler!({ id: "c3", tool: send, input: {}, check: true }))
-      .error,
-  ).toBeUndefined();
-  pushHuman("plan", "permission_mode");
-  await Bun.sleep(30);
-  expect(
-    (await scriptCallHandler!({ id: "c4", tool: send, input: {}, check: true }))
-      .error,
+    (
+      await scriptCallHandler!({
+        id: "c3",
+        tool: "Bash",
+        input: { command: "ls" },
+      })
+    ).error,
   ).toStartWith("needs approval");
   pushHuman("", "abort");
   await promise;

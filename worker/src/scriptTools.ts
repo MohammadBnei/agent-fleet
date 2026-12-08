@@ -83,9 +83,16 @@ export async function runBuiltin(
         return { text: cap(r.out.split(`${cwd}/`).join("")) };
       }
       case "Glob": {
+        const pattern = str(input.pattern) ?? "";
+        // Bun.Glob would walk out of root on either: use path for another root.
+        if (pattern.startsWith("/") || pattern.split("/").includes(".."))
+          return {
+            error:
+              "glob: a pattern is relative, with no '..'; set path instead",
+          };
         const root = at(input.path);
         const out: string[] = [];
-        for (const f of new Bun.Glob(str(input.pattern) ?? "").scanSync({
+        for (const f of new Bun.Glob(pattern).scanSync({
           cwd: root,
           dot: true,
         })) {
@@ -138,28 +145,32 @@ function run(
       stdio: ["ignore", "pipe", "pipe"],
     });
     let out = "";
-    let timedOut = false;
+    let settled = false;
+    const finish = (code: number | null, timedOut: boolean) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      done({ out, code, timedOut });
+    };
     const take = (b: Buffer) => {
       if (out.length <= MAX_SCRIPT_OUTPUT) out += b.toString("utf8");
     };
     child.stdout.on("data", take);
     child.stderr.on("data", take);
-    const kill = () => {
+    // At the timeout: kill the group, and stop waiting for the pipes, which a
+    // setsid'd grandchild outside the group may still hold open.
+    const timer = setTimeout(() => {
       try {
         if (child.pid) process.kill(-child.pid, "SIGKILL");
       } catch {}
-    };
-    const timer = setTimeout(() => {
-      timedOut = true;
-      kill();
+      child.stdout.destroy();
+      child.stderr.destroy();
+      finish(null, true);
     }, timeoutMs);
     child.on("error", (err) => {
-      clearTimeout(timer);
-      done({ out: String(err), code: null, timedOut });
+      out = String(err);
+      finish(null, false);
     });
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      done({ out, code, timedOut });
-    });
+    child.on("close", (code) => finish(code, false));
   });
 }

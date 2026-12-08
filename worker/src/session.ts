@@ -139,7 +139,9 @@ const FLEET_OWN_TOOL = /^mcp__(agent-fleet-sidecar|playwright)__/;
 //
 // Names, not a prefix: forgetting to add a future tool here costs one prompt in
 // one mode, which is the safe direction to be wrong in.
-const PLAN_MODE_STILL_ASKS = new Set([
+// The sidecar keeps every one of these out of run_code scripts
+// (mcpserver.notInScript, docs/adr/0090 §2); scriptTools.test.ts checks it.
+export const PLAN_MODE_STILL_ASKS = new Set([
   "mcp__agent-fleet-sidecar__prompt_agent",
   "mcp__agent-fleet-sidecar__delete_shared_file",
   "mcp__agent-fleet-sidecar__expose",
@@ -697,6 +699,49 @@ const SDK_SAFE_READS: Record<string, string> = {
   Glob: "path",
 };
 
+// The deny rule a script's call hits, or undefined. The SDK enforces deny
+// rules on a direct call; a script's call never reaches the SDK, so this does.
+// A Bash rule refuses its command anywhere in the text (`cd x && git push`,
+// `sh -c 'git push'`): the SDK splits compound commands, and over-matching a
+// deny only refuses. Edit/Write rules take tools.deny's `Edit(dir/**)` form.
+function deniedBy(
+  deny: string[],
+  toolName: string,
+  input: Record<string, unknown>,
+  rel: string | undefined,
+): string | undefined {
+  if (toolName === "Bash" && typeof input.command === "string") {
+    const command = input.command;
+    return deny.find((rule) => {
+      if (rule === "Bash") return true;
+      const m = /^Bash\((.+?)(?::\*)?\)$/.exec(rule);
+      if (!m) return false;
+      const words = m[1]
+        .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+        .replace(/ +/g, "\\s+");
+      return new RegExp(
+        `(^|[\\s;&|('"\`/\\\\])${words}(?=[\\s;&|)'"\`<>\\\\]|$)`,
+      ).test(command);
+    });
+  }
+  return matchesGrant(deny, toolName, input, rel);
+}
+
+// A repo session's project deny rules (`.claude/settings.json`), which the
+// SDK applies to its direct calls. Read per call: the file is the repo's.
+function projectDeny(worktree: string): string[] {
+  try {
+    const deny = JSON.parse(
+      readFileSync(join(worktree, ".claude", "settings.json"), "utf8"),
+    )?.permissions?.deny;
+    return Array.isArray(deny)
+      ? deny.filter((r): r is string => typeof r === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 // docs/adr/0090 §2b: the gate for a built-in a run_code script calls. It is
 // fleetDecision, the answer a direct call gets, with two differences that
 // only narrow: an ask is a refusal ("needs approval"), never a parked prompt,
@@ -713,7 +758,15 @@ export function scriptDecision(
   grants: string[] = [],
 ): { error?: string } {
   const pathKey = PATH_TOOLS[toolName];
-  if (pathKey && workspacePath(input[pathKey], worktree) === undefined)
+  const rel = pathKey ? workspacePath(input[pathKey], worktree) : undefined;
+  const denied = deniedBy(
+    spec ? spec.toolsDeny : projectDeny(worktree),
+    toolName,
+    input,
+    rel,
+  );
+  if (denied) return { error: `denied: tools.deny ${denied}` };
+  if (pathKey && rel === undefined)
     return {
       error: `denied: ${toolName} from a script stays inside the workspace, outside .git/, .claude/ and git config files`,
     };
@@ -1690,6 +1743,21 @@ export async function runSession(): Promise<SessionResult> {
   // comes after is a new plan to read. Never set for a plan this pod did not
   // hold (input unknown): that retry asks again.
   let planRetry: Record<string, unknown> | undefined;
+  // A model-entered plan (EnterPlanMode allowed by the gate) that currentMode
+  // does not see. run_code's built-ins treat it as plan until ExitPlanMode is
+  // allowed or the mode is switched (docs/adr/0090 §2b).
+  let scriptPlan = false;
+  const planTracked = async (
+    toolName: string,
+    result: Promise<PermissionResult>,
+  ): Promise<PermissionResult> => {
+    const r = await result;
+    if (r.behavior === "allow") {
+      if (toolName === "EnterPlanMode") scriptPlan = true;
+      if (toolName === "ExitPlanMode") scriptPlan = false;
+    }
+    return r;
+  };
   const waitMs = decisionWaitMs(session.decisionWaitMs);
   // Off (an older core or sidecar): no stamp, no timer, no grant, and the
   // blocking gate's own resolutions (a mode switch allows, a chat reply
@@ -1855,6 +1923,17 @@ export async function runSession(): Promise<SessionResult> {
     (spec?.sidecarTools ?? []).map((t) => `mcp__agent-fleet-sidecar__${t}`),
   );
   const peerTools = ["SendMessage", "ListAgents"];
+  // Claude Code's env, and so its Bash's; run_code's bash gets the same object.
+  const sdkEnv: Record<string, string | undefined> = {
+    ...(gatewayRoute
+      ? gatewayEnv(process.env, effModel!, session.contextTokens)
+      : process.env),
+    ...gitHooksEnv(process.env),
+    ...(session.definitionSha
+      ? { FLEET_DEFINITION_SHA: session.definitionSha }
+      : {}),
+    CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: "1",
+  };
   // The fleet's own tools are allowed without a human (docs/adr/0053): for a
   // definition only the sidecar tools it lists. In plan, the ones that act
   // outside the session ask (PLAN_MODE_STILL_ASKS).
@@ -1951,16 +2030,7 @@ export async function runSession(): Promise<SessionResult> {
           ...(existsSync(genomeDir()) ? [genomeDir()] : []),
           ...(spec ? [WORKTREE_PATH] : []),
         ],
-        env: {
-          ...(gatewayRoute
-            ? gatewayEnv(process.env, effModel!, session.contextTokens)
-            : process.env),
-          ...gitHooksEnv(process.env),
-          ...(session.definitionSha
-            ? { FLEET_DEFINITION_SHA: session.definitionSha }
-            : {}),
-          CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: "1",
-        },
+        env: sdkEnv,
         // Write/Edit/Bash are deliberately never in this list — canUseTool
         // below is the live escalation path for all three (confirmed in
         // Phase 0's spike: allowedTools bypasses canUseTool entirely for
@@ -2042,139 +2112,152 @@ export async function runSession(): Promise<SessionResult> {
         // dangerous — they are the two answers the fleet has already made and
         // will not re-ask a human for. Everything else asks, for at most the
         // decision wait (docs/adr/0082 §5).
-        canUseTool: async (toolName, toolInput, options) => {
-          // See the ExitPlanMode note beside autoModeStillAsksCommand.
-          if (toolName === "EnterPlanMode") planRetry = undefined;
-          if (toolName === "ExitPlanMode" && planRetry) {
-            const approved = planRetry;
-            planRetry = undefined;
-            if (isDeepStrictEqual(approved, toolInput))
-              return { behavior: "allow", updatedInput: toolInput };
-          }
-          let noGrant = false;
-          if (isOwnTool(toolName)) {
-            if (ownToolRuns(toolName))
-              return { behavior: "allow", updatedInput: toolInput };
-            // In plan, an own tool that acts outside the session goes to the prompt.
-          } else {
-            // What the fleet answers on its own: a definition's
-            // definitionDecision (docs/adr/0076 §2), a repo session's auto
-            // (docs/adr/0053). run_code's built-ins get the same answer
-            // (scriptDecision).
-            const decision = fleetDecision(
-              spec,
-              toolName,
-              toolInput as Record<string, unknown>,
-              currentMode,
-              WORKTREE_PATH,
-              [...grants],
-            );
-            if (decision.behavior === "allow")
-              return { behavior: "allow", updatedInput: toolInput };
-            if (decision.behavior === "deny") return decision;
-            noGrant = decision.noGrant === true;
-          }
-          // toolInput passes through untouched, and that is the whole point:
-          // what the permission_request below carries is what the resolver
-          // hands back as updatedInput, so the command a human reads is the
-          // command that runs. This used to sit between the two — an rtk
-          // rewrite that compacted the command's output after the request had
-          // already been posted with the original text (docs/adr/0046). It is
-          // gone (issue #229): rtk is a prefix the agent types when it wants
-          // one, which fleet-shared/CLAUDE.md asks it to do, and nothing in
-          // this process rewrites a call on the agent's behalf.
-          //
-          // The retry of a call the owner allowed after it had parked.
-          const retryAt = allowedRetries.findIndex(
-            (a) =>
-              a.tool === toolName &&
-              isDeepStrictEqual(
-                withoutLabel(a.tool, a.input),
-                withoutLabel(toolName, toolInput as Record<string, unknown>),
-              ),
-          );
-          if (nonBlocking && toolName !== "ExitPlanMode" && retryAt >= 0) {
-            allowedRetries.splice(retryAt, 1);
-            // Burns core's grant for it as well, so the one allow is spent
-            // once, not twice.
-            await spendGrant(toolName, toolInput as Record<string, unknown>);
-            return { behavior: "allow", updatedInput: toolInput };
-          }
-          // Where the gate would ask: a human may already have approved this
-          // exact call once (docs/adr/0082 §5), after an earlier ask of it timed
-          // out. A plan is never a grant.
-          if (
-            nonBlocking &&
-            toolName !== "ExitPlanMode" &&
-            (await spendGrant(toolName, toolInput as Record<string, unknown>))
-          )
-            return { behavior: "allow", updatedInput: toolInput };
-          const seq = await sidecar
-            .pushMessage(
-              "agent",
-              JSON.stringify({
-                tool: toolName,
-                input: toolInput,
-                ...(noGrant ? { noGrant: true } : {}),
-                ...(nonBlocking ? NON_BLOCKING_STAMP : {}),
-              }),
-              "permission_request",
-            )
-            .catch((err) => {
-              log("warn", "permission_request push failed", {
-                toolName,
-                error: String(err),
-              });
-              return null;
-            });
-          if (seq === null) {
-            return {
-              behavior: "deny",
-              message:
-                "Could not reach the dashboard to request permission — try again.",
-            };
-          }
-          // core answers an identical open request with its existing seq. A twin
-          // of one still parked here is refused at once. One this pod let go of
-          // parks again on that seq for one more wait, so a retry loop runs at
-          // most once per wait, and an answer meanwhile runs it as usual.
-          if (pendingPermissions.has(seq)) {
-            return {
-              behavior: "deny",
-              message: `Duplicate of pending request seq ${seq}. Do not retry; a message arrives when it is answered. Do what does not need it, or end your turn.`,
-            };
-          }
-          released.delete(seq);
-          const signal = options?.signal;
-          return new Promise<PermissionResult>((resolve) => {
-            // A timeout records nothing: the decision stays open for a human,
-            // and the text never quotes the input back.
-            const timer = nonBlocking
-              ? setTimeout(
-                  () =>
-                    release(seq, {
-                      behavior: "deny",
-                      message: `Pending (request seq ${seq}). Do not retry; a message arrives when it is answered. Do what does not need it, or end your turn.`,
-                    }),
-                  waitMs,
+        canUseTool: (toolName, toolInput, options) =>
+          planTracked(
+            toolName,
+            (async () => {
+              // See the ExitPlanMode note beside autoModeStillAsksCommand.
+              if (toolName === "EnterPlanMode") planRetry = undefined;
+              if (toolName === "ExitPlanMode" && planRetry) {
+                const approved = planRetry;
+                planRetry = undefined;
+                if (isDeepStrictEqual(approved, toolInput))
+                  return { behavior: "allow", updatedInput: toolInput };
+              }
+              let noGrant = false;
+              if (isOwnTool(toolName)) {
+                if (ownToolRuns(toolName))
+                  return { behavior: "allow", updatedInput: toolInput };
+                // In plan, an own tool that acts outside the session goes to the prompt.
+              } else {
+                // What the fleet answers on its own: a definition's
+                // definitionDecision (docs/adr/0076 §2), a repo session's auto
+                // (docs/adr/0053). run_code's built-ins get the same answer
+                // (scriptDecision).
+                const decision = fleetDecision(
+                  spec,
+                  toolName,
+                  toolInput as Record<string, unknown>,
+                  currentMode,
+                  WORKTREE_PATH,
+                  [...grants],
+                );
+                if (decision.behavior === "allow")
+                  return { behavior: "allow", updatedInput: toolInput };
+                if (decision.behavior === "deny") return decision;
+                noGrant = decision.noGrant === true;
+              }
+              // toolInput passes through untouched, and that is the whole point:
+              // what the permission_request below carries is what the resolver
+              // hands back as updatedInput, so the command a human reads is the
+              // command that runs. This used to sit between the two — an rtk
+              // rewrite that compacted the command's output after the request had
+              // already been posted with the original text (docs/adr/0046). It is
+              // gone (issue #229): rtk is a prefix the agent types when it wants
+              // one, which fleet-shared/CLAUDE.md asks it to do, and nothing in
+              // this process rewrites a call on the agent's behalf.
+              //
+              // The retry of a call the owner allowed after it had parked.
+              const retryAt = allowedRetries.findIndex(
+                (a) =>
+                  a.tool === toolName &&
+                  isDeepStrictEqual(
+                    withoutLabel(a.tool, a.input),
+                    withoutLabel(
+                      toolName,
+                      toolInput as Record<string, unknown>,
+                    ),
+                  ),
+              );
+              if (nonBlocking && toolName !== "ExitPlanMode" && retryAt >= 0) {
+                allowedRetries.splice(retryAt, 1);
+                // Burns core's grant for it as well, so the one allow is spent
+                // once, not twice.
+                await spendGrant(
+                  toolName,
+                  toolInput as Record<string, unknown>,
+                );
+                return { behavior: "allow", updatedInput: toolInput };
+              }
+              // Where the gate would ask: a human may already have approved this
+              // exact call once (docs/adr/0082 §5), after an earlier ask of it timed
+              // out. A plan is never a grant.
+              if (
+                nonBlocking &&
+                toolName !== "ExitPlanMode" &&
+                (await spendGrant(
+                  toolName,
+                  toolInput as Record<string, unknown>,
+                ))
+              )
+                return { behavior: "allow", updatedInput: toolInput };
+              const seq = await sidecar
+                .pushMessage(
+                  "agent",
+                  JSON.stringify({
+                    tool: toolName,
+                    input: toolInput,
+                    ...(noGrant ? { noGrant: true } : {}),
+                    ...(nonBlocking ? NON_BLOCKING_STAMP : {}),
+                  }),
+                  "permission_request",
                 )
-              : undefined;
-            const onAbort = () =>
-              release(seq, {
-                behavior: "deny",
-                message: `The call was aborted (request seq ${seq}).`,
+                .catch((err) => {
+                  log("warn", "permission_request push failed", {
+                    toolName,
+                    error: String(err),
+                  });
+                  return null;
+                });
+              if (seq === null) {
+                return {
+                  behavior: "deny",
+                  message:
+                    "Could not reach the dashboard to request permission — try again.",
+                };
+              }
+              // core answers an identical open request with its existing seq. A twin
+              // of one still parked here is refused at once. One this pod let go of
+              // parks again on that seq for one more wait, so a retry loop runs at
+              // most once per wait, and an answer meanwhile runs it as usual.
+              if (pendingPermissions.has(seq)) {
+                return {
+                  behavior: "deny",
+                  message: `Duplicate of pending request seq ${seq}. Do not retry; a message arrives when it is answered. Do what does not need it, or end your turn.`,
+                };
+              }
+              released.delete(seq);
+              const signal = options?.signal;
+              return new Promise<PermissionResult>((resolve) => {
+                // A timeout records nothing: the decision stays open for a human,
+                // and the text never quotes the input back.
+                const timer = nonBlocking
+                  ? setTimeout(
+                      () =>
+                        release(seq, {
+                          behavior: "deny",
+                          message: `Pending (request seq ${seq}). Do not retry; a message arrives when it is answered. Do what does not need it, or end your turn.`,
+                        }),
+                      waitMs,
+                    )
+                  : undefined;
+                const onAbort = () =>
+                  release(seq, {
+                    behavior: "deny",
+                    message: `The call was aborted (request seq ${seq}).`,
+                  });
+                signal?.addEventListener("abort", onAbort, { once: true });
+                pendingPermissions.set(seq, {
+                  resolve,
+                  input: toolInput as Record<string, unknown>,
+                  tool: toolName,
+                  timer,
+                  unlisten: () => signal?.removeEventListener("abort", onAbort),
+                });
+                if (signal?.aborted) onAbort();
               });
-            signal?.addEventListener("abort", onAbort, { once: true });
-            pendingPermissions.set(seq, {
-              resolve,
-              input: toolInput as Record<string, unknown>,
-              tool: toolName,
-              timer,
-              unlisten: () => signal?.removeEventListener("abort", onAbort),
-            });
-            if (signal?.aborted) onAbort();
-          });
-        },
+            })(),
+          ),
         mcpServers: {
           "agent-fleet-sidecar": sidecarMcpServer(),
           // Always registered, and deliberately NOT gated on the browser binaries
@@ -2440,6 +2523,7 @@ export async function runSession(): Promise<SessionResult> {
       return;
     }
     currentMode = target;
+    scriptPlan = false;
     await sidecar.savePermissionMode(target).catch((err) =>
       log("warn", "savePermissionMode failed", {
         taskId: SESSION_ID,
@@ -2484,23 +2568,15 @@ export async function runSession(): Promise<SessionResult> {
     };
   }
 
-  // run_code's built-ins and effect checks (docs/adr/0090 §2b): the sidecar
+  // run_code's built-ins (docs/adr/0090 §2b): the sidecar
   // relays, this process decides with the gate a direct call gets and runs
   // the call in its own container. Never parks: an ask is a refusal.
-  const scriptEnv = { ...process.env, ...gitHooksEnv(process.env) };
   const scriptCallsDone = sidecar.serveScriptCalls(async (call) => {
-    if (call.check) {
-      return isOwnTool(call.tool) && ownToolRuns(call.tool)
-        ? {}
-        : {
-            error: `needs approval: ${call.tool.replace(/^mcp__agent-fleet-sidecar__/, "")} asks a human in ${currentMode} mode. Make this call outside the script.`,
-          };
-    }
     const verdict = scriptDecision(
       spec,
       call.tool,
       call.input,
-      currentMode,
+      scriptPlan ? "plan" : currentMode,
       WORKTREE_PATH,
       [...grants],
     );
@@ -2512,23 +2588,41 @@ export async function runSession(): Promise<SessionResult> {
       });
       return verdict;
     }
-    // In the transcript the way a direct tool_use is, marked as the script's.
+    // In the transcript the way a direct tool_use and its tool_result are,
+    // marked as the script's, so the console pairs them and never shows the
+    // call as still running.
     log("info", "run_code built-in", { tool: call.tool, input: call.input });
-    await sidecar
-      .pushMessage(
-        "agent",
-        JSON.stringify({
-          id: `run_code-${call.id}`,
-          tool: call.tool,
-          input: call.input,
-          via: "run_code",
-        }),
-        "assistant",
-      )
-      .catch((err) =>
-        log("warn", "pushMessage failed", { error: String(err) }),
-      );
-    return runBuiltin(call.tool, call.input, WORKTREE_PATH, scriptEnv);
+    const id = `run_code-${call.id}`;
+    const push = (text: string, type: string) =>
+      sidecar
+        .pushMessage("agent", text, type)
+        .catch((err) =>
+          log("warn", "pushMessage failed", { error: String(err) }),
+        );
+    await push(
+      JSON.stringify({
+        id,
+        tool: call.tool,
+        input: call.input,
+        via: "run_code",
+      }),
+      "assistant",
+    );
+    const answer = await runBuiltin(
+      call.tool,
+      call.input,
+      WORKTREE_PATH,
+      sdkEnv,
+    );
+    await push(
+      JSON.stringify({
+        toolUseId: id,
+        isError: answer.error !== undefined,
+        content: (answer.error ?? answer.text ?? "").slice(0, 2000),
+      }),
+      "user",
+    );
+    return answer;
   }, humanMessagesAbort.signal);
 
   const humanMessagesDone = sidecar
@@ -2790,6 +2884,7 @@ export async function runSession(): Promise<SessionResult> {
             return;
           }
           currentMode = mode;
+          scriptPlan = false;
           // A definition session's mode change approves nothing (docs/adr/0067
           // §4): a parked call is still answered only by a permission_response.
           if (!nonBlocking && !spec) resolveOnePendingAllow(mode);

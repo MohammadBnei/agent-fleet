@@ -358,13 +358,11 @@ async function streamOnce(
 }
 
 // A built-in call a run_code script made (docs/adr/0090 §2b), in Claude
-// Code's tool and input shape. check: a sidecar tool the sidecar will run,
-// asking only for the gate's answer.
+// Code's tool and input shape.
 export type ScriptCall = {
   id: string;
   tool: string;
   input: Record<string, unknown>;
-  check?: boolean;
 };
 export type ScriptAnswer = { text?: string; error?: string };
 

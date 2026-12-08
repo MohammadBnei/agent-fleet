@@ -111,3 +111,45 @@ test("grep and glob skip node_modules and answer relative paths", async () => {
     "not a script built-in",
   );
 });
+
+test("bash: a setsid'd child holding stdout does not outlive the timeout", async () => {
+  const t0 = Date.now();
+  const r = await runBuiltin(
+    "Bash",
+    {
+      // perl's setsid: the child leaves the process group the kill reaches.
+      command: "perl -MPOSIX -e 'POSIX::setsid(); sleep 30' & echo started",
+      timeout: 300,
+    },
+    WT,
+    env,
+  );
+  expect(Date.now() - t0).toBeLessThan(3000);
+  expect(r.text).toContain("started");
+});
+
+test("glob refuses to walk out of its root", async () => {
+  for (const pattern of ["../*", "/etc/*", "src/../../x"])
+    expect((await runBuiltin("Glob", { pattern }, WT, env)).error).toContain(
+      "no '..'",
+    );
+});
+
+// The sidecar keeps every plan-mode-asking tool out of scripts (ADR-0090 §2):
+// its notInScript must name each of the worker's PLAN_MODE_STILL_ASKS.
+test("plan-mode-asking sidecar tools are not in scripts", async () => {
+  const { PLAN_MODE_STILL_ASKS } = await import("./session.js");
+  const go = readFileSync(
+    join(import.meta.dir, "../../sidecar/internal/mcpserver/runcode.go"),
+    "utf8",
+  );
+  const block = go.slice(
+    go.indexOf("var notInScript"),
+    go.indexOf("}", go.indexOf("var notInScript")),
+  );
+  for (const tool of PLAN_MODE_STILL_ASKS) {
+    const name = tool.replace("mcp__agent-fleet-sidecar__", "");
+    expect(block).toContain(`"${name}": true`);
+    expect(go).not.toMatch(new RegExp(`scriptTools = map[^}]*"${name}"`));
+  }
+});
