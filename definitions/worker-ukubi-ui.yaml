@@ -26,7 +26,7 @@ spec:
   invokers: [mac]
   credentials:
     vault: worker-ukubi-ui
-    egress: [registry.npmjs.org] # bun install fetches packages; no credential (ADR-0065 amendment 2026-12-08)
+    egress: [registry.npmjs.org, forge-npm] # bun install fetches packages; no credential (ADR-0065 amendment 2026-12-08)
     services:
       - { host: forge, paths: ["/MohammadBnei/ukubi-ui/*", "/MohammadBnei/ukubi-ui.git/*"], secret: GH_WORKER_UKUBI_UI }
       - { host: forge-api, paths: ["/repos/MohammadBnei/ukubi-ui/*"], secret: GH_WORKER_UKUBI_UI }

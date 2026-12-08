@@ -479,3 +479,15 @@ npm registry (2026-12-08): `registry.npmjs.org` joins the list (core `egressHost
 names no other host, so the default registry is the only one needed (tarballs come from the same host). Risk: npm is the
 same exfiltration channel class, since a package name or path encodes data in a request the registry logs. Accepted on
 the same reasoning as the Go proxy: the pod holds placeholders only, and no wider than a repo session.
+
+forge-npm (2026-12-08): `bun install` of `@ukubi/ui` in `worker-ukubi-game` and `worker-ukubi-ui` needs the Forgejo npm
+registry `https://git.bnei.dev/api/packages/MohammadBnei/npm/`, anonymously readable. `credentials.egress` takes the
+named entry `forge-npm` (in `egressHosts` beside the hosts; a path or any other name is refused). Core's `VaultSpec` maps
+it to a secretless service on the forge git host with the one path `/api/packages/MohammadBnei/npm/*`
+(`ForgeNPMPath`); the provisioner re-checks that exact host and path (only on a Forgejo forge, never GitHub) against its own
+`vault.ForgeNPMPath` and renders `passthrough` auth on `git.bnei.dev:443/api/packages/MohammadBnei/npm/*`. No token goes
+to that path: the forge token services hold `/<owner>/<repo>.git/*`-style globs (owner `api` is refused) and
+`/api/v1/repos/...` plus three `/api/v1` meta paths, none of which is a prefix of the npm path, so exactly one service
+matches it (pinned in `TestReconcile_ForgeNPMPassthrough`). A publish (PUT) through it carries no credential and Forgejo
+refuses it, so a worker cannot publish packages. Each repo's `@ukubi:registry=` bun config is its own concern. Not
+checked against a live Agent Vault: path-glob matching of a secretless service is the same mechanism as the token ones.
