@@ -17,3 +17,4 @@ spec:
   maxParked: 3
   definitions:
     - worker-ukubi-game
+    - worker-ukubi-ui

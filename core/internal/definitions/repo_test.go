@@ -227,7 +227,7 @@ func TestMacClientDrivesWorkerUkubiGame(t *testing.T) {
 			mac = &clients[i]
 		}
 	}
-	if mac == nil || mac.Spec.TokenRef != "FLEET_CLIENT_TOKEN_MAC" || mac.Spec.Answers != "none" || !slices.Equal(mac.Spec.Definitions, []string{"worker-ukubi-game"}) {
+	if mac == nil || mac.Spec.TokenRef != "FLEET_CLIENT_TOKEN_MAC" || mac.Spec.Answers != "none" || !slices.Equal(mac.Spec.Definitions, []string{"worker-ukubi-game", "worker-ukubi-ui"}) {
 		t.Fatalf("mac client = %+v", mac)
 	}
 	for _, r := range results {
