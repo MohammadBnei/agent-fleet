@@ -569,7 +569,7 @@ item, an alert) and lets the owner reply to them. This extends §7 and A1 (the g
   - `PostToEntity{subject, text, reply_to_seq}`: an owner post to the entity.
   - `WatchEntity`: a stream of changes (a poll may stand in first).
   - `ForkEntity{subject}`: drafts a start-work card and returns the URL of core's confirm page. It never starts a
-    session itself; the start goes through the existing confirm path (ADR-0082 §7, `confirmFirst`).
+    session itself; the start goes through core's confirm page (ADR-0082 §7).
 - **Owner-only is built as in A1:** each row is `{member: true}` with `client` false (the game server's bearer and
   islands are refused), and each handler calls `ownerOnly(ctx)` (`core/internal/agentsvc/characters.go`, true for
   `AnswersCards()`), never `Admin()`, which is false on a surface.
