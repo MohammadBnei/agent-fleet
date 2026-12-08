@@ -6,15 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/url"
-	"strconv"
 	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 
 	"github.com/MohammadBnei/agent-fleet/core/internal/auth"
-	"github.com/MohammadBnei/agent-fleet/core/internal/confirm"
 	"github.com/MohammadBnei/agent-fleet/core/internal/dashboard"
 	"github.com/MohammadBnei/agent-fleet/core/internal/decisions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/errkeys"
@@ -212,8 +209,7 @@ func (s *Server) AnswerDecision(ctx context.Context, req *connect.Request[agentf
 		return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 	}
 	// docs/adr/0082 §7: a surface answers a question, permission or plan by
-	// its card view only, past the surface rule; never by a behavior, scope,
-	// mode or withdraw that would skip the confirm page.
+	// its card view only; never by a behavior, scope, mode or withdraw.
 	if p.Surface && r.Kind != decisions.Card {
 		if !p.AnswersCards() || (m.GetOptionId() == "" && m.GetOwnText() == "") {
 			return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("a surface answers by card option only"))
@@ -271,15 +267,10 @@ func (s *Server) answerCard(ctx context.Context, p Principal, r decisions.Record
 	if !p.AnswersCards() {
 		return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("only an admin answers a card"))
 	}
-	// docs/adr/0082 §7: a script on a surface's page can click whatever it
-	// draws, so only a reversible "yes" option is answered there; own words
-	// or anything else go through core's confirm page, before any effect.
-	// decisions.answerCard refuses anything but exactly one of option_id or
+	// docs/adr/0082 §7 (amended 2026-12-08): an admin surface answers any
+	// option in place. decisions.answerCard refuses anything but exactly one of option_id or
 	// own_text (ErrInvalid, InvalidArgument via cardAnswerErr).
 	if err := validMessage(m.GetOwnText()); err != nil {
-		return nil, err
-	}
-	if err := confirmFirst(p, r, m.GetOptionId(), m.GetOwnText()); err != nil {
 		return nil, err
 	}
 	// The owner's choice can stand while its writer cannot resume to read it
@@ -317,22 +308,6 @@ func (s *Server) answerCard(ctx context.Context, p Principal, r decisions.Record
 	return connect.NewResponse(res), nil
 }
 
-// confirmFirst is the surface rule (docs/adr/0082 §7), for any kind's card
-// view: own words, or an option not reversible "yes", are refused with core's
-// confirm URL. The page shows the surface's own words exactly, so they ride
-// the URL.
-func confirmFirst(p Principal, r decisions.Record, optionID, ownText string) error {
-	if !p.Surface || (ownText == "" && reversible(r, optionID) == "yes" && coreEffect(r, optionID) == nil) {
-		return nil
-	}
-	q := url.Values{"id": {r.ID}, "option": {optionID}, "v": {strconv.FormatInt(r.Version, 10)}}
-	if ownText != "" {
-		q.Set("own_text", ownText)
-	}
-	u := p.fleet + confirm.Path + "?" + q.Encode()
-	return errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyDecisionConfirmRequired, fmt.Errorf("confirm this answer at %s", u))
-}
-
 // answerOption is AnswerDecision by a question's, permission's or plan's
 // card view (docs/adr/0082 §5): an admin's, in the console or past the
 // surface rule, mapped by decisions.AnswerOption onto the answer
@@ -340,9 +315,6 @@ func confirmFirst(p Principal, r decisions.Record, optionID, ownText string) err
 // thread checks, as an admin's in the console has none.
 func (s *Server) answerOption(ctx context.Context, p Principal, r decisions.Record, optionID, ownText string) (*connect.Response[agentfleetv1.AnswerDecisionResponse], error) {
 	if err := validMessage(ownText); err != nil {
-		return nil, err
-	}
-	if err := confirmFirst(p, r, optionID, ownText); err != nil {
 		return nil, err
 	}
 	a, err := decisions.AnswerOption(r, optionID, ownText)
@@ -395,16 +367,6 @@ func (s *Server) ConfirmCard(ctx context.Context, id auth.Identity, decisionID, 
 		return false, "", err
 	}
 	return res.Msg.GetDelivered(), res.Msg.GetNotDeliveredReason(), nil
-}
-
-// reversible is the card view option's reversible, "" for an unknown option.
-func reversible(r decisions.Record, optionID string) string {
-	for _, o := range cardOf(r).GetOptions() {
-		if o.GetId() == optionID {
-			return o.GetReversible()
-		}
-	}
-	return ""
 }
 
 // closesThreads: the chosen option's effect is close_threads.

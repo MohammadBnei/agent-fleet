@@ -237,9 +237,8 @@ func TestAnswerDecision(t *testing.T) {
 			t.Errorf("option %s: %+v, %v", tc.option, e, err)
 		}
 	}
-	// From a surface: allowing (reversible "no") needs the confirm page and
-	// does nothing; denying ("yes") is answered in place. The page's
-	// ConfirmCard refuses a decision changed since it was shown.
+	// From a surface (docs/adr/0082 §7, amended 2026-12-08): every option is
+	// answered in place, Allow once and a plan's Approve included.
 	fromSurface := func(m *agentfleetv1.AnswerDecisionRequest) error {
 		req := as("root", m)
 		req.Header().Set("X-Origin", "https://game.bnei.dev")
@@ -251,23 +250,15 @@ func TestAnswerDecision(t *testing.T) {
 		d, _ := decs.Get(ctx, id)
 		return d.State
 	}
-	allow := ask(opt, "permission_request", bash)
-	rec, _ := decs.Get(ctx, allow)
-	u := "https://fleet.bnei.dev/decisions/confirm?id=" + allow + "&option=allow&v=" + strconv.FormatInt(rec.Version, 10)
-	if err := fromSurface(&agentfleetv1.AnswerDecisionRequest{DecisionId: allow, OptionId: "allow"}); errkeys.Of(err) != errkeys.KeyDecisionConfirmRequired ||
-		!strings.HasSuffix(err.Error(), u) || state(allow) != decisions.Open {
-		t.Errorf("a surface allowing: %v, %s", err, state(allow))
-	}
-	rootID := auth.Identity{Sub: "root", Email: "root@bnei.dev", Groups: []string{auth.RequiredGroup}}
-	if _, _, err := s.ConfirmCard(ctx, rootID, allow, "allow", "", rec.Version-1); errkeys.Of(err) != errkeys.KeyDecisionStale || state(allow) != decisions.Open {
-		t.Errorf("ConfirmCard on an older version: %v, %s", err, state(allow))
-	}
-	if ok, _, err := s.ConfirmCard(ctx, rootID, allow, "allow", "", rec.Version); err != nil || !ok || state(allow) != decisions.Answered {
-		t.Errorf("ConfirmCard on a permission: %v, %s", err, state(allow))
-	}
-	deny := ask(opt, "permission_request", bash)
-	if err := fromSurface(&agentfleetv1.AnswerDecisionRequest{DecisionId: deny, OptionId: "deny"}); err != nil || state(deny) != decisions.Answered {
-		t.Errorf("a surface denying: %v, %s", err, state(deny))
+	for _, tc := range []struct{ name, payload, option string }{
+		{"allow once", bash, "allow"},
+		{"deny", bash, "deny"},
+		{"plan approve", `{"tool":"ExitPlanMode","input":{"plan":"x"}}`, "approve"},
+	} {
+		id := ask(opt, "permission_request", tc.payload)
+		if err := fromSurface(&agentfleetv1.AnswerDecisionRequest{DecisionId: id, OptionId: tc.option}); err != nil || state(id) != decisions.Answered {
+			t.Errorf("a surface, %s: %v, %s", tc.name, err, state(id))
+		}
 	}
 	// Nor does a surface answer by behavior: not withdraw, not an allow,
 	// remembered for the session or not, even on the admin's own thread of a
@@ -277,8 +268,9 @@ func TestAnswerDecision(t *testing.T) {
 		t.Fatal(err)
 	}
 	surface := withPrincipal(ctx, Principal{Member: &auth.Identity{Sub: "root", Groups: []string{auth.RequiredGroup, "shared-notes"}},
-		Origin: "https://game.bnei.dev", Surface: true, fleet: "https://fleet.bnei.dev"})
+		Origin: "https://game.bnei.dev", Surface: true})
 	for _, m := range []*agentfleetv1.AnswerDecisionRequest{
+		{DecisionId: ask(own, "permission_request", bash)}, // no option id
 		{DecisionId: ask(own, "permission_request", bash), Behavior: "withdraw"},
 		{DecisionId: ask(own, "permission_request", bash), Behavior: "allow", Scope: "session"},
 		{DecisionId: ask(own, "permission_request", bash), Behavior: "allow"},

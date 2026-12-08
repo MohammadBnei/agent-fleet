@@ -28,10 +28,8 @@ type Principal struct {
 	Origin string
 	// Surface is set when Origin is one of FLEET_ADMIN_ORIGINS, our own app
 	// (docs/adr/0082 §7): an admin there reads and answers cards, nothing
-	// else, and answers in place only a reversible "yes" option.
+	// else, and answers every option in place (amended 2026-12-08).
 	Surface bool
-	// fleet is the console's origin, for a surface's confirm URL.
-	fleet string
 }
 
 // Admin is a member in platform-admins on this request's cookie, calling
@@ -161,7 +159,7 @@ func (m memberAuth) principal(ctx context.Context, procedure string, h http.Head
 	p := Principal{Member: &id}
 	if o := h.Get("Origin"); o != "" && o != m.fleet && !slices.Contains(m.dev, o) {
 		if slices.Contains(m.admin, o) {
-			p.Surface, p.fleet = true, m.fleet
+			p.Surface = true
 		} else if m.embed == nil || !slices.Contains(m.embed(), o) {
 			slog.WarnContext(ctx, "agentsvc: refused origin", "email", id.Email, "origin", o, "procedure", procedure)
 			return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errOrigin)

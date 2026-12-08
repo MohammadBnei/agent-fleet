@@ -344,7 +344,7 @@ func TestEffectTextAlertGroup(t *testing.T) {
 	}
 }
 
-// A reversible "yes" core verb is not answered in place (a surface is sent here by agentsvc.confirmFirst), and
+// A reversible "yes" core verb is not answered in place (it is answered in place), and
 // the owner is shown the bound payload's fields, the title labelled an agent claim, and open_pr's diff.
 func TestGetCoreVerbShowsPayload(t *testing.T) {
 	c, _ := setup()
