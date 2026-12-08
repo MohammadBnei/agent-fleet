@@ -59,6 +59,7 @@
 - **Built (slice 6):** surfaces, §6 and §7 as amended: `FLEET_ADMIN_ORIGINS` (exact origins) is CORS-allowed on
   AgentService and marks a call `Principal.Surface` (lists, gets, watches and answers cards only); a surface answers a
   reversible "yes" option in place, anything else gets `agent.decision_confirm_required` with core's confirm URL.
+  *(Superseded 2026-12-08: a surface answers every option in place, see the last amendment.)*
   `core/internal/confirm` serves `/decisions/confirm` behind the gate: core renders the stored option, needs a sign-in
   under 10 minutes old (login `reauth=1`: `prompt=login`, `max_age=0`, the ID token's `auth_time` in the cookie's
   `a`), and answers on a signed same-origin POST through `agentsvc.ConfirmCard`, then returns to an admin origin.
@@ -321,3 +322,15 @@ widening of [ADR-0084](0084-long-lived-agents.md) A8 from characters to every at
   a sign-in under 10 minutes old, §7). The brief is prefilled from the thread with outside text fenced; the fence is advisory, the card effect is the control.
 - Cards stay the record of anything the owner must decide. An entity thread is a window, not a second inbox.
 
+## Amendment 2026-12-08: a surface answers every option in place
+
+**Status: Accepted** (owner, 2026-12-08: "treat sign-in security from authentik, not from the fleet"). This amends §7.
+An admin on an admin surface (an origin in `FLEET_ADMIN_ORIGINS`, e.g. `https://game.bnei.dev`) answers any option of
+a card in place, Allow once and a plan's Approve included. `agent.decision_confirm_required` is no longer returned
+by `AnswerDecision`, and `confirmFirst` (with `Principal.fleet`) is deleted. What stays: a surface answers a
+question, permission or plan only by a card option id (no raw behavior, scope, mode or withdraw); `surfaceCalls` is
+unchanged; islands (non-admin origins) are not surfaces and stay member-only and read-only; core's confirm page
+(`/decisions/confirm`) still serves `ForkEntity`'s start card (ADR-0084).
+
+**Accepted risk:** a script running in the game page, under the owner's authentik session, can approve tool runs and
+plans with no further sign-in. The boundary is the authentik sign-in, the exact admin-origin list, and the page's CSP.
