@@ -122,6 +122,22 @@ func TestRunCodeBuiltinRoundTrip(t *testing.T) {
 		t.Fatalf("out=%q", out)
 	}
 	<-got // the rm call
+	// Claude Code's own argument names work too, and mixing both for one argument is refused.
+	if out, isErr = runScript(t, s, "read(file_path='x')"); isErr {
+		t.Fatalf("out=%q", out)
+	}
+	if c = <-got; c.Tool != "Read" || c.Input["file_path"] != "x" {
+		t.Fatalf("read call %+v", c)
+	}
+	if out, isErr = runScript(t, s, "edit(file_path='a', old_string='x', new_string='y')"); isErr {
+		t.Fatalf("out=%q", out)
+	}
+	if c = <-got; c.Tool != "Edit" || c.Input["file_path"] != "a" || c.Input["old_string"] != "x" || c.Input["new_string"] != "y" {
+		t.Fatalf("edit call %+v", c)
+	}
+	if out, isErr = runScript(t, s, "read(path='x', file_path='y')"); !isErr || !strings.Contains(out, "given twice") {
+		t.Fatalf("out=%q", out)
+	}
 	if out, isErr = runScript(t, s, "edit(path='a', old='x', new='y')"); isErr {
 		t.Fatalf("out=%q", out)
 	}

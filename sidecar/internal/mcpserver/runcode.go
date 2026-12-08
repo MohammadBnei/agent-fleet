@@ -3,6 +3,8 @@ package mcpserver
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -196,8 +198,14 @@ func (bi builtin) input(ctx context.Context, args map[string]any) (map[string]an
 	in := map[string]any{}
 	for k, v := range args {
 		to, ok := bi.args[k]
+		if !ok && slices.Contains(slices.Collect(maps.Values(bi.args)), k) {
+			to, ok = k, true // Claude Code's own name for it (file_path, old_string, ...)
+		}
 		if !ok {
 			return nil, fmt.Errorf("unexpected argument %q", k)
+		}
+		if _, dup := in[to]; dup {
+			return nil, fmt.Errorf("argument %q given twice", k)
 		}
 		in[to] = v
 	}
