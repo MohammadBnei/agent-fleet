@@ -226,3 +226,12 @@ ceiling, the egress lock, the vault and core's grants.**
 - §2 step 4's `auto` bullet (allow-list match, git argument check, shell-word
   check) now describes `default` only; in `auto` the allow list no longer
   bounds unattended calls beyond the ceiling.
+
+Correction after review (2026-12-08): path confinement covers Edit/Write only.
+In `auto`, Read, Grep, Glob and Bash (cat any path, curl, kubectl) run without a
+workspace check. The real boundary for a definition in auto is the egress lock,
+the vault, the sidecar grants and the built-in ceiling; path checks cover
+Edit/Write only. Only `rm` and `sudo` ask in Bash: `find -delete`, `git clean`,
+`unlink`, `shred` and `eval` are not matched. An island definition (`scriptAsk`)
+keeps the allow-list logic for Bash in auto, since a redirect or `sed -i` writes
+a script with no path to check; Read, Grep and Glob auto-allow.

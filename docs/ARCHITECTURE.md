@@ -451,7 +451,7 @@ permission tiers instead of a second, fleet-specific gate on top of them
   (`worker/src/session.ts`) answers like a repo session in `auto` (everything
   in the tool ceiling but `rm`/`sudo`, which ask; amended 2026-12-08); in
   `default` and `plan` it runs a call `tools.allow` matches, asks for the rest
-  of the ceiling, and denies anything outside it. An answer can
+  of the ceiling, and denies anything outside it. In `auto` the real boundary is the egress lock, the vault, the sidecar grants and the built-in ceiling; path checks cover Edit/Write only, and only rm/sudo ask (island definitions keep the allow list for Bash). An answer can
   grant the exact rule for the session or (admins) the definition
   (`core/internal/grants`, `session_grants`/`definition_grants`).
 - **Turn/time limits are opt-in, not default.** `MAX_TURNS` aside, nothing
