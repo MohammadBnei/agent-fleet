@@ -956,6 +956,89 @@ func (s *Server) CreateIssue(ctx context.Context, req *agentfleetv1.CreateIssueR
 	return &agentfleetv1.CreateIssueResponse{Url: u}, nil
 }
 
+// forgeProse is the forge's author-filtered issue and PR surface; nil on a forge without one (the GitHub App).
+func (s *Server) forgeProse(repo string) (forge.Prose, string, string, error) {
+	owner, name, _ := strings.Cut(repo, "/")
+	if !reviewRepoRe.MatchString(repo) || strings.Trim(owner, ".") == "" || strings.Trim(name, ".") == "" {
+		return nil, "", "", status.Errorf(codes.InvalidArgument, "repo %q is not owner/name", repo)
+	}
+	p, ok := s.gh.(forge.Prose)
+	if s.gh == nil || !ok {
+		return nil, "", "", status.Error(codes.FailedPrecondition, "this forge has no author-filtered issue reads")
+	}
+	return p, owner, name, nil
+}
+
+// forgeProseErr maps a forge failure: a refusal (kind, state, untrusted author) or a 4xx is final, the rest retryable.
+func forgeProseErr(err error) error {
+	var se *forge.StatusError
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, forge.ErrRefused):
+		return status.Error(codes.PermissionDenied, err.Error())
+	case errors.As(err, &se) && se.Status < 500 && se.Status != http.StatusTooManyRequests:
+		return status.Error(codes.FailedPrecondition, err.Error())
+	}
+	return status.Error(codes.Unavailable, err.Error())
+}
+
+func toForgeItem(it forge.Item) *agentfleetv1.ForgeItem {
+	out := &agentfleetv1.ForgeItem{Number: it.Number, Title: it.Title, Author: it.Author, State: it.State, Labels: it.Labels, Body: it.Body}
+	for _, c := range it.Comments {
+		out.Comments = append(out.Comments, &agentfleetv1.ForgeItemComment{Author: c.Author, Body: c.Body})
+	}
+	return out
+}
+
+// ListForgeItems lists issues or pulls with every untrusted author's title withheld. The filter lives in the forge
+// client, below this handler, so no caller (core, a test) can skip it.
+func (s *Server) ListForgeItems(ctx context.Context, req *agentfleetv1.ListForgeItemsRequest) (*agentfleetv1.ListForgeItemsResponse, error) {
+	p, owner, name, err := s.forgeProse(req.GetRepo())
+	if err != nil {
+		return nil, err
+	}
+	items, err := p.ListItems(ctx, owner, name, req.GetKind(), req.GetState())
+	if err != nil {
+		return nil, forgeProseErr(err)
+	}
+	out := &agentfleetv1.ListForgeItemsResponse{}
+	for _, it := range items {
+		out.Items = append(out.Items, toForgeItem(it))
+	}
+	return out, nil
+}
+
+// ReadForgeItem returns one item with its comments, each untrusted author's prose withheld.
+func (s *Server) ReadForgeItem(ctx context.Context, req *agentfleetv1.ReadForgeItemRequest) (*agentfleetv1.ReadForgeItemResponse, error) {
+	p, owner, name, err := s.forgeProse(req.GetRepo())
+	if err != nil {
+		return nil, err
+	}
+	it, err := p.ReadItem(ctx, owner, name, req.GetKind(), req.GetNumber())
+	if err != nil {
+		return nil, forgeProseErr(err)
+	}
+	return &agentfleetv1.ReadForgeItemResponse{Item: toForgeItem(it)}, nil
+}
+
+// CommentForgeItem comments on an item whose author is trusted, and refuses any other.
+func (s *Server) CommentForgeItem(ctx context.Context, req *agentfleetv1.CommentForgeItemRequest) (*agentfleetv1.CommentForgeItemResponse, error) {
+	p, owner, name, err := s.forgeProse(req.GetRepo())
+	if err != nil {
+		return nil, err
+	}
+	if req.GetBody() == "" {
+		return nil, status.Error(codes.InvalidArgument, "body is required")
+	}
+	u, err := p.CommentItem(ctx, owner, name, req.GetNumber(), req.GetBody())
+	if err != nil {
+		return nil, forgeProseErr(err)
+	}
+	slog.Info("grpcserver CommentForgeItem", "repo", req.GetRepo(), "number", req.GetNumber(), "url", u)
+	return &agentfleetv1.CommentForgeItemResponse{Url: u}, nil
+}
+
 // ListGitHubRepos is core's repos sync source (docs/adr/0074, amended by
 // 0075 §4): every repo of the ukubi-fleet App's allowlisted installations.
 // A failed listing is an error, never a shorter list.

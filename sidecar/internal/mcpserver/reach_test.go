@@ -34,6 +34,21 @@ func (f *fakeReach) OpenIssue(_ context.Context, repo, title, body, _ string) (*
 	return &agentfleetv1.OpenIssueResponse{Url: "https://github.com/o/r/issues/4"}, f.err
 }
 
+func (f *fakeReach) ForgeList(_ context.Context, repo, kind, state string) (*agentfleetv1.ListForgeItemsResponse, error) {
+	f.repo, f.title, f.body = repo, kind, state
+	return &agentfleetv1.ListForgeItemsResponse{Items: []*agentfleetv1.ForgeItem{{Number: 3, Title: "[withheld: author x]", Author: "x"}}}, f.err
+}
+
+func (f *fakeReach) ForgeRead(_ context.Context, repo, kind string, n int64) (*agentfleetv1.ReadForgeItemResponse, error) {
+	f.repo, f.title, f.wait = repo, kind, int32(n)
+	return &agentfleetv1.ReadForgeItemResponse{Item: &agentfleetv1.ForgeItem{Number: n, Body: "[withheld: author x]"}}, f.err
+}
+
+func (f *fakeReach) ForgeComment(_ context.Context, repo string, n int64, body, _ string) (*agentfleetv1.CommentForgeItemResponse, error) {
+	f.repo, f.wait, f.body = repo, int32(n), body
+	return &agentfleetv1.CommentForgeItemResponse{Url: "https://git/c/1"}, f.err
+}
+
 func (f *fakeReach) ListResponderCards(_ context.Context, since string, limit int32) (*agentfleetv1.ListResponderCardsResponse, error) {
 	f.since, f.limit = since, limit
 	return &agentfleetv1.ListResponderCardsResponse{Cards: []*agentfleetv1.ResponderCard{{Id: "c1", Kind: "card", State: "open"}}}, f.err
@@ -67,7 +82,7 @@ func TestReachTools(t *testing.T) {
 	for _, tl := range newMCPServer(nil, nil, nil).ListTools() {
 		listed[tl.Tool.Name] = true
 	}
-	for _, n := range []string{"spawn_worker", "wait_for_result", "open_issue", "list_responder_cards", "query_metrics", "speak"} {
+	for _, n := range []string{"spawn_worker", "wait_for_result", "open_issue", "list_responder_cards", "query_metrics", "speak", "forge_list", "forge_read", "forge_comment"} {
 		if !listed[n] {
 			t.Errorf("%s is not registered", n)
 		}
@@ -84,6 +99,20 @@ func TestReachTools(t *testing.T) {
 	}
 	if txt, isErr := callTool(t, listResponderCardsHandler(f), map[string]any{"since": "2026-01-01T00:00:00Z", "limit": 5}); isErr || !strings.Contains(txt, `"id":"c1"`) || f.since != "2026-01-01T00:00:00Z" || f.limit != 5 {
 		t.Errorf("cards: %q %v %+v", txt, isErr, f)
+	}
+	if txt, isErr := callTool(t, forgeListHandler(f), map[string]any{"repo": "o/r", "kind": "pulls", "state": "all"}); isErr || !strings.Contains(txt, "[withheld: author x]") || f.repo != "o/r" || f.title != "pulls" || f.body != "all" {
+		t.Errorf("forge_list: %q %v %+v", txt, isErr, f)
+	}
+	if txt, isErr := callTool(t, forgeReadHandler(f), map[string]any{"repo": "o/r", "kind": "issues", "number": 9}); isErr || !strings.Contains(txt, `"number":9`) || f.wait != 9 {
+		t.Errorf("forge_read: %q %v %+v", txt, isErr, f)
+	}
+	if txt, isErr := callTool(t, forgeCommentHandler(f), map[string]any{"repo": "o/r", "number": 4, "body": "ok"}); isErr || !strings.Contains(txt, "c/1") || f.wait != 4 || f.body != "ok" {
+		t.Errorf("forge_comment: %q %v %+v", txt, isErr, f)
+	}
+	for name, h := range map[string]func(context.Context, mcp.CallToolRequest) (*mcp.CallToolResult, error){"list": forgeListHandler(f), "read": forgeReadHandler(f), "comment": forgeCommentHandler(f)} {
+		if _, isErr := callTool(t, h, map[string]any{}); !isErr {
+			t.Errorf("forge %s with no arguments must be refused here", name)
+		}
 	}
 	if txt, isErr := callTool(t, queryMetricsHandler(f), map[string]any{"query": "up", "start": "2026-01-01T00:00:00Z", "step_seconds": 30}); isErr || !strings.Contains(txt, "vector") || f.query != "up" || f.startEnd != "2026-01-01T00:00:00Z|" || f.step != 30 {
 		t.Errorf("metrics: %q %v %+v", txt, isErr, f)

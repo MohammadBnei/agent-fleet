@@ -559,6 +559,31 @@ message OpenIssueResponse {
   string url = 1;
 }
 
+message ForgeListRequest {
+  string session_id = 1;
+  // owner/name.
+  string repo = 2;
+  // pulls or issues.
+  string kind = 3;
+  // open, closed or all; empty means open.
+  string state = 4;
+}
+
+message ForgeReadRequest {
+  string session_id = 1;
+  string repo = 2;
+  string kind = 3;
+  int64 number = 4;
+}
+
+message ForgeCommentRequest {
+  string session_id = 1;
+  string repo = 2;
+  int64 number = 3;
+  string body = 4;
+  string idempotency_key = 5;
+}
+
 // ListResponderCardsRequest reads the owner's alert cards and the remediations the first responders filed
 // (docs/adr/0084 §5). Never pushed: the character calls it.
 message ListResponderCardsRequest {
@@ -981,6 +1006,18 @@ service CoreService {
   rpc WaitForSpawn(WaitForSpawnRequest) returns (WaitForResultResponse);
   // Opens an issue in one of the definition's owns.repos.
   rpc OpenIssue(OpenIssueRequest) returns (OpenIssueResponse);
+  // forge_list / forge_read / forge_comment: issues and pulls with every untrusted author's prose withheld by the
+  // provisioner, and a comment only on a trusted author's item (docs/adr/0065 amendment 2026-12-08). They share the
+  // provisioner's response messages.
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  rpc ForgeList(ForgeListRequest) returns (ListForgeItemsResponse);
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  rpc ForgeRead(ForgeReadRequest) returns (ReadForgeItemResponse);
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  rpc ForgeComment(ForgeCommentRequest) returns (CommentForgeItemResponse);
   // The first responders' cards and remediations, typed fields only.
   rpc ListResponderCards(ListResponderCardsRequest) returns (ListResponderCardsResponse);
   // Read-only PromQL over core's promclient: a named exception to "no passthrough RPC" because the egress lock

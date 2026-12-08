@@ -472,3 +472,49 @@ func TestViewLogs_DefinitionJobScope(t *testing.T) {
 		t.Errorf("queries: %+v", queried)
 	}
 }
+
+type fakeProse struct {
+	list    *agentfleetv1.ListForgeItemsRequest
+	comment *agentfleetv1.CommentForgeItemRequest
+}
+
+func (f *fakeProse) ListForgeItems(_ context.Context, r *agentfleetv1.ListForgeItemsRequest) (*agentfleetv1.ListForgeItemsResponse, error) {
+	f.list = r
+	return &agentfleetv1.ListForgeItemsResponse{}, nil
+}
+
+func (f *fakeProse) ReadForgeItem(context.Context, *agentfleetv1.ReadForgeItemRequest) (*agentfleetv1.ReadForgeItemResponse, error) {
+	return &agentfleetv1.ReadForgeItemResponse{}, nil
+}
+
+func (f *fakeProse) CommentForgeItem(_ context.Context, r *agentfleetv1.CommentForgeItemRequest) (*agentfleetv1.CommentForgeItemResponse, error) {
+	f.comment = r
+	return &agentfleetv1.CommentForgeItemResponse{Url: "u"}, nil
+}
+
+// docs/adr/0065 amendment 2026-12-08: the forge tools are granted per definition; a definition without them is refused
+// before the provisioner, and the state defaults to open.
+func TestForgeTools_GrantAndShape(t *testing.T) {
+	ctx := context.Background()
+	s, id, _ := reachCharacter(t, `{"sidecarTools":["forge_list","forge_read","forge_comment"],"mode":{"default":"default","allow":["default"]}}`)
+	f := &fakeProse{}
+	s.SetForgeProse(f)
+	if _, err := s.ForgeList(ctx, &agentfleetv1.ForgeListRequest{SessionId: id, Repo: "MohammadBnei/notes", Kind: "pulls"}); err != nil || f.list.GetState() != "open" {
+		t.Fatalf("list: %v %v", err, f.list)
+	}
+	if _, err := s.ForgeRead(ctx, &agentfleetv1.ForgeReadRequest{SessionId: id, Repo: "MohammadBnei/notes", Kind: "pulls", Number: 0}); code(err) != codes.InvalidArgument {
+		t.Errorf("number: %v", err)
+	}
+	if _, err := s.ForgeComment(ctx, &agentfleetv1.ForgeCommentRequest{SessionId: id, Repo: "no-slash", Number: 1, Body: "x"}); code(err) != codes.InvalidArgument {
+		t.Errorf("repo: %v", err)
+	}
+	if _, err := s.ForgeComment(ctx, &agentfleetv1.ForgeCommentRequest{SessionId: id, Repo: "MohammadBnei/notes", Number: 1, Body: "x", IdempotencyKey: "k"}); err != nil || f.comment.GetNumber() != 1 {
+		t.Errorf("comment: %v", err)
+	}
+	s2, id2, _ := reachCharacter(t, reachSpec) // grants none of the forge tools
+	f2 := &fakeProse{}
+	s2.SetForgeProse(f2)
+	if _, err := s2.ForgeList(ctx, &agentfleetv1.ForgeListRequest{SessionId: id2, Repo: "MohammadBnei/notes", Kind: "pulls"}); code(err) != codes.PermissionDenied || f2.list != nil {
+		t.Errorf("ungranted: %v", err)
+	}
+}

@@ -11,6 +11,9 @@ var methodTags = map[string]string{
 	"/agentfleet.v1.CoreService/SearchJournal": "B",
 	// ADR-0084 §5: typed fields only, but the owner's alert history is private, so it is a read of B.
 	"/agentfleet.v1.CoreService/ListResponderCards": "B",
+	// Private repos' issues and PRs, every untrusted author's prose withheld by the provisioner.
+	"/agentfleet.v1.CoreService/ForgeList": "B",
+	"/agentfleet.v1.CoreService/ForgeRead": "B",
 	// ADR-0086 §2: the sidecar's kubectl_read asks core before it runs kubectl.
 	"/agentfleet.v1.CoreService/AuthorizeKubeRead": "B",
 
@@ -25,6 +28,7 @@ var methodTags = map[string]string{
 	"/agentfleet.v1.CoreService/SubmitReview":         "C",
 	"/agentfleet.v1.CoreService/SpawnWorker":          "C", // a run starts and acts (ADR-0084 §6)
 	"/agentfleet.v1.CoreService/OpenIssue":            "C",
+	"/agentfleet.v1.CoreService/ForgeComment":         "C", // a comment as the bot, on a trusted author's item
 	"/agentfleet.v1.CoreService/Speak":                "C", // a line to the owner's browser (ADR-0084 §7)
 
 	// Neither: the session's own plumbing, files, cards (the way to ask the owner), pod lifecycle.

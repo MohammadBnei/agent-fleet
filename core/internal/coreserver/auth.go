@@ -139,6 +139,15 @@ var callerSessionOf = map[string]func(any) string{
 	"/agentfleet.v1.CoreService/OpenIssue": func(r any) string {
 		return r.(*agentfleetv1.OpenIssueRequest).GetSessionId()
 	},
+	"/agentfleet.v1.CoreService/ForgeList": func(r any) string {
+		return r.(*agentfleetv1.ForgeListRequest).GetSessionId()
+	},
+	"/agentfleet.v1.CoreService/ForgeRead": func(r any) string {
+		return r.(*agentfleetv1.ForgeReadRequest).GetSessionId()
+	},
+	"/agentfleet.v1.CoreService/ForgeComment": func(r any) string {
+		return r.(*agentfleetv1.ForgeCommentRequest).GetSessionId()
+	},
 	"/agentfleet.v1.CoreService/ListResponderCards": func(r any) string {
 		return r.(*agentfleetv1.ListResponderCardsRequest).GetSessionId()
 	},
@@ -218,6 +227,9 @@ var definitionMethods = map[string]bool{
 	"/agentfleet.v1.CoreService/SpawnWorker":        true,
 	"/agentfleet.v1.CoreService/WaitForSpawn":       true,
 	"/agentfleet.v1.CoreService/OpenIssue":          true,
+	"/agentfleet.v1.CoreService/ForgeList":          true,
+	"/agentfleet.v1.CoreService/ForgeRead":          true,
+	"/agentfleet.v1.CoreService/ForgeComment":       true,
 	"/agentfleet.v1.CoreService/ListResponderCards": true,
 	"/agentfleet.v1.CoreService/ViewLogs":           true,
 	// Granted per definition (query_metrics); the egress lock blocks a direct dial to Prometheus (docs/adr/0084 §6).
@@ -252,6 +264,9 @@ var sessionOnlyMethods = map[string]bool{
 	"/agentfleet.v1.CoreService/SpawnWorker":          true,
 	"/agentfleet.v1.CoreService/WaitForSpawn":         true,
 	"/agentfleet.v1.CoreService/OpenIssue":            true,
+	"/agentfleet.v1.CoreService/ForgeList":            true,
+	"/agentfleet.v1.CoreService/ForgeRead":            true,
+	"/agentfleet.v1.CoreService/ForgeComment":         true,
 	"/agentfleet.v1.CoreService/ListResponderCards":   true,
 	"/agentfleet.v1.CoreService/QueryMetrics":         true,
 	"/agentfleet.v1.CoreService/Speak":                true,

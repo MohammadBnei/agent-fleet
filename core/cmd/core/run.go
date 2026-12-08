@@ -515,6 +515,7 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 	coreSvc.SetSpeaker(agentSvc)
 	coreSvc.SetMetrics(prom)
 	coreSvc.SetIssueFunc(provisioner.CreateIssue)
+	coreSvc.SetForgeProse(provisioner)
 	coreSvc.SetResponderCards(responder.Cards{Pool: pool}.List)
 	go agentSvc.RunSpawnReports(ctx, 15*time.Second)
 	go agentSvc.RunBudgets(ctx, time.Minute)

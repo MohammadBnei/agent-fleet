@@ -185,6 +185,26 @@ func (c *Client) CreateIssue(ctx context.Context, req *agentfleetv1.CreateIssueR
 	return c.rpc.CreateIssue(ctx, req)
 }
 
+// ListForgeItems, ReadForgeItem and CommentForgeItem are the provisioner's author-filtered issue and PR surface
+// (docs/adr/0065 amendment 2026-12-08). The provisioner withholds untrusted prose; errors are its statuses, unwrapped.
+func (c *Client) ListForgeItems(ctx context.Context, req *agentfleetv1.ListForgeItemsRequest) (*agentfleetv1.ListForgeItemsResponse, error) {
+	ctx, cancel := context.WithTimeout(ctx, sessionCallTimeout)
+	defer cancel()
+	return c.rpc.ListForgeItems(ctx, req)
+}
+
+func (c *Client) ReadForgeItem(ctx context.Context, req *agentfleetv1.ReadForgeItemRequest) (*agentfleetv1.ReadForgeItemResponse, error) {
+	ctx, cancel := context.WithTimeout(ctx, sessionCallTimeout)
+	defer cancel()
+	return c.rpc.ReadForgeItem(ctx, req)
+}
+
+func (c *Client) CommentForgeItem(ctx context.Context, req *agentfleetv1.CommentForgeItemRequest) (*agentfleetv1.CommentForgeItemResponse, error) {
+	ctx, cancel := context.WithTimeout(ctx, sessionCallTimeout)
+	defer cancel()
+	return c.rpc.CommentForgeItem(ctx, req)
+}
+
 // PostReview posts a review and its agent-review status on a PR
 // (docs/adr/0082 slice 5). The caller has checked the session may review that
 // PR; the provisioner holds the GitHub credential and decides the event.

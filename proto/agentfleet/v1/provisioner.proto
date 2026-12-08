@@ -434,6 +434,14 @@ service ProvisionerService {
   rpc OpenPullRequest(OpenPullRequestRequest) returns (OpenPullRequestResponse);
   // Opens an issue for a standing character (docs/adr/0084 §6): core has checked the definition owns the repo.
   rpc CreateIssue(CreateIssueRequest) returns (CreateIssueResponse);
+  // The author-filtered reads of issues and pulls and the trusted-only comment (docs/adr/0065 amendment 2026-12-08,
+  // docs/adr/0086): the provisioner withholds every field an untrusted author wrote, so no caller can skip the filter.
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  rpc ListForgeItems(ListForgeItemsRequest) returns (ListForgeItemsResponse);
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  rpc ReadForgeItem(ReadForgeItemRequest) returns (ReadForgeItemResponse);
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  rpc CommentForgeItem(CommentForgeItemRequest) returns (CommentForgeItemResponse);
 }
 
 // One inline review comment, on the PR head's version of the file.
@@ -487,6 +495,55 @@ message CreateIssueRequest {
 }
 
 message CreateIssueResponse {
+  string url = 1;
+}
+
+// One issue or pull request. A title, body or comment by an untrusted author is the text "[withheld: author <login>]".
+message ForgeItem {
+  int64 number = 1;
+  string title = 2;
+  string author = 3;
+  string state = 4;
+  repeated string labels = 5;
+  string body = 6;
+  repeated ForgeItemComment comments = 7;
+}
+
+message ForgeItemComment {
+  string author = 1;
+  string body = 2;
+}
+
+message ListForgeItemsRequest {
+  // owner/name.
+  string repo = 1;
+  // pulls or issues.
+  string kind = 2;
+  // open, closed or all.
+  string state = 3;
+}
+
+message ListForgeItemsResponse {
+  repeated ForgeItem items = 1;
+}
+
+message ReadForgeItemRequest {
+  string repo = 1;
+  string kind = 2;
+  int64 number = 3;
+}
+
+message ReadForgeItemResponse {
+  ForgeItem item = 1;
+}
+
+message CommentForgeItemRequest {
+  string repo = 1;
+  int64 number = 2;
+  string body = 3;
+}
+
+message CommentForgeItemResponse {
   string url = 1;
 }
 

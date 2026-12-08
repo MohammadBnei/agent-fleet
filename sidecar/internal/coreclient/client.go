@@ -644,6 +644,37 @@ func (c *Client) OpenIssue(ctx context.Context, repo, title, body, key string) (
 	return res, nil
 }
 
+// ForgeList lists a repo's issues or pulls; core's provisioner withholds every untrusted author's title.
+func (c *Client) ForgeList(ctx context.Context, repo, kind, state string) (*agentfleetv1.ListForgeItemsResponse, error) {
+	res, err := c.rpc.ForgeList(ctx, &agentfleetv1.ForgeListRequest{SessionId: c.taskID, Repo: repo, Kind: kind, State: state})
+	if err != nil {
+		return nil, fmt.Errorf("ForgeList: %w", err)
+	}
+	return res, nil
+}
+
+// ForgeRead reads one issue or PR with its comments; every untrusted author's prose comes back withheld.
+func (c *Client) ForgeRead(ctx context.Context, repo, kind string, number int64) (*agentfleetv1.ReadForgeItemResponse, error) {
+	res, err := c.rpc.ForgeRead(ctx, &agentfleetv1.ForgeReadRequest{SessionId: c.taskID, Repo: repo, Kind: kind, Number: number})
+	if err != nil {
+		return nil, fmt.Errorf("ForgeRead: %w", err)
+	}
+	return res, nil
+}
+
+// ForgeComment comments on an issue or PR whose author is trusted; any other is refused.
+func (c *Client) ForgeComment(ctx context.Context, repo string, number int64, body, key string) (*agentfleetv1.CommentForgeItemResponse, error) {
+	ek, err := c.effectKey(key)
+	if err != nil {
+		return nil, fmt.Errorf("ForgeComment: %w", err)
+	}
+	res, err := c.rpc.ForgeComment(ctx, &agentfleetv1.ForgeCommentRequest{SessionId: c.taskID, Repo: repo, Number: number, Body: body, IdempotencyKey: ek})
+	if err != nil {
+		return nil, fmt.Errorf("ForgeComment: %w", err)
+	}
+	return res, nil
+}
+
 // Speak says one line to the owner's browser (docs/adr/0084 §7). Inside a standing turn the key is core's effect key,
 // which also names the turn core bounds the lines by. It reports whether a browser was watching.
 func (c *Client) Speak(ctx context.Context, text, face, key string) (bool, error) {

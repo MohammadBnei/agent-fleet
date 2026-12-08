@@ -318,6 +318,12 @@ func requestFor(method string) any {
 		return &agentfleetv1.WaitForSpawnRequest{SessionId: "s1"}
 	case "/agentfleet.v1.CoreService/OpenIssue":
 		return &agentfleetv1.OpenIssueRequest{SessionId: "s1"}
+	case "/agentfleet.v1.CoreService/ForgeList":
+		return &agentfleetv1.ForgeListRequest{SessionId: "s1"}
+	case "/agentfleet.v1.CoreService/ForgeRead":
+		return &agentfleetv1.ForgeReadRequest{SessionId: "s1"}
+	case "/agentfleet.v1.CoreService/ForgeComment":
+		return &agentfleetv1.ForgeCommentRequest{SessionId: "s1"}
 	case "/agentfleet.v1.CoreService/ListResponderCards":
 		return &agentfleetv1.ListResponderCardsRequest{SessionId: "s1"}
 	case "/agentfleet.v1.CoreService/Speak":
@@ -380,7 +386,8 @@ func TestAuth_DefinitionLeaseOnlyReachesItsAllowlist(t *testing.T) {
 	}
 	// The provisioner token never publishes, drafts or reviews as a session.
 	for _, m := range []string{"/agentfleet.v1.CoreService/PublishEvent", "/agentfleet.v1.CoreService/DraftCard", "/agentfleet.v1.CoreService/SubmitReview", "/agentfleet.v1.CoreService/ExportSpans",
-		"/agentfleet.v1.CoreService/SpawnWorker", "/agentfleet.v1.CoreService/WaitForSpawn", "/agentfleet.v1.CoreService/OpenIssue", "/agentfleet.v1.CoreService/ListResponderCards", "/agentfleet.v1.CoreService/Speak"} {
+		"/agentfleet.v1.CoreService/SpawnWorker", "/agentfleet.v1.CoreService/WaitForSpawn", "/agentfleet.v1.CoreService/OpenIssue", "/agentfleet.v1.CoreService/ListResponderCards", "/agentfleet.v1.CoreService/Speak",
+		"/agentfleet.v1.CoreService/ForgeList", "/agentfleet.v1.CoreService/ForgeRead", "/agentfleet.v1.CoreService/ForgeComment"} {
 		if err := callUnary(t, def, ctxWith(mdProvisionerToken, "provtoken"), m, requestFor(m)); codeOf(err) != codes.PermissionDenied {
 			t.Errorf("provisioner %s: %v", m, err)
 		}

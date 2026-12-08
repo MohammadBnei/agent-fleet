@@ -76,6 +76,9 @@ type reachRPC struct {
 	issue *agentfleetv1.OpenIssueRequest
 	cards *agentfleetv1.ListResponderCardsRequest
 	speak *agentfleetv1.SpeakRequest
+
+	comment   *agentfleetv1.ForgeCommentRequest
+	forgeList *agentfleetv1.ForgeListRequest
 }
 
 func (f *reachRPC) SpawnWorker(_ context.Context, r *agentfleetv1.SpawnWorkerRequest, _ ...grpc.CallOption) (*agentfleetv1.SpawnWorkerResponse, error) {
@@ -96,6 +99,16 @@ func (f *reachRPC) OpenIssue(_ context.Context, r *agentfleetv1.OpenIssueRequest
 func (f *reachRPC) ListResponderCards(_ context.Context, r *agentfleetv1.ListResponderCardsRequest, _ ...grpc.CallOption) (*agentfleetv1.ListResponderCardsResponse, error) {
 	f.cards = r
 	return &agentfleetv1.ListResponderCardsResponse{}, nil
+}
+
+func (f *reachRPC) ForgeComment(_ context.Context, r *agentfleetv1.ForgeCommentRequest, _ ...grpc.CallOption) (*agentfleetv1.CommentForgeItemResponse, error) {
+	f.comment = r
+	return &agentfleetv1.CommentForgeItemResponse{Url: "u"}, nil
+}
+
+func (f *reachRPC) ForgeList(_ context.Context, r *agentfleetv1.ForgeListRequest, _ ...grpc.CallOption) (*agentfleetv1.ListForgeItemsResponse, error) {
+	f.forgeList = r
+	return &agentfleetv1.ListForgeItemsResponse{}, nil
 }
 
 func (f *reachRPC) Speak(_ context.Context, r *agentfleetv1.SpeakRequest, _ ...grpc.CallOption) (*agentfleetv1.SpeakResponse, error) {
@@ -120,6 +133,12 @@ func TestReach_SessionAndEffectKey(t *testing.T) {
 	}
 	if _, err := c.ListResponderCards(ctx, "2026-01-01T00:00:00Z", 7); err != nil || f.cards.GetSessionId() != "s1" || f.cards.GetSince() != "2026-01-01T00:00:00Z" || f.cards.GetLimit() != 7 {
 		t.Fatalf("cards: %v %v", err, f.cards)
+	}
+	if _, err := c.ForgeList(ctx, "o/r", "pulls", "open"); err != nil || f.forgeList.GetSessionId() != "s1" || f.forgeList.GetKind() != "pulls" {
+		t.Fatalf("forge_list: %v %v", err, f.forgeList)
+	}
+	if _, err := c.ForgeComment(ctx, "o/r", 5, "hi", "mine"); err != nil || f.comment.GetSessionId() != "s1" || f.comment.GetNumber() != 5 || f.comment.GetIdempotencyKey() != "mine" {
+		t.Fatalf("forge_comment: %v %v", err, f.comment)
 	}
 	if d, err := c.Speak(ctx, "hi", "happy", "mine"); err != nil || !d || f.speak.GetSessionId() != "s1" || f.speak.GetText() != "hi" || f.speak.GetFace() != "happy" {
 		t.Fatalf("speak: %v %v", err, f.speak)

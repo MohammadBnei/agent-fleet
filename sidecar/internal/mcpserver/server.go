@@ -294,6 +294,24 @@ func newMCPServer(core *coreclient.Client, mem MemoryWriter, kube *KubeRead, opt
 		mcp.WithString("title", mcp.Required()),
 		mcp.WithString("body"),
 	), openIssueHandler(core))
+	s.AddTool(mcp.NewTool("forge_list",
+		mcp.WithDescription("List a repo's pull requests or issues on the forge: number, title, author, state, labels. A title written by an author the fleet does not trust comes back as \"[withheld: author <login>]\" (not an error): you never see an outsider's prose. Only for definitions that grant it."),
+		mcp.WithString("repo", mcp.Required(), mcp.Description("owner/name")),
+		mcp.WithString("kind", mcp.Required(), mcp.Description("pulls or issues")),
+		mcp.WithString("state", mcp.Description("open (default), closed or all")),
+	), forgeListHandler(core))
+	s.AddTool(mcp.NewTool("forge_read",
+		mcp.WithDescription("Read one pull request or issue with its comments. The body, the title and every comment whose author the fleet does not trust come back as \"[withheld: author <login>]\" (not an error). Only for definitions that grant it."),
+		mcp.WithString("repo", mcp.Required(), mcp.Description("owner/name")),
+		mcp.WithString("kind", mcp.Required(), mcp.Description("pulls or issues")),
+		mcp.WithNumber("number", mcp.Required()),
+	), forgeReadHandler(core))
+	s.AddTool(mcp.NewTool("forge_comment",
+		mcp.WithDescription("Comment on a pull request or issue, as the fleet's bot. Refused unless its author is trusted. Returns the comment's URL. Only for definitions that grant it."),
+		mcp.WithString("repo", mcp.Required(), mcp.Description("owner/name")),
+		mcp.WithNumber("number", mcp.Required()),
+		mcp.WithString("body", mcp.Required()),
+	), forgeCommentHandler(core))
 	s.AddTool(mcp.NewTool("list_responder_cards",
 		mcp.WithDescription("Read what the alert first responders did: the owner's alert cards and the remediations they selected, newest first. Typed fields only (kind, state, a card's text core wrote, a remediation's action, target and responder): never alert text. Nothing is pushed to you, so call it when the owner asks or on your schedule. Only for definitions that grant it."),
 		mcp.WithString("since", mcp.Description("RFC3339; default the last 24 hours")),
@@ -620,6 +638,9 @@ type Reach interface {
 	SpawnWorker(ctx context.Context, definition, input, key string) (*agentfleetv1.SpawnWorkerResponse, error)
 	WaitForResult(ctx context.Context, threadID string, waitSeconds int32) (*agentfleetv1.WaitForResultResponse, error)
 	OpenIssue(ctx context.Context, repo, title, body, key string) (*agentfleetv1.OpenIssueResponse, error)
+	ForgeList(ctx context.Context, repo, kind, state string) (*agentfleetv1.ListForgeItemsResponse, error)
+	ForgeRead(ctx context.Context, repo, kind string, number int64) (*agentfleetv1.ReadForgeItemResponse, error)
+	ForgeComment(ctx context.Context, repo string, number int64, body, key string) (*agentfleetv1.CommentForgeItemResponse, error)
 	ListResponderCards(ctx context.Context, since string, limit int32) (*agentfleetv1.ListResponderCardsResponse, error)
 	Speak(ctx context.Context, text, face, key string) (bool, error)
 	QueryMetrics(ctx context.Context, query, start, end string, stepSeconds int32) (string, error)
@@ -680,6 +701,55 @@ func openIssueHandler(core Reach) server.ToolHandlerFunc {
 			return mcp.NewToolResultError(err.Error()), nil
 		}
 		slog.Info("mcp open_issue", "repo", repo, "url", res.GetUrl())
+		b, _ := json.Marshal(map[string]string{"url": res.GetUrl()})
+		return mcp.NewToolResultText(string(b)), nil
+	}
+}
+
+func forgeListHandler(core Reach) server.ToolHandlerFunc {
+	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		repo, kind := req.GetString("repo", ""), req.GetString("kind", "")
+		if repo == "" || kind == "" {
+			return mcp.NewToolResultError("repo and kind are required"), nil
+		}
+		res, err := core.ForgeList(ctx, repo, kind, req.GetString("state", ""))
+		if err != nil {
+			slog.Error("mcp forge_list", "repo", repo, "error", err)
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+		b, _ := json.Marshal(map[string]any{"items": res.GetItems()})
+		return mcp.NewToolResultText(truncate(string(b), maxResultBytes, "The list is longer than this tool returns; ask for a narrower state.")), nil
+	}
+}
+
+func forgeReadHandler(core Reach) server.ToolHandlerFunc {
+	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		repo, kind, n := req.GetString("repo", ""), req.GetString("kind", ""), int64(req.GetInt("number", 0))
+		if repo == "" || kind == "" || n <= 0 {
+			return mcp.NewToolResultError("repo, kind and number are required"), nil
+		}
+		res, err := core.ForgeRead(ctx, repo, kind, n)
+		if err != nil {
+			slog.Error("mcp forge_read", "repo", repo, "number", n, "error", err)
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+		b, _ := json.Marshal(res.GetItem())
+		return mcp.NewToolResultText(truncate(string(b), maxResultBytes, "The thread is longer than this tool returns.")), nil
+	}
+}
+
+func forgeCommentHandler(core Reach) server.ToolHandlerFunc {
+	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		repo, body, n := req.GetString("repo", ""), req.GetString("body", ""), int64(req.GetInt("number", 0))
+		if repo == "" || body == "" || n <= 0 {
+			return mcp.NewToolResultError("repo, number and body are required"), nil
+		}
+		res, err := core.ForgeComment(ctx, repo, n, body, "")
+		if err != nil {
+			slog.Error("mcp forge_comment", "repo", repo, "number", n, "error", err)
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+		slog.Info("mcp forge_comment", "repo", repo, "number", n, "url", res.GetUrl())
 		b, _ := json.Marshal(map[string]string{"url": res.GetUrl()})
 		return mcp.NewToolResultText(string(b)), nil
 	}

@@ -121,6 +121,13 @@ const (
 	CoreServiceWaitForSpawnProcedure = "/agentfleet.v1.CoreService/WaitForSpawn"
 	// CoreServiceOpenIssueProcedure is the fully-qualified name of the CoreService's OpenIssue RPC.
 	CoreServiceOpenIssueProcedure = "/agentfleet.v1.CoreService/OpenIssue"
+	// CoreServiceForgeListProcedure is the fully-qualified name of the CoreService's ForgeList RPC.
+	CoreServiceForgeListProcedure = "/agentfleet.v1.CoreService/ForgeList"
+	// CoreServiceForgeReadProcedure is the fully-qualified name of the CoreService's ForgeRead RPC.
+	CoreServiceForgeReadProcedure = "/agentfleet.v1.CoreService/ForgeRead"
+	// CoreServiceForgeCommentProcedure is the fully-qualified name of the CoreService's ForgeComment
+	// RPC.
+	CoreServiceForgeCommentProcedure = "/agentfleet.v1.CoreService/ForgeComment"
 	// CoreServiceListResponderCardsProcedure is the fully-qualified name of the CoreService's
 	// ListResponderCards RPC.
 	CoreServiceListResponderCardsProcedure = "/agentfleet.v1.CoreService/ListResponderCards"
@@ -233,6 +240,18 @@ type CoreServiceClient interface {
 	WaitForSpawn(context.Context, *connect.Request[v1.WaitForSpawnRequest]) (*connect.Response[v1.WaitForResultResponse], error)
 	// Opens an issue in one of the definition's owns.repos.
 	OpenIssue(context.Context, *connect.Request[v1.OpenIssueRequest]) (*connect.Response[v1.OpenIssueResponse], error)
+	// forge_list / forge_read / forge_comment: issues and pulls with every untrusted author's prose withheld by the
+	// provisioner, and a comment only on a trusted author's item (docs/adr/0065 amendment 2026-12-08). They share the
+	// provisioner's response messages.
+	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	ForgeList(context.Context, *connect.Request[v1.ForgeListRequest]) (*connect.Response[v1.ListForgeItemsResponse], error)
+	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	ForgeRead(context.Context, *connect.Request[v1.ForgeReadRequest]) (*connect.Response[v1.ReadForgeItemResponse], error)
+	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	ForgeComment(context.Context, *connect.Request[v1.ForgeCommentRequest]) (*connect.Response[v1.CommentForgeItemResponse], error)
 	// The first responders' cards and remediations, typed fields only.
 	ListResponderCards(context.Context, *connect.Request[v1.ListResponderCardsRequest]) (*connect.Response[v1.ListResponderCardsResponse], error)
 	// Read-only PromQL over core's promclient: a named exception to "no passthrough RPC" because the egress lock
@@ -455,6 +474,24 @@ func NewCoreServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(coreServiceMethods.ByName("OpenIssue")),
 			connect.WithClientOptions(opts...),
 		),
+		forgeList: connect.NewClient[v1.ForgeListRequest, v1.ListForgeItemsResponse](
+			httpClient,
+			baseURL+CoreServiceForgeListProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("ForgeList")),
+			connect.WithClientOptions(opts...),
+		),
+		forgeRead: connect.NewClient[v1.ForgeReadRequest, v1.ReadForgeItemResponse](
+			httpClient,
+			baseURL+CoreServiceForgeReadProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("ForgeRead")),
+			connect.WithClientOptions(opts...),
+		),
+		forgeComment: connect.NewClient[v1.ForgeCommentRequest, v1.CommentForgeItemResponse](
+			httpClient,
+			baseURL+CoreServiceForgeCommentProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("ForgeComment")),
+			connect.WithClientOptions(opts...),
+		),
 		listResponderCards: connect.NewClient[v1.ListResponderCardsRequest, v1.ListResponderCardsResponse](
 			httpClient,
 			baseURL+CoreServiceListResponderCardsProcedure,
@@ -511,6 +548,9 @@ type coreServiceClient struct {
 	spawnWorker          *connect.Client[v1.SpawnWorkerRequest, v1.SpawnWorkerResponse]
 	waitForSpawn         *connect.Client[v1.WaitForSpawnRequest, v1.WaitForResultResponse]
 	openIssue            *connect.Client[v1.OpenIssueRequest, v1.OpenIssueResponse]
+	forgeList            *connect.Client[v1.ForgeListRequest, v1.ListForgeItemsResponse]
+	forgeRead            *connect.Client[v1.ForgeReadRequest, v1.ReadForgeItemResponse]
+	forgeComment         *connect.Client[v1.ForgeCommentRequest, v1.CommentForgeItemResponse]
 	listResponderCards   *connect.Client[v1.ListResponderCardsRequest, v1.ListResponderCardsResponse]
 	queryMetrics         *connect.Client[v1.CoreQueryMetricsRequest, v1.CoreQueryMetricsResponse]
 	speak                *connect.Client[v1.SpeakRequest, v1.SpeakResponse]
@@ -681,6 +721,21 @@ func (c *coreServiceClient) OpenIssue(ctx context.Context, req *connect.Request[
 	return c.openIssue.CallUnary(ctx, req)
 }
 
+// ForgeList calls agentfleet.v1.CoreService.ForgeList.
+func (c *coreServiceClient) ForgeList(ctx context.Context, req *connect.Request[v1.ForgeListRequest]) (*connect.Response[v1.ListForgeItemsResponse], error) {
+	return c.forgeList.CallUnary(ctx, req)
+}
+
+// ForgeRead calls agentfleet.v1.CoreService.ForgeRead.
+func (c *coreServiceClient) ForgeRead(ctx context.Context, req *connect.Request[v1.ForgeReadRequest]) (*connect.Response[v1.ReadForgeItemResponse], error) {
+	return c.forgeRead.CallUnary(ctx, req)
+}
+
+// ForgeComment calls agentfleet.v1.CoreService.ForgeComment.
+func (c *coreServiceClient) ForgeComment(ctx context.Context, req *connect.Request[v1.ForgeCommentRequest]) (*connect.Response[v1.CommentForgeItemResponse], error) {
+	return c.forgeComment.CallUnary(ctx, req)
+}
+
 // ListResponderCards calls agentfleet.v1.CoreService.ListResponderCards.
 func (c *coreServiceClient) ListResponderCards(ctx context.Context, req *connect.Request[v1.ListResponderCardsRequest]) (*connect.Response[v1.ListResponderCardsResponse], error) {
 	return c.listResponderCards.CallUnary(ctx, req)
@@ -798,6 +853,18 @@ type CoreServiceHandler interface {
 	WaitForSpawn(context.Context, *connect.Request[v1.WaitForSpawnRequest]) (*connect.Response[v1.WaitForResultResponse], error)
 	// Opens an issue in one of the definition's owns.repos.
 	OpenIssue(context.Context, *connect.Request[v1.OpenIssueRequest]) (*connect.Response[v1.OpenIssueResponse], error)
+	// forge_list / forge_read / forge_comment: issues and pulls with every untrusted author's prose withheld by the
+	// provisioner, and a comment only on a trusted author's item (docs/adr/0065 amendment 2026-12-08). They share the
+	// provisioner's response messages.
+	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	ForgeList(context.Context, *connect.Request[v1.ForgeListRequest]) (*connect.Response[v1.ListForgeItemsResponse], error)
+	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	ForgeRead(context.Context, *connect.Request[v1.ForgeReadRequest]) (*connect.Response[v1.ReadForgeItemResponse], error)
+	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	ForgeComment(context.Context, *connect.Request[v1.ForgeCommentRequest]) (*connect.Response[v1.CommentForgeItemResponse], error)
 	// The first responders' cards and remediations, typed fields only.
 	ListResponderCards(context.Context, *connect.Request[v1.ListResponderCardsRequest]) (*connect.Response[v1.ListResponderCardsResponse], error)
 	// Read-only PromQL over core's promclient: a named exception to "no passthrough RPC" because the egress lock
@@ -1016,6 +1083,24 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(coreServiceMethods.ByName("OpenIssue")),
 		connect.WithHandlerOptions(opts...),
 	)
+	coreServiceForgeListHandler := connect.NewUnaryHandler(
+		CoreServiceForgeListProcedure,
+		svc.ForgeList,
+		connect.WithSchema(coreServiceMethods.ByName("ForgeList")),
+		connect.WithHandlerOptions(opts...),
+	)
+	coreServiceForgeReadHandler := connect.NewUnaryHandler(
+		CoreServiceForgeReadProcedure,
+		svc.ForgeRead,
+		connect.WithSchema(coreServiceMethods.ByName("ForgeRead")),
+		connect.WithHandlerOptions(opts...),
+	)
+	coreServiceForgeCommentHandler := connect.NewUnaryHandler(
+		CoreServiceForgeCommentProcedure,
+		svc.ForgeComment,
+		connect.WithSchema(coreServiceMethods.ByName("ForgeComment")),
+		connect.WithHandlerOptions(opts...),
+	)
 	coreServiceListResponderCardsHandler := connect.NewUnaryHandler(
 		CoreServiceListResponderCardsProcedure,
 		svc.ListResponderCards,
@@ -1102,6 +1187,12 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 			coreServiceWaitForSpawnHandler.ServeHTTP(w, r)
 		case CoreServiceOpenIssueProcedure:
 			coreServiceOpenIssueHandler.ServeHTTP(w, r)
+		case CoreServiceForgeListProcedure:
+			coreServiceForgeListHandler.ServeHTTP(w, r)
+		case CoreServiceForgeReadProcedure:
+			coreServiceForgeReadHandler.ServeHTTP(w, r)
+		case CoreServiceForgeCommentProcedure:
+			coreServiceForgeCommentHandler.ServeHTTP(w, r)
 		case CoreServiceListResponderCardsProcedure:
 			coreServiceListResponderCardsHandler.ServeHTTP(w, r)
 		case CoreServiceQueryMetricsProcedure:
@@ -1247,6 +1338,18 @@ func (UnimplementedCoreServiceHandler) WaitForSpawn(context.Context, *connect.Re
 
 func (UnimplementedCoreServiceHandler) OpenIssue(context.Context, *connect.Request[v1.OpenIssueRequest]) (*connect.Response[v1.OpenIssueResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.CoreService.OpenIssue is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) ForgeList(context.Context, *connect.Request[v1.ForgeListRequest]) (*connect.Response[v1.ListForgeItemsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.CoreService.ForgeList is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) ForgeRead(context.Context, *connect.Request[v1.ForgeReadRequest]) (*connect.Response[v1.ReadForgeItemResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.CoreService.ForgeRead is not implemented"))
+}
+
+func (UnimplementedCoreServiceHandler) ForgeComment(context.Context, *connect.Request[v1.ForgeCommentRequest]) (*connect.Response[v1.CommentForgeItemResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.CoreService.ForgeComment is not implemented"))
 }
 
 func (UnimplementedCoreServiceHandler) ListResponderCards(context.Context, *connect.Request[v1.ListResponderCardsRequest]) (*connect.Response[v1.ListResponderCardsResponse], error) {

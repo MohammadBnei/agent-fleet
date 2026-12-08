@@ -105,3 +105,35 @@ func FoldComments(body, forgeName string, comments []ReviewComment) string {
 	}
 	return string(folded)
 }
+
+// Item is one issue or pull request as the author-filtered tools return it
+// (docs/adr/0086, rule of two): a field written by an untrusted author is
+// already replaced by Withheld before it leaves the forge client.
+type Item struct {
+	Number   int64
+	Title    string
+	Author   string
+	State    string
+	Labels   []string
+	Body     string
+	Comments []Comment
+}
+
+// Comment is one comment of an Item.
+type Comment struct {
+	Author, Body string
+}
+
+// Withheld is what stands where an untrusted author's prose would be.
+func Withheld(author string) string { return "[withheld: author " + author + "]" }
+
+// Prose is the forge's author-filtered read of issues and pull requests, and
+// the trusted-only comment. Optional: the GitHub App does not implement it.
+type Prose interface {
+	// ListItems lists issues or pulls (kind) in state (open, closed, all).
+	ListItems(ctx context.Context, owner, repo, kind, state string) ([]Item, error)
+	// ReadItem returns one item with its comments.
+	ReadItem(ctx context.Context, owner, repo, kind string, number int64) (Item, error)
+	// CommentItem comments on an issue or PR whose author is trusted and returns the comment's URL.
+	CommentItem(ctx context.Context, owner, repo string, number int64, body string) (string, error)
+}

@@ -47,6 +47,16 @@ func (s *Server) SetIssueFunc(f func(ctx context.Context, req *agentfleetv1.Crea
 	s.createIssue = f
 }
 
+// ForgeProse is the provisioner's author-filtered issue and PR surface, which withholds every untrusted author's
+// prose below this interface: core relays it and holds no forge credential.
+type ForgeProse interface {
+	ListForgeItems(ctx context.Context, req *agentfleetv1.ListForgeItemsRequest) (*agentfleetv1.ListForgeItemsResponse, error)
+	ReadForgeItem(ctx context.Context, req *agentfleetv1.ReadForgeItemRequest) (*agentfleetv1.ReadForgeItemResponse, error)
+	CommentForgeItem(ctx context.Context, req *agentfleetv1.CommentForgeItemRequest) (*agentfleetv1.CommentForgeItemResponse, error)
+}
+
+func (s *Server) SetForgeProse(f ForgeProse) { s.forgeProse = f }
+
 // SetResponderCards is the typed read of the owner's alert cards and the remediations (responder.Cards).
 func (s *Server) SetResponderCards(f func(ctx context.Context, since time.Time, limit int) ([]*agentfleetv1.ResponderCard, error)) {
 	s.responderCards = f
@@ -165,6 +175,67 @@ func (s *Server) OpenIssue(ctx context.Context, req *agentfleetv1.OpenIssueReque
 		return nil, err // the provisioner's status as is, like SubmitReview
 	}
 	return &agentfleetv1.OpenIssueResponse{Url: res.GetUrl()}, nil
+}
+
+const maxForgeComment = 60000
+
+// forgeGrant checks the grant and the repo shape common to the three forge tools.
+func (s *Server) forgeGrant(ctx context.Context, sessionID, tool, repo string) error {
+	if s.forgeProse == nil {
+		return status.Error(codes.Unavailable, "the provisioner is not configured")
+	}
+	if _, err := s.granted(ctx, sessionID, tool); err != nil {
+		return err
+	}
+	if !reviewRepoRe.MatchString(repo) {
+		return status.Error(codes.InvalidArgument, "repo must be owner/name")
+	}
+	return nil
+}
+
+// ForgeList lists a repo's issues or pulls. The provisioner withholds every untrusted author's title.
+func (s *Server) ForgeList(ctx context.Context, req *agentfleetv1.ForgeListRequest) (*agentfleetv1.ListForgeItemsResponse, error) {
+	if err := s.forgeGrant(ctx, req.GetSessionId(), "forge_list", req.GetRepo()); err != nil {
+		return nil, err
+	}
+	state := req.GetState()
+	if state == "" {
+		state = "open"
+	}
+	return s.forgeProse.ListForgeItems(ctx, &agentfleetv1.ListForgeItemsRequest{Repo: req.GetRepo(), Kind: req.GetKind(), State: state})
+}
+
+// ForgeRead reads one issue or PR with its comments, every untrusted author's prose withheld by the provisioner.
+func (s *Server) ForgeRead(ctx context.Context, req *agentfleetv1.ForgeReadRequest) (*agentfleetv1.ReadForgeItemResponse, error) {
+	if err := s.forgeGrant(ctx, req.GetSessionId(), "forge_read", req.GetRepo()); err != nil {
+		return nil, err
+	}
+	if req.GetNumber() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "number is required")
+	}
+	return s.forgeProse.ReadForgeItem(ctx, &agentfleetv1.ReadForgeItemRequest{Repo: req.GetRepo(), Kind: req.GetKind(), Number: req.GetNumber()})
+}
+
+// ForgeComment comments on an issue or PR; the provisioner refuses one whose author is not trusted.
+func (s *Server) ForgeComment(ctx context.Context, req *agentfleetv1.ForgeCommentRequest) (*agentfleetv1.CommentForgeItemResponse, error) {
+	if err := s.forgeGrant(ctx, req.GetSessionId(), "forge_comment", req.GetRepo()); err != nil {
+		return nil, err
+	}
+	switch {
+	case req.GetNumber() <= 0:
+		return nil, status.Error(codes.InvalidArgument, "number is required")
+	case req.GetBody() == "" || utf8.RuneCountInString(req.GetBody()) > maxForgeComment:
+		return nil, status.Errorf(codes.InvalidArgument, "body is required, at most %d characters", maxForgeComment)
+	}
+	s.noteEffect(ctx, req.GetSessionId(), req.GetIdempotencyKey())
+	res, err := s.forgeProse.CommentForgeItem(ctx, &agentfleetv1.CommentForgeItemRequest{Repo: req.GetRepo(), Number: req.GetNumber(), Body: req.GetBody()})
+	if err != nil {
+		if c := status.Code(err); c == codes.Unavailable || c == codes.DeadlineExceeded {
+			return nil, status.Errorf(codes.Unknown, "the comment may have been posted (%s: %s); check the thread before trying again", c, status.Convert(err).Message())
+		}
+		return nil, err
+	}
+	return res, nil
 }
 
 const (

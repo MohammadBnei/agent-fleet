@@ -108,6 +108,7 @@ type Server struct {
 	metrics        promclient.Querier
 	spawner        Spawner
 	speaker        Speaker
+	forgeProse     ForgeProse
 	createIssue    func(ctx context.Context, req *agentfleetv1.CreateIssueRequest) (*agentfleetv1.CreateIssueResponse, error)
 	responderCards func(ctx context.Context, since time.Time, limit int) ([]*agentfleetv1.ResponderCard, error)
 }

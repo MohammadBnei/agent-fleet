@@ -78,6 +78,15 @@ const (
 	// ProvisionerServiceCreateIssueProcedure is the fully-qualified name of the ProvisionerService's
 	// CreateIssue RPC.
 	ProvisionerServiceCreateIssueProcedure = "/agentfleet.v1.ProvisionerService/CreateIssue"
+	// ProvisionerServiceListForgeItemsProcedure is the fully-qualified name of the ProvisionerService's
+	// ListForgeItems RPC.
+	ProvisionerServiceListForgeItemsProcedure = "/agentfleet.v1.ProvisionerService/ListForgeItems"
+	// ProvisionerServiceReadForgeItemProcedure is the fully-qualified name of the ProvisionerService's
+	// ReadForgeItem RPC.
+	ProvisionerServiceReadForgeItemProcedure = "/agentfleet.v1.ProvisionerService/ReadForgeItem"
+	// ProvisionerServiceCommentForgeItemProcedure is the fully-qualified name of the
+	// ProvisionerService's CommentForgeItem RPC.
+	ProvisionerServiceCommentForgeItemProcedure = "/agentfleet.v1.ProvisionerService/CommentForgeItem"
 )
 
 // ProvisionerServiceClient is a client for the agentfleet.v1.ProvisionerService service.
@@ -127,6 +136,14 @@ type ProvisionerServiceClient interface {
 	OpenPullRequest(context.Context, *connect.Request[v1.OpenPullRequestRequest]) (*connect.Response[v1.OpenPullRequestResponse], error)
 	// Opens an issue for a standing character (docs/adr/0084 §6): core has checked the definition owns the repo.
 	CreateIssue(context.Context, *connect.Request[v1.CreateIssueRequest]) (*connect.Response[v1.CreateIssueResponse], error)
+	// The author-filtered reads of issues and pulls and the trusted-only comment (docs/adr/0065 amendment 2026-12-08,
+	// docs/adr/0086): the provisioner withholds every field an untrusted author wrote, so no caller can skip the filter.
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	ListForgeItems(context.Context, *connect.Request[v1.ListForgeItemsRequest]) (*connect.Response[v1.ListForgeItemsResponse], error)
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	ReadForgeItem(context.Context, *connect.Request[v1.ReadForgeItemRequest]) (*connect.Response[v1.ReadForgeItemResponse], error)
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	CommentForgeItem(context.Context, *connect.Request[v1.CommentForgeItemRequest]) (*connect.Response[v1.CommentForgeItemResponse], error)
 }
 
 // NewProvisionerServiceClient constructs a client for the agentfleet.v1.ProvisionerService service.
@@ -230,6 +247,24 @@ func NewProvisionerServiceClient(httpClient connect.HTTPClient, baseURL string, 
 			connect.WithSchema(provisionerServiceMethods.ByName("CreateIssue")),
 			connect.WithClientOptions(opts...),
 		),
+		listForgeItems: connect.NewClient[v1.ListForgeItemsRequest, v1.ListForgeItemsResponse](
+			httpClient,
+			baseURL+ProvisionerServiceListForgeItemsProcedure,
+			connect.WithSchema(provisionerServiceMethods.ByName("ListForgeItems")),
+			connect.WithClientOptions(opts...),
+		),
+		readForgeItem: connect.NewClient[v1.ReadForgeItemRequest, v1.ReadForgeItemResponse](
+			httpClient,
+			baseURL+ProvisionerServiceReadForgeItemProcedure,
+			connect.WithSchema(provisionerServiceMethods.ByName("ReadForgeItem")),
+			connect.WithClientOptions(opts...),
+		),
+		commentForgeItem: connect.NewClient[v1.CommentForgeItemRequest, v1.CommentForgeItemResponse](
+			httpClient,
+			baseURL+ProvisionerServiceCommentForgeItemProcedure,
+			connect.WithSchema(provisionerServiceMethods.ByName("CommentForgeItem")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -250,6 +285,9 @@ type provisionerServiceClient struct {
 	postReview          *connect.Client[v1.PostReviewRequest, v1.PostReviewResponse]
 	openPullRequest     *connect.Client[v1.OpenPullRequestRequest, v1.OpenPullRequestResponse]
 	createIssue         *connect.Client[v1.CreateIssueRequest, v1.CreateIssueResponse]
+	listForgeItems      *connect.Client[v1.ListForgeItemsRequest, v1.ListForgeItemsResponse]
+	readForgeItem       *connect.Client[v1.ReadForgeItemRequest, v1.ReadForgeItemResponse]
+	commentForgeItem    *connect.Client[v1.CommentForgeItemRequest, v1.CommentForgeItemResponse]
 }
 
 // CreateWorkerPod calls agentfleet.v1.ProvisionerService.CreateWorkerPod.
@@ -327,6 +365,21 @@ func (c *provisionerServiceClient) CreateIssue(ctx context.Context, req *connect
 	return c.createIssue.CallUnary(ctx, req)
 }
 
+// ListForgeItems calls agentfleet.v1.ProvisionerService.ListForgeItems.
+func (c *provisionerServiceClient) ListForgeItems(ctx context.Context, req *connect.Request[v1.ListForgeItemsRequest]) (*connect.Response[v1.ListForgeItemsResponse], error) {
+	return c.listForgeItems.CallUnary(ctx, req)
+}
+
+// ReadForgeItem calls agentfleet.v1.ProvisionerService.ReadForgeItem.
+func (c *provisionerServiceClient) ReadForgeItem(ctx context.Context, req *connect.Request[v1.ReadForgeItemRequest]) (*connect.Response[v1.ReadForgeItemResponse], error) {
+	return c.readForgeItem.CallUnary(ctx, req)
+}
+
+// CommentForgeItem calls agentfleet.v1.ProvisionerService.CommentForgeItem.
+func (c *provisionerServiceClient) CommentForgeItem(ctx context.Context, req *connect.Request[v1.CommentForgeItemRequest]) (*connect.Response[v1.CommentForgeItemResponse], error) {
+	return c.commentForgeItem.CallUnary(ctx, req)
+}
+
 // ProvisionerServiceHandler is an implementation of the agentfleet.v1.ProvisionerService service.
 type ProvisionerServiceHandler interface {
 	CreateWorkerPod(context.Context, *connect.Request[v1.CreateWorkerPodRequest]) (*connect.Response[v1.CreateWorkerPodResponse], error)
@@ -374,6 +427,14 @@ type ProvisionerServiceHandler interface {
 	OpenPullRequest(context.Context, *connect.Request[v1.OpenPullRequestRequest]) (*connect.Response[v1.OpenPullRequestResponse], error)
 	// Opens an issue for a standing character (docs/adr/0084 §6): core has checked the definition owns the repo.
 	CreateIssue(context.Context, *connect.Request[v1.CreateIssueRequest]) (*connect.Response[v1.CreateIssueResponse], error)
+	// The author-filtered reads of issues and pulls and the trusted-only comment (docs/adr/0065 amendment 2026-12-08,
+	// docs/adr/0086): the provisioner withholds every field an untrusted author wrote, so no caller can skip the filter.
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	ListForgeItems(context.Context, *connect.Request[v1.ListForgeItemsRequest]) (*connect.Response[v1.ListForgeItemsResponse], error)
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	ReadForgeItem(context.Context, *connect.Request[v1.ReadForgeItemRequest]) (*connect.Response[v1.ReadForgeItemResponse], error)
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	CommentForgeItem(context.Context, *connect.Request[v1.CommentForgeItemRequest]) (*connect.Response[v1.CommentForgeItemResponse], error)
 }
 
 // NewProvisionerServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -473,6 +534,24 @@ func NewProvisionerServiceHandler(svc ProvisionerServiceHandler, opts ...connect
 		connect.WithSchema(provisionerServiceMethods.ByName("CreateIssue")),
 		connect.WithHandlerOptions(opts...),
 	)
+	provisionerServiceListForgeItemsHandler := connect.NewUnaryHandler(
+		ProvisionerServiceListForgeItemsProcedure,
+		svc.ListForgeItems,
+		connect.WithSchema(provisionerServiceMethods.ByName("ListForgeItems")),
+		connect.WithHandlerOptions(opts...),
+	)
+	provisionerServiceReadForgeItemHandler := connect.NewUnaryHandler(
+		ProvisionerServiceReadForgeItemProcedure,
+		svc.ReadForgeItem,
+		connect.WithSchema(provisionerServiceMethods.ByName("ReadForgeItem")),
+		connect.WithHandlerOptions(opts...),
+	)
+	provisionerServiceCommentForgeItemHandler := connect.NewUnaryHandler(
+		ProvisionerServiceCommentForgeItemProcedure,
+		svc.CommentForgeItem,
+		connect.WithSchema(provisionerServiceMethods.ByName("CommentForgeItem")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/agentfleet.v1.ProvisionerService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ProvisionerServiceCreateWorkerPodProcedure:
@@ -505,6 +584,12 @@ func NewProvisionerServiceHandler(svc ProvisionerServiceHandler, opts ...connect
 			provisionerServiceOpenPullRequestHandler.ServeHTTP(w, r)
 		case ProvisionerServiceCreateIssueProcedure:
 			provisionerServiceCreateIssueHandler.ServeHTTP(w, r)
+		case ProvisionerServiceListForgeItemsProcedure:
+			provisionerServiceListForgeItemsHandler.ServeHTTP(w, r)
+		case ProvisionerServiceReadForgeItemProcedure:
+			provisionerServiceReadForgeItemHandler.ServeHTTP(w, r)
+		case ProvisionerServiceCommentForgeItemProcedure:
+			provisionerServiceCommentForgeItemHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -572,4 +657,16 @@ func (UnimplementedProvisionerServiceHandler) OpenPullRequest(context.Context, *
 
 func (UnimplementedProvisionerServiceHandler) CreateIssue(context.Context, *connect.Request[v1.CreateIssueRequest]) (*connect.Response[v1.CreateIssueResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.ProvisionerService.CreateIssue is not implemented"))
+}
+
+func (UnimplementedProvisionerServiceHandler) ListForgeItems(context.Context, *connect.Request[v1.ListForgeItemsRequest]) (*connect.Response[v1.ListForgeItemsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.ProvisionerService.ListForgeItems is not implemented"))
+}
+
+func (UnimplementedProvisionerServiceHandler) ReadForgeItem(context.Context, *connect.Request[v1.ReadForgeItemRequest]) (*connect.Response[v1.ReadForgeItemResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.ProvisionerService.ReadForgeItem is not implemented"))
+}
+
+func (UnimplementedProvisionerServiceHandler) CommentForgeItem(context.Context, *connect.Request[v1.CommentForgeItemRequest]) (*connect.Response[v1.CommentForgeItemResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.ProvisionerService.CommentForgeItem is not implemented"))
 }

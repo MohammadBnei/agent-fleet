@@ -34,6 +34,9 @@ const (
 	ProvisionerService_PostReview_FullMethodName          = "/agentfleet.v1.ProvisionerService/PostReview"
 	ProvisionerService_OpenPullRequest_FullMethodName     = "/agentfleet.v1.ProvisionerService/OpenPullRequest"
 	ProvisionerService_CreateIssue_FullMethodName         = "/agentfleet.v1.ProvisionerService/CreateIssue"
+	ProvisionerService_ListForgeItems_FullMethodName      = "/agentfleet.v1.ProvisionerService/ListForgeItems"
+	ProvisionerService_ReadForgeItem_FullMethodName       = "/agentfleet.v1.ProvisionerService/ReadForgeItem"
+	ProvisionerService_CommentForgeItem_FullMethodName    = "/agentfleet.v1.ProvisionerService/CommentForgeItem"
 )
 
 // ProvisionerServiceClient is the client API for ProvisionerService service.
@@ -85,6 +88,14 @@ type ProvisionerServiceClient interface {
 	OpenPullRequest(ctx context.Context, in *OpenPullRequestRequest, opts ...grpc.CallOption) (*OpenPullRequestResponse, error)
 	// Opens an issue for a standing character (docs/adr/0084 §6): core has checked the definition owns the repo.
 	CreateIssue(ctx context.Context, in *CreateIssueRequest, opts ...grpc.CallOption) (*CreateIssueResponse, error)
+	// The author-filtered reads of issues and pulls and the trusted-only comment (docs/adr/0065 amendment 2026-12-08,
+	// docs/adr/0086): the provisioner withholds every field an untrusted author wrote, so no caller can skip the filter.
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	ListForgeItems(ctx context.Context, in *ListForgeItemsRequest, opts ...grpc.CallOption) (*ListForgeItemsResponse, error)
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	ReadForgeItem(ctx context.Context, in *ReadForgeItemRequest, opts ...grpc.CallOption) (*ReadForgeItemResponse, error)
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	CommentForgeItem(ctx context.Context, in *CommentForgeItemRequest, opts ...grpc.CallOption) (*CommentForgeItemResponse, error)
 }
 
 type provisionerServiceClient struct {
@@ -245,6 +256,36 @@ func (c *provisionerServiceClient) CreateIssue(ctx context.Context, in *CreateIs
 	return out, nil
 }
 
+func (c *provisionerServiceClient) ListForgeItems(ctx context.Context, in *ListForgeItemsRequest, opts ...grpc.CallOption) (*ListForgeItemsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListForgeItemsResponse)
+	err := c.cc.Invoke(ctx, ProvisionerService_ListForgeItems_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *provisionerServiceClient) ReadForgeItem(ctx context.Context, in *ReadForgeItemRequest, opts ...grpc.CallOption) (*ReadForgeItemResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReadForgeItemResponse)
+	err := c.cc.Invoke(ctx, ProvisionerService_ReadForgeItem_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *provisionerServiceClient) CommentForgeItem(ctx context.Context, in *CommentForgeItemRequest, opts ...grpc.CallOption) (*CommentForgeItemResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CommentForgeItemResponse)
+	err := c.cc.Invoke(ctx, ProvisionerService_CommentForgeItem_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ProvisionerServiceServer is the server API for ProvisionerService service.
 // All implementations must embed UnimplementedProvisionerServiceServer
 // for forward compatibility.
@@ -294,6 +335,14 @@ type ProvisionerServiceServer interface {
 	OpenPullRequest(context.Context, *OpenPullRequestRequest) (*OpenPullRequestResponse, error)
 	// Opens an issue for a standing character (docs/adr/0084 §6): core has checked the definition owns the repo.
 	CreateIssue(context.Context, *CreateIssueRequest) (*CreateIssueResponse, error)
+	// The author-filtered reads of issues and pulls and the trusted-only comment (docs/adr/0065 amendment 2026-12-08,
+	// docs/adr/0086): the provisioner withholds every field an untrusted author wrote, so no caller can skip the filter.
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	ListForgeItems(context.Context, *ListForgeItemsRequest) (*ListForgeItemsResponse, error)
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	ReadForgeItem(context.Context, *ReadForgeItemRequest) (*ReadForgeItemResponse, error)
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	CommentForgeItem(context.Context, *CommentForgeItemRequest) (*CommentForgeItemResponse, error)
 	mustEmbedUnimplementedProvisionerServiceServer()
 }
 
@@ -348,6 +397,15 @@ func (UnimplementedProvisionerServiceServer) OpenPullRequest(context.Context, *O
 }
 func (UnimplementedProvisionerServiceServer) CreateIssue(context.Context, *CreateIssueRequest) (*CreateIssueResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreateIssue not implemented")
+}
+func (UnimplementedProvisionerServiceServer) ListForgeItems(context.Context, *ListForgeItemsRequest) (*ListForgeItemsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListForgeItems not implemented")
+}
+func (UnimplementedProvisionerServiceServer) ReadForgeItem(context.Context, *ReadForgeItemRequest) (*ReadForgeItemResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReadForgeItem not implemented")
+}
+func (UnimplementedProvisionerServiceServer) CommentForgeItem(context.Context, *CommentForgeItemRequest) (*CommentForgeItemResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CommentForgeItem not implemented")
 }
 func (UnimplementedProvisionerServiceServer) mustEmbedUnimplementedProvisionerServiceServer() {}
 func (UnimplementedProvisionerServiceServer) testEmbeddedByValue()                            {}
@@ -640,6 +698,60 @@ func _ProvisionerService_CreateIssue_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ProvisionerService_ListForgeItems_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListForgeItemsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ProvisionerServiceServer).ListForgeItems(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ProvisionerService_ListForgeItems_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ProvisionerServiceServer).ListForgeItems(ctx, req.(*ListForgeItemsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ProvisionerService_ReadForgeItem_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReadForgeItemRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ProvisionerServiceServer).ReadForgeItem(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ProvisionerService_ReadForgeItem_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ProvisionerServiceServer).ReadForgeItem(ctx, req.(*ReadForgeItemRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ProvisionerService_CommentForgeItem_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CommentForgeItemRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ProvisionerServiceServer).CommentForgeItem(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ProvisionerService_CommentForgeItem_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ProvisionerServiceServer).CommentForgeItem(ctx, req.(*CommentForgeItemRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ProvisionerService_ServiceDesc is the grpc.ServiceDesc for ProvisionerService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -706,6 +818,18 @@ var ProvisionerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CreateIssue",
 			Handler:    _ProvisionerService_CreateIssue_Handler,
+		},
+		{
+			MethodName: "ListForgeItems",
+			Handler:    _ProvisionerService_ListForgeItems_Handler,
+		},
+		{
+			MethodName: "ReadForgeItem",
+			Handler:    _ProvisionerService_ReadForgeItem_Handler,
+		},
+		{
+			MethodName: "CommentForgeItem",
+			Handler:    _ProvisionerService_CommentForgeItem_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

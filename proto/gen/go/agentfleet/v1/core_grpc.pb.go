@@ -52,6 +52,9 @@ const (
 	CoreService_SpawnWorker_FullMethodName          = "/agentfleet.v1.CoreService/SpawnWorker"
 	CoreService_WaitForSpawn_FullMethodName         = "/agentfleet.v1.CoreService/WaitForSpawn"
 	CoreService_OpenIssue_FullMethodName            = "/agentfleet.v1.CoreService/OpenIssue"
+	CoreService_ForgeList_FullMethodName            = "/agentfleet.v1.CoreService/ForgeList"
+	CoreService_ForgeRead_FullMethodName            = "/agentfleet.v1.CoreService/ForgeRead"
+	CoreService_ForgeComment_FullMethodName         = "/agentfleet.v1.CoreService/ForgeComment"
 	CoreService_ListResponderCards_FullMethodName   = "/agentfleet.v1.CoreService/ListResponderCards"
 	CoreService_QueryMetrics_FullMethodName         = "/agentfleet.v1.CoreService/QueryMetrics"
 	CoreService_Speak_FullMethodName                = "/agentfleet.v1.CoreService/Speak"
@@ -161,6 +164,18 @@ type CoreServiceClient interface {
 	WaitForSpawn(ctx context.Context, in *WaitForSpawnRequest, opts ...grpc.CallOption) (*WaitForResultResponse, error)
 	// Opens an issue in one of the definition's owns.repos.
 	OpenIssue(ctx context.Context, in *OpenIssueRequest, opts ...grpc.CallOption) (*OpenIssueResponse, error)
+	// forge_list / forge_read / forge_comment: issues and pulls with every untrusted author's prose withheld by the
+	// provisioner, and a comment only on a trusted author's item (docs/adr/0065 amendment 2026-12-08). They share the
+	// provisioner's response messages.
+	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	ForgeList(ctx context.Context, in *ForgeListRequest, opts ...grpc.CallOption) (*ListForgeItemsResponse, error)
+	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	ForgeRead(ctx context.Context, in *ForgeReadRequest, opts ...grpc.CallOption) (*ReadForgeItemResponse, error)
+	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	ForgeComment(ctx context.Context, in *ForgeCommentRequest, opts ...grpc.CallOption) (*CommentForgeItemResponse, error)
 	// The first responders' cards and remediations, typed fields only.
 	ListResponderCards(ctx context.Context, in *ListResponderCardsRequest, opts ...grpc.CallOption) (*ListResponderCardsResponse, error)
 	// Read-only PromQL over core's promclient: a named exception to "no passthrough RPC" because the egress lock
@@ -524,6 +539,36 @@ func (c *coreServiceClient) OpenIssue(ctx context.Context, in *OpenIssueRequest,
 	return out, nil
 }
 
+func (c *coreServiceClient) ForgeList(ctx context.Context, in *ForgeListRequest, opts ...grpc.CallOption) (*ListForgeItemsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListForgeItemsResponse)
+	err := c.cc.Invoke(ctx, CoreService_ForgeList_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *coreServiceClient) ForgeRead(ctx context.Context, in *ForgeReadRequest, opts ...grpc.CallOption) (*ReadForgeItemResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReadForgeItemResponse)
+	err := c.cc.Invoke(ctx, CoreService_ForgeRead_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *coreServiceClient) ForgeComment(ctx context.Context, in *ForgeCommentRequest, opts ...grpc.CallOption) (*CommentForgeItemResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CommentForgeItemResponse)
+	err := c.cc.Invoke(ctx, CoreService_ForgeComment_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *coreServiceClient) ListResponderCards(ctx context.Context, in *ListResponderCardsRequest, opts ...grpc.CallOption) (*ListResponderCardsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListResponderCardsResponse)
@@ -658,6 +703,18 @@ type CoreServiceServer interface {
 	WaitForSpawn(context.Context, *WaitForSpawnRequest) (*WaitForResultResponse, error)
 	// Opens an issue in one of the definition's owns.repos.
 	OpenIssue(context.Context, *OpenIssueRequest) (*OpenIssueResponse, error)
+	// forge_list / forge_read / forge_comment: issues and pulls with every untrusted author's prose withheld by the
+	// provisioner, and a comment only on a trusted author's item (docs/adr/0065 amendment 2026-12-08). They share the
+	// provisioner's response messages.
+	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	ForgeList(context.Context, *ForgeListRequest) (*ListForgeItemsResponse, error)
+	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	ForgeRead(context.Context, *ForgeReadRequest) (*ReadForgeItemResponse, error)
+	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+	ForgeComment(context.Context, *ForgeCommentRequest) (*CommentForgeItemResponse, error)
 	// The first responders' cards and remediations, typed fields only.
 	ListResponderCards(context.Context, *ListResponderCardsRequest) (*ListResponderCardsResponse, error)
 	// Read-only PromQL over core's promclient: a named exception to "no passthrough RPC" because the egress lock
@@ -777,6 +834,15 @@ func (UnimplementedCoreServiceServer) WaitForSpawn(context.Context, *WaitForSpaw
 }
 func (UnimplementedCoreServiceServer) OpenIssue(context.Context, *OpenIssueRequest) (*OpenIssueResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method OpenIssue not implemented")
+}
+func (UnimplementedCoreServiceServer) ForgeList(context.Context, *ForgeListRequest) (*ListForgeItemsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ForgeList not implemented")
+}
+func (UnimplementedCoreServiceServer) ForgeRead(context.Context, *ForgeReadRequest) (*ReadForgeItemResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ForgeRead not implemented")
+}
+func (UnimplementedCoreServiceServer) ForgeComment(context.Context, *ForgeCommentRequest) (*CommentForgeItemResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ForgeComment not implemented")
 }
 func (UnimplementedCoreServiceServer) ListResponderCards(context.Context, *ListResponderCardsRequest) (*ListResponderCardsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListResponderCards not implemented")
@@ -1384,6 +1450,60 @@ func _CoreService_OpenIssue_Handler(srv interface{}, ctx context.Context, dec fu
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CoreService_ForgeList_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ForgeListRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CoreServiceServer).ForgeList(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CoreService_ForgeList_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CoreServiceServer).ForgeList(ctx, req.(*ForgeListRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CoreService_ForgeRead_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ForgeReadRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CoreServiceServer).ForgeRead(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CoreService_ForgeRead_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CoreServiceServer).ForgeRead(ctx, req.(*ForgeReadRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CoreService_ForgeComment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ForgeCommentRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CoreServiceServer).ForgeComment(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CoreService_ForgeComment_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CoreServiceServer).ForgeComment(ctx, req.(*ForgeCommentRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _CoreService_ListResponderCards_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListResponderCardsRequest)
 	if err := dec(in); err != nil {
@@ -1568,6 +1688,18 @@ var CoreService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "OpenIssue",
 			Handler:    _CoreService_OpenIssue_Handler,
+		},
+		{
+			MethodName: "ForgeList",
+			Handler:    _CoreService_ForgeList_Handler,
+		},
+		{
+			MethodName: "ForgeRead",
+			Handler:    _CoreService_ForgeRead_Handler,
+		},
+		{
+			MethodName: "ForgeComment",
+			Handler:    _CoreService_ForgeComment_Handler,
 		},
 		{
 			MethodName: "ListResponderCards",
