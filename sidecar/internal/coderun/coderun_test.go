@@ -352,10 +352,20 @@ func TestSecondRunIsBusyNotParallel(t *testing.T) {
 	}
 }
 
-// help() lists what the run can call; dir() needs an argument in Starlark.
+// help() lists exactly what the run can call, sorted: the granted funcs, json_encode, and llm_query only with a
+// gateway key; never the hidden operator guards.
 func TestHelpListsCallables(t *testing.T) {
-	out, isErr := runS(t, "print(help())\n")
-	if isErr || !strings.Contains(out, "json_encode") {
-		t.Fatalf("help: %q", out)
+	noop := func(context.Context, map[string]any) (string, error) { return "", nil }
+	out, isErr := runS(t, "print(help())\n", Func{Name: "b", Call: noop}, Func{Name: "a", Call: noop})
+	if isErr || !strings.HasPrefix(out, `["a", "b", "json_encode"]`) {
+		t.Fatalf("help without llm: %q", out)
+	}
+	key := filepath.Join(t.TempDir(), "key")
+	if err := os.WriteFile(key, []byte("k"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, isErr = Run(context.Background(), "print(help())\n", nil, &LLM{BaseURL: "http://127.0.0.1:1", KeyFile: key})
+	if isErr || !strings.Contains(out, `"llm_query"`) || strings.Contains(out, "_cm_") {
+		t.Fatalf("help with llm: %q", out)
 	}
 }
