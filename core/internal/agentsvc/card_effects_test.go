@@ -13,7 +13,6 @@ import (
 	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/MohammadBnei/agent-fleet/core/internal/auth"
 	"github.com/MohammadBnei/agent-fleet/core/internal/dashboard"
 	"github.com/MohammadBnei/agent-fleet/core/internal/dbtest"
 	"github.com/MohammadBnei/agent-fleet/core/internal/decisions"
@@ -187,18 +186,10 @@ func TestAnswerDecision_CoreVerbs(t *testing.T) {
 	sreq := as("root", &agentfleetv1.AnswerDecisionRequest{DecisionId: surfaceID, OptionId: "1"})
 	sreq.Header().Set("X-Origin", "https://game.bnei.dev")
 	sreq.Header().Set("X-Surface", "1")
-	if _, err := c.AnswerDecision(ctx, sreq); errkeys.Of(err) != errkeys.KeyDecisionConfirmRequired || remRaw != "" || state(surfaceID) != decisions.Open {
-		t.Errorf("a surface answering a core verb: %v ran %q", err, remRaw)
-	}
-
-	// The owner's confirm page then answers it, and the effect runs.
-	var ver int64
-	if err := pool.QueryRow(ctx, `SELECT version FROM decisions WHERE id = $1`, surfaceID).Scan(&ver); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := s.ConfirmCard(ctx, auth.Identity{Sub: "root", Groups: []string{auth.RequiredGroup}}, surfaceID, "1", "", ver); err != nil ||
+	// docs/adr/0082 §7 (amended 2026-12-08): a surface answers a core verb in place, and the effect runs.
+	if _, err := c.AnswerDecision(ctx, sreq); err != nil ||
 		remRaw != `d {"action":"restart","kind":"deployment","namespace":"game","name":"web"}` || state(surfaceID) != decisions.Answered {
-		t.Errorf("confirm page for a reversible core verb: %v ran %q state %s", err, remRaw, state(surfaceID))
+		t.Errorf("a surface answering a core verb: %v ran %q state %s", err, remRaw, state(surfaceID))
 	}
 
 	// executor_step is refused until ADR-0072's executor exists, at filing and at running.

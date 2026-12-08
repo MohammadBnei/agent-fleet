@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -18,7 +17,6 @@ import (
 	"github.com/MohammadBnei/agent-fleet/core/internal/dbtest"
 	"github.com/MohammadBnei/agent-fleet/core/internal/decisions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
-	"github.com/MohammadBnei/agent-fleet/core/internal/errkeys"
 	"github.com/MohammadBnei/agent-fleet/core/internal/repos"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/transcript"
@@ -271,6 +269,8 @@ func TestAnswerDecision(t *testing.T) {
 		Origin: "https://game.bnei.dev", Surface: true})
 	for _, m := range []*agentfleetv1.AnswerDecisionRequest{
 		{DecisionId: ask(own, "permission_request", bash)}, // no option id
+		{DecisionId: ask(own, "permission_request", `{"tool":"ExitPlanMode","input":{"plan":"x"}}`)},
+		{DecisionId: ask(own, "question", `{"questions":[{"question":"which?","options":[{"label":"red"}]}]}`)},
 		{DecisionId: ask(own, "permission_request", bash), Behavior: "withdraw"},
 		{DecisionId: ask(own, "permission_request", bash), Behavior: "allow", Scope: "session"},
 		{DecisionId: ask(own, "permission_request", bash), Behavior: "allow"},

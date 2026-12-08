@@ -46,7 +46,7 @@ const (
 	// KeyDecisionStale: a newer card on the same subject replaced it, or the
 	// run's definition moved (docs/adr/0070 §6); nothing was done.
 	KeyDecisionStale errs.Key = "agent.decision_stale"
-	// KeyDecisionConfirmRequired: a surface's answer needs core's confirm page (docs/adr/0082 §7); nothing was done.
+	// KeyDecisionConfirmRequired: unused since 2026-12-08 (a surface answers in place, docs/adr/0082 §7); kept, the proto key is a breaking-change concern.
 	KeyDecisionConfirmRequired errs.Key = "agent.decision_confirm_required"
 	// KeyParkedLimit: the client has maxParked single-shot runs waiting on a decision (docs/adr/0070 §1).
 	KeyParkedLimit errs.Key = "agent.parked_limit"
