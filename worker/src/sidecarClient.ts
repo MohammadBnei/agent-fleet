@@ -356,3 +356,67 @@ async function streamOnce(
     reader.releaseLock();
   }
 }
+
+// A built-in call a run_code script made (docs/adr/0090 §2b), in Claude
+// Code's tool and input shape. check: a sidecar tool the sidecar will run,
+// asking only for the gate's answer.
+export type ScriptCall = {
+  id: string;
+  tool: string;
+  input: Record<string, unknown>;
+  check?: boolean;
+};
+export type ScriptAnswer = { text?: string; error?: string };
+
+// serveScriptCalls long-polls the sidecar for script calls and posts each
+// answer back, until signal aborts. The worker decides and runs every call:
+// the sidecar only relays (docs/adr/0048 §6). An older sidecar has no route
+// (404): then there is nothing to serve.
+export async function serveScriptCalls(
+  handle: (call: ScriptCall) => Promise<ScriptAnswer>,
+  signal: AbortSignal,
+): Promise<void> {
+  while (!signal.aborted) {
+    try {
+      const res = await fetch(`${base()}/script-calls`, { signal });
+      if (res.status === 404) {
+        log("info", "sidecar has no script-calls route; built-ins off");
+        return;
+      }
+      if (res.status !== 200) {
+        await res.body?.cancel();
+        if (res.status !== 204) await sleep(RECONNECT_DELAY_MS, signal);
+        continue;
+      }
+      const call = (await res.json()) as ScriptCall;
+      // Not awaited: a long bash must not hold up the next call's poll.
+      void handle(call)
+        .catch((err): ScriptAnswer => ({ error: String(err) }))
+        .then((answer) =>
+          postJSONNoBody(
+            `/script-calls/${encodeURIComponent(call.id)}`,
+            answer,
+          ),
+        )
+        .catch((err) =>
+          log("warn", "script call answer failed", { error: String(err) }),
+        );
+    } catch (err) {
+      if (signal.aborted) return;
+      log("warn", "script-calls poll failed", { error: String(err) });
+      await sleep(RECONNECT_DELAY_MS, signal);
+    }
+  }
+}
+
+async function postJSONNoBody(path: string, body: unknown): Promise<void> {
+  const res = await fetch(`${base()}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok)
+    throw new Error(
+      `sidecar ${path} failed: ${res.status} ${await res.text()}`,
+    );
+}

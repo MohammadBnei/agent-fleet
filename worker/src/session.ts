@@ -20,6 +20,7 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import { FLEET_TRAILER, gitHooksEnv } from "./gitHooks.js";
 import { log } from "./log.js";
+import { runBuiltin } from "./scriptTools.js";
 import type { AgentSpec } from "./sidecarClient.js";
 import * as sidecar from "./sidecarClient.js";
 import { activeRecorder, SpanRecorder, setActiveRecorder } from "./spans.js";
@@ -651,6 +652,87 @@ function ruleRuns(
     }
   }
   return true;
+}
+
+// What the fleet answers on its own for a call that is not one of its own
+// tools, before any human is asked: a definition's definitionDecision, and a
+// repo session's auto (docs/adr/0053): everything but rm/sudo and
+// ExitPlanMode. currentMode, not launchMode: entering and leaving `auto` is a
+// live control request. The same on both routes: on the gateway route the
+// SDK is in default, so this is the only auto there is (docs/adr/0088 §6).
+export function fleetDecision(
+  spec: AgentSpec | undefined,
+  toolName: string,
+  input: Record<string, unknown>,
+  mode: PermissionMode,
+  worktree: string,
+  grants: string[] = [],
+): DefinitionDecision {
+  if (spec)
+    return definitionDecision(spec, toolName, input, mode, worktree, grants);
+  if (
+    mode === "auto" &&
+    toolName !== "ExitPlanMode" &&
+    !autoModeStillAsksCommand(toolName, input)
+  )
+    return { behavior: "allow" };
+  return { behavior: "ask" };
+}
+
+// Inside the worktree, the worktree itself included.
+function insideWorktree(path: unknown, worktree: string): boolean {
+  if (typeof path !== "string") return false;
+  const root = realPath(worktree);
+  const real = realPath(resolve(worktree, path));
+  if (root === undefined || real === undefined) return false;
+  const rel = relative(root, real);
+  return !rel.startsWith("..") && !isAbsolute(rel);
+}
+
+// The path input of the reads the SDK runs without asking in default and plan,
+// inside the worktree (docs/adr/0067 §4).
+const SDK_SAFE_READS: Record<string, string> = {
+  Read: "file_path",
+  Grep: "path",
+  Glob: "path",
+};
+
+// docs/adr/0090 §2b: the gate for a built-in a run_code script calls. It is
+// fleetDecision, the answer a direct call gets, with two differences that
+// only narrow: an ask is a refusal ("needs approval"), never a parked prompt,
+// since nobody is asked from inside a script; and Edit/Write stay inside the
+// workspace in every session (a direct Edit in a repo session's auto does not).
+// A read the SDK would run without asking in default/plan runs here too.
+// Remembered grants count; the one-time grants of a parked decision do not.
+export function scriptDecision(
+  spec: AgentSpec | undefined,
+  toolName: string,
+  input: Record<string, unknown>,
+  mode: PermissionMode,
+  worktree: string,
+  grants: string[] = [],
+): { error?: string } {
+  const pathKey = PATH_TOOLS[toolName];
+  if (pathKey && workspacePath(input[pathKey], worktree) === undefined)
+    return {
+      error: `denied: ${toolName} from a script stays inside the workspace, outside .git/, .claude/ and git config files`,
+    };
+  const readKey = SDK_SAFE_READS[toolName];
+  if (
+    readKey &&
+    mode !== "auto" &&
+    insideWorktree(input[readKey] ?? ".", worktree)
+  )
+    return {};
+  const d = fleetDecision(spec, toolName, input, mode, worktree, grants);
+  if (d.behavior === "allow") return {};
+  if (d.behavior === "deny") return { error: `denied: ${d.message}` };
+  const why = autoModeStillAsksCommand(toolName, input)
+    ? "rm and sudo always ask a human"
+    : `${toolName} asks a human in ${mode} mode here`;
+  return {
+    error: `needs approval: ${why}. Make this call outside the script, where it can be approved.`,
+  };
 }
 
 // A peer session's prompt arrives on the same feed as a human's and, until this
@@ -1773,6 +1855,13 @@ export async function runSession(): Promise<SessionResult> {
     (spec?.sidecarTools ?? []).map((t) => `mcp__agent-fleet-sidecar__${t}`),
   );
   const peerTools = ["SendMessage", "ListAgents"];
+  // The fleet's own tools are allowed without a human (docs/adr/0053): for a
+  // definition only the sidecar tools it lists. In plan, the ones that act
+  // outside the session ask (PLAN_MODE_STILL_ASKS).
+  const isOwnTool = (toolName: string) =>
+    spec ? definitionSidecarTools.has(toolName) : FLEET_OWN_TOOL.test(toolName);
+  const ownToolRuns = (toolName: string) =>
+    !(currentMode === "plan" && PLAN_MODE_STILL_ASKS.has(toolName));
 
   let queryStartNs = 0;
   let queryReturnedNs = 0;
@@ -1963,38 +2052,27 @@ export async function runSession(): Promise<SessionResult> {
               return { behavior: "allow", updatedInput: toolInput };
           }
           let noGrant = false;
-          if (spec) {
-            // Only the sidecar tools this definition lists are the fleet's own,
-            // with the same plan-mode carve-out as a repo session's: in plan, a
-            // granted tool that acts outside the session goes to the prompt.
-            if (definitionSidecarTools.has(toolName)) {
-              if (
-                !(currentMode === "plan" && PLAN_MODE_STILL_ASKS.has(toolName))
-              )
-                return { behavior: "allow", updatedInput: toolInput };
-            } else {
-              const decision = definitionDecision(
-                spec,
-                toolName,
-                toolInput as Record<string, unknown>,
-                currentMode,
-                WORKTREE_PATH,
-                [...grants],
-              );
-              if (decision.behavior === "allow")
-                return { behavior: "allow", updatedInput: toolInput };
-              if (decision.behavior === "deny") return decision;
-              noGrant = decision.noGrant === true;
-            }
-            // "ask": the ordinary prompt below. definitionDecision already
-            // decided what the fleet's auto allows (docs/adr/0076 §2), so the
-            // repo-session auto branch below is skipped.
-          } else if (
-            FLEET_OWN_TOOL.test(toolName) &&
-            !(currentMode === "plan" && PLAN_MODE_STILL_ASKS.has(toolName))
-          ) {
-            // See FLEET_OWN_TOOL and PLAN_MODE_STILL_ASKS.
-            return { behavior: "allow", updatedInput: toolInput };
+          if (isOwnTool(toolName)) {
+            if (ownToolRuns(toolName))
+              return { behavior: "allow", updatedInput: toolInput };
+            // In plan, an own tool that acts outside the session goes to the prompt.
+          } else {
+            // What the fleet answers on its own: a definition's
+            // definitionDecision (docs/adr/0076 §2), a repo session's auto
+            // (docs/adr/0053). run_code's built-ins get the same answer
+            // (scriptDecision).
+            const decision = fleetDecision(
+              spec,
+              toolName,
+              toolInput as Record<string, unknown>,
+              currentMode,
+              WORKTREE_PATH,
+              [...grants],
+            );
+            if (decision.behavior === "allow")
+              return { behavior: "allow", updatedInput: toolInput };
+            if (decision.behavior === "deny") return decision;
+            noGrant = decision.noGrant === true;
           }
           // toolInput passes through untouched, and that is the whole point:
           // what the permission_request below carries is what the resolver
@@ -2006,23 +2084,6 @@ export async function runSession(): Promise<SessionResult> {
           // one, which fleet-shared/CLAUDE.md asks it to do, and nothing in
           // this process rewrites a call on the agent's behalf.
           //
-          // See AUTO_MODE_STILL_ASKS. currentMode, not launchMode: entering and
-          // leaving `auto` is a live control request, so this has to read what
-          // the session is in now.
-          // The same on both routes. On the gateway route the SDK is in default,
-          // so this is the only auto there is and no classifier runs behind it
-          // (docs/adr/0088 §6).
-          if (
-            !spec &&
-            currentMode === "auto" &&
-            toolName !== "ExitPlanMode" &&
-            !autoModeStillAsksCommand(
-              toolName,
-              toolInput as Record<string, unknown>,
-            )
-          ) {
-            return { behavior: "allow", updatedInput: toolInput };
-          }
           // The retry of a call the owner allowed after it had parked.
           const retryAt = allowedRetries.findIndex(
             (a) =>
@@ -2422,6 +2483,53 @@ export async function runSession(): Promise<SessionResult> {
       }
     };
   }
+
+  // run_code's built-ins and effect checks (docs/adr/0090 §2b): the sidecar
+  // relays, this process decides with the gate a direct call gets and runs
+  // the call in its own container. Never parks: an ask is a refusal.
+  const scriptEnv = { ...process.env, ...gitHooksEnv(process.env) };
+  const scriptCallsDone = sidecar.serveScriptCalls(async (call) => {
+    if (call.check) {
+      return isOwnTool(call.tool) && ownToolRuns(call.tool)
+        ? {}
+        : {
+            error: `needs approval: ${call.tool.replace(/^mcp__agent-fleet-sidecar__/, "")} asks a human in ${currentMode} mode. Make this call outside the script.`,
+          };
+    }
+    const verdict = scriptDecision(
+      spec,
+      call.tool,
+      call.input,
+      currentMode,
+      WORKTREE_PATH,
+      [...grants],
+    );
+    if (verdict.error) {
+      log("info", "run_code built-in refused", {
+        tool: call.tool,
+        input: call.input,
+        reason: verdict.error,
+      });
+      return verdict;
+    }
+    // In the transcript the way a direct tool_use is, marked as the script's.
+    log("info", "run_code built-in", { tool: call.tool, input: call.input });
+    await sidecar
+      .pushMessage(
+        "agent",
+        JSON.stringify({
+          id: `run_code-${call.id}`,
+          tool: call.tool,
+          input: call.input,
+          via: "run_code",
+        }),
+        "assistant",
+      )
+      .catch((err) =>
+        log("warn", "pushMessage failed", { error: String(err) }),
+      );
+    return runBuiltin(call.tool, call.input, WORKTREE_PATH, scriptEnv);
+  }, humanMessagesAbort.signal);
 
   const humanMessagesDone = sidecar
     .streamHumanMessages(
@@ -3144,6 +3252,7 @@ export async function runSession(): Promise<SessionResult> {
     // Nothing left to answer them, and their timers would hold the process.
     resolveAllPendingDeny("The session ended.");
     await humanMessagesDone;
+    await scriptCallsDone;
     // A turn in progress is sent as unfinished; SIGTERM (index.ts) does the
     // same when the pod is killed mid-query().
     await activeRecorder()?.flush();

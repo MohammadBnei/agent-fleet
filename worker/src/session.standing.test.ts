@@ -27,6 +27,16 @@ let handler: ((e: Entry) => void | Promise<void>) | null = null;
 let threadSessionIds: Record<string, string> | undefined;
 let nextSeq = 1;
 
+// The handler runSession serves run_code's relayed calls with (docs/adr/0090 §2b).
+let scriptCallHandler:
+  | ((call: {
+      id: string;
+      tool: string;
+      input: Record<string, unknown>;
+      check?: boolean;
+    }) => Promise<{ text?: string; error?: string }>)
+  | null = null;
+
 mock.module("./sidecarClient.js", () => ({
   pushMessage: mock(
     async (
@@ -68,6 +78,15 @@ mock.module("./sidecarClient.js", () => ({
     agentSpecSha: "sha",
     threadSessionIds,
   })),
+  serveScriptCalls: mock(
+    async (handle: typeof scriptCallHandler, signal: AbortSignal) => {
+      scriptCallHandler = handle;
+      await new Promise<void>((resolve) => {
+        if (signal.aborted) resolve();
+        signal.addEventListener("abort", () => resolve());
+      });
+    },
+  ),
   streamHumanMessages: mock(
     async (
       onEntry: typeof handler,

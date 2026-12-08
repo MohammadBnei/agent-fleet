@@ -7,7 +7,13 @@
 // resolves mock.module() calls ahead of subsequent static imports).
 
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -77,6 +83,16 @@ let humanMessageHandler:
 // calls onEntry on its own, which reproduced as every sidecarClient.test.ts
 // case hanging for the full 10s timeout in CI (order-dependent, so it
 // didn't reproduce locally where file execution order happened to differ).
+// The handler runSession serves run_code's relayed calls with (docs/adr/0090 §2b).
+let scriptCallHandler:
+  | ((call: {
+      id: string;
+      tool: string;
+      input: Record<string, unknown>;
+      check?: boolean;
+    }) => Promise<{ text?: string; error?: string }>)
+  | null = null;
+
 mock.module("./sidecarClient.js", () => ({
   pushMessage: mock(
     async (
@@ -131,6 +147,15 @@ mock.module("./sidecarClient.js", () => ({
         }
       : {}),
   })),
+  serveScriptCalls: mock(
+    async (handle: typeof scriptCallHandler, signal: AbortSignal) => {
+      scriptCallHandler = handle;
+      await new Promise<void>((resolve) => {
+        if (signal.aborted) resolve();
+        signal.addEventListener("abort", () => resolve());
+      });
+    },
+  ),
   streamHumanMessages: mock(
     async (
       onEntry: typeof humanMessageHandler,
@@ -444,6 +469,7 @@ const {
   decisionWaitMs,
   matchesToolRule,
   definitionDecision,
+  scriptDecision,
   outputFormatFor,
   gitArgsAreInert,
   sdkMode,
@@ -4388,3 +4414,91 @@ describe("gateway route", () => {
     expect(JSON.parse(pushed!.text)).toMatchObject({ route: "subscription" });
   }, 10000);
 });
+
+// docs/adr/0090 §2b: a script's built-in gets the gate a direct call gets,
+// with an ask turned into a refusal.
+describe("scriptDecision", () => {
+  const ISLAND = { ...DEF_ALLOW, scriptAsk: true };
+  test.each([
+    // repo session
+    [undefined, "auto", "Bash", { command: "bun test" }, ""],
+    [undefined, "auto", "Bash", { command: "rm -rf x" }, "needs approval: rm"],
+    [undefined, "default", "Bash", { command: "ls" }, "needs approval"],
+    [undefined, "plan", "Bash", { command: "ls" }, "needs approval"],
+    [undefined, "default", "Read", { file_path: "notes/a.md" }, ""],
+    [undefined, "default", "Grep", { pattern: "x" }, ""],
+    [undefined, "default", "Read", { file_path: OUTSIDE }, "needs approval"],
+    [undefined, "auto", "Edit", { file_path: OUTSIDE }, "denied"],
+    [undefined, "auto", "Write", { file_path: "../x" }, "denied"],
+    [undefined, "auto", "Write", { file_path: ".git/config" }, "denied"],
+    [undefined, "auto", "Write", { file_path: "notes/b.md" }, ""],
+    // definitions
+    [DEF_ALLOW, "auto", "Bash", { command: "git log" }, ""],
+    [DEF_ALLOW, "default", "Bash", { command: "ls" }, "needs approval"],
+    [DEF_ALLOW, "auto", "Edit", { file_path: "/etc/passwd" }, "denied"],
+    [DEF_ALLOW, "auto", "WebFetch", { url: "https://x" }, "denied"],
+    [
+      ISLAND,
+      "auto",
+      "Bash",
+      { command: "echo x > notes/a.md" },
+      "needs approval",
+    ],
+  ] as const)("%#: %s %s %j", (spec, mode, tool, input, want) => {
+    const got = scriptDecision(
+      spec,
+      tool,
+      input as Record<string, unknown>,
+      mode,
+      WT,
+    ).error;
+    if (want === "") expect(got).toBeUndefined();
+    else expect(got).toStartWith(want);
+  });
+});
+
+test("run_code built-ins: auto runs bash in the worker and logs it; rm and plan-mode effects need approval", async () => {
+  sessionPermissionMode = "auto";
+  const promise = runSession();
+  await Bun.sleep(20);
+  expect(scriptCallHandler).not.toBeNull();
+  const ran = await scriptCallHandler!({
+    id: "c1",
+    tool: "Bash",
+    input: { command: "echo from-script", timeout: 5000 },
+  });
+  // It ran here, in /workspace (WORKTREE_PATH's default), which a laptop lacks.
+  if (existsSync("/workspace")) expect(ran.text).toContain("from-script");
+  else expect(ran.error ?? ran.text).toContain("ENOENT");
+  const logged = pushedMessages.find(
+    (m) => m.type === "assistant" && m.text.includes('"via":"run_code"'),
+  );
+  expect(JSON.parse(logged!.text)).toMatchObject({
+    tool: "Bash",
+    input: { command: "echo from-script" },
+  });
+  const rm = await scriptCallHandler!({
+    id: "c2",
+    tool: "Bash",
+    input: { command: "rm -rf x" },
+  });
+  expect(rm.error).toStartWith("needs approval");
+  // No permission card: a script never parks.
+  expect(pushedMessages.filter((m) => m.type === "permission_request")).toEqual(
+    [],
+  );
+  // A sidecar effect tool: allowed in auto, held back in plan.
+  const send = "mcp__agent-fleet-sidecar__prompt_agent";
+  expect(
+    (await scriptCallHandler!({ id: "c3", tool: send, input: {}, check: true }))
+      .error,
+  ).toBeUndefined();
+  pushHuman("plan", "permission_mode");
+  await Bun.sleep(30);
+  expect(
+    (await scriptCallHandler!({ id: "c4", tool: send, input: {}, check: true }))
+      .error,
+  ).toStartWith("needs approval");
+  pushHuman("", "abort");
+  await promise;
+}, 10000);
