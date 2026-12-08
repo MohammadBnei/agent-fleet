@@ -2234,6 +2234,24 @@ describe("definition in auto answers like a repo session", () => {
     expect(d(bare, "Write", { file_path: "../x" }).behavior).toBe("deny");
     expect(d(bare, "WebFetch", {}).behavior).toBe("deny");
   });
+  test("a Read outside the workspace is allowed: path checks cover Edit/Write only", () => {
+    expect(d(bare, "Read", { file_path: "/etc/hosts" }).behavior).toBe("allow");
+  });
+  test("a grant alongside auto changes nothing but rm/sudo stays asked", () => {
+    const g = (command: string) =>
+      definitionDecision(bare, "Bash", { command }, "auto", WT, [
+        "Bash(git log:*)",
+        "Bash(rm:*)",
+      ]).behavior;
+    expect(g("git log")).toBe("allow");
+    expect(g("rm -rf x")).toBe("ask");
+  });
+  test("an island definition's Bash writing a script asks in auto", () => {
+    const island = { ...bare, scriptAsk: true };
+    expect(d(island, "Bash", { command: "echo '${x}' > run.sh" }).behavior).toBe("ask");
+    expect(d(island, "Read", { file_path: "a.md" }).behavior).toBe("allow");
+    expect(d({ ...island, toolsAllow: ["Bash(git log:*)"] }, "Bash", { command: "git log" }).behavior).toBe("allow");
+  });
   test("default mode asks as before", () => {
     expect(d(bare, "Bash", { command: "git log" }, "default").behavior).toBe("ask");
   });

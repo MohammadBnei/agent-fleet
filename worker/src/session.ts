@@ -605,7 +605,13 @@ export function definitionDecision(
   // answers as a repo session does (ADR-0053): everything but rm/sudo. The
   // boundary is the ceiling above, the path checks, tools.deny, the egress
   // lock, the vault and core's grants, not an allow list a human must feed.
-  if (mode === "auto" && !autoModeStillAsksCommand(toolName, input))
+  // An island definition (scriptAsk, ADR-0068 §4) keeps the allow-list logic
+  // for Bash: a shell redirect or `sed -i` writes a script with no path to check.
+  if (
+    mode === "auto" &&
+    !(spec.scriptAsk && toolName === "Bash") &&
+    !autoModeStillAsksCommand(toolName, input)
+  )
     return allow;
   // A grant is matched on its own, not only when tools.allow misses: a listed
   // `Edit` that asks in `default`, or a listed prefix whose argument check
