@@ -40,7 +40,7 @@ func (asSub) principal(ctx context.Context, h http.Header) context.Context {
 		groups = []string{auth.RequiredGroup}
 	}
 	return withPrincipal(ctx, Principal{Member: &auth.Identity{Sub: sub, Email: sub + "@bnei.dev", Groups: groups}, Origin: h.Get("X-Origin"),
-		Surface: h.Get("X-Surface") != "", fleet: "https://fleet.bnei.dev"})
+		Surface: h.Get("X-Surface") != ""})
 }
 
 func (a asSub) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {

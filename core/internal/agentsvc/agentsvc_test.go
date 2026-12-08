@@ -269,7 +269,7 @@ func TestMemberInterceptor_Surface(t *testing.T) {
 	ctx := auth.WithIdentity(context.Background(), auth.Identity{Sub: "a"})
 	h := http.Header{"Origin": {game}}
 	ctx, err := m.principal(ctx, agentfleetv1connect.AgentServiceListDecisionsProcedure, h)
-	if p, _ := FromContext(ctx); err != nil || !p.Surface || p.Origin != game || p.fleet != "https://fleet.bnei.dev" {
+	if p, _ := FromContext(ctx); err != nil || !p.Surface || p.Origin != game {
 		t.Errorf("surface principal: %+v, %v", p, err)
 	}
 	if _, err := m.principal(auth.WithIdentity(context.Background(), auth.Identity{Sub: "a"}), agentfleetv1connect.AgentServiceCreateThreadProcedure, h); connect.CodeOf(err) != connect.CodePermissionDenied {

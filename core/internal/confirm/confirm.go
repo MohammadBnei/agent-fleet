@@ -155,7 +155,7 @@ func (c Config) get(w http.ResponseWriter, r *http.Request, id auth.Identity) {
 		}
 		o := card.GetOptions()[i]
 		// A reversible option is answered in place; this page is for the rest, and for a core verb, which
-		// a surface never answers in place (agentsvc.confirmFirst).
+		// the console and a surface answer it in place.
 		if o.GetReversible() == "yes" && !decisions.IsCoreVerb(o.GetEffect().GetVerb()) {
 			page(w, http.StatusBadRequest, view{Msg: "This option is reversible: answer it where you are. Nothing was done."})
 			return
