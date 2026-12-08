@@ -146,7 +146,7 @@ Condensed. Full detail + rationale in `agent-fleet/docs/DECISIONS.md` + `docs/ad
   `CLAUDE_CODE_OAUTH_TOKEN`/`GH_TOKEN`, proxy + CA env, `ndots:1`; a `CiliumNetworkPolicy`
   (`k8s/provisioner/definition-egress.yaml`) allows only the vault proxy, core :9090 and DNS for
   both. A warm is refused without `vault_token_applied`, and `repos.url` must be the one GitHub
-  repo the credentials name. `git.mode: push` pushes; pr mode holds no write credential (at most a read-only one, `credentials.readOnly`, narrowed to non-prose paths; prose via `forge_list`/`forge_read`/`forge_comment`, `adr/0065` amendment 2026-12-08).
+  repo the credentials name. `git.mode: push` pushes; pr mode holds no write credential (at most a read-only one, `credentials.readOnly`, owner-wide read paths allowed, `adr/0065` amendment 2026-12-08).
   A warm is torn down unless the create answers `definition_profile_applied` (older
   provisioner or rollout overlap). A definition lease lives in `profile_lease_id`, never
   `lease_id`, so an older core can neither mint nor verify one, and it counts only while
