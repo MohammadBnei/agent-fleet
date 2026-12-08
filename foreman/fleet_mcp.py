@@ -52,6 +52,47 @@ def obj(required, **props):
 
 S, I = {"type": "string"}, {"type": "integer"}
 
+# Runs started in this conversation (the bridge lives as long as the foreman's MCP client). The handle the model
+# sees is `run`; core calls it thread_id, and only this file knows.
+RUNS = {}
+
+
+class BadRun(Exception):
+    pass
+
+
+def known():
+    return ", ".join(RUNS) or "none (invoke first)"
+
+
+def thread(a):
+    run = a.get("run")
+    if not isinstance(run, str) or not run:
+        raise BadRun(f"missing field `run`: pass the `run` value that invoke returned. Runs from this conversation: {known()}")
+    if RUNS and run not in RUNS:
+        raise BadRun(f"unknown run {run!r}: use the `run` value invoke returned. Runs from this conversation: {known()}")
+    return RUNS.get(run, run)
+
+
+def invoke(a):
+    out = rpc("Invoke", {"definition": a["definition"], "input": a["input"], "title": a.get("title", ""),
+                         "idempotencyKey": a.get("idempotency_key") or uuid.uuid4().hex})
+    tid = out.get("threadId")
+    if RPC_ERROR in out or not tid:
+        return out
+    RUNS[tid] = tid
+    return {"run": tid, "next": f"call wait_for_result(run={tid!r})"}
+
+
+def follow(method, build, timeout=lambda a: 30):
+    def call(a):
+        out = rpc(method, build(a, thread(a)), timeout=timeout(a))
+        if out.get(RPC_ERROR) == 404:
+            out["body"] = f"no such run {a['run']!r}. Runs from this conversation: {known()}"
+        return out
+    return call
+
+
 TOOLS = {
     "list_definitions": (
         "List the worker definitions this foreman may invoke.",
@@ -59,29 +100,28 @@ TOOLS = {
         lambda a: rpc("ListDefinitions", {}),
     ),
     "invoke": (
-        "Start a single-shot worker run. input is the whole task; for a follow-up, invoke again with the earlier "
-        "result folded into input. Pass the same idempotency_key when retrying a call that timed out, so no "
-        "duplicate run starts. Returns thread_id.",
+        "Start a single-shot worker run and return its `run` handle; every other tool takes that same `run`. input "
+        "is the whole task; for a follow-up, invoke again with the earlier result folded into input. Pass the same "
+        "idempotency_key when retrying a call that timed out, so no duplicate run starts.",
         obj(["definition", "input"], definition=S, input=S, title=S, idempotency_key=S),
-        lambda a: rpc("Invoke", {"definition": a["definition"], "input": a["input"], "title": a.get("title", ""),
-                                 "idempotencyKey": a.get("idempotency_key") or uuid.uuid4().hex}),
+        invoke,
     ),
     "wait_for_result": (
-        f"Wait up to wait_seconds (max {MAX_WAIT}) for a run's result. state tells whether it finished, parked on "
-        "the owner's decision, or is still running; call again to keep waiting.",
-        obj(["thread_id"], thread_id=S, wait_seconds=I),
-        lambda a: rpc("WaitForResult", {"threadId": a["thread_id"], "waitSeconds": wait_seconds(a)},
-                      timeout=wait_seconds(a) + 30),
+        f"Wait up to wait_seconds (max {MAX_WAIT}) for the result of `run` (the value invoke returned). state tells "
+        "whether it finished, parked on the owner's decision, or is still running; call again to keep waiting.",
+        obj(["run"], run=S, wait_seconds=I),
+        follow("WaitForResult", lambda a, t: {"threadId": t, "waitSeconds": wait_seconds(a)},
+               lambda a: wait_seconds(a) + 30),
     ),
     "transcript": (
-        "Read a run's transcript from since_seq.",
-        obj(["thread_id"], thread_id=S, since_seq=I),
-        lambda a: rpc("GetTranscript", {"threadId": a["thread_id"], "sinceSeq": a.get("since_seq", 0), "limit": 50}),
+        "Read the transcript of `run` (the value invoke returned) from since_seq.",
+        obj(["run"], run=S, since_seq=I),
+        follow("GetTranscript", lambda a, t: {"threadId": t, "sinceSeq": a.get("since_seq", 0), "limit": 50}),
     ),
     "status": (
-        "A run's status.",
-        obj(["thread_id"], thread_id=S),
-        lambda a: rpc("GetStatus", {"threadId": a["thread_id"]}),
+        "The status of `run` (the value invoke returned).",
+        obj(["run"], run=S),
+        follow("GetStatus", lambda a, t: {"threadId": t}),
     ),
 }
 
@@ -100,6 +140,8 @@ def handle(m):
             return i, {"isError": True, "content": [{"type": "text", "text": f"unknown tool {p.get('name')!r}"}]}
         try:
             out = tool[2](p.get("arguments") or {})
+        except BadRun as e:
+            return i, {"isError": True, "content": [{"type": "text", "text": str(e)}]}
         except (KeyError, ValueError, OSError) as e:
             return i, {"isError": True, "content": [{"type": "text", "text": f"{type(e).__name__}: {e}"}]}
         return i, {"isError": RPC_ERROR in out, "content": [{"type": "text", "text": json.dumps(out)[:20000]}]}
@@ -117,6 +159,23 @@ def selftest():
     assert r["isError"]
     _, r = handle({"id": 4, "method": "tools/call", "params": {"name": "invoke", "arguments": {}}})
     assert r["isError"] and "KeyError" in r["content"][0]["text"]
+    # ids: one handle name everywhere, and a wrong id names the valid ones
+    for n in ("wait_for_result", "transcript", "status"):
+        assert TOOLS[n][1]["required"] == ["run"], n
+    global rpc
+    real, rpc = rpc, lambda m, b, timeout=30: ({"threadId": "T1"} if m == "Invoke" else {RPC_ERROR: 404, "body": "no such thread"})
+    try:
+        _, r = handle({"id": 5, "method": "tools/call", "params": {"name": "status", "arguments": {"run": "x"}}})
+        assert r["isError"] and "invoke first" in r["content"][0]["text"]  # nothing invoked yet: core's 404 is reworded
+        _, r = handle({"id": 6, "method": "tools/call", "params": {"name": "invoke", "arguments": {"definition": "d", "input": "i"}}})
+        assert json.loads(r["content"][0]["text"])["run"] == "T1" and not r["isError"]
+        for args in ({"thread_id": "T1"}, {"run": "T9"}):
+            _, r = handle({"id": 7, "method": "tools/call", "params": {"name": "transcript", "arguments": args}})
+            assert r["isError"] and "T1" in r["content"][0]["text"], r
+        _, r = handle({"id": 8, "method": "tools/call", "params": {"name": "status", "arguments": {"run": "T1"}}})
+        assert "T1" in r["content"][0]["text"] and "Runs from this conversation" in r["content"][0]["text"]  # 404 reworded
+    finally:
+        rpc = real
     assert wait_seconds({"wait_seconds": 300}) == 60 and wait_seconds({"wait_seconds": -5}) == 0
     print("fleet_mcp selftest ok")
 
