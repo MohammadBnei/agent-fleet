@@ -1,3 +1,3 @@
 # Image pin, written by ukubi-ci on every deploy; ArgoCD layers it over the default branch's values.
 images:
-  sidecar: "db9df9123d98@sha256:c2fbe2cbf98071ad48649c02c5994dba77a38aa07a6bc8ea34cb86e2d30b4664"
+  sidecar: "082a3a51e5f6@sha256:23d8434c6991d4983db1845aa3e0c627bb39e6182a7d3c677f9ad8eed9bd4fb0"
