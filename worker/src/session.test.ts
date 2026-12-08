@@ -2223,13 +2223,18 @@ describe("definition in auto answers like a repo session", () => {
   ) => definitionDecision(spec, tool, input, mode, WT);
   const bare = { ...DEF_SPEC, toolsAllow: [] as string[] };
   test("allows what nothing lists, with no ask", () => {
-    expect(d(bare, "Bash", { command: "git log --oneline -5" }).behavior).toBe("allow");
+    expect(d(bare, "Bash", { command: "git log --oneline -5" }).behavior).toBe(
+      "allow",
+    );
     expect(d(bare, "Read", { file_path: "a.md" }).behavior).toBe("allow");
     expect(d(bare, "Grep", { pattern: "x" }).behavior).toBe("allow");
   });
-  test.each([["rm -rf x"], ["sudo ls"], ["ls && rm x"]])("%s still asks", (command) => {
-    expect(d(bare, "Bash", { command }).behavior).toBe("ask");
-  });
+  test.each([["rm -rf x"], ["sudo ls"], ["ls && rm x"]])(
+    "%s still asks",
+    (command) => {
+      expect(d(bare, "Bash", { command }).behavior).toBe("ask");
+    },
+  );
   test("the workspace and ceiling gates hold (tools.deny is flag scope, upstream)", () => {
     expect(d(bare, "Write", { file_path: "../x" }).behavior).toBe("deny");
     expect(d(bare, "WebFetch", {}).behavior).toBe("deny");
@@ -2248,12 +2253,20 @@ describe("definition in auto answers like a repo session", () => {
   });
   test("an island definition's Bash writing a script asks in auto", () => {
     const island = { ...bare, scriptAsk: true };
-    expect(d(island, "Bash", { command: "echo '${x}' > run.sh" }).behavior).toBe("ask");
+    expect(
+      d(island, "Bash", { command: "echo '${x}' > run.sh" }).behavior,
+    ).toBe("ask");
     expect(d(island, "Read", { file_path: "a.md" }).behavior).toBe("allow");
-    expect(d({ ...island, toolsAllow: ["Bash(git log:*)"] }, "Bash", { command: "git log" }).behavior).toBe("allow");
+    expect(
+      d({ ...island, toolsAllow: ["Bash(git log:*)"] }, "Bash", {
+        command: "git log",
+      }).behavior,
+    ).toBe("allow");
   });
   test("default mode asks as before", () => {
-    expect(d(bare, "Bash", { command: "git log" }, "default").behavior).toBe("ask");
+    expect(d(bare, "Bash", { command: "git log" }, "default").behavior).toBe(
+      "ask",
+    );
   });
 });
 
