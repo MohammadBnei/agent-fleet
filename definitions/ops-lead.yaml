@@ -3,12 +3,8 @@
 # messages and trusted hand-offs, so its stored set is B·C (docs/adr/0086 §2); alerts never reach it, it reads
 # their outcomes through list_responder_cards.
 #
-# git.mode pr: the pod holds no forge write. Its vault holds the model credential and a READ-ONLY forge credential
-# (credentials.readOnly, docs/adr/0065 amendment 2026-12-08): the vault mints the fleet bot's read token, so the ops
-# lead reads CI runs (/api/v1/repos/<o>/<r>/actions/tasks), PRs, issues and commit statuses on every MohammadBnei repo
-# and can `git ls-remote` them. The exact agent-fleet paths are the repo the token is minted for; the owner-wide
-# paths are the read reach. It still never reads PR or issue bodies (rule of two, docs/adr/0086): CI runs and statuses only. A write token never reaches a pr-mode vault (the loader and the provisioner both refuse).
-# Its memory is claude-home/agent-ops-lead-memory, written by the sidecar (memory_write).
+# git.mode pr: the model credential only, so the pod holds no GitHub write (the existing CLAUDE_CODE_OAUTH_TOKEN
+# mapping, as dev-notes). Its memory is claude-home/agent-ops-lead-memory, written by the sidecar (memory_write).
 # cluster.read: the fleet-read ServiceAccount (infra-bootstrap #462). Its token reaches the sidecar only, and the
 # sidecar's kubectl_read tool is the one reader (read-only verbs; logs only in cluster.logNamespaces).
 # query_metrics: read-only PromQL through core (CoreService.QueryMetrics, tagged B), because the egress lock blocks
@@ -26,10 +22,7 @@ spec:
   audience: { group: platform-admins }
   credentials:
     vault: ops-lead
-    readOnly: true
     services:
-      - { host: forge, paths: ["/MohammadBnei/agent-fleet.git/*", "/MohammadBnei/*"], secret: GH_OPS_LEAD }
-      - { host: forge-api, paths: ["/repos/MohammadBnei/agent-fleet/*", "/repos/MohammadBnei/*"], secret: GH_OPS_LEAD }
       - { host: api.anthropic.com, secret: CLAUDE_CODE_OAUTH_TOKEN }
   workspace: { kind: repo, repo: agent-fleet }
   git: { mode: pr, identity: { name: fleet-ops-lead, email: fleet-ops-lead@bnei.dev } }
@@ -53,13 +46,9 @@ spec:
       MohammadBnei/infra-bootstrap for work a human or a PR should do; spawn_worker
       for the one worker you may start, then wait_for_result or let its end arrive as a turn. You change nothing
       on the cluster yourself.
-
-      Forgejo is readable, read-only, on every MohammadBnei repo: from a run_code script, bash(command='curl -s
-      https://<forge host>/api/v1/repos/MohammadBnei/<repo>/actions/tasks') (or /commits/<sha>/status, /pulls for titles and states)
-      answers with the vault's credential injected; git ls-remote works the same. You cannot write there, and you still do not read PR or issue bodies or comments.
   tools:
     allow: [Read, Edit, Write, Glob, Grep, TodoWrite, "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)",
-            "Bash(git show:*)", "Bash(git ls-remote:*)", "Bash(curl:*)", "Bash(git add:*)", "Bash(git commit:*)"]
+            "Bash(git show:*)", "Bash(git add:*)", "Bash(git commit:*)"]
     deny: ["Bash(git push:*)", "Edit(.git/**)", "Write(.git/**)", "Edit(.claude/**)", "Write(.claude/**)"]
   sidecarTools: [AskUserQuestion, set_session_meta, draft_card, memory_write, spawn_worker, wait_for_result,
                  open_issue, list_responder_cards, view_logs, query_metrics, kubectl_read, speak, run_code]
