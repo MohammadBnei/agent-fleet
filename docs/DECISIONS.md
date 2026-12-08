@@ -218,7 +218,7 @@ Any doc, code, comment, or memory that contradicts this file or an
   user-scope `ask` outranks a project-scope `allow`. `ask` rather than `deny`
   because a human must still be able to approve a `git push` — every result
   is a PR (except definition sessions: `git.mode: push` pushes to its
-  branch, pr mode holds no write credential, only a read-only one with `credentials.readOnly`, `adr/0065` amendment 2026-12-08). (Since `adr/0061` sessions launch in `auto`, where the worker
+  branch, pr mode holds no push credential, `adr/0065`). (Since `adr/0061` sessions launch in `auto`, where the worker
   answers this ask itself; a human approves the push only in another mode.)
   There is no specificity tiebreak, so a broad `ask` prefix swallows
   every narrower `allow` beneath it. See
