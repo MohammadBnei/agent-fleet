@@ -416,19 +416,22 @@ effects never reads an outsider's prose.
 - **Trusted authors**: `FORGEJO_TRUSTED_LOGINS` plus `ukubi-fleet` and `ukubi-review` (`forgejo.Client.IsTrusted`, the
   one place). Everyone else is shown as `untrusted`, never by login (a login is attacker-chosen text), and their prose is
   `[withheld: author untrusted]`. A non-empty `original_author` (a migrated item or comment) withholds whoever the
-  importing user is. Number, state and labels are always shown; labels count as trusted because only writers create
-  them. The filter assumes every write collaborator on a fleet repo is trusted.
+  importing user is. Number, state and labels are always shown: labels are always shown because only writers can
+  create them. The filter assumes every write collaborator on a fleet repo is trusted.
 - `forge_list` withholds a title, `forge_read` a title, body and each comment, unless its own author is trusted.
 - `forge_ci(kind=runs|statuses)`, checked against the live Forgejo 2026-12-08. The runs listing ignores `limit` and
   answers every run (786 on agent-fleet), each with `event_payload`, the full webhook with PR bodies: the provisioner
   streams it (at most 64 MB), keeps the 30 highest ids, and its run struct has no field for `event_payload`, so it
   cannot be decoded or passed on (a test plants prose there). A run shows its facts (id, status, event, commit sha,
-  created) and its title and workflow only when the trigger user is trusted, `is_fork_pull_request` is false and, for a
-  pull request event, the PR (number from `prettyref`, "#509") has a trusted author and a trusted head repo owner (a PR
-  not found withholds). There are no jobs or job-log endpoints on this Forgejo (the jobs path answers 404, tasks 500):
-  those kinds answer "not supported by this forge", nothing is faked, so a log cannot be read. A status shows its
-  context (if short, ordinary words), status and the host of an absolute target URL (a relative one has none), and its
-  description only for a trusted creator.
+  created); its title and workflow are shown only when the event is on an allow-list (`push`, `schedule`,
+  `workflow_dispatch`, or `pull_request*` under the PR rule below; every other event, such as `issue_comment`, is
+  withheld), the trigger user is trusted, `is_fork_pull_request` is false and, for a pull request event, the PR
+  (number from `prettyref`, "#509") has a trusted author and a trusted head repo owner (a PR not found withholds).
+  Accepted: a push run's title is the head commit message, so after the owner rebase-merges an outsider's PR it is
+  the outsider's text; the merge vouches for it. A status shows its context and description only for a trusted
+  creator (an untrusted creator's context is withheld too), its status, and the host of an absolute target URL (a
+  relative one has none). There are no jobs or job-log endpoints on this Forgejo (the jobs path answers 404, tasks
+  500), so those kinds do not exist: a log cannot be read.
 - `forge_comment` is refused unless the item's author is trusted and, on a pull request, its head repo's owner is too
   (a trusted author's PR from someone else's fork is refused). Its idempotency key is core's effect key in a standing
   turn, else a hash of session, repo, number and body.
