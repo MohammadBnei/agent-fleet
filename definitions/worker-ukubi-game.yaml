@@ -10,6 +10,8 @@
 # Branch protection is the only enforcement: `branch: "fleet/*"` is not enforced by code. ukubi-game is read for now
 # (ADR-0086 addendum 2026-12-07), so this worker cannot push a branch there until `deploy` is protected.
 #
+# Turns: 200. At 60 two runs on ukubi-game #480 (2026-12-09) ran out exploring the UI code before pushing anything.
+#
 # Slots: concurrency 3 and a 10m idle timeout, so one idle Mac resident pod cannot block the foremen's Invoke (the slot
 # count covers every live client session of the definition). A resident thread holding an open gate is never idled out
 # and holds its slot until the owner answers.
@@ -57,5 +59,9 @@ spec:
       4. Open a PR against main with `tea pulls create --base main --head <branch> --title "<subject>" --description "<what and why>"`.
       5. Report the PR URL in your last message, and stop.
 
-      If the job cannot be done, or you need a decision, say so and ask; do not push half-finished work.
-  limits: { maxTurns: 60, timeout: 10m, concurrency: 3, startupBudget: 3m }
+      Push early. A run can end at its turn limit, and anything not pushed is lost. As soon as a first part works
+      (for example the server change with its test), commit, push the branch and open the PR (steps 1-4 above). Push
+      again after every milestone. Your last message says whether the checks pass; the owner merges only then.
+
+      If the job cannot be done, or you need a decision, say so and ask.
+  limits: { maxTurns: 200, timeout: 10m, concurrency: 3, startupBudget: 3m }
