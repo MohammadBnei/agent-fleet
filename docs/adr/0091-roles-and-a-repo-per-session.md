@@ -63,37 +63,51 @@ keyboard". Three walls do that job, and they are the only ones this ADR keeps.
    else.
    The fence is today's egress lock (`k8s/provisioner/definition-egress.yaml:14-68`: vault proxy, core `:9090`,
    llm-gateway, DNS for those names) plus the vault's `unmatched_host_policy=deny` with passthrough services for the
-   registries (`provisioner/internal/vault/vault.go:198-200`, ADR-0065 amendment 2026-12-08). The registry list is per
+   registries (deny policy set at `provisioner/internal/vault/vault.go:531` and `:599-605`; passthrough hosts at `:198-200`; ADR-0065 amendment 2026-12-08). The registry list is per
    role (§4).
 3. **One policy in core.** The worker's fleet `auto`: every call runs except rm and sudo, which ask a human
    (`fleetDecision`, `worker/src/session.ts:665-681`; `scriptDecision` for `run_code`, `session.ts:755-791`), plus
    the path checks that keep Edit and Write out of `.git/` and `.claude/` (`session.ts:595-600`), the built-in ceiling
-   (`DEFINITION_TOOL_CEILING`, `session.ts:422-430`: no WebFetch, WebSearch or Task) and a fixed deny list per role,
-   passed as `settings.permissions.deny` in every mode (`session.ts:2010-2016`). On top, ADR-0086's
+   (`DEFINITION_TOOL_CEILING`, `session.ts:422-430`: no WebFetch, WebSearch or Task). A fixed deny list per role
+   (`settings.permissions.deny`, every mode, `session.ts:2010-2016`) is defense in depth, not a wall: in `auto`, Bash
+   runs anything but rm and sudo, so `sed -i` gets past an `Edit` deny. The bound for a read-only role is that it holds
+   no write credential. On top, ADR-0086's
    rule of two, enforced in core per method (§2 there), and the foreman rule (ADR-0089 §2 and §5: a foreman holds B and
    C, never answers its workers' gates).
 
 Nothing else is a security boundary. Turn caps, per-file tool allow lists and branch-name patterns are not.
 
-### 2. Five fixed roles, in code
+### 2. Fixed roles, in code
 
 Roles live in Go in core (a `roles` package next to `sessions`), reviewed and released with the code that enforces
 them. No YAML.
 
 | Role | Forge identity and rights | Git | Sidecar tools | Fixed deny list | Trust |
 |---|---|---|---|---|---|
+| `owner` | the owner vault narrowed to the session's repo (today: every owner repo, `vault.go:445-503`) | anything the owner asks | the repo session's set, as today | none beyond the fleet's | B·C, T0 only. Console only, any repo, cluster-access repos allowed (`kubectl` shim), open egress until decision 3. This is today's console repo session, named. |
 | `dev` | `ukubi-fleet` write token, on the session's repo only (§4) | push a feature branch and open a PR with `tea`; on the 13 repos where the bot is read, AGit (`git push origin HEAD:refs/for/<base>/<topic>`, `provisioner/internal/forgejo/forgejo.go:236-240`, `:315`) | `AskUserQuestion`, `set_session_meta`, `run_code` (today's `worker-ukubi-game` has only `AskUserQuestion`; nothing more until a decision adds it) | `.git/`, `.claude/` edits | B·C; never triggered by untrusted input |
 | `reviewer` | `ukubi-review` for the review, `ukubi-fleet` read token for git | fetch only (`git.mode none` today) | `submit_review`, `publish_event` | `Edit`, `Write`, `Bash(git push:*)` | B·C, or A·B when an untrusted event wakes it |
 | `resident` | none: the model key only | the local clone, no remote | `AskUserQuestion` | `Edit`, `Write`, `Bash(git push:*)` | B·C; reached only through the game client |
-| `ops` | none on git; typed forge tools through the provisioner (`forge_list/read/comment/ci`, ADR-0065 amendment 2026-12-08) | no remote | `kubectl_read`, `view_logs`, `query_metrics`, `list_responder_cards`, `open_issue`, `memory_write`, `speak`, `spawn_worker`, `wait_for_result`, `set_session_meta`, `draft_card`, `run_code` | `Bash(git push:*)` | B·C as a character, A·B as a first responder |
+| `ops` | none on git; typed forge tools through the provisioner (`forge_list/read/comment/ci`, ADR-0065 amendment 2026-12-08) | no remote | `AskUserQuestion`, `kubectl_read`, `view_logs`, `query_metrics`, `list_responder_cards`, `open_issue`, `memory_write`, `speak`, `spawn_worker`, `wait_for_result`, `set_session_meta`, `draft_card`, `run_code` | `Bash(git push:*)` | B·C; never woken by untrusted input (ops-lead) |
+| `responder` | none: the model key only | no remote | `AskUserQuestion`, `kubectl_read`, `view_logs`, `query_metrics` | `Edit`, `Write`, `Bash(git push:*)` | A·B; single-shot; no registry passthrough (alert-responder) |
 | `foreman` | none: it is a client, not a pod (ADR-0089 §2) | none | n/a; it may start `dev` and `reviewer` sessions only, with `answers: none` | n/a | B·C (ADR-0089 §5) |
 
 `resident` exists so the game's buildings can explain a repo without a forge token: with `reviewer` instead, a player
-could steer the bot into posting an approve status through `submit_review`.
+could steer the bot into posting an approve status through `submit_review`. `ops` and `responder` are split so a
+role's power never depends on what woke it: `ops` is never woken untrusted, `responder` is always treated as woken
+untrusted.
+
+`dev` lands work two ways, and its role prompt says both: on a repo where the bot is write, it pushes a feature branch
+and opens a PR with `tea`; on a repo where the bot is read (the 13 with a `deploy` branch, ADR-0086 addendum
+2026-12-07, `docs/adr/0086-rule-of-two.md:720-722`), it pushes `HEAD:refs/for/<base>/<topic>` and Forgejo opens the
+PR (AGit). ukubi-game is one of the 13, so today's `worker-ukubi-game` can only land work by AGit. ukubi-ui is on
+neither ADR-0086 list: the bot became a write collaborator there on 2026-12-08 (`definitions/worker-ukubi-ui.yaml:10-11`),
+after the addendum. So the lists in ADR-0086 are a snapshot; the forge's live collaborator rights are the truth, and
+the role reads them, not a list.
 
 Each role carries, in code: its bot, its git mode and identity (`fleet-dev@bnei.dev`), its sidecar tools, its deny
 list, its registry passthroughs (§4), its default model, its trust rule, which roles it may start (`ops` → `ops` single-shot; `foreman` → `dev`, `reviewer`), a short role prompt
-(for `dev`: the branch and PR rule now copied into two files) and its pod resources. A fifth role is a code change and
+(for `dev`: the branch and PR rule now copied into two files) and its pod resources. A new role is a code change and
 an ADR amendment, the same bar as today's ceiling.
 
 `dev` refuses, in code, every repo whose branch push reaches deploy or CI infrastructure: infra-bootstrap and
@@ -113,7 +127,7 @@ A session is **who × where × role**, chosen when it is created:
 
 **The creator never sets power.** Power is the role, and the creator only names it. A client file lists the roles it
 may start (`roles: [dev]`), the repos (`repos:`, required; an empty list grants nothing) and optionally the models.
-Only the console, with the owner at it, may pick any repo. Core checks all three at `Open`, `Invoke` and
+Only the console, with the owner at it, may pick any repo, through the `owner` role (§2). Core checks all three at `Open`, `Invoke` and
 `SpawnWorker`. The reason `repos` is required: `ukubi-fleet` is write on six repos (infra-bootstrap, ukubi-ci,
 ukubi-go, ukubi-kit, vos-monolith, wedding-2026; `docs/adr/0086-rule-of-two.md:722`), and a bot branch push runs that
 branch's workflows on `ukubi-build`, which holds the registry credential (`:708-710`). No
@@ -133,7 +147,7 @@ repo, created and started by the owner in the console. `ops-lead` becomes the ch
 - So a `dev` session can push to the repo it was started on and nowhere else, as today, without a file per repo.
 - The registry passthroughs are a list per role in code (core `egressHosts` and provisioner `vault.EgressHosts` stay
   the ceiling). `dev` gets the Go proxy and sumdb, npm and the forge npm path, later crates.io and PyPI when a repo
-  needs them. A role an untrusted party can wake (`reviewer`, `ops` as a responder) gets none unless it needs one:
+  needs them. A role an untrusted party can wake (`reviewer`, `responder`) gets none unless it needs one:
   `proxy.golang.org` fetches any origin on request, so it can carry data out (ADR-0065 amendment 2026-12-08).
 
 ### 5. One workspace image: the ukubi-ci runner image, as a base
@@ -160,14 +174,15 @@ It fits a worker pod **as the base, not as is**:
 ### 6. Where the gate checks stay
 
 - Cluster-access repos: no role session runs on one, as no definition session does today
-  (`core/internal/dashboard/server.go:240-241`, `:1644-1646`). Only the owner's console reaches them. infra-bootstrap is
+  (`core/internal/dashboard/server.go:240-241`, `:1644-1646`). Only the `owner` role, from the console, reaches them. infra-bootstrap is
   one (`clusterAccess: true` in infra-bootstrap's `gitops/bootstrap/fleet-repo-overrides.yaml:32-34`), so it is
   excluded for every role today. The `dev` constant in §2 keeps it excluded if that file changes.
 - The pin: core synthesizes the effective spec from (role, repo, who) at create, stores it on the session row and
   hashes it, so `agentSpecOf` and the spec gate (`core/internal/coreserver/agent_spec.go:27-53`, `:110-125`) and
   `definitionWarmable`'s pod profile keep working. A role change in a release changes the hash, and a re-warm of an
   older session fails closed, as a changed definition does today (`server.go:1640-1643`). So a release that changes
-  the role table ends every resident and standing session's pin at its next warm: they must be started again.
+  the role table ends the pin of every long-lived (resident-lifecycle or standing) session at its next warm: they must
+  be started again.
 
 ## Field-by-field migration
 
@@ -177,22 +192,22 @@ Every field of `Spec` (`core/internal/definitions/spec.go:45-74`) and `ClientSpe
 |---|---|---|
 | `extends`, `abstract` | dropped | No files to inherit from. Key replace was the source of silent drops (`workspace-base.yaml:1-3`). |
 | `audience.group` | role | Who may start a role: `platform-admins` for every role. `shared-notes` served only `opus-workspace`, the one path open to non-admins; deleting it closes that path (decision 8). |
-| `invokers` | dropped | Replaced by the client's `roles`. One side of the agreement is enough when there are five roles. |
+| `invokers` | dropped | Replaced by the client's `roles`. One side of the agreement is enough with a handful of roles. |
 | `embed.origins` | client | Where an island may embed is a surface, not power: it moves to the island's client entry. |
 | `credentials.vault` | derived | `<role>-<repo>` (§4). The name check (`load.go:507`) goes with it. |
 | `credentials.services` | derived | From the role's bot and the session's repo. On Forgejo they were always the same token (Context). |
 | `credentials.egress` | role | A passthrough list per role in code (§4). |
 | `workspace.repo` | per session | Chosen at create, like `cd`. |
-| `git.mode` | role | `dev` push, `reviewer` fetch only, `ops` none. |
+| `git.mode` | role | `owner` and `dev` push (`dev` by AGit on read repos), `reviewer` fetch only, `resident`, `ops` and `responder` none. |
 | `git.branch` | dropped | Never enforced (`load.go:614-616` checks it non-empty). The branch name rule is in the `dev` role prompt; branch protection is the wall. |
-| `git.identity` | role | One author per role (`fleet-dev`, `fleet-reviewer`, `fleet-ops`). |
+| `git.identity` | role | One author per role (`ukubi` for `owner` as today, `fleet-dev`, `fleet-reviewer`, `fleet-resident`, `fleet-ops`, `fleet-responder`). |
 | `model` | per session, bounded | Within `ModelCeiling` (`load.go:38-39`) and the client's `models`; the role sets the default an unlisted client gets. |
 | `thinking` | per session | Effort is not power. |
 | `mode` | fleet | `auto` by default; the ceiling `auto, default, plan` (`load.go:46-48`) stays fleet-wide. |
 | `systemPrompt.append` | per session | Who the agent is, appended after the role prompt. |
 | `skills` | per session | And the context packs (ADR-0063), unchanged. |
 | `tools.allow` | dropped | Skipped in `auto` already (`session.ts:607-617`). |
-| `tools.deny` | role | A fixed list per role in code. It binds in every mode (`session.ts:2010-2016`), so it is a real wall, not a per-file knob. |
+| `tools.deny` | role | A fixed list per role in code. It binds in every mode (`session.ts:2010-2016`) but is defense in depth: Bash in `auto` gets around it. The bound is the credential: `resident`, `reviewer`, `ops` and `responder` hold no write credential. |
 | `sidecarTools` | role | The tool list of §2. Core still checks each call against the trust set (ADR-0086 §2). |
 | `lifecycle` | per session | `standing` stays admin-only through Start (ADR-0084). |
 | `output.schema` | per session | An `Invoke` input; the responder's schema moves into core next to the catalogue it feeds. |
@@ -204,9 +219,9 @@ Every field of `Spec` (`core/internal/definitions/spec.go:45-74`) and `ClientSpe
 | `limits.concurrency` | role | A slot count per role, read where `ReserveSlot` reads it today. |
 | `limits.spawns` | role | Runaway guard for `ops` and `foreman`, in code. |
 | `limits.turnsPerDay` | dropped (decision 5) | The gateway key's daily budget (ADR-0088) bounds cost. |
-| `trust.untrusted` | role | `reviewer` and `ops` may be woken untrusted; `dev` never. |
+| `trust.untrusted` | role | `reviewer` may be woken untrusted and `responder` always is; `owner`, `dev`, `resident` and `ops` never. |
 | `trust.scale` | code | Catalogue bounds, next to the catalogue (ADR-0086 §3). |
-| `cluster.read`, `logNamespaces`, `logJobs` | role | `ops` only. |
+| `cluster.read`, `logNamespaces`, `logJobs` | role | `ops` and `responder` only. |
 | `spawns.allow` | role | Which roles a role may start (§2). |
 | `persona` | character | How the game draws it; not power. |
 | client `tokenRef`, `actors`, `announceSessions`, `maxParked`, `answers` | kept | Unchanged. |
@@ -238,7 +253,7 @@ in code; clients name roles.
   `clusterAccess` (§6), for every role. This ADR adds a code constant so an edit to the overrides file cannot reopen it
   to `dev`.
 - **AGit on the 13 read repos.** Whether an AGit PR's workflows run with the repo's secrets is not verified. Check it
-  before `dev` runs unattended on those repos (decision 12).
+  before a client adds a new read repo (decision 12).
 - **Secrets the per-repo vaults held.** On Forgejo, none that differ per repo (Context). The per-definition gateway
   keys (`LLM_GATEWAY_KEY_FLEET_<NAME>`, ADR-0088) become one key per role, each with a budget. The GitHub-era PATs
   (`GH_DEV_NOTES`, `definitions/README.md:82-95`) go with their files. A repo whose tests need a secret gets it the way
@@ -267,14 +282,15 @@ Small PRs, each revertable, each behind green CI and a fresh review:
    (role default, DeepSeek). Delete both files.
 5. **`agent-reviewer-agent-fleet` → `reviewer`.** `@agent-reviewer` on any fleet repo's PR wakes `reviewer` × that
    repo. Delete the file.
-6. **`ops-lead`, `ops-worker`, `alert-responder` → `ops`.** `ops-lead` becomes a character row (prompt, persona,
-   memory `agent-ops-lead-memory` kept by name). `alert-responder` stays off (`definitions/clients/bridge.yaml:15-18`).
+6. **`ops-lead`, `ops-worker` → `ops`; `alert-responder` → `responder`.** `ops-lead` becomes a character row (prompt,
+   persona, memory `agent-ops-lead-memory` kept by name). `alert-responder` stays off
+   (`definitions/clients/bridge.yaml:15-18`).
 7. **`game-*` residents:** retired village by village as each foreman goes live (ADR-0089 §4). Until then the
    `ukubi-game` client gets `roles: [resident]` and its repos, and opens `resident` × repo. The
    `local/kind/definitions/` mirror follows.
-8. **Console repo sessions** stay repo sessions: the owner vault shape and open egress, no `fleet.bnei.dev/definition`
-   label, so the CNP does not select them. Only their vault narrows to the session's repo. They become `dev` sessions,
-   fenced at once by the CNP, only when decision 3 lands.
+8. **Console repo sessions** become the `owner` role (§2) with no behaviour change: the owner vault shape and open
+   egress, no `fleet.bnei.dev/definition` label, so the CNP does not select them. Only their vault narrows to the
+   session's repo. They are fenced only when decision 3 lands.
 9. **Worker image `FROM ukubi-ci-runner@<digest>`**, uid 1001 with the chown init (§5), Go on `PATH`; drop
    `repos.image`. Core drops the overrides `image` field first; an unknown field there is only a warning
    (`core/internal/repos/sync.go:71`), so infra-bootstrap can remove it afterwards in any order.
@@ -296,7 +312,8 @@ Small PRs, each revertable, each behind green CI and a fresh review:
 ## Consequences
 
 - One place answers "what can this agent do": its role, in code. One place answers "where": its repo.
-- A new repo needs no agent-fleet change: the bot's collaboration is the onboarding.
+- A new repo needs no change to roles; a client that should use it adds it to its `repos` list (a grant, not
+  onboarding). The console reaches it as soon as the bot collaborates on it.
 - `definitions/` shrinks to the client files, or to one file.
 - Changing a role needs a release, as changing a definition does today (ADR-0062 §2).
 - Pods get heavier with the CI image, and tools match CI.
@@ -320,10 +337,12 @@ Small PRs, each revertable, each behind green CI and a fresh review:
 8. **Islands** (`dev-notes`, `opus-workspace`) target GitHub repos the Forgejo fleet no longer serves.
    *Recommended: delete;* an island that returns is a `dev` session behind an island client. This drops
    `shared-notes`, the only audience open to non-admins.
-9. **The `resident` role.** A fifth role with the model key only and a read-only deny list. *Recommended: yes,*
+9. **The `resident` role.** A role with the model key only and a read-only deny list (defense in depth; the bound is
+   that it holds no forge credential). *Recommended: yes,*
    rather than giving the game `reviewer` and its `submit_review`.
 10. **`repos` required on every client.** *Recommended: yes;* an empty list grants nothing, only the console picks
     any repo.
 11. **Model allow-lists per client.** *Recommended: yes;* unlisted clients get the role's default model.
-12. **`dev` on the 13 read repos.** It lands work through AGit, not a branch push. *Recommended:* first check whether
-    an AGit PR runs workflows with the repo's secrets; until checked, clients list only write repos.
+12. **`dev` on the 13 read repos.** It lands work through AGit, not a branch push. Whether an AGit PR runs workflows
+    with the repo's secrets is unchecked. *Recommended:* until checked, `dev` on a read repo keeps today's exposure
+    (AGit, as `worker-ukubi-game` does now); the check gates adding new read repos to a client's `repos`.
