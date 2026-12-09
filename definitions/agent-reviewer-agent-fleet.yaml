@@ -53,4 +53,4 @@ spec:
   resources: { cpu: "2", memory: 4Gi }
   # timeout is the idle sweep's (docs/adr/0065): a finished review frees its
   # pod after 10 minutes, not workspace-base's 30.
-  limits: { maxTurns: 80, timeout: 10m, concurrency: 1, startupBudget: 3m }
+  limits: { timeout: 10m, concurrency: 1, startupBudget: 3m }

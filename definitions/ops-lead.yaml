@@ -69,7 +69,6 @@ spec:
   # Guaranteed QoS (ADR-0084 §9): requests equal limits; the sidecar's 256Mi/100m is the provisioner's.
   resources: { cpu: 500m, memory: 1536Mi }
   limits:
-    maxTurns: 60
     timeout: 30m
     concurrency: 1
     startupBudget: 3m

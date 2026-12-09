@@ -207,7 +207,7 @@ func TestLoad_ChildRules(t *testing.T) {
 		{"answerTimeout bad", map[string]string{"limits": "{ maxTurns: 10, timeout: 1h, concurrency: 1, startupBudget: 3m, answerTimeout: soon }"}, "limits.answerTimeout"},
 		{"answerTimeout zero", map[string]string{"limits": "{ maxTurns: 10, timeout: 1h, concurrency: 1, startupBudget: 3m, answerTimeout: 0s }"}, "limits.answerTimeout"},
 		{"answerTimeout past retention", map[string]string{"limits": "{ maxTurns: 10, timeout: 1h, concurrency: 1, startupBudget: 3m, answerTimeout: 121h }"}, "limits.answerTimeout"},
-		{"maxTurns too high", map[string]string{"limits": "{ maxTurns: 501, timeout: 1h, concurrency: 1, startupBudget: 3m }"}, "limits.maxTurns"},
+		{"maxTurns negative", map[string]string{"limits": "{ maxTurns: -1, timeout: 1h, concurrency: 1, startupBudget: 3m }"}, "limits.maxTurns"},
 		{"bad skill", map[string]string{"skills": "[Bad_Skill]"}, "skills"},
 		// docs/adr/0070 §2, release two: interaction is gone from the spec.
 		{"interaction key unknown", map[string]string{"interaction": "{ allow: [ask] }"}, "field interaction not found"},

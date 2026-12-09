@@ -14,4 +14,4 @@ spec:
   sidecarTools: [AskUserQuestion, send_message, set_session_meta, draft_card]
   lifecycle: { allow: [resident] }
   resources: { cpu: "1", memory: 2Gi }
-  limits: { maxTurns: 60, timeout: 30m, concurrency: 1, startupBudget: 3m }
+  limits: { timeout: 30m, concurrency: 1, startupBudget: 3m }

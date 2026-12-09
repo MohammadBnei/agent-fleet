@@ -23,4 +23,4 @@ spec:
     allow: [Read, Glob, Grep, TodoWrite, "Bash(git log:*)", "Bash(git show:*)", "Bash(git diff:*)"]
     deny: [Edit, Write, "Edit(.git/**)", "Write(.git/**)", "Edit(.claude/**)", "Write(.claude/**)"]
   sidecarTools: [AskUserQuestion]
-  limits: { maxTurns: 30, timeout: 15m, concurrency: 1, startupBudget: 3m }
+  limits: { timeout: 15m, concurrency: 1, startupBudget: 3m }

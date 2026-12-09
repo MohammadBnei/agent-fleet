@@ -31,4 +31,4 @@ spec:
     deny: ["Edit(.git/**)", "Write(.git/**)", "Edit(.claude/**)", "Write(.claude/**)", "Write(_plug/**)"]
   lifecycle: { allow: [resident, single-shot] }
   owns: { repos: [opus-workspace], components: [], subjects: [], types: [] }
-  limits: { maxTurns: 60, timeout: 30m, concurrency: 2, startupBudget: 3m }
+  limits: { timeout: 30m, concurrency: 2, startupBudget: 3m }

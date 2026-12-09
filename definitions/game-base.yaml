@@ -33,4 +33,4 @@ spec:
   # 5m idle timeout: a resident's pod counts against MAX_EXTERNAL_SESSIONS (2),
   # the pool the agent reviewer and bridge sessions share, so a long idle hold
   # after a talk would block them (raise the pool before raising this).
-  limits: { maxTurns: 40, timeout: 5m, concurrency: 1, startupBudget: 3m }
+  limits: { timeout: 5m, concurrency: 1, startupBudget: 3m }

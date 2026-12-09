@@ -82,7 +82,6 @@ const (
 	maxOutputSchema  = 64 << 10
 	maxMilliCPU      = 4000 // = limitRange.max in k8s/core.yaml (repo_test.go)
 	maxMemoryMi      = 4096
-	maxTurns         = 500
 	maxTimeout       = 12 * time.Hour
 	maxStartupBudget = 15 * time.Minute
 	// Below SESSION_RETENTION as deployed (6d, k8s/core.yaml), which the
@@ -724,8 +723,8 @@ func validate(name string, s *Spec) error {
 	}
 	if need(s.Limits != nil, "limits") {
 		l := s.Limits
-		if l.MaxTurns < 1 || l.MaxTurns > maxTurns {
-			bad("limits.maxTurns %d must be 1-%d", l.MaxTurns, maxTurns)
+		if l.MaxTurns < 0 { // 0 (absent) is no cap: turn limits are opt-in (docs/adr/0008)
+			bad("limits.maxTurns %d must not be negative", l.MaxTurns)
 		}
 		if d, err := time.ParseDuration(l.Timeout); err != nil || d <= 0 || d > maxTimeout {
 			bad("limits.timeout %q must be a duration in (0, %s]", l.Timeout, maxTimeout)

@@ -10,7 +10,7 @@
 # Branch protection is the only enforcement: `branch: "fleet/*"` is not enforced by code. ukubi-game is read for now
 # (ADR-0086 addendum 2026-12-07), so this worker cannot push a branch there until `deploy` is protected.
 #
-# Turns: 200. At 60 two runs on ukubi-game #480 (2026-12-09) ran out exploring the UI code before pushing anything.
+# No turn cap (docs/adr/0008): at 60, two runs on ukubi-game #480 (2026-12-09) ran out exploring before pushing.
 #
 # Slots: concurrency 3 and a 10m idle timeout, so one idle Mac resident pod cannot block the foremen's Invoke (the slot
 # count covers every live client session of the definition). A resident thread holding an open gate is never idled out
@@ -64,4 +64,4 @@ spec:
       again after every milestone. Your last message says whether the checks pass; the owner merges only then.
 
       If the job cannot be done, or you need a decision, say so and ask.
-  limits: { maxTurns: 200, timeout: 10m, concurrency: 3, startupBudget: 3m }
+  limits: { timeout: 10m, concurrency: 3, startupBudget: 3m }

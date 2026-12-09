@@ -57,4 +57,4 @@ spec:
       5. Report the PR URL in your last message, and stop.
 
       If the job cannot be done, or you need a decision, say so and ask; do not push half-finished work.
-  limits: { maxTurns: 60, timeout: 10m, concurrency: 3, startupBudget: 3m }
+  limits: { timeout: 10m, concurrency: 3, startupBudget: 3m }
