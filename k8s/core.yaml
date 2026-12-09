@@ -57,8 +57,9 @@ service:
     - name: metrics
       port: 9093
     # docs/adr/0066 §3: AgentService for registered clients, bearer only.
-    # ClusterIP: no IngressRoute or Traefik route ever reaches it, and the
-    # NetworkPolicy below admits only client namespaces.
+    # No IngressRoute or Traefik route ever reaches it. In-cluster callers use
+    # this ClusterIP; the owner's Mac uses the agent-fleet-core-clients-lan
+    # LoadBalancer below (fleet.bnei.lan, ADR-0066 amendment 2026-12-09).
     - name: clients
       port: 9091
 
@@ -437,6 +438,20 @@ extraManifests:
           ports:
             - port: 9091
               protocol: TCP
+        # :9091 from the LAN and the NetBird mesh, through the
+        # {{ .Release.Name }}-clients-lan LoadBalancer (ADR-0066 amendment
+        # 2026-12-09). Its externalTrafficPolicy Local keeps the client's
+        # address, so these blocks match the caller itself. Cluster nodes are
+        # host/remote-node identities in Cilium, not CIDRs, so this admits
+        # no pod. The bearer stays the only credential.
+        - from:
+            - ipBlock:
+                cidr: 192.168.1.0/24
+            - ipBlock:
+                cidr: 100.69.0.0/16
+          ports:
+            - port: 9091
+              protocol: TCP
         # :9093 /metrics. Prometheus (the ServiceMonitor above).
         - from:
             - namespaceSelector:
@@ -448,6 +463,36 @@ extraManifests:
           ports:
             - port: 9093
               protocol: TCP
+  # fleet.bnei.lan (192.168.1.222, infra-bootstrap's bnei-lan-records.yml):
+  # :9091 only, for clients off the cluster (the owner's Mac). The address is
+  # outside the Freebox forwards, so nothing public reaches it; owned by this
+  # namespace in infra-bootstrap's loadbalancer-ip-owner. Local keeps the
+  # caller's address for the NetworkPolicy above (same shape as
+  # infra-bootstrap's dev-services/exposure.yaml). NetBird reach needs a mesh
+  # route into the LAN, which infra-bootstrap ADR-0083 decision 4 forbids today.
+  - |
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: {{ .Release.Name }}-clients-lan
+      namespace: {{ .Release.Namespace }}
+      labels:
+        app.kubernetes.io/part-of: agent-fleet
+      annotations:
+        metallb.io/loadBalancerIPs: 192.168.1.222
+    spec:
+      type: LoadBalancer
+      externalTrafficPolicy: Local
+      allocateLoadBalancerNodePorts: false
+      loadBalancerSourceRanges: [192.168.1.0/24, 100.69.0.0/16]
+      selector:
+        app.kubernetes.io/name: {{ .Release.Name }}
+        app.kubernetes.io/instance: {{ .Release.Name }}
+      ports:
+        - name: clients
+          port: 9091
+          targetPort: 9091
+          protocol: TCP
 
 # Same Infisical project as before — DISCORD_BOT_TOKEN,
 # DISCORD_TRIGGER_CHANNEL_ID, AGENTFLEET_DB_HOST/PORT/NAME/USER/PASSWORD.
