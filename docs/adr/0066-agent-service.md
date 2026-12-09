@@ -1,6 +1,6 @@
 # ADR-0066 — AgentService: one API for members and registered clients
 
-- **Status:** Accepted (2026-10-22) — §1 amended by [ADR-0068](0068-islands.md) (CORS for island origins); §4 amended by [ADR-0076](0076-definition-sessions-run-in-auto.md) (`scope`, `rule_form`); taint (`tainted` on `Open` and `Thread`, the admin-only tainted thread) is removed by [ADR-0082](0082-decision-cards.md) §3.
+- **Status:** Accepted (2026-10-22) — §1 amended by [ADR-0068](0068-islands.md) (CORS for island origins), and by the 2026-12-09 amendment below (`:9091` on the LAN at `fleet.bnei.lan`); §4 amended by [ADR-0076](0076-definition-sessions-run-in-auto.md) (`scope`, `rule_form`); taint (`tainted` on `Open` and `Thread`, the admin-only tainted thread) is removed by [ADR-0082](0082-decision-cards.md) §3.
 - **Built:** both listeners (`:8080` members, `:9091` clients with a bearer per registration),
   the fail-closed authz table (`core/internal/agentsvc/authz.go`), definitions, threads,
   messages, transcript, decisions, `SetConfig` (mode), `Stop`, `GetStatus`, and `Open`/
@@ -490,3 +490,23 @@ worker allows both. `actors.allow` is the owner's login, checked by `Open` for a
 Slots: `worker-ukubi-game` has `concurrency: 3` and a 10m idle timeout, because the slot count covers every live client
 session of the definition and one idle Mac resident pod must not block the foremen's `Invoke`. A resident thread holding
 an open gate is never idled out: it holds its slot until the owner answers.
+
+## Amendment 2026-12-09: `:9091` on the LAN at `fleet.bnei.lan`
+
+§1's "ClusterIP only" no longer holds. Clients off the cluster (the `mac` client above) reach `:9091` directly at
+`fleet.bnei.lan`, MetalLB address `192.168.1.222`, with no port-forward. The rest of §1 and §3 stands.
+
+- **Exposure.** A second Service, `agent-fleet-core-clients-lan` (`k8s/core.yaml`), type LoadBalancer, port `9091`
+  only, `externalTrafficPolicy: Local`, no node ports. `:8080`, `:9090` and `:9093` stay ClusterIP.
+- **Nothing public.** No Freebox forward names `.222`, and no IngressRoute or Traefik route reaches `:9091`.
+  `fleet.bnei.dev` (`:8080`, cookie) is unchanged.
+- **Fence.** The core ingress NetworkPolicy admits `:9091` from `192.168.1.0/24` (the LAN) and `100.69.0.0/16` (the
+  NetBird mesh), and `loadBalancerSourceRanges` repeats both. Cluster nodes are not CIDR identities in Cilium, so no
+  pod gains `:9091` through this rule; the namespace-label rule stays the only in-cluster path.
+- **Credential.** The client bearer stays the only credential: no source address grants anything. The token now
+  crosses the LAN in plaintext (h2c), so any LAN device that can intercept traffic can take it; rotation (§3) is the
+  answer to a leak. TLS on `:9091` is the upgrade if that matters.
+- **Mesh.** The mesh range is admitted, but infra-bootstrap ADR-0083 decision 4 allows no NetBird route into the LAN,
+  so today only a client on the LAN gets through. Reaching it from the mesh needs that decision amended first.
+- **Owners.** The address is held in infra-bootstrap's `loadbalancer-ip-owner` table and the name in its
+  `bnei-lan-records.yml`.
