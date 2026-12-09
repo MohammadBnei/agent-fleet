@@ -23,4 +23,4 @@ spec:
   sidecarTools: [AskUserQuestion]
   lifecycle: { allow: [resident, single-shot] }
   resources: { cpu: "1", memory: 2Gi }
-  limits: { maxTurns: 60, timeout: 30m, concurrency: 1, startupBudget: 3m }
+  limits: { timeout: 30m, concurrency: 1, startupBudget: 3m }

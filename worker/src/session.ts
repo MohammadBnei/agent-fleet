@@ -47,9 +47,8 @@ let resultCount = 0;
 // `||` not `??`: the provisioner always sets CLAUDE_MODEL, empty when core has
 // none, and an empty string must never reach the SDK as a model.
 const MODEL = process.env.CLAUDE_MODEL || undefined;
-const MAX_TURNS = process.env.MAX_TURNS
-  ? Number(process.env.MAX_TURNS)
-  : undefined;
+// 0 or unset is no cap (docs/adr/0008), never "zero turns".
+const MAX_TURNS = Number(process.env.MAX_TURNS) || undefined;
 
 const SIDECAR_MCP_ADDR = process.env.SIDECAR_MCP_ADDR ?? "127.0.0.1:9090";
 const WORKTREE_PATH = process.env.WORKTREE_PATH ?? "/workspace";

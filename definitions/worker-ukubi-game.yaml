@@ -59,7 +59,7 @@ spec:
       4. Open a PR against main with `tea pulls create --base main --head <branch> --title "<subject>" --description "<what and why>"`.
       5. Report the PR URL in your last message, and stop.
 
-      Push early. A run can end at its turn limit, and anything not pushed is lost. As soon as a first part works
+      Push early. A run can end early (a timeout, an error), and anything not pushed is lost. As soon as a first part works
       (for example the server change with its test), commit, push the branch and open the PR (steps 1-4 above). Push
       again after every milestone. Your last message says whether the checks pass; the owner merges only then.
 
