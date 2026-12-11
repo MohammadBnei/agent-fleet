@@ -170,22 +170,25 @@ env:
     value: "http://platform-alloy.monitoring.svc.cluster.local:4318/v1/traces"
   - name: PROVISIONER_GRPC_ADDR
     value: "provisioner.agent-fleet.svc.cluster.local:9090"
+  # Owner 2026-12-09: 12, not ADR-0019's "human-followable" 5. Most sessions are now unattended cheap workers
+  # (DeepSeek/GLM through llm-gateway, whose key budget is the spend gate), so the count only guards the nodes
+  # (~23 CPU / 90 GiB allocatable; a worker asks about 1 CPU / 2 GiB).
   - name: MAX_IN_FLIGHT_TASKS
-    value: "5"
+    value: "12"
   # docs/adr/0062: defined-agent sessions draw from a pool INSIDE the cap
   # above, so a full pool still leaves admins 2 slots. Must be < the cap, or
   # core warns and falls back to the defaults (inner pools off). Unset = 0 = no
   # definition session can warm.
   - name: MAX_DEFINITION_SESSIONS
-    value: "3"
+    value: "10"
   # docs/adr/0066 §8: sessions members and clients own draw from a pool
   # INSIDE the definition pool above, so they never take an admin's
   # definition slot. Must be < MAX_DEFINITION_SESSIONS. Unset = 0 = no member
   # or client session can warm. MAX_SESSIONS_PER_MEMBER defaults to 1.
-  # 2 so an agent reviewer (docs/adr/0082 slice 5) can run beside another
-  # bridge session instead of turning into a proposal.
+  # 8 (owner 2026-12-09) so several Claude sessions can hand issues to fleet workers at once (the mac client, the
+  # foreman, the game, the bridge's reviewer); at 2 the pool was full with one session's two workers.
   - name: MAX_EXTERNAL_SESSIONS
-    value: "2"
+    value: "8"
   # How long an untouched session keeps its disk before the retention GC
   # reclaims it (core/internal/config/config.go). The sweep deletes the working
   # tree and the SDK resume state and marks the session swept; the row and its
