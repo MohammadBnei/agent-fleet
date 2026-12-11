@@ -154,10 +154,10 @@ export const PLAN_MODE_STILL_ASKS = new Set([
 // transcript entry, whether it got that far through an ask rule, a classifier
 // fallback or a plain passthrough.
 //
-// The leading class is what makes this worth anything: `rm` at the head of the
-// line is the case nobody writes. `bash -c "rm -rf /workspace"`, `sh -c 'rm
-// dist'` and `/bin/rm -rf x` are what an agent actually emits, so quotes and a
-// path separator count as boundaries too. Over-matching (`echo "rm is a
+// The leading class is what makes this worth anything: `sudo` at the head of the
+// line is the case nobody writes. `bash -c "sudo ls"`, `sh -c 'sudo
+// ls'` and `/usr/bin/sudo ls` are what an agent actually emits, so quotes and a
+// path separator count as boundaries too. Over-matching (`echo "sudo is a
 // command"`) costs one prompt; under-matching costs the promise the confirm
 // modal makes.
 //
@@ -171,7 +171,7 @@ export const PLAN_MODE_STILL_ASKS = new Set([
 const AUTO_MODE_STILL_ASKS_BASH = /(^|[\s;&|('"`/\\])sudo(?=[\s;&|)'"`<>\\]|$)/;
 
 // A definition's own rules keep the narrower match: theirs is an allowlist of
-// reviewed prefixes, and `git commit -m "drop rm"` is one of them.
+// reviewed prefixes, and `git commit -m "drop sudo"` is one of them.
 const DEFINITION_STILL_ASKS_BASH = /(^|[\s;&|('"/])sudo\s/;
 
 function autoModeStillAsksCommand(
@@ -604,7 +604,7 @@ export function definitionDecision(
     return ask.behavior === "ask" ? { behavior: "ask", noGrant: true } : ask;
   }
   // docs/adr/0076 amendment 2026-12-08: in the fleet's auto a definition
-  // answers as a repo session does (ADR-0053): everything but rm/sudo. The
+  // answers as a repo session does (ADR-0053): everything but sudo. The
   // boundary is the ceiling above, the path checks, tools.deny, the egress
   // lock, the vault and core's grants, not an allow list a human must feed.
   // An island definition (scriptAsk, ADR-0068 §4) keeps the allow-list logic
@@ -657,7 +657,7 @@ function ruleRuns(
 
 // What the fleet answers on its own for a call that is not one of its own
 // tools, before any human is asked: a definition's definitionDecision, and a
-// repo session's auto (docs/adr/0053): everything but rm/sudo and
+// repo session's auto (docs/adr/0053): everything but sudo and
 // ExitPlanMode. currentMode, not launchMode: entering and leaving `auto` is a
 // live control request. The same on both routes: on the gateway route the
 // SDK is in default, so this is the only auto there is (docs/adr/0088 §6).

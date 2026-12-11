@@ -112,7 +112,7 @@ export type CreateSessionRequest = Message<"agentfleet.v1.CreateSessionRequest">
    * hand the SDK an arbitrary mode.
    *
    * Picking "auto" is not a small convenience: canUseTool then answers
-   * everything except ExitPlanMode and a Bash running rm/sudo, so git push,
+   * everything except ExitPlanMode and a Bash running sudo, so git push,
    * gh, tea, kubectl, curl, wget and env all stop reaching a human for that
    * session. The UI has to say so where the choice is made.
    *

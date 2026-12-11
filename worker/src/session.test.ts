@@ -2259,7 +2259,7 @@ describe("definition in auto answers like a repo session", () => {
     spec: typeof DEF_SPEC,
     tool: string,
     input: Record<string, unknown>,
-    mode: "auto" | "default" = "auto",
+    mode: "auto" | "default" | "plan" = "auto",
   ) => definitionDecision(spec, tool, input, mode, WT);
   const bare = { ...DEF_SPEC, toolsAllow: [] as string[] };
   test("allows what nothing lists, with no ask", () => {
@@ -2299,6 +2299,20 @@ describe("definition in auto answers like a repo session", () => {
     expect(g("rm -rf x")).toBe("allow");
     expect(g("sudo ls")).toBe("ask");
   });
+  // ADR-0076 amendment 2026-12-09: a listed Bash(rm:*) rule runs rm in
+  // default and plan too; sudo still asks.
+  test.each(["default", "plan"] as const)(
+    "a listed Bash(rm:*) rule runs rm in %s, sudo still asks",
+    (mode) => {
+      const spec = { ...DEF_SPEC, toolsAllow: ["Bash(rm:*)"] };
+      expect(d(spec, "Bash", { command: "rm -rf x" }, mode).behavior).toBe(
+        "allow",
+      );
+      expect(d(spec, "Bash", { command: "sudo ls" }, mode).behavior).toBe(
+        "ask",
+      );
+    },
+  );
   test("an island definition's Bash writing a script asks in auto", () => {
     const island = { ...bare, scriptAsk: true };
     expect(
@@ -2719,7 +2733,7 @@ test("definition session: the init check never adopts the SDK's reported mode", 
 
 // docs/adr/0076 §3: a grant is an allow-list entry a human added. It runs a
 // call tools.allow does not list, a granted edit does not ask again in
-// `default`, and it never widens the worktree rule, the ceiling or rm/sudo.
+// `default`, and it never widens the worktree rule, the ceiling or sudo.
 const DEF_NONE = { ...DEF_SPEC, toolsAllow: [] as string[] };
 test.each([
   [["Edit(notes/**)"], "default", "Edit", { file_path: "notes/a.md" }, "allow"],
@@ -4319,7 +4333,6 @@ describe("gateway route", () => {
       ["Bash", { command: "echo `xargs sudo`" }],
       ["Bash", { command: "sh -c 'xargs sudo'" }],
       ["Bash", { command: 'sh -c "xargs sudo"' }],
-      ["Bash", { command: "\\sudo ls" }],
       ["Bash", { command: "\\sudo ls" }],
       ["Bash", { command: "sudo>/dev/null x" }],
       ["Bash", { command: "sudo</dev/null x" }],

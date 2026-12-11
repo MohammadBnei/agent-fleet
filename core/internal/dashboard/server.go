@@ -419,7 +419,7 @@ func (s *Server) OpenFromProposal(ctx context.Context, req *connect.Request[agen
 	// instruction, and it goes out as the first message below. Putting it in
 	// `description` made the list render an entire alert payload as a row.
 	// No permission mode: a proposal-opened session takes the column default,
-	// "auto" (docs/adr/0061) — so this body runs unattended except `rm`/`sudo`.
+	// "auto" (docs/adr/0061) — so this body runs unattended except `sudo`.
 	// That was a deliberate call, ADR records the prompt-injection trade-off.
 	id, err := s.sessions.Create(ctx, sessions.CreateParams{Repo: p.Repo, Title: p.Title, Description: p.Title, Model: s.fallbackModel(), TrustSet: sessions.TrustFor(sessions.TierOwner)})
 	if err != nil {
@@ -908,7 +908,7 @@ func (s *Server) Interrupt(ctx context.Context, req *connect.Request[agentfleetv
 // plan-approval path sets it, so it has to be reachable through here.
 // "bypassPermissions" is deliberately absent as of docs/adr/0053: "auto"
 // does the same job without a launch profile, and the worker answers
-// everything but `rm`/`sudo` in it. A stored row still carrying the old
+// everything but `sudo` in it. A stored row still carrying the old
 // value is migrated to "auto" by db/migrations/000004.
 var validPermissionModes = map[string]bool{
 	"default":     true,
@@ -922,7 +922,7 @@ var validPermissionModes = map[string]bool{
 // (docs/adr/0027, extended by the sessions redesign supersession of
 // docs/adr/0021/0025 — this is now the only mode lever, Approve is gone).
 // "auto" is the one that grants real authority — the worker allows
-// everything but `rm`/`sudo` in it without asking (docs/adr/0053) — so the
+// everything but `sudo` in it without asking (docs/adr/0053) — so the
 // dashboard puts it behind a confirm. Persists to
 // tasks.permission_mode (durable "what mode is this session in right now"
 // for the dashboard's mode picker) in addition to the transcript append
