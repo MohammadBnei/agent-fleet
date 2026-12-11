@@ -83,7 +83,7 @@ of the fleet's.
     `q.setPermissionMode`. For a definition session it must pass the mapped
     value, or a live switch to `auto` would put the SDK into its real `auto`.
   Both get a test.
-- **The `auto` confirm text** (ADR-0053's "only rm and sudo still come to
+- **The `auto` confirm text** (ADR-0053's "only rm and sudo still come to (amended 2026-12-09: rm no longer asks)
   you") is wrong for a definition session, where anything outside the allow
   list still asks. The console and the widget show a definition-specific text
   for it.
@@ -222,7 +222,7 @@ ceiling, the egress lock, the vault and core's grants.**
   `ExitPlanMode` and every question to the human (`AskUserQuestion` is a
   sidecar tool, not a permission), `default` and `plan` (§2 as written), and
   remembered approvals: grants still apply in `default`, and an answer to an
-  `rm`/`sudo` ask still follows §3.
+  `rm`/`sudo` ask still follows §3. (amended 2026-12-09: rm no longer asks)
 - §2 step 4's `auto` bullet (allow-list match, git argument check, shell-word
   check) now describes `default` only; in `auto` the allow list no longer
   bounds unattended calls beyond the ceiling.
@@ -231,7 +231,7 @@ Correction after review (2026-12-08): path confinement covers Edit/Write only.
 In `auto`, Read, Grep, Glob and Bash (cat any path, curl, kubectl) run without a
 workspace check. The real boundary for a definition in auto is the egress lock,
 the vault, the sidecar grants and the built-in ceiling; path checks cover
-Edit/Write only. Only `rm` and `sudo` ask in Bash: `find -delete`, `git clean`,
+Edit/Write only. Only `rm` and `sudo` ask in Bash: `find -delete`, `git clean`, (amended 2026-12-09: rm no longer asks)
 `unlink`, `shred` and `eval` are not matched. An island definition (`scriptAsk`)
 keeps the allow-list logic for Bash in auto, since a redirect or `sed -i` writes
 a script with no path to check; Read, Grep and Glob auto-allow.
@@ -243,6 +243,8 @@ ADR-0053's amendment of the same date). The owner's words: "it's super annoying
 and does not really prevent a lot in sandbox". Why it is safe enough: the pod is
 a sandbox and the workspace is its own disk. The walls that matter are
 elsewhere: the egress lock, the vault, `tools.deny` and core's grants. `sudo`
-still asks. `DEFINITION_STILL_ASKS_BASH`, which governs allow-list rule
-prefixes, drops `rm` too: leaving it would make a listed `Bash(rm:*)` rule ask
-while an unlisted `rm` ran, which is backwards.
+still asks. This is the owner's decision, owned here: `rm` no longer asks in
+any mode or session kind (owner 2026-12-09). In `default` and `plan` a listed or
+granted `Bash(rm:*)` rule now runs `rm`, and a "remember" answer to an `rm` ask
+becomes a standing grant. `sudo` still asks everywhere, and
+`DEFINITION_STILL_ASKS_BASH` is sudo-only too.

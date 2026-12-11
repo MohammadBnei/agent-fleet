@@ -65,7 +65,7 @@ keeps the two equal.
   *changes* something still prompts, and `git push`, `gh`, `tea`, `rm`, `sudo`,
   `kubectl`, `curl`, `wget`, `env` are held prompting by `FLEET_ASK_RULES` in
   the worker, which outranks every permission mode. In `auto` the worker
-  answers them for you — only `rm` and `sudo` still reach a human
+  answers them for you — only `sudo` still reaches a human
   (`docs/adr/0053`)
 - Skills: `change-loop` before any non-trivial change; `doubt-driven-development`, `architecture-interview` for non-trivial decisions
 - Journal: `journal_search` before work, `journal_write` for gotchas/decisions
@@ -167,8 +167,8 @@ it. In `default` it is one permission prompt per command, which is the trade
 being made deliberately: a click a human sees, against a context window they
 don't (`agent-fleet/docs/adr/0046`). Both `rtk proxy` and `rtk run` prompt for
 the same reason, and that one is not a trade — they run their argument
-verbatim, so allow-listing either would let `rtk proxy rm -rf x` past the
-`rm`/`sudo` gate.
+verbatim, so allow-listing either would let `rtk proxy sudo ls` past the
+`sudo` gate.
 
 ## Output and subagents
 

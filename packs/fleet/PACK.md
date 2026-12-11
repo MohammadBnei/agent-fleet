@@ -22,7 +22,7 @@ When you have `mcp__agent-fleet-sidecar__run_code`, work in flows, not single ca
   `grep`, `glob`. So a whole workflow (run the tests, read the failures, fix, commit, push, report) can be one script,
   git and repo work included.
 - The built-ins go through the same permission gate as a direct call. A call that would ask a human comes back as an
-  error starting `needs approval:` (in `auto`: `rm`, `sudo`; in `default`/`plan`: most writes and commands). Do that one
+  error starting `needs approval:` (in `auto`: `sudo`; in `default`/`plan`: most writes and commands). Do that one
   call outside the script, where it can be approved, then carry on.
 - Read the counters line after each run. On a script error, fix the script and run it again; don't fall back to many
   single calls.

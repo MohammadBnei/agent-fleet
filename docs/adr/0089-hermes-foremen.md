@@ -71,7 +71,7 @@ The spike (2026-12-07, namespace `spike-hermes`, scripts in the owner's `state/s
   `AnswerQuestion`, `AnswerDecision` and `SetConfig` on threads it owns (`agentsvc/authz.go`, `threads.go`), and
   `Invoke` makes `client:foreman` the owner. Core refuses those five calls from a client whose file sets
   `answers: none` (a new `AgentClient` field, default unchanged), and `foreman.yaml` sets it. The gates on a worker
-  (the `rm`/`sudo` ask, plan approval, cards) then reach the owner. `Stop` stays allowed. Keeping the calls out of the
+  (the `sudo` ask, plan approval, cards) then reach the owner. `Stop` stays allowed. Keeping the calls out of the
   bridge's tool list is not the boundary; core is.
 - **Workers are ordinary definitions** on a gateway model (ADR-0088): one `worker-<village>` single-shot definition per
   village. Capacity, budgets, the vault, the egress lock, cards and the provenance ledger apply unchanged. Pushing a

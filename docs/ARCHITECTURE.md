@@ -28,7 +28,7 @@ and `canUseTool` reproduces the Agent SDK's own CLI-parity permission tiers
 (`default`/`plan`/`acceptEdits`/`auto`) via a live per-tool-call prompt, not a
 prospective Write/Edit block. `/approve` does not exist. Two answers are the
 fleet's own and never reach a human: its own MCP tools, and everything but
-`rm`/`sudo` in `auto` ([`adr/0053`](adr/0053-the-gate-is-canusetool-not-a-rule-list.md)).
+`sudo` in `auto` ([`adr/0053`](adr/0053-the-gate-is-canusetool-not-a-rule-list.md)).
 
 Where this disagrees with anything else, this file wins for
 topology/features — the reading order is `DECISIONS.md` → this file →
@@ -189,7 +189,7 @@ facing set is held down by `FLEET_ASK_RULES` in `worker/src/session.ts`
 (`docs/adr/0052`, moved there from this file by `adr/0049`'s original
 `permissions.ask` block). Those rules outrank every permission mode, on every
 session. What an ask *means* is decided one layer down, in `canUseTool`: in
-`auto` it is answered there for everything but `rm`/`sudo` (`adr/0053`).
+`auto` it is answered there for everything but `sudo` (`adr/0053`).
 
 What survives fleet-side is the two things needing cluster RBAC the session
 pod does not have, both routed agent → sidecar → `core` → `provisioner`:
@@ -353,7 +353,7 @@ permission tiers instead of a second, fleet-specific gate on top of them
   Two exceptions, and they are answers rather than classifications
   (`adr/0053`): the fleet's own MCP tools are allowed outright — otherwise the
   agent needs permission before it can *ask* for permission, which is what
-  shipped — and in `auto` everything but a `Bash` running `rm`/`sudo` is too.
+  shipped — and in `auto` everything but a `Bash` running `sudo` is too.
   Neither can be expressed as a rule: 0.3.233 asks for every non-read-only MCP
   tool in `plan` mode, and again under an org `effectiveMaxPermission` ceiling,
   both above the allow-rule lookup.
@@ -449,9 +449,9 @@ permission tiers instead of a second, fleet-specific gate on top of them
   fleet's: the worker runs the SDK in `default`, so every call that is not
   auto-safe reaches `canUseTool`, where `definitionDecision`
   (`worker/src/session.ts`) answers like a repo session in `auto` (everything
-  in the tool ceiling but `rm`/`sudo`, which ask; amended 2026-12-08); in
+  in the tool ceiling but `sudo`, which asks; amended 2026-12-08, 2026-12-09); in
   `default` and `plan` it runs a call `tools.allow` matches, asks for the rest
-  of the ceiling, and denies anything outside it. In `auto` the real boundary is the egress lock, the vault, the sidecar grants and the built-in ceiling; path checks cover Edit/Write only, and only rm/sudo ask (island definitions keep the allow list for Bash). An answer can
+  of the ceiling, and denies anything outside it. In `auto` the real boundary is the egress lock, the vault, the sidecar grants and the built-in ceiling; path checks cover Edit/Write only, and only sudo ask (island definitions keep the allow list for Bash). An answer can
   grant the exact rule for the session or (admins) the definition
   (`core/internal/grants`, `session_grants`/`definition_grants`).
 - **Turn/time limits are opt-in, not default.** `MAX_TURNS` aside, nothing
