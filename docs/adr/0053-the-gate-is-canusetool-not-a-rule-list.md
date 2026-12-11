@@ -171,3 +171,15 @@ boundary crossings, and vary the ask list per pod. Gone:
   process. The remaining live check is a real session: `AskUserQuestion` with
   no card in front of it, then `auto` running `ls` silently and `sudo -n true`
   not.
+
+## Amendment 2026-12-09: rm no longer asks in auto
+
+Owner decision: in `auto`, `rm` stops asking for every session kind, repo
+sessions included. Only `sudo` still asks. The owner's words: "it's super
+annoying and does not really prevent a lot in sandbox". The pod is a sandbox,
+and `rm` protects little there. `AUTO_MODE_STILL_ASKS_BASH` is now sudo-only,
+with the same boundary handling (backslash, path, `bash -c`, quotes, `xargs`).
+The `FLEET_ASK_RULES` entry for `rm` stays: it is the SDK-side ceiling, and in
+`auto` the worker answers it. The auto confirm text now reads "Only sudo still
+comes to you". The heading above ("only `rm` and `sudo` still ask") is
+history; this amendment wins.

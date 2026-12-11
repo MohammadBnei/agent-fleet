@@ -235,3 +235,14 @@ Edit/Write only. Only `rm` and `sudo` ask in Bash: `find -delete`, `git clean`,
 `unlink`, `shred` and `eval` are not matched. An island definition (`scriptAsk`)
 keeps the allow-list logic for Bash in auto, since a redirect or `sed -i` writes
 a script with no path to check; Read, Grep and Glob auto-allow.
+
+Amendment 2026-12-09: `rm` no longer asks in `auto`. The 2026-12-08 amendment
+defined a definition's `auto` as everything but `rm`/`sudo`; it is now
+everything but `sudo`. Owner decision, same day, for all session kinds (see
+ADR-0053's amendment of the same date). The owner's words: "it's super annoying
+and does not really prevent a lot in sandbox". Why it is safe enough: the pod is
+a sandbox and the workspace is its own disk. The walls that matter are
+elsewhere: the egress lock, the vault, `tools.deny` and core's grants. `sudo`
+still asks. `DEFINITION_STILL_ASKS_BASH`, which governs allow-list rule
+prefixes, drops `rm` too: leaving it would make a listed `Bash(rm:*)` rule ask
+while an unlisted `rm` ran, which is backwards.
