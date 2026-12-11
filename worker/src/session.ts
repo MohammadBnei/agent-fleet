@@ -165,14 +165,14 @@ export const PLAN_MODE_STILL_ASKS = new Set([
 // slips through. The ceiling is that this is a convenience gate on a mode a
 // human explicitly chose, not a sandbox; the upgrade path is the SDK's own
 // tree-sitter-bash if that ever stops being true.
-// The end is a boundary too (`xargs rm`, `xargs rm;x`, `rm>log x`), and so is a
-// backslash (`\rm`).
-const AUTO_MODE_STILL_ASKS_BASH =
-  /(^|[\s;&|('"`/\\])(sudo|rm)(?=[\s;&|)'"`<>\\]|$)/;
+// The end is a boundary too (`xargs sudo`, `sudo>log x`), and so is a
+// backslash (`\sudo`). The delete command no longer asks (ADR-0053 amendment
+// 2026-12-09).
+const AUTO_MODE_STILL_ASKS_BASH = /(^|[\s;&|('"`/\\])sudo(?=[\s;&|)'"`<>\\]|$)/;
 
 // A definition's own rules keep the narrower match: theirs is an allowlist of
 // reviewed prefixes, and `git commit -m "drop rm"` is one of them.
-const DEFINITION_STILL_ASKS_BASH = /(^|[\s;&|('"/])(sudo|rm)\s/;
+const DEFINITION_STILL_ASKS_BASH = /(^|[\s;&|('"/])sudo\s/;
 
 function autoModeStillAsksCommand(
   toolName: string,
@@ -783,7 +783,7 @@ export function scriptDecision(
   if (d.behavior === "allow") return {};
   if (d.behavior === "deny") return { error: `denied: ${d.message}` };
   const why = autoModeStillAsksCommand(toolName, input)
-    ? "rm and sudo always ask a human"
+    ? "sudo always asks a human"
     : `${toolName} asks a human in ${mode} mode here`;
   return {
     error: `needs approval: ${why}. Make this call outside the script, where it can be approved.`,

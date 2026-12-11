@@ -10,7 +10,7 @@ import { ActionButton } from "./ActionButton";
 // gone entirely (docs/adr/0053).
 //
 // `auto` is the one that grants authority: the worker allows everything but
-// rm/sudo in it without asking. So it is routed through onAutoClick's confirm
+// sudo in it without asking. So it is routed through onAutoClick's confirm
 // rather than fired straight off the menu. Every switch is live — nothing
 // here costs a re-warm any more.
 const MODES = PERMISSION_MODES;

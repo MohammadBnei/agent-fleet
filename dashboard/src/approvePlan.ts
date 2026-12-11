@@ -9,7 +9,7 @@ import { client } from "./connectClient";
 //
 // It used to say "only rm and sudo still come to you", which is what the ADR
 // summary says and not what the code does. In auto, worker/src/session.ts's
-// autoModeStillAsksCommand asks for rm/sudo, ExitPlanMode asks in every mode,
+// autoModeStillAsksCommand asks for sudo, ExitPlanMode asks in every mode,
 // auto included (the one exception is the retry a late plan approval asks
 // for, docs/adr/0082 §5), and everything else in
 // FLEET_ASK_RULES — git push, gh, tea, kubectl, curl, wget, env — is answered by
@@ -17,7 +17,7 @@ import { client } from "./connectClient";
 // approving it is the review" stops being true the moment git push is
 // unattended, and env is what puts GH_TOKEN in a rendered transcript.
 export const AUTO_MODE_WARNING =
-  "The agent stops asking for the rest of this session — including git push, gh, tea, kubectl, curl, wget and env. Only rm and sudo still come to you, and so does the next plan.";
+  "The agent stops asking for the rest of this session — including git push, gh, tea, kubectl, curl, wget and env. Only sudo still comes to you, and so does the next plan.";
 
 // The launch/switch modes the dashboard offers, shared so the actions menu and
 // the new-session dialog cannot drift apart on what exists or what it is

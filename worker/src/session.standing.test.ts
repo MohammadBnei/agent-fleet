@@ -388,7 +388,7 @@ test("closing a waiting thread leaves the running thread's parked permission alo
   ) => Promise<unknown>;
   void can(
     "Bash",
-    { command: "rm x" },
+    { command: "sudo x" },
     {
       signal: new AbortController().signal,
       toolUseID: "t1",

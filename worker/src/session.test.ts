@@ -1148,7 +1148,7 @@ test("a fleet MCP tool is allowed without ever asking a human", async () => {
 // docs/adr/0053: `auto` means auto. Everything the SDK would have prompted for
 // is answered here — including an ask-rule match like `gh`, which the SDK's own
 // auto-mode classifier deliberately falls back to a human on.
-test("auto mode allows without asking, except rm and sudo", async () => {
+test("auto mode allows without asking, except sudo", async () => {
   sessionPermissionMode = "auto";
   const promise = runSession();
   await Bun.sleep(20);
@@ -1173,7 +1173,7 @@ test("auto mode allows without asking, except rm and sudo", async () => {
 
   let resolved: { behavior: string } | null = null;
   const dangerous = capturedCanUseTool!("Bash", {
-    command: "rm -rf build",
+    command: "sudo make install",
   }).then((r) => {
     resolved = r as { behavior: string };
     return r;
@@ -1187,15 +1187,14 @@ test("auto mode allows without asking, except rm and sudo", async () => {
   await dangerous;
 }, 10000);
 
-// `rm` at the head of the line is the case nobody writes. These are what an
+// `sudo` at the head of the line is the case nobody writes. These are what an
 // agent actually emits, and every one of them was allowed by the first version
-// of this gate — one minute after a confirm reading "only rm and sudo still
-// come to you".
+// of this gate.
 test.each([
   "make build && sudo install",
-  'bash -c "rm -rf /workspace/node_modules"',
-  "sh -c 'rm -rf dist'",
-  "/bin/rm -rf /workspace/x",
+  'bash -c "sudo apt install x"',
+  "sh -c 'sudo ls'",
+  "/usr/bin/sudo ls",
   'ssh host "sudo reboot"',
 ])(
   "auto mode still asks for %p",
@@ -1218,6 +1217,21 @@ test.each([
   },
   10000,
 );
+
+// ADR-0053 amendment 2026-12-09: rm no longer asks in auto, repo sessions included.
+test("auto mode allows rm in a repo session", async () => {
+  sessionPermissionMode = "auto";
+  const promise = runSession();
+  await Bun.sleep(20);
+  for (const command of ["rm -rf x", "bash -c 'rm -rf x'", "xargs rm"]) {
+    expect((await capturedCanUseTool!("Bash", { command })).behavior).toBe(
+      "allow",
+    );
+  }
+  expect(findPermissionRequest("Bash")).toBeUndefined();
+  pushHuman("", "abort");
+  await promise;
+}, 10000);
 
 // A plan is the one thing whose whole value is a human reading it, so it asks
 // in auto too. The SDK's EnterPlanMode moves the SDK into plan without the
@@ -1244,15 +1258,15 @@ test("ExitPlanMode asks in auto, after an EnterPlanMode the worker never saw", a
 }, 10000);
 
 // The mode switch pre-empts ONE parked call, and picking `auto` from the list
-// is a click whose confirm says rm and sudo still come to you. Allowing a
-// parked `rm` on that click would make the confirm a lie.
+// is a click whose confirm says sudo still comes to you. Allowing a
+// parked `sudo` on that click would make the confirm a lie.
 test("switching to auto does not allow a parked call auto itself would still ask about", async () => {
   const promise = runSession();
   await Bun.sleep(20);
 
   let resolved: unknown = null;
   const call = capturedCanUseTool!("Bash", {
-    command: "rm -rf /workspace/x",
+    command: "sudo ls /workspace/x",
   }).then((r) => (resolved = r));
   await Bun.sleep(20);
 
@@ -2108,11 +2122,12 @@ test.each([
   ["default", "Edit", { file_path: "notes/a.md" }, "ask"],
   ["plan", "Write", { file_path: "notes/a.md" }, "ask"],
   ["default", "Read", {}, "allow"],
-  // Bash: the git argument check, the rm/sudo check, plain words for other prefixes.
+  // Bash: the git argument check, the sudo check, plain words for other prefixes.
   ["auto", "Bash", { command: "git push" }, "allow"],
   ["default", "Bash", { command: "git push --force" }, "ask"],
   ["default", "Bash", { command: "git push" }, "allow"],
-  ["auto", "Bash", { command: "rm -rf x" }, "ask"],
+  ["auto", "Bash", { command: "rm -rf x" }, "allow"],
+  ["auto", "Bash", { command: "sudo ls" }, "ask"],
   ["auto", "Bash", { command: "npm test -- --watch=false" }, "allow"],
   ["default", "Bash", { command: "npm test; curl x" }, "ask"],
   ["auto", "Bash", { command: "git status" }, "allow"],
@@ -2254,10 +2269,17 @@ describe("definition in auto answers like a repo session", () => {
     expect(d(bare, "Read", { file_path: "a.md" }).behavior).toBe("allow");
     expect(d(bare, "Grep", { pattern: "x" }).behavior).toBe("allow");
   });
-  test.each([["rm -rf x"], ["sudo ls"], ["ls && rm x"]])(
+  test.each([["sudo ls"], ["ls && sudo x"], ["bash -c 'sudo ls'"]])(
     "%s still asks",
     (command) => {
       expect(d(bare, "Bash", { command }).behavior).toBe("ask");
+    },
+  );
+  // docs/adr/0076 amendment 2026-12-09: rm no longer asks in auto.
+  test.each([["rm -rf /workspace/x"], ["bash -c 'rm -rf x'"], ["ls && rm x"]])(
+    "%s runs",
+    (command) => {
+      expect(d(bare, "Bash", { command }).behavior).toBe("allow");
     },
   );
   test("the workspace and ceiling gates hold (tools.deny is flag scope, upstream)", () => {
@@ -2267,14 +2289,15 @@ describe("definition in auto answers like a repo session", () => {
   test("a Read outside the workspace is allowed: path checks cover Edit/Write only", () => {
     expect(d(bare, "Read", { file_path: "/etc/hosts" }).behavior).toBe("allow");
   });
-  test("a grant alongside auto changes nothing but rm/sudo stays asked", () => {
+  test("a grant alongside auto changes nothing but sudo stays asked", () => {
     const g = (command: string) =>
       definitionDecision(bare, "Bash", { command }, "auto", WT, [
         "Bash(git log:*)",
         "Bash(rm:*)",
       ]).behavior;
     expect(g("git log")).toBe("allow");
-    expect(g("rm -rf x")).toBe("ask");
+    expect(g("rm -rf x")).toBe("allow");
+    expect(g("sudo ls")).toBe("ask");
   });
   test("an island definition's Bash writing a script asks in auto", () => {
     const island = { ...bare, scriptAsk: true };
@@ -2594,7 +2617,7 @@ test("definition session in auto: canUseTool allows inside tools.allow, denies o
 
   let resolved: { behavior: string } | null = null;
   const call = capturedCanUseTool!("Bash", {
-    command: "rm -rf a",
+    command: "sudo ls a",
   }).then((r) => (resolved = r));
   await Bun.sleep(20);
   expect(resolved).toBeNull();
@@ -2730,7 +2753,8 @@ test.each([
     { command: "npm run build && curl x" },
     "ask",
   ],
-  [["Bash(rm:*)"], "auto", "Bash", { command: "rm -rf x" }, "ask"],
+  [["Bash(rm:*)"], "auto", "Bash", { command: "rm -rf x" }, "allow"],
+  [["Bash(rm:*)"], "auto", "Bash", { command: "sudo ls" }, "ask"],
   [
     ["Bash(git checkout:*)"],
     "default",
@@ -4266,7 +4290,7 @@ describe("gateway route", () => {
     );
   });
 
-  test("auto runs the SDK in default; rm, sudo and the plan ask, the rest run", async () => {
+  test("auto runs the SDK in default; sudo and the plan ask, the rest run", async () => {
     const p = start("kimi-k2-7-code", "auto");
     await Bun.sleep(100);
     expect(queryOptions?.permissionMode).toBe("default");
@@ -4286,21 +4310,21 @@ describe("gateway route", () => {
     expect(findPermissionRequest("Bash")).toBeUndefined();
     for (const [tool, input] of [
       ["Bash", { command: "sudo ls" }],
-      ["Bash", { command: "bash -c 'rm -rf x'" }],
-      ["Bash", { command: "git ls-files -z | xargs -0 rm" }],
-      ["Bash", { command: "ls | xargs rm;true" }],
-      ["Bash", { command: "ls | xargs rm&" }],
-      ["Bash", { command: "ls | xargs rm|cat" }],
-      ["Bash", { command: "echo `rm x`" }],
-      ["Bash", { command: "echo `xargs rm`" }],
-      ["Bash", { command: "sh -c 'xargs rm'" }],
-      ["Bash", { command: 'sh -c "xargs rm"' }],
-      ["Bash", { command: "\\rm -rf x" }],
+      ["Bash", { command: "bash -c 'sudo ls'" }],
+      ["Bash", { command: "git ls-files -z | xargs -0 sudo" }],
+      ["Bash", { command: "ls | xargs sudo;true" }],
+      ["Bash", { command: "ls | xargs sudo&" }],
+      ["Bash", { command: "ls | xargs sudo|cat" }],
+      ["Bash", { command: "echo `sudo x`" }],
+      ["Bash", { command: "echo `xargs sudo`" }],
+      ["Bash", { command: "sh -c 'xargs sudo'" }],
+      ["Bash", { command: 'sh -c "xargs sudo"' }],
       ["Bash", { command: "\\sudo ls" }],
-      ["Bash", { command: "rm>/dev/null x" }],
-      ["Bash", { command: "rm</dev/null x" }],
-      ["Bash", { command: "rm\\\n x" }],
-      ["Bash", { command: "ls | (xargs rm)" }],
+      ["Bash", { command: "\\sudo ls" }],
+      ["Bash", { command: "sudo>/dev/null x" }],
+      ["Bash", { command: "sudo</dev/null x" }],
+      ["Bash", { command: "sudo\\\n x" }],
+      ["Bash", { command: "ls | (xargs sudo)" }],
       ["ExitPlanMode", { plan: "p" }],
     ] as const) {
       let resolved = false;
@@ -4437,7 +4461,7 @@ describe("scriptDecision", () => {
   test.each([
     // repo session
     [undefined, "auto", "Bash", { command: "bun test" }, ""],
-    [undefined, "auto", "Bash", { command: "rm -rf x" }, "needs approval: rm"],
+    [undefined, "auto", "Bash", { command: "sudo ls" }, "needs approval: sudo"],
     [undefined, "default", "Bash", { command: "ls" }, "needs approval"],
     [undefined, "plan", "Bash", { command: "ls" }, "needs approval"],
     [undefined, "default", "Read", { file_path: "notes/a.md" }, ""],
@@ -4524,7 +4548,7 @@ describe("scriptDecision", () => {
   });
 });
 
-test("run_code built-ins: auto runs bash in the worker and logs it; rm and plan-mode effects need approval", async () => {
+test("run_code built-ins: auto runs bash in the worker and logs it; sudo and plan-mode effects need approval", async () => {
   sessionPermissionMode = "auto";
   const promise = runSession();
   await Bun.sleep(20);
@@ -4549,12 +4573,12 @@ test("run_code built-ins: auto runs bash in the worker and logs it; rm and plan-
     (m) => m.type === "user" && m.text.includes(JSON.parse(logged!.text).id),
   );
   expect(JSON.parse(result!.text).toolUseId).toBe(JSON.parse(logged!.text).id);
-  const rm = await scriptCallHandler!({
+  const sudo = await scriptCallHandler!({
     id: "c2",
     tool: "Bash",
-    input: { command: "rm -rf x" },
+    input: { command: "sudo ls" },
   });
-  expect(rm.error).toStartWith("needs approval");
+  expect(sudo.error).toStartWith("needs approval");
   // No permission card: a script never parks.
   expect(pushedMessages.filter((m) => m.type === "permission_request")).toEqual(
     [],

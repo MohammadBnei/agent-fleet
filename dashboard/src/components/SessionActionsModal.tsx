@@ -117,7 +117,7 @@ export function SessionActionsModal({
         )}
       </Modal>
       {/* A sibling of the Modal, not a child. `auto` is the one mode that grants
-          real authority (everything but rm/sudo without asking), so it goes
+          real authority (everything but sudo without asking), so it goes
           through a confirm rather than firing off the menu — the same routing
           SessionDetail gives it. Rendered outside so the nested-<dialog> close
           replay never applies, which is the trap Modal.tsx:36 documents. */}
