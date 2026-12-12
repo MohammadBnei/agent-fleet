@@ -544,8 +544,8 @@ func (s *Server) RaiseTrust(ctx context.Context, sessionID, cardID string) error
 	if t.TrustSet != "AB" || t.DefinitionName != nil {
 		return errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, fmt.Errorf("raise_trust: the session holds %q, not AB", t.TrustSet))
 	}
+	w := &modelSwitcher{sessions: s.sessions, pods: s.e2e, poll: time.Second, waitMax: time.Minute}
 	if sessions.IsPodPhaseLive(t.PodPhase) {
-		w := &modelSwitcher{sessions: s.sessions, pods: s.e2e, poll: time.Second, waitMax: time.Minute}
 		if err := w.takeDown(ctx, sessionID, "stopped for a trust raise"); err != nil {
 			return err
 		}
@@ -558,8 +558,23 @@ func (s *Server) RaiseTrust(ctx context.Context, sessionID, cardID string) error
 	}
 	slog.InfoContext(ctx, "trust raised AB to AC", "sessionId", sessionID, "cardId", cardID)
 	// Warm before appending (WarmIfIdle): the next pod's cursor is read at provisioning.
-	if _, err := s.warm(ctx, sessionID, false); err != nil {
-		return err
+	// The pod that is running right after a takeDown is the OLD one, on the read vault: it is never a warm. Tear it
+	// down again (takeDown waits for it) and warm anew; if it will not go, leave the row re-warmable and fail.
+	for attempt := 0; ; attempt++ {
+		_, err := s.warmStrict(ctx, sessionID, false)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, errPodStillRunning) {
+			return err
+		}
+		if attempt == 2 {
+			_ = s.sessions.SetPodPhase(ctx, sessionID, agentfleetv1.PodPhase_POD_PHASE_TERMINATED.String(), "trust raise: the old pod would not go")
+			return refuse(connect.CodeUnavailable, "the old pod is still running: the session holds write access and the next message starts a pod on it")
+		}
+		if err := w.takeDown(ctx, sessionID, "stopped for a trust raise"); err != nil {
+			return err
+		}
 	}
 	_, err = s.transcr.Append(ctx, sessionID, "session", "[the owner approved decision card "+cardID+": this session now has write access. Carry out the approved plan; open a PR, never merge.]", "discussion", "raise-trust/"+cardID)
 	if err != nil {
@@ -1402,9 +1417,24 @@ func (s *Server) warmLocked(ctx context.Context, sessionID string, answer bool) 
 	return podName, release, err
 }
 
-// warm is WarmIfIdle's body, run under the session's send lock. answer: the
-// caller delivers a decision's answer, so a parked run is warmed.
-func (s *Server) warm(ctx context.Context, sessionID string, answer bool) (podName string, err error) {
+// errPodStillRunning is warmStrict's report that the provisioner found a live Job and the session kept its lease.
+var errPodStillRunning = errors.New("a worker pod is still running")
+
+// warm is warmStrict where a pod that is already up counts as warm: the caller's phase read was stale and the append
+// goes to that pod.
+func (s *Server) warm(ctx context.Context, sessionID string, answer bool) (string, error) {
+	name, err := s.warmStrict(ctx, sessionID, answer)
+	if errors.Is(err, errPodStillRunning) {
+		return "", nil
+	}
+	return name, err
+}
+
+// warmStrict is WarmIfIdle's body, run under the session's send lock. answer: the
+// caller delivers a decision's answer, so a parked run is warmed. It returns
+// errPodStillRunning when the create found a live pod; a caller that has just torn
+// the pod down must not take that pod (it runs the old vault) for a warm.
+func (s *Server) warmStrict(ctx context.Context, sessionID string, answer bool) (podName string, err error) {
 	t, err := s.sessions.Get(ctx, sessionID)
 	if err != nil {
 		if errors.Is(err, sessions.ErrNotFound) {
@@ -1555,7 +1585,7 @@ func (s *Server) warm(ctx context.Context, sessionID string, answer bool) (podNa
 			return "", errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, errors.Join(err, rerr))
 		}
 		slog.WarnContext(ctx, "dashboard warm: a pod was already running; kept its lease", "sessionId", sessionID)
-		return "", nil
+		return "", errPodStillRunning
 	case err != nil:
 		if createRefused(ctx, err) {
 			s.releaseReservation(ctx, sessionID, err)
