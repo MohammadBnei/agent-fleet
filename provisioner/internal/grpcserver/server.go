@@ -786,6 +786,15 @@ func (s *Server) tearDownWorker(ctx context.Context, taskID string) (*agentfleet
 	if err := s.k8sc.DeleteWorkerJob(ctx, taskID); err != nil {
 		return nil, err
 	}
+	// Foreground deletion keeps the Job until its pod is gone. Return only then: core's takeDown warms right after
+	// this call, and ListWorkerPods hides a Job being deleted, so a caller could not otherwise tell the pod is
+	// still up and the warm would be refused "a worker pod is still running" with the old pod's vault.
+	if err := wait.PollUntilContextTimeout(ctx, 500*time.Millisecond, 2*time.Minute, true, func(ctx context.Context) (bool, error) {
+		_, exists, err := s.k8sc.GetWorkerJob(ctx, taskID)
+		return !exists, err
+	}); err != nil {
+		return nil, fmt.Errorf("waiting for the worker pod to go: %w", err)
+	}
 	s.reportEvent(ctx, taskID, agentfleetv1.SessionKind_SESSION_KIND_WORKER, agentfleetv1.PodPhase_POD_PHASE_TERMINATED, "", "")
 	// Whatever this session was publishing stops being published. Best-effort
 	// and unconditional: most sessions never call expose(), so "nothing to
