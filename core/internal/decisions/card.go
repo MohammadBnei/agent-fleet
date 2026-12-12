@@ -63,7 +63,7 @@ func (e *NotDelivered) Unwrap() error { return ErrNotDelivered }
 var (
 	// CardTTL: an unanswered card turns expired, no action, after this.
 	CardTTL = 7 * 24 * time.Hour
-	// CardBudget agent cards per definition within CardWindow.
+	// CardBudget agent cards per definition, or per role@repo for a role session, within CardWindow.
 	CardBudget = 10
 	CardWindow = 24 * time.Hour
 )
@@ -90,6 +90,14 @@ type Draft struct {
 func (s *Store) Draft(ctx context.Context, tr transcript.Store, d Draft) (Record, error) {
 	if d.From != "agent" && d.From != "system" {
 		return Record{}, fmt.Errorf("%w: a card is drafted by an agent or by core", ErrInvalid)
+	}
+	// A raise is the owner's call on a plan core filed (docs/adr/0091 §4): no agent drafts one for itself or anyone.
+	if d.From == "agent" {
+		for _, o := range d.Options {
+			if v := o.GetEffect().GetVerb(); v == VerbRaiseTrust || v == VerbRaiseBudget {
+				return Record{}, fmt.Errorf("%w: only core files a card with a %s option", ErrInvalid, v)
+			}
+		}
 	}
 	c := proto.Clone(&agentfleetv1.Card{Ask: d.Ask, Subject: d.Subject, Options: d.Options, WriteOwn: d.WriteOwn}).(*agentfleetv1.Card)
 	if _, err := normalize(c); err != nil {
@@ -278,6 +286,10 @@ func text(field, s string, max int, newlines bool) error {
 // lock per definition (budget) and per subject (supersede) if drafts queue.
 const cardLock = `SELECT pg_advisory_xact_lock(82, 0)`
 
+// budgetKeySQL is whose card budget a session spends: its definition, or role@repo for a role session, NULL for a
+// console session (docs/adr/0091 §5). The count in onCard writes the same expression with the table alias.
+const budgetKeySQL = `COALESCE(definition_name, role || '@' || repo)`
+
 // onCard is OnAppend's card branch. It trusts nothing the entry says beyond
 // the card itself: only an agent or core writes one, it is checked again as
 // Draft checked it, and who drafted it, for which definition, and when it
@@ -304,9 +316,9 @@ func onCard(ctx context.Context, tx pgx.Tx, sessionID string, e transcript.Entry
 	if _, err := tx.Exec(ctx, cardLock); err != nil {
 		return fmt.Errorf("card lock: %w", err)
 	}
-	var def *string
+	var def, budgetKey *string
 	var trust string
-	if err := tx.QueryRow(ctx, `SELECT definition_name, trust_set FROM sessions WHERE id = $1`, sessionID).Scan(&def, &trust); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT definition_name, `+budgetKeySQL+`, trust_set FROM sessions WHERE id = $1`, sessionID).Scan(&def, &budgetKey, &trust); err != nil {
 		return fmt.Errorf("card writer: %w", err)
 	}
 	if err := checkCoreVerbs(&c, draftedBy, trust); err != nil {
@@ -316,10 +328,10 @@ func onCard(ctx context.Context, tx pgx.Tx, sessionID string, e transcript.Entry
 		var n int
 		if err := tx.QueryRow(ctx, `
 			SELECT count(*) FROM decisions d JOIN sessions s ON s.id = d.session_id
-			 WHERE d.kind = 'card' AND s.definition_name IS NOT DISTINCT FROM $1
+			 WHERE d.kind = 'card' AND COALESCE(s.definition_name, s.role || '@' || s.repo) IS NOT DISTINCT FROM $1
 			   AND d.created_at > now() - $2::interval
 			   AND d.payload ->> 'draftedBy' IS DISTINCT FROM 'core'`,
-			def, CardWindow.String()).Scan(&n); err != nil {
+			budgetKey, CardWindow.String()).Scan(&n); err != nil {
 			return fmt.Errorf("card budget: %w", err)
 		}
 		if n >= CardBudget {
