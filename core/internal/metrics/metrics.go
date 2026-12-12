@@ -36,6 +36,20 @@ var (
 		[]string{"type"},
 	)
 
+	// The owner's infra-write switch (docs/adr/0091 §2): 1 while write-trust sessions may push on infra-bootstrap, 0
+	// while it is PR-only. Flips counts each change, by the value it went to.
+	InfraWriteOn = promauto.NewGauge(prometheus.GaugeOpts{
+		Name: "agentfleet_infra_write_on",
+		Help: "1 when the owner's infra-write switch is on (write-trust sessions may push on infra-bootstrap), 0 when it is PR-only",
+	})
+	InfraWriteFlips = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "agentfleet_infra_write_flips_total",
+			Help: "Times the owner flipped the infra-write switch, by the value it went to",
+		},
+		[]string{"to"},
+	)
+
 	// Card events (core/internal/cardevents, docs/adr/0078 amendment). Enabled is 1 when the bridge client is
 	// configured; Pending counts the card rows whose state the bridge has not accepted yet; LastSuccess is seeded
 	// at start and renewed only when the bridge answers a publish. CardEventsOff and CardEventsStuck alert on

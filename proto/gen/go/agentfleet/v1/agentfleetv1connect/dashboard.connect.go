@@ -141,6 +141,9 @@ const (
 	// DashboardServiceSetReposActiveProcedure is the fully-qualified name of the DashboardService's
 	// SetReposActive RPC.
 	DashboardServiceSetReposActiveProcedure = "/agentfleet.v1.DashboardService/SetReposActive"
+	// DashboardServiceSetInfraWriteProcedure is the fully-qualified name of the DashboardService's
+	// SetInfraWrite RPC.
+	DashboardServiceSetInfraWriteProcedure = "/agentfleet.v1.DashboardService/SetInfraWrite"
 	// DashboardServiceSetDefinitionModelProcedure is the fully-qualified name of the DashboardService's
 	// SetDefinitionModel RPC.
 	DashboardServiceSetDefinitionModelProcedure = "/agentfleet.v1.DashboardService/SetDefinitionModel"
@@ -282,6 +285,7 @@ type DashboardServiceClient interface {
 	ListRepos(context.Context, *connect.Request[v1.ListReposRequest]) (*connect.Response[v1.ListReposResponse], error)
 	SyncRepo(context.Context, *connect.Request[v1.SyncRepoRequest]) (*connect.Response[v1.SyncRepoResponse], error)
 	SetReposActive(context.Context, *connect.Request[v1.SetReposActiveRequest]) (*connect.Response[v1.SetReposActiveResponse], error)
+	SetInfraWrite(context.Context, *connect.Request[v1.SetInfraWriteRequest]) (*connect.Response[v1.SetInfraWriteResponse], error)
 	SetDefinitionModel(context.Context, *connect.Request[v1.SetDefinitionModelRequest]) (*connect.Response[v1.SetDefinitionModelResponse], error)
 	// docs/adr/0063. platform-admins only, like the rest of this service, until
 	// the editor role's own ADR.
@@ -546,6 +550,12 @@ func NewDashboardServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(dashboardServiceMethods.ByName("SetReposActive")),
 			connect.WithClientOptions(opts...),
 		),
+		setInfraWrite: connect.NewClient[v1.SetInfraWriteRequest, v1.SetInfraWriteResponse](
+			httpClient,
+			baseURL+DashboardServiceSetInfraWriteProcedure,
+			connect.WithSchema(dashboardServiceMethods.ByName("SetInfraWrite")),
+			connect.WithClientOptions(opts...),
+		),
 		setDefinitionModel: connect.NewClient[v1.SetDefinitionModelRequest, v1.SetDefinitionModelResponse](
 			httpClient,
 			baseURL+DashboardServiceSetDefinitionModelProcedure,
@@ -701,6 +711,7 @@ type dashboardServiceClient struct {
 	listRepos           *connect.Client[v1.ListReposRequest, v1.ListReposResponse]
 	syncRepo            *connect.Client[v1.SyncRepoRequest, v1.SyncRepoResponse]
 	setReposActive      *connect.Client[v1.SetReposActiveRequest, v1.SetReposActiveResponse]
+	setInfraWrite       *connect.Client[v1.SetInfraWriteRequest, v1.SetInfraWriteResponse]
 	setDefinitionModel  *connect.Client[v1.SetDefinitionModelRequest, v1.SetDefinitionModelResponse]
 	listPacks           *connect.Client[v1.ListPacksRequest, v1.ListPacksResponse]
 	createPack          *connect.Client[v1.CreatePackRequest, v1.CreatePackResponse]
@@ -902,6 +913,11 @@ func (c *dashboardServiceClient) SetReposActive(ctx context.Context, req *connec
 	return c.setReposActive.CallUnary(ctx, req)
 }
 
+// SetInfraWrite calls agentfleet.v1.DashboardService.SetInfraWrite.
+func (c *dashboardServiceClient) SetInfraWrite(ctx context.Context, req *connect.Request[v1.SetInfraWriteRequest]) (*connect.Response[v1.SetInfraWriteResponse], error) {
+	return c.setInfraWrite.CallUnary(ctx, req)
+}
+
 // SetDefinitionModel calls agentfleet.v1.DashboardService.SetDefinitionModel.
 func (c *dashboardServiceClient) SetDefinitionModel(ctx context.Context, req *connect.Request[v1.SetDefinitionModelRequest]) (*connect.Response[v1.SetDefinitionModelResponse], error) {
 	return c.setDefinitionModel.CallUnary(ctx, req)
@@ -1079,6 +1095,7 @@ type DashboardServiceHandler interface {
 	ListRepos(context.Context, *connect.Request[v1.ListReposRequest]) (*connect.Response[v1.ListReposResponse], error)
 	SyncRepo(context.Context, *connect.Request[v1.SyncRepoRequest]) (*connect.Response[v1.SyncRepoResponse], error)
 	SetReposActive(context.Context, *connect.Request[v1.SetReposActiveRequest]) (*connect.Response[v1.SetReposActiveResponse], error)
+	SetInfraWrite(context.Context, *connect.Request[v1.SetInfraWriteRequest]) (*connect.Response[v1.SetInfraWriteResponse], error)
 	SetDefinitionModel(context.Context, *connect.Request[v1.SetDefinitionModelRequest]) (*connect.Response[v1.SetDefinitionModelResponse], error)
 	// docs/adr/0063. platform-admins only, like the rest of this service, until
 	// the editor role's own ADR.
@@ -1339,6 +1356,12 @@ func NewDashboardServiceHandler(svc DashboardServiceHandler, opts ...connect.Han
 		connect.WithSchema(dashboardServiceMethods.ByName("SetReposActive")),
 		connect.WithHandlerOptions(opts...),
 	)
+	dashboardServiceSetInfraWriteHandler := connect.NewUnaryHandler(
+		DashboardServiceSetInfraWriteProcedure,
+		svc.SetInfraWrite,
+		connect.WithSchema(dashboardServiceMethods.ByName("SetInfraWrite")),
+		connect.WithHandlerOptions(opts...),
+	)
 	dashboardServiceSetDefinitionModelHandler := connect.NewUnaryHandler(
 		DashboardServiceSetDefinitionModelProcedure,
 		svc.SetDefinitionModel,
@@ -1527,6 +1550,8 @@ func NewDashboardServiceHandler(svc DashboardServiceHandler, opts ...connect.Han
 			dashboardServiceSyncRepoHandler.ServeHTTP(w, r)
 		case DashboardServiceSetReposActiveProcedure:
 			dashboardServiceSetReposActiveHandler.ServeHTTP(w, r)
+		case DashboardServiceSetInfraWriteProcedure:
+			dashboardServiceSetInfraWriteHandler.ServeHTTP(w, r)
 		case DashboardServiceSetDefinitionModelProcedure:
 			dashboardServiceSetDefinitionModelHandler.ServeHTTP(w, r)
 		case DashboardServiceListPacksProcedure:
@@ -1716,6 +1741,10 @@ func (UnimplementedDashboardServiceHandler) SyncRepo(context.Context, *connect.R
 
 func (UnimplementedDashboardServiceHandler) SetReposActive(context.Context, *connect.Request[v1.SetReposActiveRequest]) (*connect.Response[v1.SetReposActiveResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.DashboardService.SetReposActive is not implemented"))
+}
+
+func (UnimplementedDashboardServiceHandler) SetInfraWrite(context.Context, *connect.Request[v1.SetInfraWriteRequest]) (*connect.Response[v1.SetInfraWriteResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.DashboardService.SetInfraWrite is not implemented"))
 }
 
 func (UnimplementedDashboardServiceHandler) SetDefinitionModel(context.Context, *connect.Request[v1.SetDefinitionModelRequest]) (*connect.Response[v1.SetDefinitionModelResponse], error) {

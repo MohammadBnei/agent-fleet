@@ -178,6 +178,8 @@ function RepoRow({
 export function ReposPanel() {
   const [repos, setRepos] = useState<Repo[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // The owner's infra-write switch (docs/adr/0091 §2); on until the server says otherwise.
+  const [infraWrite, setInfraWrite] = useState(true);
   const [syncing, setSyncing] = useState<string | null>(null);
   const [syncState, setSyncState] = useState<Record<string, SyncState>>({});
   const [filter, setFilter] = useState<RepoFilter>({
@@ -208,6 +210,7 @@ export function ReposPanel() {
       .then((res) => {
         if (seq !== loadSeq.current) return;
         setRepos(res.repos);
+        setInfraWrite(res.infraWrite);
         setLoaded(true);
       })
       .catch((err: Error) => {
@@ -251,6 +254,19 @@ export function ReposPanel() {
     clearSelected();
     try {
       await client.setReposActive({ names, active });
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setWrites((n) => n - 1);
+    }
+  }
+
+  async function flipInfraWrite(enabled: boolean) {
+    setWrites((n) => n + 1);
+    setError(null);
+    try {
+      await client.setInfraWrite({ enabled });
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -323,6 +339,23 @@ export function ReposPanel() {
             {syncing ? `Syncing ${syncing}…` : "Sync all"}
           </button>
         </div>
+
+        <label className="flex items-start gap-2 mb-3 text-sm cursor-pointer">
+          <input
+            type="checkbox"
+            className="toggle toggle-sm mt-0.5 flex-none"
+            checked={infraWrite}
+            disabled={writing}
+            onChange={(e) => void flipInfraWrite(e.target.checked)}
+          />
+          <span>
+            <span className="font-medium">Infra write</span>
+            <span className="text-xs text-dim block">
+              On: write-trust sessions may push and merge on infra-bootstrap.
+              Off: it is PR-only (applies to pods started after the flip).
+            </span>
+          </span>
+        </label>
 
         {/* w-auto: DaisyUI sizes inputs and selects at 20rem, which wrapped
             this row at 1280px. */}

@@ -80,6 +80,8 @@ type Server struct {
 	gatewayModels bool
 	// defModels is the console's model pick per definition (defmodel.go); nil: files only.
 	defModels defModelStore
+	// switches is the owner's fleet switches (infra_write); nil reads every switch at its default.
+	switches switchStore
 	// keyNames asks the provisioner which gateway key names it holds; nil asks e2e.
 	keyNames func(ctx context.Context) ([]string, error)
 
@@ -1529,7 +1531,7 @@ func (s *Server) warm(ctx context.Context, sessionID string, answer bool) (podNa
 			return "", errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 		}
 	}
-	pod, err := s.e2e.CreateWorkerPod(ctx, sessionID, t.Repo, repoCfg.URL, repoCfg.BaseBranch, leaseID, resumeAgentSessionID, resumeFromSeq, toolKeys, image, profile, genome, sharedKey, t.TrustSet, role)
+	pod, err := s.e2e.CreateWorkerPod(ctx, sessionID, t.Repo, repoCfg.URL, repoCfg.BaseBranch, leaseID, resumeAgentSessionID, resumeFromSeq, toolKeys, image, profile, genome, sharedKey, t.TrustSet, role, s.infraReadOnly(ctx))
 	switch {
 	case err != nil && profile != nil:
 		// docs/adr/0064: an error can come after the Job exists (the call's
@@ -1842,7 +1844,7 @@ func (s *Server) ListRepos(ctx context.Context, _ *connect.Request[agentfleetv1.
 	for i, r := range list {
 		out[i] = repoToProto(r)
 	}
-	return connect.NewResponse(&agentfleetv1.ListReposResponse{Repos: out, Models: pickableModels(s.gatewayModels)}), nil
+	return connect.NewResponse(&agentfleetv1.ListReposResponse{Repos: out, Models: pickableModels(s.gatewayModels), InfraWrite: !s.infraReadOnly(ctx)}), nil
 }
 
 // SyncRepo refreshes the provisioner's clone cache for one repo. Until this

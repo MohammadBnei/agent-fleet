@@ -365,7 +365,7 @@ func (s *Server) CreateWorkerPod(ctx context.Context, req *agentfleetv1.CreateWo
 	// pods minted before this one.
 	var repoVault *k8s.RepoVault
 	if definition == nil {
-		readOnly := repoReadOnly(req.GetRole(), req.GetTrustSet())
+		readOnly := repoReadOnly(req.GetRole(), req.GetTrustSet(), req.GetRepo(), req.GetInfraReadOnly())
 		name := ownerVaultFor(owner, readOnly)
 		defer s.lockVault(ctx, name)()
 		s.reportEvent(ctx, req.GetSessionId(), agentfleetv1.SessionKind_SESSION_KIND_WORKER, agentfleetv1.PodPhase_POD_PHASE_PROVISIONING, "", "minting vault token")
@@ -515,10 +515,14 @@ func (s *Server) mintRepoToken(ctx context.Context, sessionID, owner string, rea
 }
 
 // repoReadOnly is the one trust wall (docs/adr/0091 §4): a repo pod writes only with C, and never as a reviewer.
-// Fails closed: an empty or unknown set holds no C.
-func repoReadOnly(role, trustSet string) bool {
-	return role == "reviewer" || !strings.Contains(trustSet, "C")
+// Fails closed: an empty or unknown set holds no C. The owner's infra-write switch OFF (infraReadOnly, set by core,
+// docs/adr/0091 §2) also makes every pod on infra-bootstrap read-only: that repo's work lands only as a PR.
+func repoReadOnly(role, trustSet, repo string, infraReadOnly bool) bool {
+	return role == "reviewer" || !strings.Contains(trustSet, "C") || infraReadOnly && repo == infraRepo
 }
+
+// infraRepo is the cluster IaC repo the infra-write switch guards.
+const infraRepo = "infra-bootstrap"
 
 func ownerVaultFor(owner string, readOnly bool) string {
 	if readOnly {

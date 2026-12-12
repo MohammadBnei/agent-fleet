@@ -55,6 +55,7 @@ const (
 	DashboardService_ListRepos_FullMethodName           = "/agentfleet.v1.DashboardService/ListRepos"
 	DashboardService_SyncRepo_FullMethodName            = "/agentfleet.v1.DashboardService/SyncRepo"
 	DashboardService_SetReposActive_FullMethodName      = "/agentfleet.v1.DashboardService/SetReposActive"
+	DashboardService_SetInfraWrite_FullMethodName       = "/agentfleet.v1.DashboardService/SetInfraWrite"
 	DashboardService_SetDefinitionModel_FullMethodName  = "/agentfleet.v1.DashboardService/SetDefinitionModel"
 	DashboardService_ListPacks_FullMethodName           = "/agentfleet.v1.DashboardService/ListPacks"
 	DashboardService_CreatePack_FullMethodName          = "/agentfleet.v1.DashboardService/CreatePack"
@@ -160,6 +161,7 @@ type DashboardServiceClient interface {
 	ListRepos(ctx context.Context, in *ListReposRequest, opts ...grpc.CallOption) (*ListReposResponse, error)
 	SyncRepo(ctx context.Context, in *SyncRepoRequest, opts ...grpc.CallOption) (*SyncRepoResponse, error)
 	SetReposActive(ctx context.Context, in *SetReposActiveRequest, opts ...grpc.CallOption) (*SetReposActiveResponse, error)
+	SetInfraWrite(ctx context.Context, in *SetInfraWriteRequest, opts ...grpc.CallOption) (*SetInfraWriteResponse, error)
 	SetDefinitionModel(ctx context.Context, in *SetDefinitionModelRequest, opts ...grpc.CallOption) (*SetDefinitionModelResponse, error)
 	// docs/adr/0063. platform-admins only, like the rest of this service, until
 	// the editor role's own ADR.
@@ -574,6 +576,16 @@ func (c *dashboardServiceClient) SetReposActive(ctx context.Context, in *SetRepo
 	return out, nil
 }
 
+func (c *dashboardServiceClient) SetInfraWrite(ctx context.Context, in *SetInfraWriteRequest, opts ...grpc.CallOption) (*SetInfraWriteResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetInfraWriteResponse)
+	err := c.cc.Invoke(ctx, DashboardService_SetInfraWrite_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *dashboardServiceClient) SetDefinitionModel(ctx context.Context, in *SetDefinitionModelRequest, opts ...grpc.CallOption) (*SetDefinitionModelResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(SetDefinitionModelResponse)
@@ -848,6 +860,7 @@ type DashboardServiceServer interface {
 	ListRepos(context.Context, *ListReposRequest) (*ListReposResponse, error)
 	SyncRepo(context.Context, *SyncRepoRequest) (*SyncRepoResponse, error)
 	SetReposActive(context.Context, *SetReposActiveRequest) (*SetReposActiveResponse, error)
+	SetInfraWrite(context.Context, *SetInfraWriteRequest) (*SetInfraWriteResponse, error)
 	SetDefinitionModel(context.Context, *SetDefinitionModelRequest) (*SetDefinitionModelResponse, error)
 	// docs/adr/0063. platform-admins only, like the rest of this service, until
 	// the editor role's own ADR.
@@ -1000,6 +1013,9 @@ func (UnimplementedDashboardServiceServer) SyncRepo(context.Context, *SyncRepoRe
 }
 func (UnimplementedDashboardServiceServer) SetReposActive(context.Context, *SetReposActiveRequest) (*SetReposActiveResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetReposActive not implemented")
+}
+func (UnimplementedDashboardServiceServer) SetInfraWrite(context.Context, *SetInfraWriteRequest) (*SetInfraWriteResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetInfraWrite not implemented")
 }
 func (UnimplementedDashboardServiceServer) SetDefinitionModel(context.Context, *SetDefinitionModelRequest) (*SetDefinitionModelResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetDefinitionModel not implemented")
@@ -1720,6 +1736,24 @@ func _DashboardService_SetReposActive_Handler(srv interface{}, ctx context.Conte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _DashboardService_SetInfraWrite_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetInfraWriteRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DashboardServiceServer).SetInfraWrite(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: DashboardService_SetInfraWrite_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DashboardServiceServer).SetInfraWrite(ctx, req.(*SetInfraWriteRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _DashboardService_SetDefinitionModel_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(SetDefinitionModelRequest)
 	if err := dec(in); err != nil {
@@ -2208,6 +2242,10 @@ var DashboardService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SetReposActive",
 			Handler:    _DashboardService_SetReposActive_Handler,
+		},
+		{
+			MethodName: "SetInfraWrite",
+			Handler:    _DashboardService_SetInfraWrite_Handler,
 		},
 		{
 			MethodName: "SetDefinitionModel",

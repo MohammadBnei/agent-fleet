@@ -62,6 +62,7 @@ import (
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessionevents"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sttclient"
+	"github.com/MohammadBnei/agent-fleet/core/internal/switches"
 	"github.com/MohammadBnei/agent-fleet/core/internal/transcript"
 	"github.com/MohammadBnei/agent-fleet/core/internal/webui"
 	"github.com/MohammadBnei/agent-fleet/core/internal/workerspans"
@@ -360,6 +361,7 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 	dashboardSvc.SetRatings(ratings.NewStore(pool))
 	dashboardSvc.SetGatewayModels(cfg.GatewayModels)
 	dashboardSvc.SetDefinitionModels(defmodels.NewStore(pool))
+	dashboardSvc.SetSwitches(switches.NewStore(pool))
 	dashboardSvc.SetDecisions(decisionStore)
 	// PromptSession warms an idle target through the dashboard server's own
 	// warmIfIdle rather than a second copy of it (docs/adr/0041) — that

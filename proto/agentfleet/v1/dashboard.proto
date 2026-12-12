@@ -616,6 +616,9 @@ message ListReposResponse {
   // only so old rows stay valid (docs/adr/0077). The New Session dialog's
   // model picker reads this, so the dashboard holds no list of its own.
   repeated string models = 2;
+  // The owner's infra-write switch (docs/adr/0091 §2): true lets a write-trust session push and merge on
+  // infra-bootstrap; false makes it PR-only. Default on.
+  bool infra_write = 3;
 }
 
 // CreateRepo, UpdateRepo and DeleteRepo used to live here. Repos now come
@@ -632,6 +635,13 @@ message SetReposActiveRequest {
 message SetReposActiveResponse {
   int32 updated = 1;
 }
+
+// Flips the infra-write switch (docs/adr/0091 §2). Applies to pods created after the flip.
+message SetInfraWriteRequest {
+  bool enabled = 1;
+}
+
+message SetInfraWriteResponse {}
 
 // Refreshes the provisioner's clone cache for one repo (ProvisionerService's
 // SyncRepoCache). Only the name travels: core looks the URL up in the `repos`
@@ -842,6 +852,7 @@ service DashboardService {
   rpc ListRepos(ListReposRequest) returns (ListReposResponse);
   rpc SyncRepo(SyncRepoRequest) returns (SyncRepoResponse);
   rpc SetReposActive(SetReposActiveRequest) returns (SetReposActiveResponse);
+  rpc SetInfraWrite(SetInfraWriteRequest) returns (SetInfraWriteResponse);
   rpc SetDefinitionModel(SetDefinitionModelRequest) returns (SetDefinitionModelResponse);
 
   // docs/adr/0063. platform-admins only, like the rest of this service, until

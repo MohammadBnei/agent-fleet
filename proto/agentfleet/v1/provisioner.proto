@@ -115,6 +115,9 @@ message CreateWorkerPodRequest {
   // holds C and the role is not "reviewer"; any other value, empty included, gets the read vault.
   string trust_set = 16;
   string role = 17;
+  // The infra-write switch OFF (docs/adr/0091 §2), set by core: a repo pod on infra-bootstrap gets the read vault
+  // whatever its set. Absent (an older core), the switch is ON, as before.
+  bool infra_read_only = 18;
 }
 
 // One file under /genome. path is relative and must be CLAUDE.md,
