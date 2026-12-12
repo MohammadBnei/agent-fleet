@@ -145,7 +145,7 @@ func (m *Manager) run(ctx context.Context, dir string, args ...string) (string, 
 		if err != nil {
 			slog.Warn("git: no App credentials, using ambient git auth", "error", err)
 		} else {
-			cmd.Env = append(os.Environ(), env...)
+			cmd.Env = mergeGitConfigEnv(os.Environ(), env)
 		}
 	}
 	out, err := cmd.CombinedOutput()
@@ -154,6 +154,39 @@ func (m *Manager) run(ctx context.Context, dir string, args ...string) (string, 
 		return "", fmt.Errorf("git %s (in %s): %w: %s", strings.Join(args, " "), dir, err, strings.TrimSpace(string(out)))
 	}
 	return strings.TrimSpace(string(out)), nil
+}
+
+// mergeGitConfigEnv appends add's GIT_CONFIG_COUNT/KEY_n/VALUE_n entries after base's own, renumbered, and sets one
+// COUNT for both. Two COUNTs in one environment make the last win and drop base's keys (the kind-local provisioner's
+// own insteadOf rewrites rode on them).
+func mergeGitConfigEnv(base, add []string) []string {
+	n := 0
+	for _, e := range base {
+		if v, ok := strings.CutPrefix(e, "GIT_CONFIG_COUNT="); ok {
+			n, _ = strconv.Atoi(v)
+		}
+	}
+	out := make([]string, 0, len(base)+len(add)+1)
+	for _, e := range base {
+		if !strings.HasPrefix(e, "GIT_CONFIG_COUNT=") {
+			out = append(out, e)
+		}
+	}
+	m := 0
+	for _, e := range add {
+		name, val, _ := strings.Cut(e, "=")
+		switch {
+		case name == "GIT_CONFIG_COUNT":
+			m, _ = strconv.Atoi(val)
+		case strings.HasPrefix(name, "GIT_CONFIG_KEY_"), strings.HasPrefix(name, "GIT_CONFIG_VALUE_"):
+			i := strings.LastIndex(name, "_")
+			k, _ := strconv.Atoi(name[i+1:])
+			out = append(out, name[:i+1]+strconv.Itoa(n+k)+"="+val)
+		default:
+			out = append(out, e)
+		}
+	}
+	return append(out, "GIT_CONFIG_COUNT="+strconv.Itoa(n+m))
 }
 
 // SyncResult describes what a call to EnsureRepoCloned actually did. It exists
