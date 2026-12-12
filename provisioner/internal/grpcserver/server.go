@@ -263,6 +263,13 @@ func (s *Server) CreateWorkerPod(ctx context.Context, req *agentfleetv1.CreateWo
 			return nil, status.Error(codes.InvalidArgument, err.Error())
 		}
 	}
+	// A live Job refuses the create before anything is reported: PROVISIONING/CREATED written for a create that then
+	// refuses would put a live phase over the row of a session whose pod is the old one (or about to be gone).
+	// A Job being deleted reads as live here (no finished phase). The check after the fetch stays for a Job that
+	// appears meanwhile.
+	if j, exists, err := s.k8sc.GetWorkerJob(ctx, req.GetSessionId()); err == nil && exists && !j.Terminal() {
+		return nil, status.Error(codes.FailedPrecondition, "a worker pod is still running for this session")
+	}
 	// Reported immediately, before any git/k8s work starts — otherwise a
 	// claimed task with a hung or merely slow provisioning step is
 	// indistinguishable from one the provisioner never received at all
@@ -789,7 +796,7 @@ func (s *Server) tearDownWorker(ctx context.Context, taskID string) (*agentfleet
 	// Foreground deletion keeps the Job until its pod is gone. Return only then: core's takeDown warms right after
 	// this call, and ListWorkerPods hides a Job being deleted, so a caller could not otherwise tell the pod is
 	// still up and the warm would be refused "a worker pod is still running" with the old pod's vault.
-	if err := wait.PollUntilContextTimeout(ctx, 500*time.Millisecond, 2*time.Minute, true, func(ctx context.Context) (bool, error) {
+	if err := wait.PollUntilContextTimeout(ctx, 500*time.Millisecond, 90*time.Second, true, func(ctx context.Context) (bool, error) { // under core's 2 min call timeout, so this error is the one core sees
 		_, exists, err := s.k8sc.GetWorkerJob(ctx, taskID)
 		return !exists, err
 	}); err != nil {
