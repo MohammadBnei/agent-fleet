@@ -89,6 +89,7 @@ repo. The owner creates and starts it in the console (ADR-0084). It is not a fil
 - **The merge gate is the forge.** Branch protection keeps each default branch for the owner: push and merge whitelist
   the owner, no force push (ADR-0086, amendment 2026-12-07). Merges follow the existing merge rules.
 - **ukubi-ci:** normal write, branch push and PR.
+- **infra-bootstrap write is an owner switch in the fleet (ruling 2026-12-12).** ON (the default) lets write-trust sessions push and merge there; OFF makes it PR only (fail-safe): every repo pod on infra-bootstrap gets the read vault. It is one row in core's `fleet_switches` table, flipped in the console's Repos panel by platform-admins, read by core at each warm and passed to the provisioner. A running pod keeps its token until it restarts. The rest of this bullet is the OFF behaviour, and the target once the project below exists.
 - **infra-bootstrap: PR only, no push.** A future project will apply Pigsty, Ansible and maybe Terraform on merge to
   its main. So no bot branch there may run its workflows. `ukubi-fleet` becomes a read collaborator on infra-bootstrap.
   It proposes through AGit (`git push origin HEAD:refs/for/main/<topic>`). Forgejo refuses a read collaborator's branch
@@ -305,3 +306,4 @@ They replace the first draft's twelve open decisions.
 9. Simulations: loop breakers stay as liveness bounds in one list (S1); alerts stay proposals, no alert starts a
    session (S2); Claude models only for the console and the Mac client (S3); one gateway key per (client, role), no
    console preemption (S4); an alert-proposal session opens `AB` and the owner's plan approval raises it to `AC` (S5).
+10. infra-bootstrap write is an owner switch in the fleet (ruling 2026-12-12): ON lets write-trust sessions push and merge there; OFF makes it PR-only (fail-safe). Default ON while the heavy lifting lasts; this amends ruling 1 and §2's infra-bootstrap line.
