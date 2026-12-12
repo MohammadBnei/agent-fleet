@@ -1,4 +1,8 @@
-import { useMemo, useState } from "react";
+import {
+  type MouseEvent as ReactMouseEvent,
+  useMemo,
+  useState,
+} from "react";
 import { DecisionInline } from "../components/DecisionInline";
 import { NotchCard } from "../components/NotchCard";
 import { QuietControls } from "../components/QuietControls";
@@ -49,7 +53,24 @@ import { useToggleSet } from "../useToggleSet";
 // was blocked. Same sections, same order, always rendered: identical to
 // desktop, which never had one.
 
-function NeedsYouCard({
+// The card body is the tap target a finger actually lands on. The label row
+// alone is ~20px tall and every other pixel of a card was dead space, so a
+// phone tap mid-card did nothing — reported live as "clicking the card does
+// nothing". The container stays a <div> (a <button> here would nest the ⋯ and
+// the decision buttons inside it, which is invalid HTML), so a tap only
+// reaches this handler after missing every real control in the card; the
+// label button remains the keyboard path.
+export function tapToOpen(onSelect: () => void) {
+  return (e: ReactMouseEvent) => {
+    const target = e.target as Element | null;
+    if (target?.closest?.("button, a, input, textarea, select")) return;
+    onSelect();
+  };
+}
+
+// Exported for MobileSessionList.test.tsx, which pins where the tap target
+// sits: the header only, never the decision UI below it.
+export function NeedsYouCard({
   session,
   summary,
   card,
@@ -71,7 +92,13 @@ function NeedsYouCard({
   const queued = summary?.pendingPermissionCount ?? 0;
   return (
     <NotchCard label={notchLabel(blockedFor, queued)}>
-      <div className="px-3.5 pt-3.5">
+      {/* Header only: below this is DecisionInline's allow/deny, and a
+          mis-tap near those must answer or do nothing — never navigate away
+          from the decision it was aiming at. */}
+      <div
+        className="px-3.5 pt-3.5 cursor-pointer"
+        onClick={tapToOpen(onSelect)}
+      >
         <div className="flex items-baseline gap-2">
           <span className="text-xs text-dim2 min-w-0 truncate">
             {session.repo}
@@ -127,7 +154,8 @@ function FinishedCard({
   const when = relativeTime(session.lastActiveAt);
   return (
     <div
-      className={`border px-3.5 py-3 ${failed ? "border-orange-line bg-orange-bg" : "border-green-line bg-green-bg"}`}
+      onClick={tapToOpen(onSelect)}
+      className={`border px-3.5 py-3 cursor-pointer ${failed ? "border-orange-line bg-orange-bg" : "border-green-line bg-green-bg"}`}
     >
       <div className="flex items-center gap-2">
         <span
@@ -192,12 +220,13 @@ function WorkingCard({
 
   // A <div>, not a <button>: the card used to be one tap target end to end,
   // which makes the actions "⋯" a button inside a button — invalid HTML, and
-  // React will not nest the click handlers sanely either. The id+label row is
-  // the tap target now; everything below it is decoration that was never worth
-  // tapping.
+  // React will not nest the click handlers sanely either. The whole card is
+  // the tap target again via tapToOpen (a click handler on the div, with the
+  // ⋯ still guarding itself); the label button remains for keyboards.
   return (
     <div
-      className={`w-full text-left px-3.5 py-2.5 ${last ? "" : "border-b border-line3"}`}
+      onClick={tapToOpen(onSelect)}
+      className={`w-full text-left px-3.5 py-2.5 cursor-pointer ${last ? "" : "border-b border-line3"}`}
     >
       <div className="flex items-center gap-2">
         <span
@@ -262,7 +291,10 @@ function QuietRow({
 }) {
   const badge = sessionBadge(session);
   return (
-    <div className="flex items-center gap-2 py-2 border-b border-line3">
+    <div
+      onClick={tapToOpen(() => onSelect(session.id))}
+      className="flex items-center gap-2 py-2 border-b border-line3 cursor-pointer"
+    >
       <button
         type="button"
         onClick={() => onSelect(session.id)}
@@ -308,7 +340,10 @@ function StuckCard({
   const live = isPodPhaseLive(session.podPhase);
   const stuckFor = blockedForLabel(session);
   return (
-    <div className="border border-orange-line bg-orange-bg px-3 py-2.5 flex flex-col gap-2">
+    <div
+      onClick={tapToOpen(() => onSelect(session.id))}
+      className="border border-orange-line bg-orange-bg px-3 py-2.5 flex flex-col gap-2 cursor-pointer"
+    >
       <div className="flex items-baseline gap-2 min-w-0">
         <button
           type="button"
