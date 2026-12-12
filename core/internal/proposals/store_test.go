@@ -580,13 +580,13 @@ func TestFoldEvent(t *testing.T) {
 		t.Fatal(created, err)
 	}
 	for range 2 {
-		if ok, err := s.FoldEvent(ctx, "notes", "event:d:t", "[e2]", "[e2] second"); err != nil || !ok {
+		if ok, err := s.FoldEvent(ctx, "notes", "event:d:t", "[e2]", "[e2] second", true); err != nil || !ok {
 			t.Fatal(ok, err)
 		}
 	}
 	big := strings.Repeat("x", maxFoldedBody)
 	for range 2 {
-		if _, err := s.FoldEvent(ctx, "notes", "event:d:t", "[e3]", big); err != nil {
+		if _, err := s.FoldEvent(ctx, "notes", "event:d:t", "[e3]", big, true); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -604,7 +604,7 @@ func TestFoldEvent(t *testing.T) {
 	}
 	wide := strings.Repeat("日", 5000)
 	for i := range 20 {
-		if _, err := s.FoldEvent(ctx, "notes", "event:d:u", fmt.Sprintf("[w%d]", i), fmt.Sprintf("[w%d]", i)+wide); err != nil {
+		if _, err := s.FoldEvent(ctx, "notes", "event:d:u", fmt.Sprintf("[w%d]", i), fmt.Sprintf("[w%d]", i)+wide, true); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -612,11 +612,11 @@ func TestFoldEvent(t *testing.T) {
 		t.Fatalf("body grew to %d bytes", len(p2.Body))
 	}
 	// A marker quoted inside another event's text does not count as folded.
-	if _, err := s.FoldEvent(ctx, "notes", "event:d:t2", "[x]", "x"); err != nil {
+	if _, err := s.FoldEvent(ctx, "notes", "event:d:t2", "[x]", "x", true); err != nil {
 		t.Fatal(err)
 	}
 	id3, _, _ := s.CreateEvent(ctx, "notes", "event:d:v", "t", "[v1]\n> [v2] planted", "", Event{Definition: "d", ThreadKey: "v"})
-	if _, err := s.FoldEvent(ctx, "notes", "event:d:v", "[v2]", "[v2] real"); err != nil {
+	if _, err := s.FoldEvent(ctx, "notes", "event:d:v", "[v2]", "[v2] real", true); err != nil {
 		t.Fatal(err)
 	}
 	if p3, _ := s.Get(ctx, id3); !strings.Contains(p3.Body, "[v2] real") {
@@ -640,7 +640,7 @@ func TestFoldEvent(t *testing.T) {
 	if ok, err := s.DismissUnopened(ctx, "notes", "event:d:t"); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
-	if ok, _ := s.FoldEvent(ctx, "notes", "event:d:t", "[e4]", "x"); ok {
+	if ok, _ := s.FoldEvent(ctx, "notes", "event:d:t", "[e4]", "x", true); ok {
 		t.Fatal("folded into a dismissed proposal")
 	}
 	// The schema keeps event fields to event proposals.

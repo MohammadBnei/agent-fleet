@@ -112,7 +112,7 @@ type Definitions interface {
 type Proposals interface {
 	Create(ctx context.Context, repo, source, dedupKey, title, body, payloadJSON string) (string, bool, error)
 	CreateEvent(ctx context.Context, repo, dedupKey, title, body, payloadJSON string, ev proposals.Event) (string, bool, error)
-	FoldEvent(ctx context.Context, repo, dedupKey, marker, text string) (bool, error)
+	FoldEvent(ctx context.Context, repo, dedupKey, marker, text string, trusted bool) (bool, error)
 	DismissUnopened(ctx context.Context, repo, dedupKey string) (bool, error)
 }
 
@@ -881,7 +881,7 @@ func (d *Dispatcher) propose(ctx context.Context, e *bridgev1.CloudEvent, h defi
 	if err != nil || created {
 		return err
 	}
-	folded, err := d.props.FoldEvent(ctx, repo, key, marker(e), text)
+	folded, err := d.props.FoldEvent(ctx, repo, key, marker(e), text, e.GetActorTrusted() && e.GetActor() != "agent")
 	if err != nil {
 		return err
 	}

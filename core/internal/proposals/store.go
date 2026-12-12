@@ -501,8 +501,8 @@ const maxFoldedBody = 60 << 10
 // its text; a body that already holds it at the start of a paragraph is left
 // alone, so a redelivery folds nothing twice (quoted text is indented, so a
 // comment cannot plant one). Past maxFoldedBody bytes the event is dropped
-// with one note. It reports whether a proposal was there to fold into.
-func (s *Store) FoldEvent(ctx context.Context, repo, dedupKey, marker, text string) (bool, error) {
+// with one note. trusted is the folded event's own trust: false clears actor_trusted in the payload. It reports whether a proposal was there to fold into.
+func (s *Store) FoldEvent(ctx context.Context, repo, dedupKey, marker, text string, trusted bool) (bool, error) {
 	tag, err := s.pool.Exec(ctx, `
 		UPDATE proposals SET
 		       body = CASE
@@ -510,10 +510,12 @@ func (s *Store) FoldEvent(ctx context.Context, repo, dedupKey, marker, text stri
 		         WHEN octet_length(body) + octet_length($4) + 2 <= $5 THEN body || E'\n\n' || $4
 		         WHEN position(E'\n\n[later events were dropped]' in body) > 0 THEN body
 		         ELSE body || E'\n\n[later events were dropped]'
-		       END
+		       END,
+		       -- A folded event never raises the proposal's trust: an untrusted one marks the whole payload untrusted.
+		       payload = CASE WHEN $6 THEN payload ELSE payload || '{"actor_trusted": false}'::jsonb END
 		 WHERE repo = $1 AND dedup_key = $2 AND source = 'event'
 		   AND session_id IS NULL AND dismissed_at IS NULL
-	`, repo, dedupKey, marker, text, maxFoldedBody)
+	`, repo, dedupKey, marker, text, maxFoldedBody, trusted)
 	if err != nil {
 		slog.Error("proposals FoldEvent", "repo", repo, "dedupKey", dedupKey, "error", err)
 		return false, fmt.Errorf("fold event into proposal: %w", err)

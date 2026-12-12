@@ -614,6 +614,26 @@ func TestProposalWakeSet(t *testing.T) {
 	}
 }
 
+// A folded untrusted event lowers the proposal's wake set: the first event's trust is not the proposal's.
+func TestProposalFoldLowersWakeSet(t *testing.T) {
+	_, _, _, props := setup(t)
+	ctx := context.Background()
+	id, _, err := props.CreateEvent(ctx, "notes", "event:d:t", "t", "[e1] first",
+		`{"actor":"human","actor_login":"alice","actor_trusted":true}`, proposals.Event{Definition: "d", ThreadKey: "t", CausationID: "s:e1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := props.Get(ctx, id); proposalWakeSet(p.Payload) != "BC" {
+		t.Fatalf("a trusted first event: %s", p.Payload)
+	}
+	if ok, err := props.FoldEvent(ctx, "notes", "event:d:t", "[e2]", "[e2] stranger", false); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if p, _ := props.Get(ctx, id); proposalWakeSet(p.Payload) != "AB" {
+		t.Fatalf("after an untrusted fold: %s", p.Payload)
+	}
+}
+
 func TestProposals(t *testing.T) {
 	d, agents, _, props := setup(t)
 	ctx := context.Background()
