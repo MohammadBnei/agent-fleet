@@ -706,15 +706,6 @@ func (c *Client) Speak(ctx context.Context, text, face, key string) (bool, error
 	return res.GetDelivered(), nil
 }
 
-// ListResponderCards reads the first responders' cards and remediations, typed fields only.
-func (c *Client) ListResponderCards(ctx context.Context, since string, limit int32) (*agentfleetv1.ListResponderCardsResponse, error) {
-	res, err := c.rpc.ListResponderCards(ctx, &agentfleetv1.ListResponderCardsRequest{SessionId: c.taskID, Since: since, Limit: limit})
-	if err != nil {
-		return nil, fmt.Errorf("ListResponderCards: %w", err)
-	}
-	return res, nil
-}
-
 // QueryMetrics runs a read-only PromQL query through core: an instant query when start is empty, else a range query.
 func (c *Client) QueryMetrics(ctx context.Context, query, start, end string, stepSeconds int32) (string, error) {
 	res, err := c.rpc.QueryMetrics(ctx, &agentfleetv1.CoreQueryMetricsRequest{SessionId: c.taskID, Query: query, Start: start, End: end, StepSeconds: stepSeconds})

@@ -54,11 +54,6 @@ func (f *fakeReach) ForgeComment(_ context.Context, repo string, n int64, body, 
 	return &agentfleetv1.CommentForgeItemResponse{Url: "https://git/c/1"}, f.err
 }
 
-func (f *fakeReach) ListResponderCards(_ context.Context, since string, limit int32) (*agentfleetv1.ListResponderCardsResponse, error) {
-	f.since, f.limit = since, limit
-	return &agentfleetv1.ListResponderCardsResponse{Cards: []*agentfleetv1.ResponderCard{{Id: "c1", Kind: "card", State: "open"}}}, f.err
-}
-
 func (f *fakeReach) Speak(_ context.Context, text, face, _ string) (bool, error) {
 	f.text, f.face = text, face
 	return true, f.err
@@ -87,7 +82,7 @@ func TestReachTools(t *testing.T) {
 	for _, tl := range newMCPServer(nil, nil, nil).ListTools() {
 		listed[tl.Tool.Name] = true
 	}
-	for _, n := range []string{"spawn_worker", "wait_for_result", "open_issue", "list_responder_cards", "query_metrics", "speak", "forge_list", "forge_read", "forge_comment", "forge_ci"} {
+	for _, n := range []string{"spawn_worker", "wait_for_result", "open_issue", "query_metrics", "speak", "forge_list", "forge_read", "forge_comment", "forge_ci"} {
 		if !listed[n] {
 			t.Errorf("%s is not registered", n)
 		}
@@ -101,9 +96,6 @@ func TestReachTools(t *testing.T) {
 	}
 	if txt, isErr := callTool(t, openIssueHandler(f), map[string]any{"repo": "o/r", "title": "T", "body": "B"}); isErr || !strings.Contains(txt, "issues/4") || f.repo != "o/r" || f.title != "T" || f.body != "B" {
 		t.Errorf("issue: %q %v %+v", txt, isErr, f)
-	}
-	if txt, isErr := callTool(t, listResponderCardsHandler(f), map[string]any{"since": "2026-01-01T00:00:00Z", "limit": 5}); isErr || !strings.Contains(txt, `"id":"c1"`) || f.since != "2026-01-01T00:00:00Z" || f.limit != 5 {
-		t.Errorf("cards: %q %v %+v", txt, isErr, f)
 	}
 	if txt, isErr := callTool(t, forgeListHandler(f), map[string]any{"repo": "o/r", "kind": "pulls", "state": "all"}); isErr || !strings.Contains(txt, "[withheld: author x]") || f.repo != "o/r" || f.title != "pulls" || f.body != "all" {
 		t.Errorf("forge_list: %q %v %+v", txt, isErr, f)
@@ -140,7 +132,7 @@ func TestReachTools(t *testing.T) {
 	}
 	f.err = errors.New("core refused")
 	for name, h := range map[string]func(context.Context, mcp.CallToolRequest) (*mcp.CallToolResult, error){
-		"spawn": spawnWorkerHandler(f), "wait": waitForResultHandler(f), "issue": openIssueHandler(f), "cards": listResponderCardsHandler(f), "metrics": queryMetricsHandler(f), "speak": speakHandler(f),
+		"spawn": spawnWorkerHandler(f), "wait": waitForResultHandler(f), "issue": openIssueHandler(f), "metrics": queryMetricsHandler(f), "speak": speakHandler(f),
 	} {
 		if txt, isErr := callTool(t, h, map[string]any{"definition": "w", "input": "x", "threadId": "t", "repo": "o/r", "title": "T", "text": "hi", "query": "up"}); !isErr || !strings.Contains(txt, "core refused") {
 			t.Errorf("%s: core's refusal must reach the agent, got %q", name, txt)

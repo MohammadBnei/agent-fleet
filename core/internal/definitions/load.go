@@ -48,7 +48,7 @@ var (
 	toolCeiling    = []string{"Read", "Edit", "Write", "Glob", "Grep", "Bash", "TodoWrite"}
 	sidecarCeiling = roles.SidecarTools
 	// reachTools are a standing character's alone (ADR-0084 §6).
-	reachTools = []string{"spawn_worker", "wait_for_result", "open_issue", "list_responder_cards", "speak", "forge_list", "forge_read", "forge_comment", "forge_ci"}
+	reachTools = []string{"spawn_worker", "wait_for_result", "open_issue", "speak", "forge_list", "forge_read", "forge_comment", "forge_ci"}
 	// readTools are reads tagged B (ADR-0086): a standing character's, and a first responder's (A·B reads, never acts).
 	readTools = []string{"view_logs", "query_metrics"}
 	// serviceHosts: forge and forge-api are the forge FORGE_URL names, its git and its API (VaultSpec maps them to
@@ -509,7 +509,7 @@ func validate(name string, s *Spec) error {
 			bad("credentials.vault %q: the executor- prefix is reserved for the event bridge's executor", c.Vault)
 		}
 		if strings.HasPrefix(c.Vault, "owner-") || strings.HasPrefix(c.Vault, "ownerread-") {
-			bad("credentials.vault %q: the owner- prefix is reserved for repo pods' vaults (docs/adr/0075)", c.Vault)
+			bad("credentials.vault %q: the owner-/ownerread- prefixes are reserved for repo pods' vaults (docs/adr/0075)", c.Vault)
 		}
 		if len(c.Services) == 0 {
 			bad("credentials.services must not be empty")

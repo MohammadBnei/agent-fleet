@@ -58,11 +58,6 @@ type ForgeProse interface {
 
 func (s *Server) SetForgeProse(f ForgeProse) { s.forgeProse = f }
 
-// SetResponderCards is the typed read of the owner's alert cards and the remediations (responder.Cards).
-func (s *Server) SetResponderCards(f func(ctx context.Context, since time.Time, limit int) ([]*agentfleetv1.ResponderCard, error)) {
-	s.responderCards = f
-}
-
 // SetMetrics is core's promclient, for QueryMetrics.
 func (s *Server) SetMetrics(q promclient.Querier) { s.metrics = q }
 
@@ -245,40 +240,6 @@ func (s *Server) ForgeComment(ctx context.Context, req *agentfleetv1.ForgeCommen
 		return nil, err
 	}
 	return res, nil
-}
-
-const (
-	defaultCardsLimit = 20
-	maxCardsLimit     = 50
-	defaultCardsSince = 24 * time.Hour
-)
-
-// ListResponderCards reads the first responders' cards and remediations as typed fields (docs/adr/0084 §5).
-func (s *Server) ListResponderCards(ctx context.Context, req *agentfleetv1.ListResponderCardsRequest) (*agentfleetv1.ListResponderCardsResponse, error) {
-	if s.responderCards == nil {
-		return nil, status.Error(codes.Unavailable, "responder cards are not wired")
-	}
-	if _, err := s.granted(ctx, req.GetSessionId(), "list_responder_cards"); err != nil {
-		return nil, err
-	}
-	since := time.Now().Add(-defaultCardsSince)
-	if v := req.GetSince(); v != "" {
-		t, err := time.Parse(time.RFC3339, v)
-		if err != nil {
-			return nil, status.Error(codes.InvalidArgument, "since must be RFC3339")
-		}
-		since = t
-	}
-	limit := int(req.GetLimit())
-	if limit <= 0 {
-		limit = defaultCardsLimit
-	}
-	limit = min(limit, maxCardsLimit)
-	cards, err := s.responderCards(ctx, since, limit)
-	if err != nil {
-		return nil, status.Errorf(codes.Internal, "responder cards: %v", err)
-	}
-	return &agentfleetv1.ListResponderCardsResponse{Cards: cards}, nil
 }
 
 // callerSession is the lease-verified session of a call whose request names none (the authenticator checked

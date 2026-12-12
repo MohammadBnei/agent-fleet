@@ -105,12 +105,11 @@ type Server struct {
 	// spans exports worker spans (docs/adr/0081 §7). nil accepts nothing.
 	spans *workerspans.Sink
 	// The reach of a standing character (docs/adr/0084 §6), wired after construction like publish.
-	metrics        promclient.Querier
-	spawner        Spawner
-	speaker        Speaker
-	forgeProse     ForgeProse
-	createIssue    func(ctx context.Context, req *agentfleetv1.CreateIssueRequest) (*agentfleetv1.CreateIssueResponse, error)
-	responderCards func(ctx context.Context, since time.Time, limit int) ([]*agentfleetv1.ResponderCard, error)
+	metrics     promclient.Querier
+	spawner     Spawner
+	speaker     Speaker
+	forgeProse  ForgeProse
+	createIssue func(ctx context.Context, req *agentfleetv1.CreateIssueRequest) (*agentfleetv1.CreateIssueResponse, error)
 }
 
 // SetDecisionWait sets DECISION_WAIT_MS.

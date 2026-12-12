@@ -318,11 +318,6 @@ func newMCPServer(core *coreclient.Client, mem MemoryWriter, kube *KubeRead, opt
 		mcp.WithNumber("number", mcp.Required()),
 		mcp.WithString("body", mcp.Required()),
 	), forgeCommentHandler(core))
-	s.AddTool(mcp.NewTool("list_responder_cards",
-		mcp.WithDescription("Read what the alert first responders did: the owner's alert cards and the remediations they selected, newest first. Typed fields only (kind, state, a card's text core wrote, a remediation's action, target and responder): never alert text. Nothing is pushed to you, so call it when the owner asks or on your schedule. Only for definitions that grant it."),
-		mcp.WithString("since", mcp.Description("RFC3339; default the last 24 hours")),
-		mcp.WithNumber("limit", mcp.Description("Default 20, max 50")),
-	), listResponderCardsHandler(core))
 
 	s.AddTool(mcp.NewTool("query_metrics",
 		mcp.WithDescription("Read cluster metrics from Prometheus with a read-only PromQL query, through core. Without start it is an instant query at now; with start it is a range query (at most 24h wide, step at least 15s, about 500 points per series). Returns Prometheus' own result JSON. Only for definitions that grant it."),
@@ -639,7 +634,7 @@ func submitReviewHandler(core Reviewer) server.ToolHandlerFunc {
 	})
 }
 
-// Reach is spawn_worker, wait_for_result, open_issue, list_responder_cards, speak and query_metrics' slice of *coreclient.Client.
+// Reach is spawn_worker, wait_for_result, open_issue, speak and query_metrics' slice of *coreclient.Client.
 type Reach interface {
 	SpawnWorker(ctx context.Context, definition, input, key string) (*agentfleetv1.SpawnWorkerResponse, error)
 	WaitForResult(ctx context.Context, threadID string, waitSeconds int32) (*agentfleetv1.WaitForResultResponse, error)
@@ -648,7 +643,6 @@ type Reach interface {
 	ForgeRead(ctx context.Context, repo, kind string, number int64) (*agentfleetv1.ReadForgeItemResponse, error)
 	ForgeComment(ctx context.Context, repo string, number int64, body, key string) (*agentfleetv1.CommentForgeItemResponse, error)
 	ForgeCI(ctx context.Context, repo, kind, ref string) (*agentfleetv1.ReadForgeCIResponse, error)
-	ListResponderCards(ctx context.Context, since string, limit int32) (*agentfleetv1.ListResponderCardsResponse, error)
 	Speak(ctx context.Context, text, face, key string) (bool, error)
 	QueryMetrics(ctx context.Context, query, start, end string, stepSeconds int32) (string, error)
 }
@@ -774,18 +768,6 @@ func forgeCommentHandler(core Reach) server.ToolHandlerFunc {
 		}
 		slog.Info("mcp forge_comment", "repo", repo, "number", n, "url", res.GetUrl())
 		b, _ := json.Marshal(map[string]string{"url": res.GetUrl()})
-		return mcp.NewToolResultText(string(b)), nil
-	}
-}
-
-func listResponderCardsHandler(core Reach) server.ToolHandlerFunc {
-	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		res, err := core.ListResponderCards(ctx, req.GetString("since", ""), int32(req.GetInt("limit", 0)))
-		if err != nil {
-			slog.Error("mcp list_responder_cards", "error", err)
-			return mcp.NewToolResultError(err.Error()), nil
-		}
-		b, _ := json.Marshal(map[string]any{"cards": res.GetCards()})
 		return mcp.NewToolResultText(string(b)), nil
 	}
 }

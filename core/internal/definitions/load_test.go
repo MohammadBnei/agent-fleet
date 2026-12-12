@@ -844,7 +844,7 @@ func TestLoad_Reach(t *testing.T) {
 		{"standing target", standing(map[string]string{"spawns": "{ allow: [other] }"}), "must be single-shot only"},
 		{"spawn_worker needs spawns", standing(map[string]string{"sidecarTools": "[AskUserQuestion, spawn_worker]"}), "spawn_worker needs spawns.allow"},
 		{"wait needs spawn", standing(map[string]string{"spawns": "{ allow: [worker] }", "sidecarTools": "[AskUserQuestion, wait_for_result]"}), "wait_for_result needs spawn_worker"},
-		{"reach tool on a worker", map[string]string{"sidecarTools": "[AskUserQuestion, list_responder_cards]"}, "standing character's tool"},
+		{"reach tool on a worker", map[string]string{"sidecarTools": "[AskUserQuestion, spawn_worker]"}, "standing character's tool"},
 		{"open_issue needs repos", standing(map[string]string{"sidecarTools": "[AskUserQuestion, open_issue]"}), "open_issue needs owns.repos"},
 		{"open_issue", standing(map[string]string{"sidecarTools": "[AskUserQuestion, open_issue]", "owns": "{ repos: [a/b] }"}), ""},
 		{"view_logs needs namespaces", standing(map[string]string{"sidecarTools": "[AskUserQuestion, view_logs]"}), "view_logs needs cluster.logNamespaces"},

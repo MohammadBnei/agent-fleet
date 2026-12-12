@@ -74,7 +74,6 @@ type reachRPC struct {
 	spawn *agentfleetv1.SpawnWorkerRequest
 	wait  *agentfleetv1.WaitForSpawnRequest
 	issue *agentfleetv1.OpenIssueRequest
-	cards *agentfleetv1.ListResponderCardsRequest
 	speak *agentfleetv1.SpeakRequest
 
 	comment   *agentfleetv1.ForgeCommentRequest
@@ -94,11 +93,6 @@ func (f *reachRPC) WaitForSpawn(_ context.Context, r *agentfleetv1.WaitForSpawnR
 func (f *reachRPC) OpenIssue(_ context.Context, r *agentfleetv1.OpenIssueRequest, _ ...grpc.CallOption) (*agentfleetv1.OpenIssueResponse, error) {
 	f.issue = r
 	return &agentfleetv1.OpenIssueResponse{Url: "u"}, nil
-}
-
-func (f *reachRPC) ListResponderCards(_ context.Context, r *agentfleetv1.ListResponderCardsRequest, _ ...grpc.CallOption) (*agentfleetv1.ListResponderCardsResponse, error) {
-	f.cards = r
-	return &agentfleetv1.ListResponderCardsResponse{}, nil
 }
 
 func (f *reachRPC) ForgeComment(_ context.Context, r *agentfleetv1.ForgeCommentRequest, _ ...grpc.CallOption) (*agentfleetv1.CommentForgeItemResponse, error) {
@@ -130,9 +124,6 @@ func TestReach_SessionAndEffectKey(t *testing.T) {
 	}
 	if _, err := c.OpenIssue(ctx, "o/r", "T", "B", ""); err != nil || f.issue.GetSessionId() != "s1" || f.issue.GetRepo() != "o/r" || f.issue.GetTitle() != "T" || f.issue.GetBody() != "B" {
 		t.Fatalf("issue: %v %v", err, f.issue)
-	}
-	if _, err := c.ListResponderCards(ctx, "2026-01-01T00:00:00Z", 7); err != nil || f.cards.GetSessionId() != "s1" || f.cards.GetSince() != "2026-01-01T00:00:00Z" || f.cards.GetLimit() != 7 {
-		t.Fatalf("cards: %v %v", err, f.cards)
 	}
 	if _, err := c.ForgeList(ctx, "o/r", "pulls", "open"); err != nil || f.forgeList.GetSessionId() != "s1" || f.forgeList.GetKind() != "pulls" {
 		t.Fatalf("forge_list: %v %v", err, f.forgeList)

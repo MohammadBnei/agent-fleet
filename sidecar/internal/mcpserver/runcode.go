@@ -23,7 +23,7 @@ import (
 // script (notInScript, and any new tool until it is tagged:
 // TestScriptToolsTagEveryTool).
 var scriptTools = map[string]bool{
-	"journal_search": false, "list_shared_files": false, "list_sessions": false, "list_responder_cards": false,
+	"journal_search": false, "list_shared_files": false, "list_sessions": false,
 	"forge_list": false, "forge_read": false, "forge_ci": false,
 	"query_metrics": false, "view_logs": false, "kubectl_read": false, "wait_for_result": false,
 	"wait_for_messages": false, "wait_for_agent": false, "get_shared_file_download_url": false,

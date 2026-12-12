@@ -199,7 +199,7 @@ func TestOpsLeadToolsStayReviewed(t *testing.T) {
 			t.Error("ops-lead must have speak")
 		}
 		allowed := []string{"AskUserQuestion", "set_session_meta", "draft_card", "memory_write", "spawn_worker",
-			"wait_for_result", "open_issue", "list_responder_cards", "view_logs", "query_metrics", "speak", "kubectl_read", "run_code",
+			"wait_for_result", "open_issue", "view_logs", "query_metrics", "speak", "kubectl_read", "run_code",
 			"forge_list", "forge_read", "forge_comment", "forge_ci"}
 		for _, tool := range r.Effective.SidecarTools {
 			if !slices.Contains(allowed, tool) {

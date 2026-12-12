@@ -69,7 +69,7 @@ func (f *fakeSpawner) SpawnResult(context.Context, string, string, time.Duration
 	return &agentfleetv1.WaitForResultResponse{State: "done"}, f.err
 }
 
-const reachSpec = `{"sidecarTools":["spawn_worker","wait_for_result","open_issue","list_responder_cards","view_logs"],
+const reachSpec = `{"sidecarTools":["spawn_worker","wait_for_result","open_issue","view_logs"],
 	"spawns":{"allow":["worker"]},"owns":{"repos":["MohammadBnei/notes"]},"cluster":{"logNamespaces":["agent-fleet"]},
 	"mode":{"default":"default","allow":["default"]}}`
 
@@ -182,36 +182,6 @@ func TestOpenIssue_OwnedReposOnly(t *testing.T) {
 	})
 	if _, err := s3.OpenIssue(ctx, &agentfleetv1.OpenIssueRequest{SessionId: id3, Repo: "MohammadBnei/notes", Title: "T"}); code(err) != codes.PermissionDenied {
 		t.Errorf("no open_issue grant: %v", err)
-	}
-}
-
-func TestListResponderCards_BoundsAndGrant(t *testing.T) {
-	ctx := context.Background()
-	s, id, _ := reachCharacter(t, reachSpec)
-	var gotSince time.Time
-	var gotLimit int
-	s.SetResponderCards(func(_ context.Context, since time.Time, limit int) ([]*agentfleetv1.ResponderCard, error) {
-		gotSince, gotLimit = since, limit
-		return []*agentfleetv1.ResponderCard{{Id: "c"}}, nil
-	})
-	if res, err := s.ListResponderCards(ctx, &agentfleetv1.ListResponderCardsRequest{SessionId: id}); err != nil || len(res.GetCards()) != 1 ||
-		gotLimit != defaultCardsLimit || time.Since(gotSince) < defaultCardsSince-time.Minute || time.Since(gotSince) > defaultCardsSince+time.Minute {
-		t.Fatalf("defaults: %v %v since %v limit %d", res, err, gotSince, gotLimit)
-	}
-	if _, err := s.ListResponderCards(ctx, &agentfleetv1.ListResponderCardsRequest{SessionId: id, Since: "2026-01-02T03:04:05Z", Limit: 9999}); err != nil ||
-		gotLimit != maxCardsLimit || !gotSince.Equal(time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)) {
-		t.Errorf("explicit: %v since %v limit %d", err, gotSince, gotLimit)
-	}
-	if _, err := s.ListResponderCards(ctx, &agentfleetv1.ListResponderCardsRequest{SessionId: id, Since: "yesterday"}); code(err) != codes.InvalidArgument {
-		t.Errorf("bad since: %v", err)
-	}
-	s2, id2, _ := reachCharacter(t, `{"sidecarTools":["send_message"]}`)
-	s2.SetResponderCards(func(context.Context, time.Time, int) ([]*agentfleetv1.ResponderCard, error) {
-		t.Fatal("no grant, no read")
-		return nil, nil
-	})
-	if _, err := s2.ListResponderCards(ctx, &agentfleetv1.ListResponderCardsRequest{SessionId: id2}); code(err) != codes.PermissionDenied {
-		t.Errorf("no grant: %v", err)
 	}
 }
 
