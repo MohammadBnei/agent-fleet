@@ -62,7 +62,7 @@ func decodeEnv(t *testing.T, v any) []envEntry {
 }
 
 // TestManifestsLoad: what the repo's manifests set for core is accepted by Load, with no warning. A literal that would
-// refuse is a deploy that crash-loops, so it fails here instead (go.yml's unfiltered docs-check job runs this test, so a
+// refuse is a deploy that crash-loops, so it fails here instead (ci.yml's docs-check step runs this test, so a
 // manifest-only or docs-only PR meets it too).
 func TestManifestsLoad(t *testing.T) {
 	core := manifestEnv(t, "../../../k8s/core.yaml", func(doc map[string]any) []envEntry {

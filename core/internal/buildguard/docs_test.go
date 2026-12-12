@@ -15,7 +15,7 @@ import (
 // files still Accepted that the index had marked Superseded, and skills that
 // told agents to edit worker/src/planning.ts and core/internal/dispatch/loop.go
 // long after both were deleted. A reader trusts whichever copy they open
-// first. CI runs these on every PR (go.yml's docs-check job, no path filter):
+// first. CI runs these on every PR (ci.yml's docs-check step, no path filter):
 // a code-only rename breaks a skill as easily as a docs edit does.
 
 var adrStatusKeyword = regexp.MustCompile(`\b(Accepted|Proposed|Superseded|Rejected)\b`)

@@ -16,7 +16,7 @@ import (
 )
 
 // This file only runs under `go test -tags=integration` (see
-// .github/workflows/go.yml) — real Postgres, real transaction semantics,
+// .github/workflows/ci.yml) — real Postgres, real transaction semantics,
 // proving the two properties that actually matter for the coordination
 // rewrite: the advisory lock serializes concurrent appends into a gapless
 // sequence, and the idempotency-key unique index makes a retried append a

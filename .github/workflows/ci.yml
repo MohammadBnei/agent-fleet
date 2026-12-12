@@ -1,0 +1,355 @@
+# The whole correctness gate in ONE job, so a push takes one runner slot instead of a dozen (owner ruling
+# 2026-12-12: "first only run what it touches and second ... the jobs should merge in a single run to save
+# runners"). It replaces go.yml, checks.yml, biome.yml and the PR half of trailers.yml.
+#
+# .github/scripts/ci-lanes.sh decides the lanes from the diff, and every other step is skipped:
+#  - a pull request diffs its base;
+#  - a push to main (docker.yml calls this) diffs the last release tag, not the push's `before`: a newer push
+#    replaces a pending run on main (docker.yml's concurrency), so `before` could skip a replaced push's files;
+#  - a dispatch, or a main push with no tag to diff, runs every lane.
+# A docs-only change runs docs-check and trailers only. Each lane step runs `!cancelled()`, so one red lane
+# does not hide another; the job fails if any did.
+#
+# The required check for merges is this job's status, `ci / ci (pull_request)`. trailers.yml keeps only the
+# `edited` trigger (a PR title or body changed with no push), under its own name, so an edit never overwrites
+# this status for the head commit.
+#
+# Runs on the Talos runner (k8s-ubuntu-latest: an ephemeral unprivileged pod, no root, no secrets, no
+# services:, ADR-0089). provisioner-mint (a superuser Postgres) needs services:, so it stays a job of its own
+# in docker.yml, main only.
+name: ci
+
+on:
+  workflow_call:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+# Read-only. Every step runs code from the PR (tests, bun install scripts, buf plugins), and a PR may be an
+# agent's (core/internal/buildguard TestWorkflowsWriteOnlyInReleaseJobs).
+permissions:
+  contents: read
+
+# A newer PR push cancels the older run; docker.yml's call on main never cancels. Read from the PR payload, not
+# event_name, which Forgejo reports as workflow_call inside a called workflow.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event.pull_request && true || false }}
+
+env:
+  BUF_VERSION: '1.72.0'
+  PROTOC_GEN_GO_VERSION: 'v1.36.12'
+  PROTOC_GEN_GO_GRPC_VERSION: 'v1.6.2'
+  PROTOC_GEN_CONNECT_GO_VERSION: 'v1.21.0'
+  BUN_VERSION: '1.4.2'
+
+jobs:
+  ci:
+    name: ci
+    runs-on: k8s-ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The PR's merge commit (checkout's default): lanes, buf breaking and drift are judged on what would
+          # land. Full history and tags for the diff base, origin/main and the trailers range.
+          fetch-depth: 0
+
+      - name: Lanes
+        id: lanes
+        env:
+          REF: ${{ github.ref }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          # The ref decides, in shell (an if: mixing ! and && mis-evaluates in a called workflow).
+          base=''
+          if [[ "$REF" == refs/pull/* ]]; then
+            base=$BASE
+            echo 'trailers=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'trailers=false' >> "$GITHUB_OUTPUT"
+            # A push (it has a before); a dispatch has none and runs everything.
+            [ -z "$BEFORE" ] || base=$(git describe --tags --abbrev=0 HEAD 2>/dev/null || true)
+          fi
+          if [ -n "$base" ] && git cat-file -e "${base}^{commit}" 2>/dev/null; then
+            echo "diff base: $base"
+            git diff --name-only "$base" HEAD | bash .github/scripts/ci-lanes.sh | tee -a "$GITHUB_OUTPUT"
+          else
+            echo "no diff base: every lane"
+            bash .github/scripts/ci-lanes.sh --all | tee -a "$GITHUB_OUTPUT"
+          fi
+          # Main never restores a cache (a PR job can forge the write key, so a restored entry is untrusted
+          # there): it runs cold. A pull request restores and saves.
+          pr=false; [[ "$REF" == refs/pull/* ]] && pr=true
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"
+
+      # --- trailers: commit messages, PR title and body (.github/scripts/check-trailers.py; CLAUDE.md, Workflow
+      # rules). The title and body reach the script as environment variables, never shell text.
+      - name: trailers
+        if: ${{ !cancelled() && steps.lanes.outputs.trailers == 'true' }}
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 -I .github/scripts/check_trailers_test.py
+          python3 -I .github/scripts/check-trailers.py --policy agent --range "${BASE_SHA}..${HEAD_SHA}"
+
+      # --- dockerfiles: hadolint on every Dockerfile, in place of a PR image build (images are CD's, built from
+      # main). Errors fail it; the existing warnings are not this check's business. Inlined from ukubi-ci
+      # dockerfile-lint.yml (a reusable workflow is a job of its own); hadolint comes with the runner image.
+      - name: dockerfiles (hadolint)
+        if: ${{ !cancelled() && steps.lanes.outputs.dockerfiles == 'true' }}
+        run: |
+          set -euo pipefail
+          command -v hadolint >/dev/null || { echo "::error::hadolint is not on PATH (use the ukubi-ci-runner image)"; exit 1; }
+          git ls-files -z -- '*Dockerfile' '*.Dockerfile' ':!:*/testdata/*' | xargs -0 hadolint --failure-threshold error
+
+      # --- foreman (docs/adr/0089): its image is built only on main, so the bridge's self-test and the
+      # entrypoint's syntax are checked here (the image build repeats the self-test).
+      - name: foreman
+        if: ${{ !cancelled() && steps.lanes.outputs.foreman == 'true' }}
+        run: |
+          python3 foreman/fleet_mcp.py --selftest
+          sh -n foreman/entrypoint.sh
+          ls foremen/*/SOUL.md
+
+      - name: Setup Go
+        if: ${{ !cancelled() }}
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.work
+          # No setup-go cache: the split below is explicit.
+          cache: false
+
+      - name: Setup Bun
+        if: ${{ !cancelled() && (steps.lanes.outputs.biome == 'true' || steps.lanes.outputs.worker == 'true' || steps.lanes.outputs.dashboard == 'true' || steps.lanes.outputs.islands == 'true' || steps.lanes.outputs.proto == 'true') }}
+        uses: oven-sh/setup-bun@v2
+        with:
+          no-cache: true
+          bun-version: ${{ env.BUN_VERSION }}
+
+      # One cache for the whole job, since the modules share one build cache now: Go modules, Go build, the
+      # protoc-gen binaries and bun's package cache. CACHE_EPOCH is a user-level Forgejo variable; bump it to
+      # purge every cache.
+      - name: Cache keys
+        id: cachekeys
+        if: ${{ !cancelled() }}
+        env:
+          EPOCH: ${{ vars.CACHE_EPOCH || 'e1' }}
+        run: |
+          set -euo pipefail
+          h=$(cat ./*/go.sum go.work.sum proto/gen/go/go.sum bun.lock ./*/bun.lock 2>/dev/null | sha256sum | cut -c1-16)
+          {
+            echo "key=${EPOCH}-ci-${RUNNER_OS}-${PROTOC_GEN_GO_VERSION}-${h}"
+            echo "prefix=${EPOCH}-ci-${RUNNER_OS}-"
+            echo "mod=$(go env GOMODCACHE)"
+            echo "build=$(go env GOCACHE)"
+            echo "bun=$HOME/.bun/install/cache"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Restore cache
+        if: ${{ !cancelled() && steps.lanes.outputs.pr == 'true' }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ${{ steps.cachekeys.outputs.mod }}
+            ${{ steps.cachekeys.outputs.build }}
+            ${{ steps.cachekeys.outputs.bun }}
+            ~/go/bin
+          # Never an exact hit (the run id is new): restore-keys picks the newest entry for these lockfiles, else
+          # the newest at all, so a lockfile bump still starts warm.
+          key: ${{ steps.cachekeys.outputs.key }}-${{ github.run_id }}
+          restore-keys: |
+            ${{ steps.cachekeys.outputs.key }}-
+            ${{ steps.cachekeys.outputs.prefix }}
+
+      # --- biome: lint + format check for every JS/TS package (one root biome.jsonc, Biome pinned in the root
+      # package.json, which installs Biome only).
+      - name: biome
+        if: ${{ !cancelled() && steps.lanes.outputs.biome == 'true' }}
+        run: bun install --frozen-lockfile && bun run lint
+
+      # --- worker: `bun run test`, not bare `bun test`: the script adds --isolate. session.test.ts
+      # mock.module()s ./sidecarClient.js, which is process-global and survives mock.restore().
+      - name: worker
+        if: ${{ !cancelled() && steps.lanes.outputs.worker == 'true' }}
+        working-directory: worker
+        run: bun install --frozen-lockfile && bun run typecheck && bun run test
+
+      # --- dashboard: ships inside core's image. `bun run build` is `tsc -b && vite build`; only `tsc -b`
+      # enforces noUnusedLocals. Its install also provides protoc-gen-es for buf generate below.
+      - name: dashboard
+        if: ${{ !cancelled() && (steps.lanes.outputs.dashboard == 'true' || steps.lanes.outputs.proto == 'true') }}
+        working-directory: dashboard
+        env:
+          RUN_TESTS: ${{ steps.lanes.outputs.dashboard }}
+        run: |
+          bun install --frozen-lockfile
+          [ "$RUN_TESTS" != true ] || { bun test && bun run build; }
+
+      # --- islands (docs/adr/0068): the <fleet-agent> island, compiled into core's image.
+      - name: islands
+        if: ${{ !cancelled() && steps.lanes.outputs.islands == 'true' }}
+        working-directory: islands
+        run: bun install --frozen-lockfile && bun test src && bun run build
+
+      # --- buf: lint, breaking (pull request only) and generated-code drift. A pinned release, checked by
+      # sha256 (BUF_VERSION and this sha move together). Not buf-setup-action: it looks the release up through
+      # GitHub's API, unauthenticated from Forgejo, and the runners' shared address hits the rate limit.
+      - name: buf
+        if: ${{ !cancelled() && steps.lanes.outputs.proto == 'true' }}
+        env:
+          SHA: 8720830e26a733da55bb89bcd3cb44849c0965fc0c44fb5d691cccdc64dca5af
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          curl -sSfLo "$RUNNER_TEMP/buf" "https://github.com/bufbuild/buf/releases/download/v$BUF_VERSION/buf-Linux-x86_64"
+          echo "$SHA  $RUNNER_TEMP/buf" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/buf"
+          export PATH="$RUNNER_TEMP:$HOME/go/bin:$PATH"
+          cd proto
+          buf lint
+          # Only a pull request has something to break against. A deliberate removal opts out with a
+          # `BREAKING CHANGE:` footer (release-it reads the same footer), visibly in the log.
+          if [[ "$REF" == refs/pull/* ]]; then
+            if grep -q '^BREAKING CHANGE:' <<<"$(git log --format='%B' origin/main..HEAD)"; then
+              echo "::notice::skipping buf breaking — a commit declares BREAKING CHANGE:"
+              git log --format='%s' origin/main..HEAD | sed 's/^/  /'
+            elif git cat-file -e origin/main:proto 2>/dev/null; then
+              buf breaking --against '../.git#ref=origin/main,subdir=proto'
+            fi
+          fi
+          # protoc-gen binaries, pinned by version; the restored cache usually has them.
+          want="$PROTOC_GEN_GO_VERSION $PROTOC_GEN_GO_GRPC_VERSION $PROTOC_GEN_CONNECT_GO_VERSION"
+          if [ "$(cat "$HOME/go/bin/.versions" 2>/dev/null)" != "$want" ]; then
+            go install google.golang.org/protobuf/cmd/protoc-gen-go@"$PROTOC_GEN_GO_VERSION"
+            go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@"$PROTOC_GEN_GO_GRPC_VERSION"
+            go install connectrpc.com/connect/cmd/protoc-gen-connect-go@"$PROTOC_GEN_CONNECT_GO_VERSION"
+            echo "$want" > "$HOME/go/bin/.versions"
+          fi
+          # protoc-gen-es comes from dashboard's install (the dashboard step above, working-directory: dashboard).
+          buf generate
+          cd ..
+          # Fails, never auto-commits: committing back needs a write token in a job running PR code.
+          if ! git diff --quiet -- proto/gen dashboard/src/gen; then
+            echo "::error::Generated files are out of sync with proto/. Regenerate and commit:"
+            echo "  (cd dashboard && bun install --frozen-lockfile) && (cd proto && buf generate)"
+            git diff --stat -- proto/gen dashboard/src/gen
+            exit 1
+          fi
+
+      - name: Go modules
+        id: gomods
+        if: ${{ !cancelled() }}
+        env:
+          CORE: ${{ steps.lanes.outputs.core }}
+          PROVISIONER: ${{ steps.lanes.outputs.provisioner }}
+          SIDECAR: ${{ steps.lanes.outputs.sidecar }}
+          EXECUTOR: ${{ steps.lanes.outputs.executor }}
+        run: |
+          m=''
+          [ "$CORE" != true ] || m="$m core"
+          [ "$PROVISIONER" != true ] || m="$m provisioner"
+          [ "$SIDECAR" != true ] || m="$m sidecar"
+          [ "$EXECUTOR" != true ] || m="$m executor"
+          echo "modules=${m# }" >> "$GITHUB_OUTPUT"
+
+      # --- golangci-lint per touched module (govet is among its default linters: no separate go vet). Pinned:
+      # golangci-lint refuses a module targeting a newer Go than it was built with.
+      - name: Install golangci-lint
+        if: ${{ !cancelled() && steps.gomods.outputs.modules != '' }}
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.14.0
+          install-only: true
+          skip-cache: true
+
+      - name: golangci-lint
+        if: ${{ !cancelled() && steps.gomods.outputs.modules != '' }}
+        env:
+          MODULES: ${{ steps.gomods.outputs.modules }}
+        run: |
+          rc=0
+          for m in $MODULES; do
+            echo "::group::golangci-lint $m"
+            (cd "$m" && golangci-lint run) || { echo "::error::golangci-lint failed in $m"; rc=1; }
+            echo "::endgroup::"
+          done
+          exit $rc
+
+      # provisioner/internal/git's SyncFleetShared shells out to rsync. The runner pod has no root and no apt,
+      # so the image has to carry it (ukubi-ci runner-image).
+      - name: Check rsync
+        if: ${{ !cancelled() && steps.lanes.outputs.provisioner == 'true' }}
+        run: command -v rsync >/dev/null || { echo "::error::rsync is not in the runner image; ukubi-ci runner-image must bake it"; exit 1; }
+
+      # The runner has no services: and no Docker socket, so the database tests use a disposable database from
+      # the dev IntegreSQL (infra-bootstrap ADR-0088) with DATABASE_URL exported. dbtest applies db/migrations/
+      # into a schema per test (AGENTFLEET_TEST_DSN). Only core has database tests.
+      - name: Dev database (IntegreSQL)
+        if: ${{ !cancelled() && steps.lanes.outputs.core == 'true' }}
+        uses: MohammadBnei/ukubi-ci/actions/dev-db@d683f2091575188024f7e1200e619977d9db19ae
+        with:
+          integresql-url: http://integresql.dev-services.svc.cluster.local:5000
+          postgres-host: dev-postgres.dev-services.svc.cluster.local
+          hash-paths: db/migrations
+
+      # --- go test per touched module, in one job so the modules share one build cache. -race, -cover and
+      # -tags=integration in one compile; .github/scripts/go-test.sh lets Go's test cache serve the packages it
+      # can judge and runs the rest (buildguard, anything reading outside its module, the database tests) with
+      # -count=1. A main push restores nothing, so it runs everything.
+      - name: go test (race, integration, real Postgres)
+        if: ${{ !cancelled() && steps.gomods.outputs.modules != '' }}
+        env:
+          MODULES: ${{ steps.gomods.outputs.modules }}
+          AGENTFLEET_TEST_DSN: ${{ env.DATABASE_URL }}
+          # mintPostgres needs a superuser named postgres, which the dev Postgres does not hand out. Those tests
+          # skip here and run in docker.yml's provisioner-mint job on main.
+          AGENTFLEET_TEST_NO_ADMIN_PG: '1'
+        run: |
+          rc=0
+          for m in $MODULES; do
+            echo "::group::go test $m"
+            (cd "$m" && bash "$GITHUB_WORKSPACE/.github/scripts/go-test.sh") || { echo "::error::go test failed in $m"; rc=1; }
+            echo "::endgroup::"
+          done
+          exit $rc
+
+      # The sidecar's run_code child sets an rlimit that the race detector's shadow memory would trip, so that
+      # code builds only without -race. These are the memory probes (ADR-0090 §4).
+      - name: go test (sidecar run_code rlimit, no race)
+        if: ${{ !cancelled() && steps.lanes.outputs.sidecar == 'true' }}
+        working-directory: sidecar
+        run: go test -count=1 -run 'Rlimit|Probe|Memory' ./internal/coderun
+
+      - name: Release the dev database
+        if: ${{ always() && steps.lanes.outputs.core == 'true' }}
+        uses: MohammadBnei/ukubi-ci/actions/dev-db-release@d683f2091575188024f7e1200e619977d9db19ae
+
+      # --- docs-check: the drift a code-only change makes as often as a docs one (an ADR index row that disagrees
+      # with its file, a skill citing a renamed path, a workflow handing GITHUB_TOKEN a write scope), and core's
+      # config vs. its doc and the manifests (a bad literal merged as a gitops edit would otherwise reach core on
+      # sync). Off when core's lane runs: its full test run covers these packages.
+      - name: docs-check
+        if: ${{ !cancelled() && steps.lanes.outputs.docs == 'true' }}
+        working-directory: core
+        run: |
+          go test ./internal/buildguard -run 'TestDocs|TestWorkflows' -count=1
+          go test ./internal/config -run 'TestConfigDocumented|TestManifestsLoad' -count=1
+
+      # Last, so it holds what lint and the tests built. Saved under this run's id on a green pull request, so the
+      # newest run's cache is the one the next one restores.
+      - name: Save cache
+        if: ${{ success() && steps.lanes.outputs.pr == 'true' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ${{ steps.cachekeys.outputs.mod }}
+            ${{ steps.cachekeys.outputs.build }}
+            ${{ steps.cachekeys.outputs.bun }}
+            ~/go/bin
+          key: ${{ steps.cachekeys.outputs.key }}-${{ github.run_id }}

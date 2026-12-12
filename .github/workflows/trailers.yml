@@ -12,10 +12,12 @@
 # the PR's range.
 name: trailers
 
+# A push is scanned by ci.yml's trailers step, in the one ci job. This workflow
+# runs only when a title or body changed with no push (edited), under its own
+# status, so an edit never overwrites ci's status for the head commit.
 on:
   pull_request:
-    # edited: a title or body changed after the last push is scanned again.
-    types: [opened, synchronize, reopened, edited]
+    types: [edited]
 
 # Read-only, like every workflow here (core/internal/buildguard
 # TestWorkflowsWriteOnlyInReleaseJobs).

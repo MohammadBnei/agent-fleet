@@ -156,18 +156,18 @@ func dockerJobs(t *testing.T) map[string]dockerJob {
 }
 
 // TestEveryGoWorkModuleIsInTheGoWorkflow asserts that every module listed
-// in go.work is mentioned in go.yml.
+// in go.work is mentioned in ci.yml.
 //
 // Third instance of the same shape, found 2026-08-13: `e2e-runner/` was a
 // go.work module — building locally, part of `go build ./...` — but had no
-// paths-filter entry and no matrix entry in go.yml, so its Go code was
+// paths-filter entry and no matrix entry in ci.yml, so its Go code was
 // never vetted, linted or tested by CI. That code is execmcp, the worker's
 // entire build/test sandbox. A test added to it would have reported nothing
 // forever.
 //
 // The sibling test above guards docker.yml against a missing *image*; this
-// guards go.yml against a missing *module*. This one stays a loose
-// "mentioned anywhere" check: go.yml's matrix is computed in shell, so a
+// guards ci.yml against a missing *module*. This one stays a loose
+// "mentioned anywhere" check: ci.yml's matrix is computed in shell, so a
 // strict parse would be brittle enough to get deleted. It can be fooled by a
 // comment the way the docker.yml check was.
 func TestEveryGoWorkModuleIsInTheGoWorkflow(t *testing.T) {
@@ -177,9 +177,9 @@ func TestEveryGoWorkModuleIsInTheGoWorkflow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read go.work: %v", err)
 	}
-	workflow, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "go.yml"))
+	workflow, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "ci.yml"))
 	if err != nil {
-		t.Fatalf("read go.yml: %v", err)
+		t.Fatalf("read ci.yml: %v", err)
 	}
 	got := string(workflow)
 
@@ -196,7 +196,7 @@ func TestEveryGoWorkModuleIsInTheGoWorkflow(t *testing.T) {
 		}
 		if !strings.Contains(got, module) {
 			t.Errorf(
-				"go.work lists %q but .github/workflows/go.yml never mentions it — "+
+				"go.work lists %q but .github/workflows/ci.yml never mentions it — "+
 					"its code is never vetted, linted or tested in CI, and any test in it silently never runs",
 				module)
 		}
@@ -236,9 +236,9 @@ func TestEveryCodegenTargetHasAnInstallStep(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read buf.gen.yaml: %v", err)
 	}
-	goWorkflow, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "go.yml"))
+	goWorkflow, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "ci.yml"))
 	if err != nil {
-		t.Fatalf("read go.yml: %v", err)
+		t.Fatalf("read ci.yml: %v", err)
 	}
 	workflow := string(goWorkflow)
 
@@ -257,7 +257,7 @@ func TestEveryCodegenTargetHasAnInstallStep(t *testing.T) {
 		// `buf generate`, or the plugin binary won't exist.
 		if !strings.Contains(workflow, "working-directory: "+component) {
 			t.Errorf(
-				"buf.gen.yaml resolves a plugin from %s/node_modules, but go.yml has no "+
+				"buf.gen.yaml resolves a plugin from %s/node_modules, but ci.yml has no "+
 					"`working-directory: %s` install step — `buf generate` will fail in CI with "+
 					"\"no such file or directory\" while passing locally",
 				component, component)
@@ -265,7 +265,7 @@ func TestEveryCodegenTargetHasAnInstallStep(t *testing.T) {
 	}
 }
 
-// TestGoTestScriptRunsBuildguardUncached: go.yml hands every module's tests to
+// TestGoTestScriptRunsBuildguardUncached: ci.yml hands every module's tests to
 // .github/scripts/go-test.sh, which lets Go's test cache serve most packages.
 // This package reads files outside its module, so a cached PASS would survive
 // edits to the files it guards. The script must keep it in the -count=1 run.
@@ -280,11 +280,11 @@ func TestGoTestScriptRunsBuildguardUncached(t *testing.T) {
 			t.Errorf(".github/scripts/go-test.sh no longer mentions %q — buildguard would run from Go's test cache", want)
 		}
 	}
-	wf, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "go.yml"))
+	wf, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "ci.yml"))
 	if err != nil {
-		t.Fatalf("read go.yml: %v", err)
+		t.Fatalf("read ci.yml: %v", err)
 	}
 	if !strings.Contains(string(wf), ".github/scripts/go-test.sh") {
-		t.Errorf("go.yml does not run .github/scripts/go-test.sh, so the module tests are not split into cached and -count=1 runs")
+		t.Errorf("ci.yml does not run .github/scripts/go-test.sh, so the module tests are not split into cached and -count=1 runs")
 	}
 }

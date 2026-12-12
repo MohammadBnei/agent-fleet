@@ -23,8 +23,9 @@ name: Build, Test and Deploy
 #    repo: three releases evict those src-<hash> refs.
 #
 # No job here runs on a pull_request, so a PR never reaches ukubi-build (the
-# CI/CD split): PRs run the tests in checks.yml on the podman runner, and
-# main re-runs them (checks, below) before the release and the images.
+# CI/CD split): PRs run ci.yml (one job), and main re-runs it (ci, below),
+# on the lanes changed since the last release tag, before the release and
+# the images.
 
 on:
   workflow_dispatch:
@@ -58,26 +59,51 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # The tests live in checks.yml, which also runs on every PR. No if: on a uses: job: Forgejo evaluates it inside
-  # the called workflow, where event_name is workflow_call.
-  checks:
-    uses: ./.github/workflows/checks.yml
+  # The whole gate in one job (ci.yml, also every PR's check): the lanes the commits since the last release
+  # tag touched. No if: on a uses: job: Forgejo evaluates it inside the called workflow, where event_name is
+  # workflow_call. ci.yml's concurrency never cancels here.
+  ci:
+    uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
 
-  # The full Go gate: every module, full -race, the integration tests, buf. A pull
-  # request runs only a fast slice of it (go.yml's own trigger). The call is
-  # unconditional (no if: on a uses: job, see above), so a dispatch runs it too.
-  # The release, the images and their pins all hang off `release`, so none of
-  # them happens before it is green. go.yml's concurrency never cancels here.
-  go:
-    uses: ./.github/workflows/go.yml
-    permissions:
-      contents: read
+  # The provisioner's mintPostgres tests need a superuser named postgres (credentials_integration_test.go).
+  # The dev Postgres has none (IntegreSQL's roles are NOSUPERUSER) and the Talos runner has no services:, so
+  # they skip in ci and run here, on CT 103's podman runner with a Postgres service of its own. Main only: no
+  # pull-request job runs on CT 103 (this workflow has no pull_request trigger).
+  provisioner-mint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres-admin:
+        image: postgres:18.7-alpine
+        env:
+          POSTGRES_PASSWORD: admin-test-password
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.work
+          cache: false
+
+      # -count=1: the tests depend on a live server Go cannot track.
+      - name: go test (mintPostgres, real superuser)
+        working-directory: provisioner
+        env:
+          AGENTFLEET_TEST_ADMIN_PG_HOST: postgres-admin
+        run: go test ./internal/k8s -run 'TestMintPostgres' -race -tags=integration -count=1
 
   # A tag on main.
   release:
-    needs: [checks, go]
+    needs: [ci, provisioner-mint]
     permissions:
       contents: write # release.yml pushes the release tag
     uses: MohammadBnei/ukubi-ci/.github/workflows/release.yml@9af316b5d779b2d5ef3f55b9f11e20b8bf3f6ce8 # v0.11.1
