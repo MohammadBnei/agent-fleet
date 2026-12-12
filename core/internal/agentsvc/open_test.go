@@ -325,7 +325,7 @@ func TestOpen_DispatcherPaths(t *testing.T) {
 	dash.warmErr = nil
 	m := req("proposal:p1", false)
 	m.Actor = "someone-else"
-	res, err := s.OpenAsAdmin(ctx, "bridge", "admin-sub", m)
+	res, err := s.OpenAsAdmin(ctx, "bridge", "admin-sub", "BC", m)
 	if err != nil {
 		t.Fatalf("OpenAsAdmin: %v", err)
 	}
@@ -345,7 +345,7 @@ func TestOpen_DispatcherPaths(t *testing.T) {
 	if open, _ := store.OpenThread(ctx, "bridge", "d", "forge/o/notes/pr/1"); open == nil || open.ID != res.GetThreadId() {
 		t.Fatal("an over-capacity follow-up archived the existing thread")
 	}
-	if _, err := s.OpenAsAdmin(ctx, "net", "admin-sub", req("proposal:p2", true)); err == nil {
+	if _, err := s.OpenAsAdmin(ctx, "net", "admin-sub", "BC", req("proposal:p2", true)); err == nil {
 		t.Fatal("OpenAsAdmin through a network client")
 	}
 
@@ -353,7 +353,7 @@ func TestOpen_DispatcherPaths(t *testing.T) {
 	// click is the gate.
 	dash.warmErr = nil
 	warms := len(dash.warms)
-	r3, err := s.OpenAsAdmin(ctx, "bridge", "admin-sub", req("proposal:p3", false))
+	r3, err := s.OpenAsAdmin(ctx, "bridge", "admin-sub", "BC", req("proposal:p3", false))
 	if err != nil || r3.GetThreadId() != res.GetThreadId() || len(dash.warms) != warms+1 {
 		t.Fatalf("admin open: %v warms=%v", err, dash.warms)
 	}

@@ -97,7 +97,7 @@ type Agents interface {
 	AsClient(ctx context.Context, client string) (context.Context, error)
 	Open(ctx context.Context, req *connect.Request[agentfleetv1.OpenRequest]) (*connect.Response[agentfleetv1.OpenResponse], error)
 	CloseThread(ctx context.Context, req *connect.Request[agentfleetv1.CloseThreadRequest]) (*connect.Response[agentfleetv1.CloseThreadResponse], error)
-	OpenAsAdmin(ctx context.Context, client, adminSub string, m *agentfleetv1.OpenRequest) (*agentfleetv1.OpenResponse, error)
+	OpenAsAdmin(ctx context.Context, client, adminSub, wakeSet string, m *agentfleetv1.OpenRequest) (*agentfleetv1.OpenResponse, error)
 	WaitForResult(ctx context.Context, req *connect.Request[agentfleetv1.WaitForResultRequest]) (*connect.Response[agentfleetv1.WaitForResultResponse], error)
 }
 
@@ -1060,6 +1060,21 @@ func truncate(s string, n int) string {
 	return strings.ToValidUTF8(s[:n], "") + "…[truncated]"
 }
 
+// proposalWakeSet is the set an opened proposal wakes with (ADR-0091 §4): BC only when the filed event's actor was
+// trusted and not an agent; anything else, or a payload that does not say, AB. The admin's click is the gate, not trust.
+func proposalWakeSet(payload string) string {
+	var pl struct {
+		Actor        string `json:"actor"`
+		ActorLogin   string `json:"actor_login"`
+		ActorTrusted bool   `json:"actor_trusted"`
+	}
+	if json.Unmarshal([]byte(payload), &pl) != nil || !pl.ActorTrusted ||
+		pl.Actor == "agent" || strings.HasPrefix(pl.Actor, "agent:") || strings.HasPrefix(pl.ActorLogin, "agent:") {
+		return sessions.TrustSetFor(sessions.TierUntrusted)
+	}
+	return sessions.TrustFor(sessions.TierFleet)
+}
+
 // OpenProposal opens an event proposal as the admin who clicked it
 // (docs/adr/0078 §5): the definition's thread, through the bridge client's
 // Open, waking, with the proposal's causation. The key carries the
@@ -1072,7 +1087,7 @@ func OpenProposal(ctx context.Context, agents Agents, p *proposals.Proposal, adm
 		return "", errors.New("not an event proposal")
 	}
 	sum := sha256.Sum256([]byte(p.Body + "\x00" + adminSub))
-	res, err := agents.OpenAsAdmin(ctx, Client, adminSub, &agentfleetv1.OpenRequest{
+	res, err := agents.OpenAsAdmin(ctx, Client, adminSub, proposalWakeSet(p.Payload), &agentfleetv1.OpenRequest{
 		Definition: p.Event.Definition, ThreadKey: p.Event.ThreadKey, Message: truncate(p.Body, maxMessage),
 		Lifecycle: "resident", Visibility: "shared",
 		IdempotencyKey: "proposal:" + p.ID + ":" + hex.EncodeToString(sum[:8]), CausationId: p.Event.CausationID,

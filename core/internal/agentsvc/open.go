@@ -52,7 +52,7 @@ func (s *Server) Open(ctx context.Context, req *connect.Request[agentfleetv1.Ope
 	if err != nil {
 		return nil, err
 	}
-	return s.open(ctx, p, req.Msg, false)
+	return s.open(ctx, p, req.Msg, "")
 }
 
 // ErrNeedsWake is Open's FailedPrecondition for an event with no open thread
@@ -78,22 +78,23 @@ func (s *Server) AsClient(ctx context.Context, client string) (context.Context, 
 // OpenAsAdmin opens an event proposal (docs/adr/0078 §5): a platform admin's
 // click is the human gate (docs/adr/0048 §1), so the thread opens through
 // client's Open, waking, with the admin as the actor and no actors.allow
-// check. The caller has checked the admin.
-func (s *Server) OpenAsAdmin(ctx context.Context, client, adminSub string, m *agentfleetv1.OpenRequest) (*agentfleetv1.OpenResponse, error) {
+// check. The caller has checked the admin. wakeSet is the proposal's own set: the click opens the gate, it does not
+// make an untrusted sender's text trusted.
+func (s *Server) OpenAsAdmin(ctx context.Context, client, adminSub, wakeSet string, m *agentfleetv1.OpenRequest) (*agentfleetv1.OpenResponse, error) {
 	ctx, err := s.AsClient(ctx, client)
 	if err != nil {
 		return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, err)
 	}
 	p, _ := FromContext(ctx)
 	m.Actor, m.Wake = "admin:"+adminSub, true
-	res, err := s.open(ctx, p, m, true)
+	res, err := s.open(ctx, p, m, wakeSet)
 	if err != nil {
 		return nil, err
 	}
 	return res.Msg, nil
 }
 
-func (s *Server) open(ctx context.Context, p Principal, m *agentfleetv1.OpenRequest, adminActor bool) (*connect.Response[agentfleetv1.OpenResponse], error) {
+func (s *Server) open(ctx context.Context, p Principal, m *agentfleetv1.OpenRequest, forceSet string) (*connect.Response[agentfleetv1.OpenResponse], error) {
 	switch {
 	case m.GetThreadKey() == "" || len(m.GetThreadKey()) > maxKey:
 		return nil, errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, fmt.Errorf("thread_key is required and at most %d bytes", maxKey))
@@ -122,8 +123,12 @@ func (s *Server) open(ctx context.Context, p Principal, m *agentfleetv1.OpenRequ
 	// A waking message's set (ADR-0091 §4): an actor the client may claim (exact, fail closed, an empty actor never
 	// claims) wakes with BC, any other with AB. A thread's set is fixed at create, so resolveThread refuses a wake
 	// lower than the thread's; a new thread opens AB for it, never an error.
+	// forceSet is OpenAsAdmin's: the proposal says how far its sender is trusted, the admin's click does not raise it.
 	wakeSet := sessions.TrustFor(sessions.TierFleet)
-	if m.GetWake() && !adminActor && !s.mayClaim(p.Client, m.GetActor()) {
+	switch {
+	case forceSet != "":
+		wakeSet = forceSet
+	case m.GetWake() && !s.mayClaim(p.Client, m.GetActor()):
 		wakeSet = "AB"
 	}
 

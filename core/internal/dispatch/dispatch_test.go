@@ -30,6 +30,7 @@ type fakeAgents struct {
 	opens   []*agentfleetv1.OpenRequest
 	invokes []*agentfleetv1.InvokeRequest // stays empty: no alert starts a session
 	closes  []string
+	sets    []string         // OpenAsAdmin's wake sets
 	err     map[string]error // by definition
 }
 
@@ -57,8 +58,9 @@ func (f *fakeAgents) CloseThread(_ context.Context, req *connect.Request[agentfl
 	return nil, connect.NewError(connect.CodeNotFound, errors.New("no such thread"))
 }
 
-func (f *fakeAgents) OpenAsAdmin(_ context.Context, _, sub string, m *agentfleetv1.OpenRequest) (*agentfleetv1.OpenResponse, error) {
+func (f *fakeAgents) OpenAsAdmin(_ context.Context, _, sub, set string, m *agentfleetv1.OpenRequest) (*agentfleetv1.OpenResponse, error) {
 	m.Actor = "admin:" + sub
+	f.sets = append(f.sets, set)
 	f.opens = append(f.opens, m)
 	return &agentfleetv1.OpenResponse{ThreadId: "t"}, nil
 }
@@ -595,6 +597,20 @@ func TestDecisionsAreStored(t *testing.T) {
 	agents.opens = nil
 	if err := d.Handle(ctx, e); err != nil || len(agents.opens) != 0 {
 		t.Fatalf("a handled event was delivered again: %v %+v", err, agents.opens)
+	}
+}
+
+func TestProposalWakeSet(t *testing.T) {
+	for payload, want := range map[string]string{
+		`{"actor":"human","actor_login":"alice","actor_trusted":true}`:          "BC",
+		`{"actor":"human","actor_login":"mallory","actor_trusted":false}`:       "AB",
+		`{"actor":"agent","actor_login":"agent:reviewer","actor_trusted":true}`: "AB",
+		`{"actor":"human"}`: "AB",
+		`not json`:          "AB",
+	} {
+		if got := proposalWakeSet(payload); got != want {
+			t.Errorf("%s: %s, want %s", payload, got, want)
+		}
 	}
 }
 
