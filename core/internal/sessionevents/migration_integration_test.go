@@ -6,6 +6,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -152,17 +155,37 @@ func TestIndexBuildDoesNotBlockAppends(t *testing.T) {
 	}
 }
 
-// A passing reader or row lock (5s, longer than one 3s lock_timeout) must not dirty 045, 046 or 047 (Up runs to the latest, 047).
+// latestMigration is the highest version in db/migrations, so a new migration never needs this test edited.
+func latestMigration(t *testing.T) uint {
+	t.Helper()
+	files, err := filepath.Glob("../../../db/migrations/*.up.sql")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no migrations found: %v", err)
+	}
+	var latest uint
+	for _, f := range files {
+		n, err := strconv.ParseUint(strings.SplitN(filepath.Base(f), "_", 2)[0], 10, 32)
+		if err != nil {
+			t.Fatal(err)
+		}
+		latest = max(latest, uint(n))
+	}
+	return latest
+}
+
+// A passing reader or row lock (5s, longer than one 3s lock_timeout) must not dirty 045 to 048 (Up runs to the latest).
 func TestLockTimeoutsDoNotDirtyTheVersion(t *testing.T) {
+	latest := latestMigration(t)
 	for _, c := range []struct {
 		name   string
 		from   uint
 		hold   string
 		wantAt uint
 	}{
-		{"reader on sessions blocks 045", 44, `SELECT count(*) FROM sessions`, 47},
-		{"row lock on sessions blocks 046", 45, `SELECT id FROM sessions FOR UPDATE`, 47},
-		{"reader on sessions blocks 047", 46, `SELECT count(*) FROM sessions`, 47},
+		{"reader on sessions blocks 045", 44, `SELECT count(*) FROM sessions`, latest},
+		{"row lock on sessions blocks 046", 45, `SELECT id FROM sessions FOR UPDATE`, latest},
+		{"reader on sessions blocks 047", 46, `SELECT count(*) FROM sessions`, latest},
+		{"reader on sessions does not block 048", 47, `SELECT count(*) FROM sessions`, latest},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			ctx := context.Background()

@@ -74,3 +74,58 @@ func TestTrustSet_StoredAtCreateKeptByWarmAndOnlyNarrows(t *testing.T) {
 		t.Errorf("ABC to AB: %v", err)
 	}
 }
+
+// docs/adr/0091 §4: AB widens to BC or AC only inside a transaction that set fleet.trust_raise; nothing else widens.
+func TestTrustSet_OnlyTheRaiseWidensAB(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.NewPool(t)
+	store := NewStore(pool)
+	mk := func(set string) string {
+		id, err := store.Create(ctx, CreateParams{Repo: "dream-analyst", TrustSet: set})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	raise := func(id, to string, flag bool) error {
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		if flag {
+			if _, err := tx.Exec(ctx, `SELECT set_config('fleet.trust_raise', 'on', true)`); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := tx.Exec(ctx, `UPDATE sessions SET trust_set = $2 WHERE id = $1`, id, to); err != nil {
+			return err
+		}
+		return tx.Commit(ctx)
+	}
+	ab := mk("AB")
+	for _, to := range []string{"BC", "AC", "ABC"} {
+		if err := raise(ab, to, false); err == nil || !strings.Contains(err.Error(), "only narrows") {
+			t.Errorf("AB to %s without the flag: %v", to, err)
+		}
+	}
+	if err := raise(ab, "ABC", true); err == nil {
+		t.Error("AB to ABC with the flag was accepted")
+	}
+	if err := raise(mk("BC"), "ABC", true); err == nil {
+		t.Error("BC to ABC with the flag was accepted")
+	}
+	if err := raise(mk("AC"), "ABC", true); err == nil {
+		t.Error("AC to ABC with the flag was accepted")
+	}
+	for _, to := range []string{"BC", "AC"} {
+		id := mk("AB")
+		if err := raise(id, to, true); err != nil {
+			t.Errorf("AB to %s with the flag: %v", to, err)
+		}
+		// The flag was transaction-local: a later plain UPDATE is narrowing-only again.
+		if _, err := pool.Exec(ctx, `UPDATE sessions SET trust_set = 'ABC' WHERE id = $1`, id); err == nil {
+			t.Errorf("the flag leaked past its transaction (%s)", to)
+		}
+	}
+}
