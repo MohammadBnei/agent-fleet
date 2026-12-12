@@ -118,14 +118,15 @@ func TestTrustSet_OnlyTheRaiseWidensAB(t *testing.T) {
 	if err := raise(mk("AC"), "ABC", true); err == nil {
 		t.Error("AC to ABC with the flag was accepted")
 	}
-	for _, to := range []string{"BC", "AC"} {
-		id := mk("AB")
-		if err := raise(id, to, true); err != nil {
-			t.Errorf("AB to %s with the flag: %v", to, err)
-		}
-		// The flag was transaction-local: a later plain UPDATE is narrowing-only again.
-		if _, err := pool.Exec(ctx, `UPDATE sessions SET trust_set = 'ABC' WHERE id = $1`, id); err == nil {
-			t.Errorf("the flag leaked past its transaction (%s)", to)
-		}
+	if err := raise(mk("AB"), "BC", true); err == nil {
+		t.Error("AB to BC with the flag was accepted")
+	}
+	id := mk("AB")
+	if err := raise(id, "AC", true); err != nil {
+		t.Errorf("AB to AC with the flag: %v", err)
+	}
+	// The flag was transaction-local: a later plain UPDATE is narrowing-only again.
+	if _, err := pool.Exec(ctx, `UPDATE sessions SET trust_set = 'ABC' WHERE id = $1`, id); err == nil {
+		t.Error("the flag leaked past its transaction")
 	}
 }
