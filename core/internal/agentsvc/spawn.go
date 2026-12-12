@@ -44,7 +44,9 @@ func (s *Server) character(ctx context.Context, id string) (*sessions.Session, *
 // in-process Invoke whose invoker is the character's own principal, T1, counted in the definition pool, MaxLive and
 // the character's sub-pool (sessions.ReserveSlot), and capped per hour and per day here, on a NEW run only. Depth is
 // 1: a spawned run is a single-shot definition, and none holds a reach tool (the loader refuses it).
-func (s *Server) SpawnWorker(ctx context.Context, characterID, definition, input, key string) (string, error) {
+// A spawn names a definition on spawns.allow, or a role (never foreman) on a repo; the run keeps the character's set
+// and the caps below stay (docs/adr/0091 §4).
+func (s *Server) SpawnWorker(ctx context.Context, characterID, definition, role, repo, model, input, key string) (string, error) {
 	if err := checkInvokeBounds(key, input); err != nil {
 		return "", err
 	}
@@ -52,12 +54,18 @@ func (s *Server) SpawnWorker(ctx context.Context, characterID, definition, input
 	if err != nil {
 		return "", err
 	}
-	if !spec.MaySpawn(definition) {
-		return "", errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, fmt.Errorf("%s is not on this character's spawns.allow", definition))
-	}
-	head, err := s.definitions.Resolve(definition)
-	if err != nil || head.Effective == nil || head.SHA == "" {
-		return "", errkeys.Connect(connect.CodeNotFound, errkeys.KeyDefinitionUnavailable, definitions.ErrUnknown)
+	var tg target
+	if role == "" {
+		if !spec.MaySpawn(definition) {
+			return "", errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, fmt.Errorf("%s is not on this character's spawns.allow", definition))
+		}
+		head, err := s.definitions.Resolve(definition)
+		if err != nil || head.Effective == nil || head.SHA == "" {
+			return "", errkeys.Connect(connect.CodeNotFound, errkeys.KeyDefinitionUnavailable, definitions.ErrUnknown)
+		}
+		tg = target{name: definition, head: head}
+	} else if tg, err = s.resolveTarget(ctx, Principal{Client: *t.Invoker}, definition, role, repo, model, t.TrustSet, singleShot); err != nil {
+		return "", err
 	}
 	invoker := *t.Invoker
 	_, perHour, perDay := spec.SpawnCaps()
@@ -83,7 +91,7 @@ func (s *Server) SpawnWorker(ctx context.Context, characterID, definition, input
 	mu.(*sync.Mutex).Lock()
 	defer mu.(*sync.Mutex).Unlock()
 	p := Principal{Client: invoker}
-	res, err := s.run(ctx, p, &agentfleetv1.InvokeRequest{Definition: definition, Input: input, IdempotencyKey: key}, head, t.TrustSet, admit)
+	res, err := s.run(ctx, p, &agentfleetv1.InvokeRequest{Definition: definition, Role: role, Repo: repo, Model: model, Input: input, IdempotencyKey: key}, tg, t.TrustSet, admit)
 	if err != nil {
 		return "", err
 	}

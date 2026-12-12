@@ -187,9 +187,13 @@ func (s *Server) CreateSession(ctx context.Context, req *connect.Request[agentfl
 // CreateThread is CreateSession's definition path for AgentService
 // (docs/adr/0066), pinned to the head the caller already resolved and
 // judged: the same repo checks, plus the thread's owner, visibility and
-// lifecycle.
-func (s *Server) CreateThread(ctx context.Context, head definitions.Head, title string, thread sessions.CreateParams) (*sessions.Session, error) {
-	return s.createSession(ctx, &agentfleetv1.CreateSessionRequest{Title: &title}, &head, thread)
+// lifecycle. A nil head is a role thread (docs/adr/0091 §1): thread names its
+// Role, spec, Repo and Model, which core has already checked and pinned.
+func (s *Server) CreateThread(ctx context.Context, head *definitions.Head, title string, thread sessions.CreateParams) (*sessions.Session, error) {
+	if head == nil && thread.Role == "" {
+		return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, errors.New("a thread needs a definition head or a role"))
+	}
+	return s.createSession(ctx, &agentfleetv1.CreateSessionRequest{Title: &title}, head, thread)
 }
 
 func (s *Server) createSession(ctx context.Context, msg *agentfleetv1.CreateSessionRequest, head *definitions.Head, thread sessions.CreateParams) (*sessions.Session, error) {
@@ -205,6 +209,9 @@ func (s *Server) createSession(ctx context.Context, msg *agentfleetv1.CreateSess
 			return nil, err
 		}
 		repo, mode = head.Effective.Workspace.Repo, head.Effective.Mode.Default
+	} else if thread.Role != "" {
+		// A role session: the repo and model were judged by agentsvc; the mode is the column default, auto.
+		repo, model = thread.Repo, thread.Model
 	} else if name := msg.GetDefinition(); name != "" {
 		if repo != "" || model != "" || mode != "" || effort != "" {
 			return nil, errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, errors.New("definition sessions take repo, model, mode and effort from the definition"))
@@ -280,6 +287,7 @@ func (s *Server) createSession(ctx context.Context, msg *agentfleetv1.CreateSess
 		Invoker:        thread.Invoker,
 		ThreadKey:      thread.ThreadKey,
 		StartedBy:      thread.StartedBy,
+		Role:           thread.Role, AgentSpec: thread.AgentSpec, AgentSpecSHA: thread.AgentSpecSHA,
 		// A client thread names its tier; the console and every other caller is the owner.
 		TrustSet: cmp.Or(thread.TrustSet, sessions.TrustFor(sessions.TierOwner)),
 	}
@@ -1562,6 +1570,11 @@ func (s *Server) warmStrict(ctx context.Context, sessionID string, answer bool) 
 		if role, _, _, err = s.sessions.RoleSpec(ctx, sessionID); err != nil {
 			return "", errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 		}
+	}
+	// A role session gets no tool key whatever its repo: on a cluster-access repo the key is the kubectl shim's
+	// (docs/adr/0091 §3), which a role never holds.
+	if role != "" {
+		toolKeys = nil
 	}
 	pod, err := s.e2e.CreateWorkerPod(ctx, sessionID, t.Repo, repoCfg.URL, repoCfg.BaseBranch, leaseID, resumeAgentSessionID, resumeFromSeq, toolKeys, image, profile, genome, sharedKey, t.TrustSet, role, s.infraReadOnly(ctx))
 	switch {

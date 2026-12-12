@@ -141,6 +141,18 @@ func (s *Store) OpenThread(ctx context.Context, invoker, definition, threadKey s
 	return t, err
 }
 
+// OpenRoleThread is OpenThread for a role thread: the client's open session on (role, repo, key), no definition.
+func (s *Store) OpenRoleThread(ctx context.Context, invoker, role, repo, threadKey string) (*Session, error) {
+	row := s.pool.QueryRow(ctx, `SELECT `+selectCols+` FROM sessions s
+		WHERE s.invoker = $1 AND s.definition_name IS NULL AND s.role = $2 AND s.repo = $3 AND s.thread_key = $4
+		  AND s.archived_at IS NULL`, invoker, role, repo, threadKey)
+	t, err := scanSession(row)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return t, err
+}
+
 // ClaimedEntry is one client message, appended with the claim's key.
 type ClaimedEntry struct {
 	SessionID   string

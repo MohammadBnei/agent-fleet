@@ -56,17 +56,17 @@ func (s *Server) invoke(ctx context.Context, req *connect.Request[agentfleetv1.I
 	if len(m.GetActor()) > maxActor {
 		return nil, errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, errors.New("actor is too long"))
 	}
-	head, ok := s.usable(p, m.GetDefinition())
-	if !ok {
-		return nil, errkeys.Connect(connect.CodeNotFound, errkeys.KeyDefinitionUnavailable, definitions.ErrUnknown)
-	}
 	// The run's set (docs/adr/0091 §4), as Open's wake: an actor the client may claim runs BC, any other (a missing
 	// one too: mayClaim never claims an empty actor) AB, never an error.
 	trustSet := sessions.TrustFor(sessions.TierFleet)
 	if !s.mayClaim(p.Client, m.GetActor()) {
 		trustSet = sessions.TrustSetFor(sessions.TierUntrusted)
 	}
-	return s.run(ctx, p, m, head, trustSet, nil)
+	tg, err := s.resolveTarget(ctx, p, m.GetDefinition(), m.GetRole(), m.GetRepo(), m.GetModel(), trustSet, singleShot)
+	if err != nil {
+		return nil, err
+	}
+	return s.run(ctx, p, m, tg, trustSet, nil)
 }
 
 // checkInvokeBounds is Invoke's bound on a run's key and input, shared by a character's spawn.
@@ -82,19 +82,23 @@ func checkInvokeBounds(key, input string) error {
 	return nil
 }
 
-// run is invoke after the caller's right to the definition is settled. admit, when set, is a gate on starting a NEW
+// run is invoke after the caller's right to the definition, or the role's spec, is settled (resolveTarget). admit, when set, is a gate on starting a NEW
 // run (a spawn's hourly and daily caps): a retry of a run already started never meets it.
-func (s *Server) run(ctx context.Context, p Principal, m *agentfleetv1.InvokeRequest, head definitions.Head, trustSet string, admit func(context.Context) error) (*connect.Response[agentfleetv1.InvokeResponse], error) {
-	if err := dashboard.StandingOnly(head.Effective); err != nil {
-		return nil, err
-	}
-	if !allows(head.Effective.Lifecycle, singleShot) {
-		return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, errors.New("this definition does not take single-shot runs"))
-	}
-	// A definition shaped as a first responder (trust.untrusted B) is never started by an Invoke: a client's own run
-	// would give it a trusted set. No alert starts a session now (docs/adr/0091 S2), so it is not started at all.
-	if head.Effective.Responder() {
-		return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("a first responder is not started by an Invoke"))
+func (s *Server) run(ctx context.Context, p Principal, m *agentfleetv1.InvokeRequest, tg target, trustSet string, admit func(context.Context) error) (*connect.Response[agentfleetv1.InvokeResponse], error) {
+	// A role has no definition: no standing-only, lifecycle list or responder shape to check.
+	if !tg.isRole() {
+		head := tg.head
+		if err := dashboard.StandingOnly(head.Effective); err != nil {
+			return nil, err
+		}
+		if !allows(head.Effective.Lifecycle, singleShot) {
+			return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, errors.New("this definition does not take single-shot runs"))
+		}
+		// A definition shaped as a first responder (trust.untrusted B) is never started by an Invoke: a client's own run
+		// would give it a trusted set. No alert starts a session now (docs/adr/0091 S2), so it is not started at all.
+		if head.Effective.Responder() {
+			return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("a first responder is not started by an Invoke"))
+		}
 	}
 	owner, key := p.owner(), m.GetIdempotencyKey()
 	// "invoke" first: an Open's claim on the same key never matches.
@@ -120,7 +124,7 @@ func (s *Server) run(ctx context.Context, p Principal, m *agentfleetv1.InvokeReq
 	// Nothing was appended yet (the claim is pending), so a thread pinned to
 	// a definition that moved on, or swept, is replaced rather than retried
 	// into a warm that can only refuse.
-	if t != nil && (deref(t.DefinitionSHA, "") != head.SHA || t.SweptAt != nil) {
+	if t != nil && (!tg.pinnedTo(t) || t.SweptAt != nil) {
 		if _, err := s.dash.ArchiveSession(ctx, connect.NewRequest(&agentfleetv1.ArchiveSessionRequest{SessionId: t.ID})); err != nil {
 			return nil, err
 		}
@@ -160,10 +164,12 @@ func (s *Server) run(ctx context.Context, p Principal, m *agentfleetv1.InvokeReq
 			n--
 		}
 		title = title[:n]
-		if t, err = s.dash.CreateThread(ctx, head, title, sessions.CreateParams{
+		params := sessions.CreateParams{
 			Owner: owner, Visibility: "private", Lifecycle: singleShot, Invoker: p.Client,
 			TrustSet: trustSet,
-		}); err != nil {
+		}
+		tg.apply(&params)
+		if t, err = s.dash.CreateThread(ctx, tg.headPtr(), title, params); err != nil {
 			return nil, err
 		}
 		if err := s.sessions.PointClaim(ctx, owner, key, t.ID); err != nil {
@@ -382,6 +388,10 @@ func invokeHashParts(m *agentfleetv1.InvokeRequest) []string {
 
 // invokeHashes: the hash a new claim stores first, then the accepted legacy 3-part one (actor empty only).
 func invokeHashes(m *agentfleetv1.InvokeRequest) []string {
+	if m.GetRole() != "" {
+		// A role run's own shape (roleRequestSHA); the definition shapes below are untouched.
+		return []string{roleRequestSHA(m.GetRole(), m.GetRepo(), m.GetModel(), "invoke", m.GetInput(), m.GetActor())}
+	}
 	shas := []string{requestSHA(invokeHashParts(m)...)}
 	if m.GetActor() == "" {
 		shas = append(shas, requestSHA("invoke", m.GetDefinition(), m.GetInput()))

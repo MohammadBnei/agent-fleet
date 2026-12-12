@@ -74,7 +74,7 @@ func TestSpawnWorker(t *testing.T) {
 	ops, lone, par := start("ops", "sha1"), start("lone", "sha1"), start("par", "sha1")
 	code := connect.CodeOf
 
-	id, err := s.SpawnWorker(ctx, ops, "worker", "do it", "k1")
+	id, err := s.SpawnWorker(ctx, ops, "worker", "", "", "", "do it", "k1")
 	if err != nil {
 		t.Fatalf("spawn: %v", err)
 	}
@@ -84,42 +84,42 @@ func TestSpawnWorker(t *testing.T) {
 		t.Fatalf("the run is the character's, single-shot, T1: %+v %v", run, err)
 	}
 	// F7: a run takes its character's stored set, not a fixed BC.
-	abID, err := s.SpawnWorker(ctx, start("abchar", "sha1", "AB"), "worker", "go", "kab")
+	abID, err := s.SpawnWorker(ctx, start("abchar", "sha1", "AB"), "worker", "", "", "", "go", "kab")
 	if ab, gerr := store.Get(ctx, abID); err != nil || gerr != nil || ab.TrustSet != "AB" {
 		t.Fatalf("an AB character's run: %v %v %+v", err, gerr, ab)
 	}
-	if again, err := s.SpawnWorker(ctx, ops, "worker", "do it", "k1"); err != nil || again != id {
+	if again, err := s.SpawnWorker(ctx, ops, "worker", "", "", "", "do it", "k1"); err != nil || again != id {
 		t.Fatalf("a retry of the key: %v %v, want %s", again, err, id)
 	}
 	if n, _ := store.SpawnsSince(ctx, "standing:ops", 3600e9); n != 1 {
 		t.Fatalf("one run counted, got %d", n)
 	}
-	if _, err := s.SpawnWorker(ctx, ops, "other", "x", "k2"); code(err) != connect.CodePermissionDenied {
+	if _, err := s.SpawnWorker(ctx, ops, "other", "", "", "", "x", "k2"); code(err) != connect.CodePermissionDenied {
 		t.Errorf("a definition off spawns.allow: %v", err)
 	}
-	if _, err := s.SpawnWorker(ctx, lone, "worker", "x", "k3"); code(err) != connect.CodePermissionDenied {
+	if _, err := s.SpawnWorker(ctx, lone, "worker", "", "", "", "x", "k3"); code(err) != connect.CodePermissionDenied {
 		t.Errorf("a character with no spawns.allow: %v", err)
 	}
-	id2, err := s.SpawnWorker(ctx, ops, "worker", "second", "k4")
+	id2, err := s.SpawnWorker(ctx, ops, "worker", "", "", "", "second", "k4")
 	if err != nil || id2 == id {
 		t.Fatalf("second run: %v %v", id2, err)
 	}
 	// perHour 2: a third NEW run is refused, a retry of an old key is not.
-	if _, err := s.SpawnWorker(ctx, ops, "worker", "third", "k5"); code(err) != connect.CodeResourceExhausted || !strings.Contains(err.Error(), "limits.spawns") {
+	if _, err := s.SpawnWorker(ctx, ops, "worker", "", "", "", "third", "k5"); code(err) != connect.CodeResourceExhausted || !strings.Contains(err.Error(), "limits.spawns") {
 		t.Errorf("the hourly cap: %v", err)
 	}
-	if again, err := s.SpawnWorker(ctx, ops, "worker", "do it", "k1"); err != nil || again != id {
+	if again, err := s.SpawnWorker(ctx, ops, "worker", "", "", "", "do it", "k1"); err != nil || again != id {
 		t.Errorf("a retry at the cap: %v %v", again, err)
 	}
 
 	// Spawn's input and key are bounded like Invoke's, and an empty key is named as one.
-	if _, err := s.SpawnWorker(ctx, ops, "worker", strings.Repeat("x", maxText+1), "kbig"); code(err) != connect.CodeInvalidArgument {
+	if _, err := s.SpawnWorker(ctx, ops, "worker", "", "", "", strings.Repeat("x", maxText+1), "kbig"); code(err) != connect.CodeInvalidArgument {
 		t.Errorf("an input over maxText: %v", err)
 	}
-	if _, err := s.SpawnWorker(ctx, ops, "worker", "x", strings.Repeat("k", maxKey+1)); code(err) != connect.CodeInvalidArgument {
+	if _, err := s.SpawnWorker(ctx, ops, "worker", "", "", "", "x", strings.Repeat("k", maxKey+1)); code(err) != connect.CodeInvalidArgument {
 		t.Errorf("a key over maxKey: %v", err)
 	}
-	if _, err := s.SpawnWorker(ctx, ops, "worker", "x", ""); code(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), "idempotency_key") {
+	if _, err := s.SpawnWorker(ctx, ops, "worker", "", "", "", "x", ""); code(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), "idempotency_key") {
 		t.Errorf("an empty key: %v", err)
 	}
 	// Parallel spawns (parallel tool calls in one turn) cannot all pass the hourly count: perHour 3, 8 at once.
@@ -129,7 +129,7 @@ func TestSpawnWorker(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if _, err := s.SpawnWorker(ctx, par, "worker", "p", fmt.Sprintf("par%d", i)); err == nil {
+			if _, err := s.SpawnWorker(ctx, par, "worker", "", "", "", "p", fmt.Sprintf("par%d", i)); err == nil {
 				okN.Add(1)
 			}
 		}()
@@ -207,7 +207,7 @@ func TestSpawnWorker(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM sessions WHERE id = $1 AND spawn_reported_at IS NOT NULL`, id2).Scan(&n); err != nil || n != 1 {
 		t.Errorf("the run is marked reported anyway: %d %v", n, err)
 	}
-	if _, err := s.SpawnWorker(ctx, ops, "worker", "x", "k9"); code(err) != connect.CodePermissionDenied {
+	if _, err := s.SpawnWorker(ctx, ops, "worker", "", "", "", "x", "k9"); code(err) != connect.CodePermissionDenied {
 		t.Errorf("a stopped character spawns nothing: %v", err)
 	}
 }
