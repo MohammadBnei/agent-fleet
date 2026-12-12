@@ -15,6 +15,7 @@ allowed-tools:
   - Bash(pkill *)
   - Bash(lsof *)
   - Bash(rm *)
+  - mcp__agent-fleet-sidecar__request_service
 ---
 
 # /dashboard-e2e — minimal local stack for Playwright-testing the dashboard
@@ -39,6 +40,40 @@ PIDs, a scratch spec file) — section 6 tears every one of them back down.
 **Always run section 6, even if an earlier step failed** — a stray Postgres
 container or a process still holding port 8080/5173 will silently break the
 next run of this skill.
+
+## 0. Running from inside a fleet worker pod (no docker there)
+
+The steps below assume a dev machine with docker. Inside a worker pod there
+is **no docker, no psql, no `ss`/`lsof`**, and — the trap that costs the most
+time — **the pod's own sidecar already binds every port this stack wants on
+loopback**: 9090 (MCP), 9091 (local API), 9092 (health), 9093 (egress
+router), 9094 (llm gateway). `ss`/`lsof` silently print nothing for them (they
+live in the sidecar's container), so a bind error is the first you hear of it.
+Differences that keep the rest of the steps valid as written:
+
+- **Postgres**: `request_service("postgres")` returns a DSN to a per-task
+  database — migrations go straight into it, nothing to stop at teardown.
+  No `psql`: apply `db/migrations/` with a one-file golang-migrate program
+  (same library as the migration image; `go.mod` needs
+  `github.com/golang-migrate/migrate/v4` with the postgres+file drivers,
+  `GOWORK=off`), and run seed SQL the same way with a pgx one-shot.
+- **Ports**: run core with `CORE_GRPC_PORT=19090 CORE_CLIENT_PORT=19091
+  CORE_METRICS_PORT=19093`, the stub on 19094 (give it a `STUB_PORT` env or
+  an arg — don't hardcode 9094), and `PROVISIONER_GRPC_ADDR=127.0.0.1:19094`.
+- **`CORE_HTTP_HOST=127.0.0.1`**: the pod sets `KUBERNETES_SERVICE_HOST`, so
+  core treats itself as in-cluster and refuses `FLEET_AUTH_DISABLED=1`
+  without it. Fine here — the vite proxy and the browser are in the pod.
+- **Stub's `ListDefinitionFiles` must return NO files** (with sha `"e2e"`):
+  the real files at a fake sha fail the characters' `limits.spawns.concurrent`
+  config check and core exits on start. Definition pickers stay empty; nothing
+  in this stack needs them.
+- **A blocked seed needs a `decisions` table row** (`state='open'`, `kind='permission'`,
+  `request_seq` matching the transcript row) — core counts pending decisions
+  from the decisions store (`store.go selectCols`), not from the transcript.
+  The transcript's `permission_request` alone reads as `working`.
+- Kill background processes by the PIDs you recorded, not `pkill -f` — in a
+  pod the pattern matches the calling shell too and kills your own command
+  (exit 144). Use `curl` for readiness/teardown checks; `ss` isn't installed.
 
 ## 1. Start a throwaway Postgres
 
@@ -164,13 +199,23 @@ INSERT INTO transcript (session_id, seq, "from", text, type, idempotency_key)
 VALUES ('aaaaaaaa-0000-4000-8000-000000000001', 1, 'agent',
         '{"tool":"Bash","input":{"command":"echo hi","description":"a seeded permission"}}',
         'permission_request', 'e2e-seed-inline');
+
+-- Without this the session reads `working`, not `blocked`: core counts pending
+-- decisions from the decisions store (docs/adr/0082), never from the transcript.
+INSERT INTO decisions (kind, session_id, request_seq, state, ask, payload, tool, grantable)
+SELECT 'permission', 'aaaaaaaa-0000-4000-8000-000000000001', 1, 'open',
+       'Run Bash: echo hi',
+       '{"tool":"Bash","input":{"command":"echo hi","description":"a seeded permission"}}',
+       'Bash', true
+WHERE NOT EXISTS (SELECT 1 FROM decisions
+                  WHERE session_id = 'aaaaaaaa-0000-4000-8000-000000000001');
 ```
 
-`liveState` is derived, not stored: a live `pod_phase` plus an unanswered
-`permission_request` is what makes a session `blocked`. `activity_seen` must be
-true or the startup-stall sweep kills it after three minutes. Seeded UUIDs must
-differ in their first 6 characters — the list renders `#{id.slice(0,6)}`. And
-pass every seeded id to the stub's `E2E_SEEDED_SESSIONS`.
+`liveState` is derived, not stored: a live `pod_phase` plus an **open `decisions`
+row** is what makes a session `blocked` — the transcript row alone is not read.
+`activity_seen` must be true or the startup-stall sweep kills it after three
+minutes. Seeded UUIDs must differ in their first 6 characters — the list renders
+`#{id.slice(0,6)}`. And pass every seeded id to the stub's `E2E_SEEDED_SESSIONS`.
 
 ```bash
 docker exec -i agent-fleet-e2e-pg psql -q -U agentfleet -d agentfleetdb < /tmp/seed.sql
@@ -232,3 +277,8 @@ Verify nothing's left before ending the session:
 docker ps --filter name=agent-fleet-e2e-pg   # expect empty (just the header row)
 lsof -i :8080 -i :5173 -i :9091 -i :9093 -i :9094  # expect empty (9091 = core's AgentService client port, 9093 = its metrics, 9094 = the stub)
 ```
+
+In a worker pod (section 0) there is no docker/lsof: the request_service
+database dies with the task, so nothing to stop there — kill the recorded PIDs
+and check each port with `curl -s -o /dev/null -w '%{http_code}' ://localhost:<port>/`;
+`000` means closed.
