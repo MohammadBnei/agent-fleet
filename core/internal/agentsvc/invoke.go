@@ -81,14 +81,7 @@ func (s *Server) run(ctx context.Context, p Principal, m *agentfleetv1.InvokeReq
 	if head.Effective.Responder() {
 		return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("a first responder is not started by an Invoke"))
 	}
-	var untrusted string
-	if head.Effective.Trust != nil {
-		untrusted = head.Effective.Trust.Untrusted
-	}
-	trustSet, err := sessions.TrustSetFor(tier, untrusted)
-	if err != nil {
-		return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, err)
-	}
+	trustSet := sessions.TrustSetFor(tier)
 	owner, key := p.owner(), m.GetIdempotencyKey()
 	// "invoke" first: an Open's claim on the same key never matches.
 	claim, delivered, _, release, err := s.claimRequest(ctx, invokeSlots, owner, key, nil, requestSHA("invoke", m.GetDefinition(), m.GetInput()))

@@ -119,10 +119,12 @@ func (s *Server) open(ctx context.Context, p Principal, m *agentfleetv1.OpenRequ
 	if !allows(head.Effective.Lifecycle, m.GetLifecycle()) {
 		return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, errors.New("this definition does not take that lifecycle"))
 	}
-	// A waking message needs an actor the client may claim (§6): exact,
-	// fail closed, an empty actor never wakes.
+	// A waking message's set (ADR-0091 §4): an actor the client may claim (exact, fail closed, an empty actor never
+	// claims) wakes with BC, any other with AB. A thread's set is fixed at create, so resolveThread refuses a wake
+	// lower than the thread's; a new thread still refuses an unclaimable actor until step 5a opens it AB.
+	wakeSet := sessions.TrustFor(sessions.TierFleet)
 	if m.GetWake() && !adminActor && !s.mayClaim(p.Client, m.GetActor()) {
-		return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("actor is not in this client's actors.allow"))
+		wakeSet = "AB"
 	}
 
 	owner, key := p.owner(), m.GetIdempotencyKey()
@@ -144,7 +146,7 @@ func (s *Server) open(ctx context.Context, p Principal, m *agentfleetv1.OpenRequ
 		return connect.NewResponse(&agentfleetv1.OpenResponse{ThreadId: delivered, Seq: seq}), nil
 	}
 
-	t, predecessor, err := s.resolveThread(ctx, p, head, claim, m)
+	t, predecessor, err := s.resolveThread(ctx, p, head, claim, m, wakeSet)
 	if err != nil {
 		return nil, err
 	}
@@ -153,6 +155,9 @@ func (s *Server) open(ctx context.Context, p Principal, m *agentfleetv1.OpenRequ
 		if !m.GetWake() {
 			// The dispatcher files a proposal instead (ADR-0071 §6).
 			return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, ErrNeedsWake)
+		}
+		if wakeSet != sessions.TrustFor(sessions.TierFleet) {
+			return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("actor is not in this client's actors.allow"))
 		}
 		if n, err := s.sessions.OpenThreads(ctx, owner); err != nil {
 			return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
@@ -269,7 +274,7 @@ func (s *Server) claimRequest(ctx context.Context, slots chan struct{}, owner, k
 // resolveThread is step 4: the claim's session if still open, else the
 // thread's open session. A waking Open replaces a thread that can no longer
 // warm (§6) and returns the old id as predecessor. nil means create.
-func (s *Server) resolveThread(ctx context.Context, p Principal, head definitions.Head, claim sessions.Claim, m *agentfleetv1.OpenRequest) (*sessions.Session, string, error) {
+func (s *Server) resolveThread(ctx context.Context, p Principal, head definitions.Head, claim sessions.Claim, m *agentfleetv1.OpenRequest, wakeSet string) (*sessions.Session, string, error) {
 	var t *sessions.Session
 	if claim.SessionID != "" {
 		got, err := s.sessions.Get(ctx, claim.SessionID)
@@ -292,6 +297,10 @@ func (s *Server) resolveThread(ctx context.Context, p Principal, head definition
 	}
 	if deref(t.Lifecycle, "resident") != m.GetLifecycle() || deref(t.Visibility, "") != m.GetVisibility() {
 		return nil, "", errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, errors.New("this thread was opened with a different lifecycle or visibility"))
+	}
+	// A thread's set is fixed at create (ADR-0091 §4): a lower wake is refused before it can replace or append.
+	if m.GetWake() && sessions.Lower(wakeSet, t.TrustSet) {
+		return nil, "", errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, fmt.Errorf("a %s wake is lower than this thread's %s", wakeSet, t.TrustSet))
 	}
 	// Only a waking message replaces a thread; context must neither end the
 	// thread nor open a new one.

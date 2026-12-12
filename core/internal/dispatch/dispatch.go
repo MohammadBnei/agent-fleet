@@ -662,6 +662,10 @@ func (d *Dispatcher) gate(ctx context.Context, e *bridgev1.CloudEvent, h definit
 		if !handsOff(e, h) {
 			return false, nil // untargeted, or its own: context
 		}
+		// ADR-0091 §4: a hand-off wakes only when its publisher's stored set lacks A, for every session.
+		if ok, err := d.publisherLacksA(ctx, e); err != nil || !ok {
+			return false, err
+		}
 		// PublishEvent's hops end at a GitHub round-trip (an agent's push
 		// comes back as a fresh event), so its wakes are capped per thread.
 		var n int
@@ -1136,6 +1140,12 @@ func (d *Dispatcher) t1(ctx context.Context, e *bridgev1.CloudEvent, h definitio
 	if e.GetReplayed() || e.GetSource() != d.source || e.GetActor() != "agent" || !strings.HasPrefix(e.GetActorLogin(), "agent:") || !e.GetActorTrusted() || !handsOff(e, h) {
 		return false, nil
 	}
+	return d.publisherLacksA(ctx, e)
+}
+
+// publisherLacksA: e was published by a session whose stored set lacks A (ADR-0091 §4), the one rule behind both a
+// hand-off's wake (gate) and a standing character's delivery (t1).
+func (d *Dispatcher) publisherLacksA(ctx context.Context, e *bridgev1.CloudEvent) (bool, error) {
 	var set string
 	err := d.pool.QueryRow(ctx, `SELECT s.trust_set FROM published_events p JOIN sessions s ON s.id = p.session_id
 		WHERE p.event_id = $1`, e.GetId()).Scan(&set)

@@ -138,6 +138,7 @@ func TestAgentWakesAreCapped(t *testing.T) {
 	ctx := context.Background()
 	for i := range MaxAgentWakes + 1 {
 		agents.opens = nil
+		seedPublisher(t, d, string(rune('a'+i)), "BC")
 		e := &bridgev1.CloudEvent{Seq: int64(i + 1), Id: string(rune('a' + i)), Source: "client/bridge-core", Type: "dev.bnei.agent.handoff",
 			Subject: "forge/MohammadBnei/notes/pr/7", Actor: "agent", ActorLogin: "agent:reviewer", ActorTrusted: true, Hops: 1,
 			Data: []byte(`{"text":"@owner go"}`)}
@@ -147,5 +148,19 @@ func TestAgentWakesAreCapped(t *testing.T) {
 		if want := i < MaxAgentWakes; len(agents.opens) != 1 || agents.opens[0].GetWake() != want {
 			t.Fatalf("hand-off %d: wake=%v, want %v", i, agents.opens[0].GetWake(), want)
 		}
+	}
+}
+
+// seedPublisher records that event was published by a session holding set (ADR-0091 §4: a hand-off wakes only when
+// its publisher's stored set lacks A).
+func seedPublisher(t *testing.T, d *Dispatcher, event, set string) {
+	t.Helper()
+	ctx := context.Background()
+	var id string
+	if err := d.pool.QueryRow(ctx, `INSERT INTO sessions (repo, trust_set) VALUES ('notes', $1) RETURNING id`, set).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.pool.Exec(ctx, `INSERT INTO published_events (session_id, event_id, request_sha) VALUES ($1, $2, 'x')`, id, event); err != nil {
+		t.Fatal(err)
 	}
 }

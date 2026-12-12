@@ -22,10 +22,7 @@ func TestTrustSet_StoredAtCreateKeptByWarmAndOnlyNarrows(t *testing.T) {
 		t.Fatal(err)
 	}
 	// An untrusted trigger whose definition names B.
-	set, err := TrustSetFor(TierUntrusted, "B")
-	if err != nil {
-		t.Fatal(err)
-	}
+	set := TrustSetFor(TierUntrusted)
 	insertDefinition(t, pool, "a", "sha-a", 1)
 	id, err := store.Create(ctx, CreateParams{Repo: "dream-analyst", PermissionMode: "default", DefinitionName: "a", DefinitionSHA: "sha-a", TrustSet: set})
 	if err != nil {

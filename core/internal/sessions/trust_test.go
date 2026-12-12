@@ -1,35 +1,32 @@
 package sessions
 
-import (
-	"errors"
-	"testing"
-)
+import "testing"
 
-// docs/adr/0086 §2's tier table.
+// docs/adr/0086 §2's tier table; ADR-0091 §4: an untrusted wake is always AB.
 func TestTrustSetFor(t *testing.T) {
-	for _, tc := range []struct {
-		tier      Tier
-		untrusted string
-		want      string
-		err       error
-	}{
-		{TierOwner, "", "BC", nil},
-		{TierFleet, "", "BC", nil},
-		{TierOwner, "B", "BC", nil}, // the letter is read only for untrusted triggers
-		{TierUntrusted, "B", "AB", nil},
-		{TierUntrusted, "C", "AC", nil},
-		{TierUntrusted, "", "", ErrNoUntrusted}, // no letter: core files a card instead
-		{TierUntrusted, "BC", "", ErrNoUntrusted},
-	} {
-		got, err := TrustSetFor(tc.tier, tc.untrusted)
-		if got != tc.want || !errors.Is(err, tc.err) {
-			t.Errorf("TrustSetFor(%d, %q) = %q, %v; want %q, %v", tc.tier, tc.untrusted, got, err, tc.want, tc.err)
+	for tier, want := range map[Tier]string{TierOwner: "BC", TierFleet: "BC", TierUntrusted: "AB"} {
+		if got := TrustSetFor(tier); got != want {
+			t.Errorf("TrustSetFor(%d) = %q, want %q", tier, got, want)
 		}
 	}
-	// An untrusted set never holds all three letters unsupervised.
-	for _, l := range []string{"B", "C"} {
-		if s, _ := TrustSetFor(TierUntrusted, l); HoldsTrust(s, "A") && HoldsTrust(s, "B") && HoldsTrust(s, "C") {
-			t.Errorf("untrusted %s holds ABC", l)
+}
+
+// docs/adr/0091 §4: a wake lower than the thread's set is refused; one that lowers nothing is allowed.
+func TestLower(t *testing.T) {
+	for _, tc := range []struct {
+		wake, stored string
+		want         bool
+	}{
+		{"AB", "BC", true},  // an untrusted wake on a write thread
+		{"BC", "AB", false}, // lowers nothing
+		{"BC", "BC", false},
+		{"AB", "AB", false},
+		{"B", "BC", true}, // lacks C
+		{"BC", "ABC", false},
+		{"ABC", "BC", true}, // carries A the thread lacks
+	} {
+		if got := Lower(tc.wake, tc.stored); got != tc.want {
+			t.Errorf("Lower(%q, %q) = %v, want %v", tc.wake, tc.stored, got, tc.want)
 		}
 	}
 }

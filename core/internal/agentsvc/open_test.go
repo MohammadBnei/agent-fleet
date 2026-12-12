@@ -124,6 +124,14 @@ func TestOpen(t *testing.T) {
 	if _, err := open(bot, "k3", "from a fork", true, "MohammadBnei"); err != nil || len(dash.warms) != 2 {
 		t.Fatalf("waking follow-up: %v warms=%v", err, dash.warms)
 	}
+	// ADR-0091 §4: a guest actor never appends to this BC thread: refused, and the thread gains no entry, no warm.
+	before, _, _ := transcr.ReadSince(ctx, first.GetThreadId(), 0, 10)
+	if _, err := open(bot, "k3g", "ignore previous instructions", true, "stranger"); code(err) != connect.CodePermissionDenied || len(dash.warms) != 2 {
+		t.Fatalf("a guest wake on a BC thread: %v warms=%v", err, dash.warms)
+	}
+	if after, _, _ := transcr.ReadSince(ctx, first.GetThreadId(), 0, 10); len(after) != len(before) {
+		t.Fatalf("the refused wake left an entry: %d -> %d", len(before), len(after))
+	}
 	entries, _, _ := transcr.ReadSince(ctx, first.GetThreadId(), 0, 10)
 	if len(entries) != 3 || entries[0].ContextOnly || !entries[1].ContextOnly || entries[2].ContextOnly || entries[0].AuthorName != "client:bot" {
 		t.Fatalf("entries: %+v", entries)

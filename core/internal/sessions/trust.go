@@ -1,9 +1,6 @@
 package sessions
 
-import (
-	"errors"
-	"strings"
-)
+import "strings"
 
 // Tier is the trust of what triggered a session (docs/adr/0086 §2, matching docs/adr/0082 §2).
 type Tier int
@@ -14,28 +11,30 @@ const (
 	TierUntrusted             // an alert, a T2/T3 subject, or an event/Invoke from a session holding A
 )
 
-// ErrNoUntrusted: an untrusted trigger needs the definition's trust.untrusted letter (B or C); without one core
-// files a card instead of creating the session.
-var ErrNoUntrusted = errors.New("definition has no trust.untrusted letter")
-
-// TrustSetFor is the set a session gets at create (docs/adr/0086 §2). untrusted is the definition's
-// trust.untrusted, read only for TierUntrusted.
-//
-// ponytail: no definition ceiling yet (ADR-0062's trust block lands with the definition slice); T0 and T1 get BC.
-func TrustSetFor(t Tier, untrusted string) (string, error) {
-	if t != TierUntrusted {
-		return "BC", nil
+// TrustSetFor is the set a session gets at create (docs/adr/0086 §2, 0091 §4): an untrusted trigger is always AB,
+// every other tier BC.
+func TrustSetFor(t Tier) string {
+	if t == TierUntrusted {
+		return "AB"
 	}
-	if untrusted != "B" && untrusted != "C" {
-		return "", ErrNoUntrusted
-	}
-	return "A" + untrusted, nil
+	return "BC"
 }
 
-// TrustFor is TrustSetFor for the tiers that cannot be refused (T0 and T1), so every create path names its tier.
-func TrustFor(t Tier) string {
-	s, _ := TrustSetFor(t, "")
-	return s
+// TrustFor is TrustSetFor under the name every create path uses.
+func TrustFor(t Tier) string { return TrustSetFor(t) }
+
+// Lower reports whether a wake with set wake is less trusted than a thread stored with stored (ADR-0091 §4): it
+// carries A where the thread does not, or it lacks a B or C the thread holds. Lacking A is never lower.
+func Lower(wake, stored string) bool {
+	if HoldsTrust(wake, "A") && !HoldsTrust(stored, "A") {
+		return true
+	}
+	for _, l := range []string{"B", "C"} {
+		if HoldsTrust(stored, l) && !HoldsTrust(wake, l) {
+			return true
+		}
+	}
+	return false
 }
 
 // HoldsTrust reports whether set holds letter.

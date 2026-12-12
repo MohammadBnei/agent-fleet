@@ -188,10 +188,24 @@ func TestRouteAndGate(t *testing.T) {
 	}
 	// A trusted hand-off through PublishEvent addressing @owner wakes.
 	agents.opens = nil
+	// ADR-0091 §4: it wakes only when its publisher's stored set lacks A.
+	seedPublisher(t, d, "h1", "BC")
+	seedPublisher(t, d, "h2", "AB")
 	hand := &bridgev1.CloudEvent{Seq: 2, Id: "h1", Source: "client/bridge-core", Type: "dev.bnei.agent.handoff",
 		Subject: "forge/MohammadBnei/notes/pr/7", Actor: "agent", ActorLogin: "agent:reviewer", ActorTrusted: true, Data: []byte(`{"text":"@owner onboard"}`)}
 	if err := d.Handle(ctx, hand); err != nil || len(agents.opens) != 1 || !agents.opens[0].GetWake() {
 		t.Fatalf("hand-off: %v %+v", err, agents.opens)
+	}
+	agents.opens = nil
+	tainted := &bridgev1.CloudEvent{Seq: 3, Id: "h2", Source: "client/bridge-core", Type: "dev.bnei.agent.handoff",
+		Subject: "forge/MohammadBnei/notes/pr/7", Actor: "agent", ActorLogin: "agent:reviewer", ActorTrusted: true, Data: []byte(`{"text":"@owner onboard"}`)}
+	if err := d.Handle(ctx, tainted); err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range agents.opens {
+		if o.GetWake() {
+			t.Fatalf("a hand-off published by an AB session woke %s", o.GetDefinition())
+		}
 	}
 	// Nobody owns it: acked, nothing opened.
 	agents.opens = nil
@@ -244,6 +258,7 @@ func TestWakeGate(t *testing.T) {
 		return &bridgev1.CloudEvent{Seq: 2, Id: id, Source: "client/bridge-core", Type: "dev.bnei.agent.handoff",
 			Subject: "forge/MohammadBnei/notes/pr/7", Actor: "agent", ActorLogin: login, ActorTrusted: true, Data: data}
 	}
+	seedPublisher(t, d, "hop1", "BC") // a hand-off wakes only from a publisher lacking A
 	sync := func(actor, login string, trusted bool, action string) *bridgev1.CloudEvent {
 		return ev("dev.bnei.forge.pull_request."+action, actor, login, trusted, map[string]any{"pull_request": map[string]any{"title": "Fix it", "body": "@owner"}})
 	}

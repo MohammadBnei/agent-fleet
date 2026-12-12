@@ -92,6 +92,11 @@ func TestCharacterGetsOnlyT1(t *testing.T) {
 			e.Source, e.Actor, e.ActorLogin = "git.bnei.dev/MohammadBnei/notes", "human", "MohammadBnei"
 			return e
 		}(), 0},
+		{"an alert", func() *bridgev1.CloudEvent {
+			e := hop("ok", "dev.bnei.alert.firing", true, "@keeper hi")
+			e.Actor, e.ActorLogin = "machine", ""
+			return e
+		}(), 0},
 		{"a non-agent subscribed type from an agent", hop("ok", "dev.bnei.alert.firing", true, "@keeper hi"), 0},
 		{"a T1 hand-off", hop("ok", "dev.bnei.agent.handoff", true, "@keeper hi"), 1},
 		{"redelivered", hop("ok", "dev.bnei.agent.handoff", true, "@keeper hi"), 1},
