@@ -16,30 +16,8 @@ MODEL_TOKEN_FILE=${1:?usage: vault-bootstrap.sh <model-token-file>}
 OWN=$(kubectl -n "$NS" get secret agent-vault-local -o jsonpath='{.data.OWNER_PASSWORD}' | base64 -d)
 [ -n "$OWN" ] || { echo "vault-bootstrap: Secret agent-vault-local has no OWNER_PASSWORD" >&2; exit 1; }
 
-TOKEN=$({
-  printf 'OWN=%s\n' "$OWN"
-  cat <<'SH'
-set -eu
-A=http://127.0.0.1:14321
-E=agent-vault-owner@local
-export HOME="$(mktemp -d)"
-S="$HOME/.agent-vault/session.json"
-trap 'rm -rf "$HOME"' EXIT
-tok() { sed -n 's/.*"token":"\([^"]*\)".*/\1/p' "$S" 2>/dev/null || true; }
-st=$(wget -qO- "$A/v1/status")
-case "$st" in
-  *'"initialized":false'*)
-    printf %s "$OWN" | agent-vault auth register --address "$A" --email "$E" --password-stdin >/dev/null ;;
-esac
-[ -s "$S" ] || printf %s "$OWN" | agent-vault auth login --address "$A" --email "$E" --password-stdin >/dev/null
-agent-vault owner config set --invite-only >/dev/null
-if wget -qO- --header "Authorization: Bearer $(tok)" "$A/v1/agents/fleet-provisioner" >/dev/null 2>&1; then
-  agent-vault agent rotate fleet-provisioner --token-only
-else
-  agent-vault agent create fleet-provisioner --role member --token-only
-fi
-SH
-} | kubectl -n "$NS" exec -i deploy/agent-vault-local -- sh -s)
+HERE=$(cd "$(dirname "$0")" && pwd)
+TOKEN=$(printf 'OWN=%s\n' "$OWN" | cat - "$HERE/vault-remote.sh" | kubectl -n "$NS" exec -i deploy/agent-vault-local -- sh -s)
 case "$TOKEN" in av_agt_*) ;; *) echo "vault-bootstrap: the vault printed no agent token" >&2; exit 1 ;; esac
 
 # GH_<VAULT> per game definition and GH_OWNER_<OWNER> for repo sessions'
