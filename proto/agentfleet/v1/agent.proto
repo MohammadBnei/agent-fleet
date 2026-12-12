@@ -539,6 +539,9 @@ message InvokeRequest {
   string idempotency_key = 3;
   // The run's title in the session list; the idempotency key when empty.
   string title = 4;
+  // Who the run is for (docs/adr/0091 §4). An actor in the client's actors.allow runs BC; any other actor runs AB.
+  // Empty is BC for now, counted; a later release makes it AB.
+  string actor = 5;
 }
 
 message InvokeResponse {

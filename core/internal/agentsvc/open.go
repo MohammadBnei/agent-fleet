@@ -121,7 +121,7 @@ func (s *Server) open(ctx context.Context, p Principal, m *agentfleetv1.OpenRequ
 	}
 	// A waking message's set (ADR-0091 §4): an actor the client may claim (exact, fail closed, an empty actor never
 	// claims) wakes with BC, any other with AB. A thread's set is fixed at create, so resolveThread refuses a wake
-	// lower than the thread's; a new thread still refuses an unclaimable actor until step 5a opens it AB.
+	// lower than the thread's; a new thread opens AB for it, never an error.
 	wakeSet := sessions.TrustFor(sessions.TierFleet)
 	if m.GetWake() && !adminActor && !s.mayClaim(p.Client, m.GetActor()) {
 		wakeSet = "AB"
@@ -157,9 +157,6 @@ func (s *Server) open(ctx context.Context, p Principal, m *agentfleetv1.OpenRequ
 			// The dispatcher files a proposal instead (ADR-0071 §6).
 			return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, ErrNeedsWake)
 		}
-		if wakeSet != sessions.TrustFor(sessions.TierFleet) {
-			return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("actor is not in this client's actors.allow"))
-		}
 		if n, err := s.sessions.OpenThreads(ctx, owner); err != nil {
 			return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 		} else if n >= maxClientThreads {
@@ -167,7 +164,7 @@ func (s *Server) open(ctx context.Context, p Principal, m *agentfleetv1.OpenRequ
 		}
 		if t, err = s.dash.CreateThread(ctx, head, m.GetThreadKey(), sessions.CreateParams{
 			Owner: owner, Visibility: m.GetVisibility(), Lifecycle: m.GetLifecycle(),
-			Invoker: p.Client, ThreadKey: m.GetThreadKey(), TrustSet: sessions.TrustFor(sessions.TierFleet),
+			Invoker: p.Client, ThreadKey: m.GetThreadKey(), TrustSet: wakeSet,
 		}); err != nil {
 			return nil, err
 		}

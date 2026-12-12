@@ -51,6 +51,13 @@ var (
 		},
 		[]string{"type"},
 	)
+	InvokeMissingActor = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "agentfleet_invoke_missing_actor_total",
+			Help: "Invokes that named no actor and ran BC (docs/adr/0091 step 5a); must stay 0 before 5c makes them AB",
+		},
+		[]string{"client"},
+	)
 	CardEventsRefused = promauto.NewCounter(prometheus.CounterOpts{
 		Name: "agentfleet_card_events_refused_total",
 		Help: "Card events the bridge refused as invalid; the card is parked, never retried",

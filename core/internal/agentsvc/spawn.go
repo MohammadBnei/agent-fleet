@@ -83,7 +83,7 @@ func (s *Server) SpawnWorker(ctx context.Context, characterID, definition, input
 	mu.(*sync.Mutex).Lock()
 	defer mu.(*sync.Mutex).Unlock()
 	p := Principal{Client: invoker}
-	res, err := s.run(ctx, p, &agentfleetv1.InvokeRequest{Definition: definition, Input: input, IdempotencyKey: key}, head, sessions.TierFleet, admit)
+	res, err := s.run(ctx, p, &agentfleetv1.InvokeRequest{Definition: definition, Input: input, IdempotencyKey: key}, head, sessions.TrustFor(sessions.TierFleet), admit)
 	if err != nil {
 		return "", err
 	}
