@@ -63,6 +63,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
+          bash .github/scripts/ci-lanes.sh --selftest
           # The ref decides, in shell (an if: mixing ! and && mis-evaluates in a called workflow).
           base=''
           if [[ "$REF" == refs/pull/* ]]; then
@@ -333,12 +334,14 @@ jobs:
       # --- docs-check: the drift a code-only change makes as often as a docs one (an ADR index row that disagrees
       # with its file, a skill citing a renamed path, a workflow handing GITHUB_TOKEN a write scope), and core's
       # config vs. its doc and the manifests (a bad literal merged as a gitops edit would otherwise reach core on
-      # sync). Off when core's lane runs: its full test run covers these packages.
+      # sync). All of buildguard (it walks every top-level directory, so any Go module's change needs it) and the
+      # reviewed packs' parse. Off when core's lane runs: its full test run covers these packages.
       - name: docs-check
         if: ${{ !cancelled() && steps.lanes.outputs.docs == 'true' }}
         working-directory: core
         run: |
-          go test ./internal/buildguard -run 'TestDocs|TestWorkflows' -count=1
+          go test ./internal/buildguard -count=1
+          go test ./internal/packs -run TestRepoPacksParse -count=1
           go test ./internal/config -run 'TestConfigDocumented|TestManifestsLoad' -count=1
 
       # Last, so it holds what lint and the tests built. Saved under this run's id on a green pull request, so the

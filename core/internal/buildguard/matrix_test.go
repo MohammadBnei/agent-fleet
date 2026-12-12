@@ -23,6 +23,7 @@ package buildguard
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -182,6 +183,15 @@ func TestEveryGoWorkModuleIsInTheGoWorkflow(t *testing.T) {
 		t.Fatalf("read ci.yml: %v", err)
 	}
 	got := string(workflow)
+	lanes, err := os.ReadFile(filepath.Join(root, ".github", "scripts", "ci-lanes.sh"))
+	if err != nil {
+		t.Fatalf("read ci-lanes.sh: %v", err)
+	}
+	laneLine := regexp.MustCompile(`(?m)^lane ([a-z]+) `)
+	declared := map[string]bool{}
+	for _, m := range laneLine.FindAllStringSubmatch(string(lanes), -1) {
+		declared[m[1]] = true
+	}
 
 	for _, line := range strings.Split(string(goWork), "\n") {
 		line = strings.TrimSpace(line)
@@ -199,6 +209,9 @@ func TestEveryGoWorkModuleIsInTheGoWorkflow(t *testing.T) {
 				"go.work lists %q but .github/workflows/ci.yml never mentions it — "+
 					"its code is never vetted, linted or tested in CI, and any test in it silently never runs",
 				module)
+		}
+		if !declared[module] {
+			t.Errorf("go.work lists %q but .github/scripts/ci-lanes.sh has no `lane %s` line — no change ever turns its lane on", module, module)
 		}
 	}
 }
