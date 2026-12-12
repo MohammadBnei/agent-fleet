@@ -68,7 +68,9 @@ export function tapToOpen(onSelect: () => void) {
   };
 }
 
-function NeedsYouCard({
+// Exported for MobileSessionList.test.tsx, which pins where the tap target
+// sits: the header only, never the decision UI below it.
+export function NeedsYouCard({
   session,
   summary,
   card,

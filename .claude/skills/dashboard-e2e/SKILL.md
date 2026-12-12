@@ -43,16 +43,21 @@ next run of this skill.
 
 ## 0. Running from inside a fleet worker pod (no docker there)
 
-The steps below assume a dev machine with docker. Inside a worker pod there
-is **no docker, no psql, no `ss`/`lsof`**, and — the trap that costs the most
-time — **the pod's own sidecar already binds every port this stack wants on
-loopback**: 9090 (MCP), 9091 (local API), 9092 (health), 9093 (egress
-router), 9094 (llm gateway). `ss`/`lsof` silently print nothing for them (they
-live in the sidecar's container), so a bind error is the first you hear of it.
+The steps below assume a dev machine with docker. Inside a worker pod
+(`oven/bun:1-slim`) there is **no docker, no psql, and no `ss`/`lsof` in the
+image** — and the trap that costs the most time: **the pod's own sidecar
+already binds every port this stack wants on loopback** (one pod, one network
+namespace — the sidecar's listeners are right there, invisible only because
+no tool to list them is installed): 9090 (MCP), 9091 (local API), 9092
+(health), 9093 (egress router), 9094 (llm gateway). A bind error is the first
+you hear of it; `curl` (which exists) is how you check ports instead.
 Differences that keep the rest of the steps valid as written:
 
 - **Postgres**: `request_service("postgres")` returns a DSN to a per-task
-  database — migrations go straight into it, nothing to stop at teardown.
+  database — migrations go straight into it, nothing to stop at teardown
+  (it is minted per task but never dropped: a resumed session inherits the
+  last run's seed rows, so re-run the rerunnable seed rather than assuming
+  a clean slate).
   No `psql`: apply `db/migrations/` with a one-file golang-migrate program
   (same library as the migration image; `go.mod` needs
   `github.com/golang-migrate/migrate/v4` with the postgres+file drivers,
@@ -279,6 +284,12 @@ lsof -i :8080 -i :5173 -i :9091 -i :9093 -i :9094  # expect empty (9091 = core's
 ```
 
 In a worker pod (section 0) there is no docker/lsof: the request_service
-database dies with the task, so nothing to stop there — kill the recorded PIDs
-and check each port with `curl -s -o /dev/null -w '%{http_code}' ://localhost:<port>/`;
-`000` means closed.
+database needs no stop (per task, never dropped — see section 0). Kill the
+recorded PIDs, then check each port by curl's **exit code** — not
+`%{http_code}`: a malformed `://` URL prints `000` for an open port too, and
+core's gRPC ports answer plain HTTP probes with `000` regardless, so
+`%{http_code}` reads the same closed or open.
+
+```bash
+curl -s -o /dev/null http://localhost:8080/ ; echo $?   # 7 = connection refused = closed; anything else = something still listens
+```

@@ -62,9 +62,13 @@ test.each(DESKTOP_ROWS)("%s offers selection and actions", (name) => {
 // Mobile has no batch bar (no room, and bulk tidying is not a phone job), so
 // only the actions menu is required there.
 //
-// tapToOpen is required too: every card body except the label row was dead
-// space, so a phone tap mid-card did nothing (reported live as "clicking the
-// card does nothing"). A new card without it is that bug again.
+// The whole-card tap target is required too: every card body except the
+// label row was dead space, so a phone tap mid-card did nothing (reported
+// live as "clicking the card does nothing"). A new card without it is that
+// bug again. Anchored on the CALL, `onClick={tapToOpen`, not the bare name —
+// WorkingCard's explanatory comment mentions tapToOpen in prose, so the
+// name-only guard passed a mutation that deleted the actual wiring (the same
+// trap the panels-opener test below documents).
 test.each([
   "NeedsYouCard",
   "FinishedCard",
@@ -74,7 +78,7 @@ test.each([
 ])("mobile %s offers actions", (name) => {
   const body = componentBody(MOBILE, name);
   expect(body).toContain("RowActionsButton");
-  expect(body).toContain("tapToOpen");
+  expect(body).toContain("onClick={tapToOpen");
 });
 
 // Mobile's only route to Interrupt/Stop/Warm/Archive/Mode/Delete is the
