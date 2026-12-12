@@ -7,7 +7,7 @@
   *Proposed amendment 2026-12-03 (see "Amendment 2026-12-03" below; waiting for the owner): the owner-only entity
   calls join the surface's call list (§7).*
   *Amendment 2026-12-12 (see "Amendment 2026-12-12" below; owner ruling "Amend both"): the owner's surface gets
-  the core roster read (W5) and thread read, watch and post on client-owned `game-*` threads (W6) (§7).*
+  the core roster read (W5) and thread read, watch and post on threads owned by `client:ukubi-game` (W6) (§7).*
   *Proposed amendment 2026-11-23 in [ADR-0086](0086-rule-of-two.md) (waiting for the owner): a card on an alert
   subject turns stale when its alert resolves, and the game answers core's card verbs through core's card frame, the
   one response an admin origin may frame (§5, §7).*
@@ -359,24 +359,26 @@ admin-origin list, and the page's CSP.
      deleted later, in their own PRs.
    - When the game reads the roster, it stops using `WatchCharacters`, its separate `WatchDecisions` stream and the
      resident live frame. The roster replaces them; it is not a fourth stream.
-2. **W6, resident threads.** Three new owner-only calls join `surfaceCalls`: `ReadAgentThread`,
-   `WatchAgentThread` and `PostToAgentThread`, addressed by `{definition, key}` (`sessions.thread_key`). Names are
+2. **W6, the game client's threads.** Three new owner-only calls join `surfaceCalls`: `ReadAgentThread`,
+   `WatchAgentThread` and `PostToAgentThread`, addressed by `{repo, key}` (`sessions.thread_key`). Names are
    proposed, as above.
-   - New rule: an admin member on an admin origin may read, watch and post on a client-owned thread whose
-     definition is `game-*`. No other client's thread opens this way.
+   - New rule: an admin member on an admin origin may read, watch and post on a thread owned by
+     `client:ukubi-game`. No other client's thread opens this way.
+   - The `game-*` building residents are retired (ADR-0091 ruling). The game client's threads are what remains: its
+     foreman and worker threads, and future talk threads.
    - Owner talk with residents moves from browser → game server → core to browser → core. The game's
      `/api/resident/say` and its `said` frame are deleted later.
    - The foreman's turns are written to a core thread. `Invoke` from the foreman sets `parent_id` on the run it
      starts. The foreman gets a roster row only after its turns live in core.
 
 **Why.** Today three clients bucket the same sessions three ways and drift. One derivation in core ends that.
-The owner's talk with residents lives in the game server today, so the console cannot replay it.
+The owner's talk with the game's agents lives in the game server today, so the console cannot replay it.
 
 **Why browser → core, never a relay.** The game server's bearer is the `ukubi-game` client. It serves guests, and
-under [ADR-0091](0091-roles-and-a-repo-per-session.md) (Proposed, PR #524) it is the `resident` role: the model
-key only, no remote. Owner data must not flow through it. The owner's page calls core directly with the owner's
-authentik cookie, as every surface call already does. This does not conflict with ADR-0091: it narrows what the
-game client may do, and this amendment gives the client nothing.
+[ADR-0091](0091-roles-and-a-repo-per-session.md) (Proposed, PR #524) narrows what it may do. Owner data must not
+flow through it. The owner's page calls core directly with the owner's
+authentik cookie, as every surface call already does. This does not conflict with ADR-0091. This amendment gives the
+game client nothing new.
 
 **Trust boundary.**
 - Each new call is a table row `{member: true}`, `client` false, and each handler starts with `ownerOnly(ctx)`
@@ -385,20 +387,21 @@ game client may do, and this amendment gives the client nothing.
 - Refused: a guest (no fleet cookie, or a member who is not in `platform-admins`); a visitor from an island origin,
   admin or not (`Principal.Origin` set, `Surface` false); the game server's bearer on 9091; any other origin, which
   `auth.CORS` (`core/internal/auth/cors.go`) and `MemberInterceptor` already refuse.
-- The `game-*` read rule is a new branch next to `canSee` and `canAnswer` (`core/internal/agentsvc/threads.go`).
-  Today `Admin()` requires `Origin == ""`, so a surface admin cannot see a client-owned thread. The branch checks
-  `AnswersCards()` and the `game-` prefix together, and nothing else changes in `canSee`.
+- The read rule is a new branch next to `canSee` and `canAnswer` (`core/internal/agentsvc/threads.go`). `canSee`
+  refuses a surface, because `Admin()` requires `Origin == ""`. Only the character thread calls (ADR-0084 A5,
+  `lifecycle.go`) read client-owned rows today, and only standing ones. The branch checks `AnswersCards()` plus the
+  owning client, never a name prefix, and nothing else changes in `canSee`.
 - Tests that must exist before merge: each new call refused for a non-admin member on the admin origin, for an
-  admin on an island origin, and for a client principal; a thread read refused for a non-`game-*` client thread
-  from a surface; `TestAuthzTable_CoversEveryMethod` passing with the new rows.
+  admin on an island origin, and for a client principal; a surface read refused for another client's thread and
+  for a standing row; `TestAuthzTable_CoversEveryMethod` passing with the new rows.
 
 **Consequences.**
 - `parent_id` does not exist in the proto or the sessions store today. W5's row and W6's `Invoke` add it.
 - `ListCharacters` and `WatchCharacters` overlap with the roster. They stay until the game has moved, then go.
-- The proposed entity calls (Amendment 2026-12-03, not built, not in `surfaceCalls`) address threads by subject.
-  If both land, the thread calls here and `ReadEntityThread`/`WatchEntity`/`PostToEntity` should be one set.
-- A script in the game page, under the owner's session, can read and post to resident threads. This is the same
-  accepted risk as Amendment 2026-12-08, widened to residents.
+- The character thread calls, the entity calls (2026-12-03) and these calls should end as one set. The build PR
+  extends one set and does not add a third.
+- A script in the game page, under the owner's session, can read and post to the game client's threads. This is
+  the same accepted risk as ADR-0084 A8 and Amendment 2026-12-08, widened to the game client's threads.
 
 **What this does NOT do.**
 - No CORS on DashboardService for the game origin. It exposes pod and lease internals that AgentService hides.
