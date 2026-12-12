@@ -32,6 +32,16 @@ const (
 var errNoThread = connect.NewError(connect.CodeNotFound, errors.New("no such thread"))
 
 // owner is the principal's owner key: the member's sub, or client:<name>.
+// mayWake is ADR-0091 §4 for a post or an answer, which wakes the thread as AB: only the owner or an admin may wake
+// a thread holding more. An island is a member (F1): its page's scripts hold the cookie, so the owner exemption
+// needs no origin.
+func (p Principal) mayWake(t *sessions.Session) bool {
+	if p.Admin() || !sessions.Lower("AB", t.TrustSet) {
+		return true
+	}
+	return p.Origin == "" && t.Owner != nil && *t.Owner == p.owner()
+}
+
 func (p Principal) owner() string {
 	if p.Member != nil {
 		return p.Member.Sub
@@ -244,8 +254,7 @@ func (s *Server) PostMessage(ctx context.Context, req *connect.Request[agentflee
 	if !canAnswer(p, t) {
 		return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("you cannot post to this thread"))
 	}
-	// ADR-0091 §4: a member's post is an AB wake; only the owner or an admin may wake a thread holding more.
-	if !p.Admin() && (t.Owner == nil || *t.Owner != p.owner()) && sessions.Lower("AB", t.TrustSet) {
+	if !p.mayWake(t) {
 		return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("only the owner may post to this thread"))
 	}
 	if h.SHA == "" || deref(t.DefinitionSHA, "") != h.SHA {

@@ -30,8 +30,14 @@ func TestMayAnswer_RefusesAboveAB(t *testing.T) {
 		{"member on an AB thread", bob, "AB", true},
 		{"owner on a BC thread", alice, "BC", true},
 		{"admin on a BC thread", admin, "BC", true},
+		{"owner from an island on a BC thread", Principal{Member: alice.Member, Origin: "https://x.example"}, "BC", false},
+		{"owner from an island on an AB thread", Principal{Member: alice.Member, Origin: "https://x.example"}, "AB", true},
+		{"admin from an island on a BC thread", Principal{Member: admin.Member, Origin: "https://x.example"}, "BC", false},
 	} {
 		err := s.mayAnswer(c.p, thread(c.set))
+		if got := c.p.mayWake(thread(c.set)); got != c.ok { // PostMessage's gate is the same helper
+			t.Errorf("%s: mayWake %v, want %v", c.name, got, c.ok)
+		}
 		if c.ok != (err == nil) {
 			t.Errorf("%s: err %v, want ok=%v", c.name, err, c.ok)
 		} else if err != nil && connect.CodeOf(err) != connect.CodePermissionDenied {
