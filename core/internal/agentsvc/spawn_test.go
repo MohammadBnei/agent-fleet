@@ -40,7 +40,7 @@ func TestSpawnWorker(t *testing.T) {
 		return `{"lifecycle":{"allow":["standing"]}` + spawns + `}`
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES
-		('ops', 'sha1', '{}', $1, true), ('lone', 'sha1', '{}', $2, true), ('worker', 'sha1', '{}', '{}', true), ('other', 'sha1', '{}', '{}', true), ('par', 'sha1', '{}', $3, true)`,
+		('ops', 'sha1', '{}', $1, true), ('lone', 'sha1', '{}', $2, true), ('worker', 'sha1', '{}', '{}', true), ('other', 'sha1', '{}', '{}', true), ('par', 'sha1', '{}', $3, true), ('abchar', 'sha1', '{}', $3, true)`,
 		eff([]string{"worker"}, 2), eff(nil, 0), eff([]string{"worker"}, 3)); err != nil {
 		t.Fatal(err)
 	}
@@ -56,10 +56,14 @@ func TestSpawnWorker(t *testing.T) {
 	s := &Server{definitions: fakeHeads{{Name: "worker", SHA: "sha1", Effective: single()}, {Name: "other", SHA: "sha1", Effective: single()}},
 		dash: dash, sessions: store, transcr: transcr, hub: dashboard.NewHub(), decisions: decisions.NewStore(pool)}
 
-	start := func(name, sha string) string {
+	start := func(name, sha string, set ...string) string {
+		trust := "BC"
+		if len(set) > 0 {
+			trust = set[0]
+		}
 		id, err := store.Create(ctx, sessions.CreateParams{
 			Repo: "notes", PermissionMode: "default", DefinitionName: name, DefinitionSHA: sha,
-			Owner: "client:standing:" + name, Visibility: "private", Lifecycle: sessions.Standing, Invoker: "standing:" + name, ThreadKey: "main", StartedBy: "root",
+			Owner: "client:standing:" + name, Visibility: "private", Lifecycle: sessions.Standing, Invoker: "standing:" + name, ThreadKey: "main", StartedBy: "root", TrustSet: trust,
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -78,6 +82,11 @@ func TestSpawnWorker(t *testing.T) {
 	if err != nil || run.Invoker == nil || *run.Invoker != "standing:ops" || run.Owner == nil || *run.Owner != "client:standing:ops" ||
 		deref(run.Lifecycle, "") != singleShot || run.TrustSet != "BC" || deref(run.DefinitionName, "") != "worker" {
 		t.Fatalf("the run is the character's, single-shot, T1: %+v %v", run, err)
+	}
+	// F7: a run takes its character's stored set, not a fixed BC.
+	abID, err := s.SpawnWorker(ctx, start("abchar", "sha1", "AB"), "worker", "go", "kab")
+	if ab, gerr := store.Get(ctx, abID); err != nil || gerr != nil || ab.TrustSet != "AB" {
+		t.Fatalf("an AB character's run: %v %v %+v", err, gerr, ab)
 	}
 	if again, err := s.SpawnWorker(ctx, ops, "worker", "do it", "k1"); err != nil || again != id {
 		t.Fatalf("a retry of the key: %v %v, want %s", again, err, id)
