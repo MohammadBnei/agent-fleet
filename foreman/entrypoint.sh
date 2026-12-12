@@ -22,6 +22,8 @@ apikey="$(secret API_SERVER_KEY)"
 # FOREMAN_OWNER_LOGIN (k8s/foreman/deployment.yaml), or none, which core runs AB after step 5c.
 wake_actor="${FOREMAN_OWNER_LOGIN:-}"
 case "$wake_actor" in *[!A-Za-z0-9_.-]*) echo "FOREMAN_OWNER_LOGIN has characters outside [A-Za-z0-9_.-]" >&2; exit 1;; esac
+# The owner actor is process-wide: any other platform would hand the owner's trust to its senders (ADR-0091 F3).
+[ -z "$wake_actor" ] || /foreman/check-platforms.sh /foreman/config.yaml
 
 profile() { # dir soul
 	mkdir -p "$1"
