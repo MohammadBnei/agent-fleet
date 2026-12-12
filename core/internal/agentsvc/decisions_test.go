@@ -55,6 +55,7 @@ func TestDecisions(t *testing.T) {
 		return r.Msg.GetThread().GetId()
 	}
 	shared, priv := thread("shared"), thread("private")
+	stageAB(t, pool, shared)
 	entry := func(id, text, typ string) int64 {
 		seq, err := transcr.Append(ctx, id, "agent", text, typ, "")
 		if err != nil {

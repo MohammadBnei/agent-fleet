@@ -1,0 +1,41 @@
+package agentsvc
+
+import (
+	"testing"
+
+	"connectrpc.com/connect"
+
+	"github.com/MohammadBnei/agent-fleet/core/internal/auth"
+	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
+)
+
+// ADR-0091 §4: a non-owner, non-admin answer into a thread above AB is refused, as PostMessage refuses it.
+func TestMayAnswer_RefusesAboveAB(t *testing.T) {
+	s := &Server{}
+	owner, shared := "alice", "shared"
+	thread := func(set string) *sessions.Session {
+		return &sessions.Session{Owner: &owner, Visibility: &shared, TrustSet: set}
+	}
+	alice := Principal{Member: &auth.Identity{Sub: "alice"}}
+	bob := Principal{Member: &auth.Identity{Sub: "bob"}}
+	admin := Principal{Member: &auth.Identity{Sub: "root", Groups: []string{auth.RequiredGroup}}}
+	for _, c := range []struct {
+		name string
+		p    Principal
+		set  string
+		ok   bool
+	}{
+		{"member on a BC thread", bob, "BC", false},
+		{"member on an ABC thread", bob, "ABC", false},
+		{"member on an AB thread", bob, "AB", true},
+		{"owner on a BC thread", alice, "BC", true},
+		{"admin on a BC thread", admin, "BC", true},
+	} {
+		err := s.mayAnswer(c.p, thread(c.set))
+		if c.ok != (err == nil) {
+			t.Errorf("%s: err %v, want ok=%v", c.name, err, c.ok)
+		} else if err != nil && connect.CodeOf(err) != connect.CodePermissionDenied {
+			t.Errorf("%s: code %v", c.name, connect.CodeOf(err))
+		}
+	}
+}

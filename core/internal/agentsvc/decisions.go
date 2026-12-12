@@ -62,6 +62,11 @@ func (s *Server) mayAnswer(p Principal, t *sessions.Session) error {
 	if !canAnswer(p, t) || !s.stillRegistered(p, t) {
 		return errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("you cannot answer in this thread"))
 	}
+	// ADR-0091 §4, as PostMessage: an answer wakes the thread as AB, so only the owner or an admin may answer
+	// into one holding more.
+	if !p.Admin() && (t.Owner == nil || *t.Owner != p.owner()) && sessions.Lower("AB", t.TrustSet) {
+		return errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("only the owner may answer in this thread"))
+	}
 	return nil
 }
 

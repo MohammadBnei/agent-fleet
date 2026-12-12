@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/MohammadBnei/agent-fleet/core/internal/auth"
 	"github.com/MohammadBnei/agent-fleet/core/internal/dashboard"
@@ -67,6 +68,7 @@ func TestAnswerDecision(t *testing.T) {
 		return r.Msg.GetThread().GetId()
 	}
 	shared, priv := thread("shared"), thread("private")
+	stageAB(t, pool, shared)
 	console, err := store.Create(ctx, sessions.CreateParams{Repo: "notes"})
 	if err != nil {
 		t.Fatal(err)
@@ -113,6 +115,16 @@ func TestAnswerDecision(t *testing.T) {
 		if _, err := answer("root", &agentfleetv1.AnswerDecisionRequest{DecisionId: id, Behavior: "allow"}); code(err) != connect.CodeNotFound {
 			t.Errorf("decision %s: %v", id, err)
 		}
+	}
+
+	// ADR-0091 §4: a member answering into a thread above AB (here BC) is refused; its owner is not.
+	strict := thread("shared")
+	strictReq := ask(strict, "permission_request", bash)
+	if _, err := answer("bob", &agentfleetv1.AnswerDecisionRequest{DecisionId: strictReq, Behavior: "allow"}); code(err) != connect.CodePermissionDenied {
+		t.Errorf("bob answering into a BC thread: %v", err)
+	}
+	if _, err := answer("alice", &agentfleetv1.AnswerDecisionRequest{DecisionId: strictReq, Behavior: "allow"}); err != nil {
+		t.Errorf("alice, the owner, answering into her BC thread: %v", err)
 	}
 
 	sharedReq := ask(shared, "permission_request", bash)
@@ -277,6 +289,18 @@ func TestAnswerDecision(t *testing.T) {
 	} {
 		if _, err := s.AnswerDecision(surface, connect.NewRequest(m)); code(err) != connect.CodePermissionDenied || state(m.GetDecisionId()) != decisions.Open {
 			t.Errorf("a surface's %s: %v, %s", m.GetBehavior(), err, state(m.GetDecisionId()))
+		}
+	}
+}
+
+// stageAB makes a created thread an AB one: the narrowing trigger refuses BC -> AB, so the row is staged with it off
+// (throwaway database). A member's answer is allowed only into a thread at AB or below (ADR-0091 §4).
+func stageAB(t *testing.T, pool *pgxpool.Pool, id string) {
+	t.Helper()
+	ctx := context.Background()
+	for _, q := range []string{`ALTER TABLE sessions DISABLE TRIGGER sessions_trust_set_narrow`, `UPDATE sessions SET trust_set = 'AB' WHERE id = '` + id + `'`, `ALTER TABLE sessions ENABLE TRIGGER sessions_trust_set_narrow`} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatal(err)
 		}
 	}
 }
