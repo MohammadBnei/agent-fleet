@@ -752,6 +752,7 @@ func TestCreateWorkerPod_VaultFollowsTheTrustSet(t *testing.T) {
 		readOnly               bool
 	}{
 		{"BC writes", "BC", "dev", "owner-mohammadbnei", false},
+		{"AC writes", "AC", "dev", "owner-mohammadbnei", false},
 		{"AB reads", "AB", "dev", "ownerread-mohammadbnei", true},
 		{"B reads", "B", "dev", "ownerread-mohammadbnei", true},
 		{"reviewer with BC reads", "BC", "reviewer", "ownerread-mohammadbnei", true},

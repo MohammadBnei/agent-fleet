@@ -20,7 +20,7 @@ import (
 	"github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1/agentfleetv1connect"
 )
 
-// docs/adr/0091 §4: the raise_trust card is the one way an AB session becomes BC. Only the owner (an admin) answers
+// docs/adr/0091 §4: the raise_trust card is the one way an AB session becomes AC. Only the owner (an admin) answers
 // it; a member, a guest or an agent is refused and the set stays AB; a payload for another repo or a session that is
 // not AB refuses; direct SQL cannot widen.
 func TestAnswerDecision_RaiseTrustIsTheOnlyWidening(t *testing.T) {
@@ -48,7 +48,7 @@ func TestAnswerDecision_RaiseTrustIsTheOnlyWidening(t *testing.T) {
 			t.Fatal(err)
 		}
 		r, err := decs.Draft(ctx, transcr, decisions.Draft{SessionID: id, From: "system", Ask: "Grant write on " + repo + "?",
-			Subject: &agentfleetv1.CardSubject{Kind: "repo", Repo: repo},
+			Subject: &agentfleetv1.CardSubject{Kind: "session", Name: id},
 			Options: []*agentfleetv1.CardOption{
 				{Label: "Approve", Reversible: "partial", Effect: &agentfleetv1.CardEffect{Verb: decisions.VerbRaiseTrust, Payload: `{"repo":"` + repo + `"}`}},
 				{Label: "No", Reversible: "yes", Effect: &agentfleetv1.CardEffect{Verb: "handoff"}},
@@ -90,8 +90,8 @@ func TestAnswerDecision_RaiseTrustIsTheOnlyWidening(t *testing.T) {
 	if _, err := c.AnswerDecision(ctx, as("root", req(dec))); err != nil {
 		t.Fatalf("owner answer: %v", err)
 	}
-	if got := set(sid); got != "BC" {
-		t.Fatalf("after the owner's approval: %q, want BC", got)
+	if got := set(sid); got != "AC" {
+		t.Fatalf("after the owner's approval: %q, want AC", got)
 	}
 	if r, _ := decs.Get(ctx, dec); r.State != decisions.Answered || r.AnsweredBy == "" || r.AnsweredAt == nil {
 		t.Errorf("who and when are not recorded: %+v", r)
@@ -108,10 +108,27 @@ func TestAnswerDecision_RaiseTrustIsTheOnlyWidening(t *testing.T) {
 	}
 
 	// The raise is the only widening: a plain UPDATE of an AB session still fails.
-	sid4, _ := card("AB", "o/r")
+	sid4, dec4 := card("AB", "o/r")
 	for _, to := range []string{"BC", "AC", "ABC"} {
 		if _, err := pool.Exec(ctx, `UPDATE sessions SET trust_set = $2 WHERE id = $1`, sid4, to); err == nil || !strings.Contains(err.Error(), "only narrows") {
 			t.Errorf("direct widening AB to %s: %v", to, err)
 		}
+	}
+
+	// Another card on the same repo (another alert session's, or this session's own plan card) does not stale it.
+	other, err := store.Create(ctx, sessions.CreateParams{Repo: "notes", TrustSet: "AB"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := decs.Draft(ctx, transcr, decisions.Draft{SessionID: other, From: "system", Ask: "Anything on o/r?",
+		Subject: &agentfleetv1.CardSubject{Kind: "repo", Repo: "o/r"},
+		Options: []*agentfleetv1.CardOption{
+			{Label: "Yes", Reversible: "yes", Effect: &agentfleetv1.CardEffect{Verb: "handoff"}},
+			{Label: "No", Reversible: "yes", Effect: &agentfleetv1.CardEffect{Verb: "handoff"}},
+		}}); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := decs.Get(ctx, dec4); r.State != decisions.Open {
+		t.Errorf("a card on the same repo made the raise card %q", r.State)
 	}
 }

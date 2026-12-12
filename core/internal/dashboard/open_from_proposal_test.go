@@ -246,8 +246,8 @@ func TestOpenFromProposal_AlertBodyIsNeverHuman(t *testing.T) {
 }
 
 // docs/adr/0091 §4: an alert proposal opens AB and warms with the read set; the owner's raise_trust card is filed
-// on it; RaiseTrust (the card's effect) widens the stored set to BC and the next pod warms with BC.
-func TestOpenFromProposal_AlertStartsABAndRaiseWarmsBC(t *testing.T) {
+// on it; RaiseTrust (the card's effect) widens the stored set to AC and the next pod warms with AC.
+func TestOpenFromProposal_AlertStartsABAndRaiseWarmsAC(t *testing.T) {
 	ctx := context.Background()
 	pool := dbtest.NewPool(t)
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
@@ -308,6 +308,9 @@ func TestOpenFromProposal_AlertStartsABAndRaiseWarmsBC(t *testing.T) {
 			card = &entries[i]
 		}
 	}
+	if card != nil && !strings.Contains(card.Text, "Reject: stay read-only") {
+		t.Errorf("the raise card does not offer the final reject: %s", card.Text)
+	}
 	if card == nil || !strings.Contains(card.Text, `"raise_trust"`) || !strings.Contains(card.Text, "owner/infra") || !strings.Contains(card.Text, "WRITE") {
 		t.Fatalf("the raise card is missing or does not name the repo and write: %+v", card)
 	}
@@ -319,14 +322,14 @@ func TestOpenFromProposal_AlertStartsABAndRaiseWarmsBC(t *testing.T) {
 	if err := s.RaiseTrust(ctx, id, "card-1"); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := store.Get(ctx, id); got.TrustSet != "BC" {
-		t.Fatalf("after the raise: %q, want BC", got.TrustSet)
+	if got, _ := store.Get(ctx, id); got.TrustSet != "AC" {
+		t.Fatalf("after the raise: %q, want AC", got.TrustSet)
 	}
-	if prov.trustSet != "BC" {
-		t.Fatalf("re-warmed with %q, want BC", prov.trustSet)
+	if prov.trustSet != "AC" {
+		t.Fatalf("re-warmed with %q, want AC", prov.trustSet)
 	}
 	// Only an AB repo session raises: a second raise, and an owner's BC session, are refused.
 	if err := s.RaiseTrust(ctx, id, "card-1"); connect.CodeOf(err) != connect.CodeFailedPrecondition {
-		t.Errorf("raising a BC session: %v", err)
+		t.Errorf("raising an AC session: %v", err)
 	}
 }

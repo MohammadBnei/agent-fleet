@@ -22,7 +22,7 @@ const (
 	VerbOpenSession  = "open_session"
 	VerbExecutorStep = "executor_step"
 	VerbRaiseBudget  = "raise_budget"
-	// VerbRaiseTrust raises an AB session to BC with write credentials (docs/adr/0091 §4): the one raise.
+	// VerbRaiseTrust raises an AB session to AC with write credentials (docs/adr/0091 §4): the one raise.
 	VerbRaiseTrust = "raise_trust"
 )
 

@@ -126,6 +126,8 @@ func (s *Store) ExpireCards(ctx context.Context) (int64, error) {
 	return tag.RowsAffected(), nil
 }
 
+var sessionID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
 var groupKey = regexp.MustCompile(`^[0-9a-f]{16}$`)
 
 var repoName = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
@@ -158,6 +160,13 @@ func normalize(c *agentfleetv1.Card) (string, error) {
 		}
 		sub.Name, sub.Repo = name, ""
 		key = "character/" + name
+	} else if sub.GetKind() == "session" {
+		// ADR-0091 §4: the raise_trust card is its session's own, so no other card on the repo can supersede it.
+		// Core files it; the session id is in name, the thread key is session/<id>.
+		if !sessionID.MatchString(sub.GetName()) || sub.GetRepo() != "" || sub.GetNumber() != 0 || sub.GetGroupKey() != "" {
+			return bad("a session subject is a session id alone")
+		}
+		key = "session/" + sub.GetName()
 	} else if sub.GetKind() == "alert_group" {
 		// docs/adr/0086 §4: a responder's alert group has no forge subject. The key is core's, 16 hex.
 		if !groupKey.MatchString(sub.GetGroupKey()) || sub.GetRepo() != "" || sub.GetNumber() != 0 || sub.GetName() != "" {
@@ -289,7 +298,7 @@ func onCard(ctx context.Context, tx pgx.Tx, sessionID string, e transcript.Entry
 	if err != nil {
 		return err
 	}
-	if k := c.GetSubject().GetKind(); (k == "alert_group" || k == "character") && draftedBy != "core" {
+	if k := c.GetSubject().GetKind(); (k == "alert_group" || k == "character" || k == "session") && draftedBy != "core" {
 		return fmt.Errorf("%w: only core files an %s card", ErrInvalid, k)
 	}
 	if _, err := tx.Exec(ctx, cardLock); err != nil {
