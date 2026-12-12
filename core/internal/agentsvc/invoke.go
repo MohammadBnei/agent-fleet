@@ -98,7 +98,7 @@ func (s *Server) run(ctx context.Context, p Principal, m *agentfleetv1.InvokeReq
 	}
 	owner, key := p.owner(), m.GetIdempotencyKey()
 	// "invoke" first: an Open's claim on the same key never matches.
-	claim, delivered, _, release, err := s.claimRequest(ctx, invokeSlots, owner, key, nil, requestSHA(invokeHashParts(m)...))
+	claim, delivered, _, release, err := s.claimRequest(ctx, invokeSlots, owner, key, nil, invokeHashes(m)...)
 	defer release()
 	if err != nil {
 		return nil, err
@@ -369,12 +369,18 @@ func (s *Server) result(ctx context.Context, t *sessions.Session) (*agentfleetv1
 	return out, nil
 }
 
-// invokeHashParts is an Invoke's request identity. The actor joins only when named, so a claim stored before step 5a
-// (no actor) still matches its retry across the deploy.
+// invokeHashParts is an Invoke's request identity. The actor slot is always present, so an actor can never be
+// confused with a trailing NUL-joined part. A claim stored before step 5a has no slot: invokeHashes also accepts that
+// legacy shape, only when no actor is named.
 func invokeHashParts(m *agentfleetv1.InvokeRequest) []string {
-	parts := []string{"invoke", m.GetDefinition(), m.GetInput()}
-	if m.GetActor() != "" {
-		parts = append(parts, m.GetActor())
+	return []string{"invoke", m.GetDefinition(), m.GetInput(), m.GetActor()}
+}
+
+// invokeHashes: the hash a new claim stores first, then the accepted legacy 3-part one (actor empty only).
+func invokeHashes(m *agentfleetv1.InvokeRequest) []string {
+	shas := []string{requestSHA(invokeHashParts(m)...)}
+	if m.GetActor() == "" {
+		shas = append(shas, requestSHA("invoke", m.GetDefinition(), m.GetInput()))
 	}
-	return parts
+	return shas
 }

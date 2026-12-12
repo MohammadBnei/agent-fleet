@@ -758,8 +758,9 @@ func (d *Dispatcher) deliver(ctx context.Context, e *bridgev1.CloudEvent, h defi
 		return d.finish(ctx, e, h.Name, "skipped")
 	case errors.Is(err, agentsvc.ErrNeedsWake), connect.CodeOf(err) == connect.CodeResourceExhausted,
 		connect.CodeOf(err) == connect.CodePermissionDenied:
-		// No thread and not waking, no slot, or a stored wake whose actor
-		// left actors.allow since: a person decides. Acked either way,
+		// No thread and not waking, or no slot: a person decides. (A stored
+		// wake whose actor left actors.allow no longer errors: on a new thread
+		// it runs AB; on an existing BC thread the lower-set rule refuses it.) Acked either way,
 		// since the bridge delivers head-of-line.
 		if err := d.propose(ctx, e, h, msg); err != nil {
 			return err
