@@ -85,9 +85,16 @@ func TestOpen(t *testing.T) {
 	if _, err := open(bot, "k0", "hi", false, ""); code(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("no thread and no wake: %v", err)
 	}
-	if _, err := open(bot, "k0b", "hi", true, "stranger"); code(err) != connect.CodePermissionDenied {
+	// ADR-0091 step 5a: an actor outside actors.allow opens a new thread AB, never an error.
+	guest, err := s.Open(bot, connect.NewRequest(&agentfleetv1.OpenRequest{Definition: "d", ThreadKey: "pr-guest", Message: "hi", Wake: true,
+		Lifecycle: "resident", Visibility: "private", IdempotencyKey: "k0b", Actor: "stranger"}))
+	if err != nil {
 		t.Fatalf("actor outside actors.allow: %v", err)
 	}
+	if th, err := store.Get(ctx, guest.Msg.GetThreadId()); err != nil || th.TrustSet != "AB" {
+		t.Fatalf("guest thread: %+v %v", th, err)
+	}
+	dash.warms = nil
 	if _, err := open(other, "k0c", "hi", true, "MohammadBnei"); code(err) != connect.CodeNotFound || errkeys.Of(err) != errkeys.KeyDefinitionUnavailable {
 		t.Fatalf("client that may not open d: %v", err)
 	}
@@ -132,7 +139,7 @@ func TestOpen(t *testing.T) {
 	if after, _, _ := transcr.ReadSince(ctx, first.GetThreadId(), 0, 10); len(after) != len(before) {
 		t.Fatalf("the refused wake left an entry: %d -> %d", len(before), len(after))
 	}
-	// An unclaimable wake is allowed on an AB thread (refused only on a new thread, step 5a).
+	// An unclaimable wake is allowed on an AB thread (a new thread opens AB too).
 	ab, err := store.Create(ctx, sessions.CreateParams{Repo: "notes", DefinitionName: "d", DefinitionSHA: "sha1", Owner: "client:bot",
 		Visibility: "private", Lifecycle: "resident", Invoker: "bot", ThreadKey: "pr-ab", TrustSet: "AB"})
 	if err != nil {

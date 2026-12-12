@@ -3587,7 +3587,10 @@ type InvokeRequest struct {
 	Input          string                 `protobuf:"bytes,2,opt,name=input,proto3" json:"input,omitempty"`
 	IdempotencyKey string                 `protobuf:"bytes,3,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
 	// The run's title in the session list; the idempotency key when empty.
-	Title         string `protobuf:"bytes,4,opt,name=title,proto3" json:"title,omitempty"`
+	Title string `protobuf:"bytes,4,opt,name=title,proto3" json:"title,omitempty"`
+	// Who the run is for (docs/adr/0091 §4). An actor in the client's actors.allow runs BC; any other actor runs AB.
+	// Empty is BC for now, counted; a later release makes it AB.
+	Actor         string `protobuf:"bytes,5,opt,name=actor,proto3" json:"actor,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3646,6 +3649,13 @@ func (x *InvokeRequest) GetIdempotencyKey() string {
 func (x *InvokeRequest) GetTitle() string {
 	if x != nil {
 		return x.Title
+	}
+	return ""
+}
+
+func (x *InvokeRequest) GetActor() string {
+	if x != nil {
+		return x.Actor
 	}
 	return ""
 }
@@ -4830,14 +4840,15 @@ const file_agentfleet_v1_agent_proto_rawDesc = "" +
 	"definition\x12\x1d\n" +
 	"\n" +
 	"thread_key\x18\x02 \x01(\tR\tthreadKey\"\x15\n" +
-	"\x13CloseThreadResponse\"\x84\x01\n" +
+	"\x13CloseThreadResponse\"\x9a\x01\n" +
 	"\rInvokeRequest\x12\x1e\n" +
 	"\n" +
 	"definition\x18\x01 \x01(\tR\n" +
 	"definition\x12\x14\n" +
 	"\x05input\x18\x02 \x01(\tR\x05input\x12'\n" +
 	"\x0fidempotency_key\x18\x03 \x01(\tR\x0eidempotencyKey\x12\x14\n" +
-	"\x05title\x18\x04 \x01(\tR\x05title\"-\n" +
+	"\x05title\x18\x04 \x01(\tR\x05title\x12\x14\n" +
+	"\x05actor\x18\x05 \x01(\tR\x05actor\"-\n" +
 	"\x0eInvokeResponse\x12\x1b\n" +
 	"\tthread_id\x18\x01 \x01(\tR\bthreadId\"-\n" +
 	"\x0eInvokeCapacity\x12\x1b\n" +

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 	"unicode/utf8"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/MohammadBnei/agent-fleet/core/internal/decisions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/errkeys"
+	"github.com/MohammadBnei/agent-fleet/core/internal/metrics"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
 )
@@ -34,10 +36,10 @@ var endRecheck = 5 * time.Second
 // appended re-runs on the same thread; a delivered one returns its thread
 // and starts nothing.
 func (s *Server) Invoke(ctx context.Context, req *connect.Request[agentfleetv1.InvokeRequest]) (*connect.Response[agentfleetv1.InvokeResponse], error) {
-	return s.invoke(ctx, req, sessions.TierFleet)
+	return s.invoke(ctx, req)
 }
 
-func (s *Server) invoke(ctx context.Context, req *connect.Request[agentfleetv1.InvokeRequest], tier sessions.Tier) (*connect.Response[agentfleetv1.InvokeResponse], error) {
+func (s *Server) invoke(ctx context.Context, req *connect.Request[agentfleetv1.InvokeRequest]) (*connect.Response[agentfleetv1.InvokeResponse], error) {
 	p, err := principal(ctx)
 	if err != nil {
 		return nil, err
@@ -49,11 +51,24 @@ func (s *Server) invoke(ctx context.Context, req *connect.Request[agentfleetv1.I
 	if err := checkInvokeBounds(m.GetIdempotencyKey(), m.GetInput()); err != nil {
 		return nil, err
 	}
+	if len(m.GetActor()) > maxActor {
+		return nil, errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, errors.New("actor is too long"))
+	}
 	head, ok := s.usable(p, m.GetDefinition())
 	if !ok {
 		return nil, errkeys.Connect(connect.CodeNotFound, errkeys.KeyDefinitionUnavailable, definitions.ErrUnknown)
 	}
-	return s.run(ctx, p, m, head, tier, nil)
+	// The run's set (docs/adr/0091 §4), as Open's wake: an actor the client may claim runs BC, any other AB, never an
+	// error. A missing actor stays BC for this release only (version skew, agent-fleet #525), counted for step 5c.
+	trustSet := sessions.TrustFor(sessions.TierFleet)
+	switch {
+	case m.GetActor() == "":
+		metrics.InvokeMissingActor.WithLabelValues(p.Client).Inc()
+		slog.WarnContext(ctx, "agentsvc Invoke: missing actor, running BC", "client", p.Client)
+	case !s.mayClaim(p.Client, m.GetActor()):
+		trustSet = sessions.TrustSetFor(sessions.TierUntrusted)
+	}
+	return s.run(ctx, p, m, head, trustSet, nil)
 }
 
 // checkInvokeBounds is Invoke's bound on a run's key and input, shared by a character's spawn.
@@ -69,7 +84,7 @@ func checkInvokeBounds(key, input string) error {
 
 // run is invoke after the caller's right to the definition is settled. admit, when set, is a gate on starting a NEW
 // run (a spawn's hourly and daily caps): a retry of a run already started never meets it.
-func (s *Server) run(ctx context.Context, p Principal, m *agentfleetv1.InvokeRequest, head definitions.Head, tier sessions.Tier, admit func(context.Context) error) (*connect.Response[agentfleetv1.InvokeResponse], error) {
+func (s *Server) run(ctx context.Context, p Principal, m *agentfleetv1.InvokeRequest, head definitions.Head, trustSet string, admit func(context.Context) error) (*connect.Response[agentfleetv1.InvokeResponse], error) {
 	if err := dashboard.StandingOnly(head.Effective); err != nil {
 		return nil, err
 	}
@@ -81,10 +96,9 @@ func (s *Server) run(ctx context.Context, p Principal, m *agentfleetv1.InvokeReq
 	if head.Effective.Responder() {
 		return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("a first responder is not started by an Invoke"))
 	}
-	trustSet := sessions.TrustSetFor(tier)
 	owner, key := p.owner(), m.GetIdempotencyKey()
 	// "invoke" first: an Open's claim on the same key never matches.
-	claim, delivered, _, release, err := s.claimRequest(ctx, invokeSlots, owner, key, nil, requestSHA("invoke", m.GetDefinition(), m.GetInput()))
+	claim, delivered, _, release, err := s.claimRequest(ctx, invokeSlots, owner, key, nil, requestSHA(invokeHashParts(m)...))
 	defer release()
 	if err != nil {
 		return nil, err
@@ -353,4 +367,14 @@ func (s *Server) result(ctx context.Context, t *sessions.Session) (*agentfleetv1
 		out.StructuredOutput = string(r.StructuredOutput)
 	}
 	return out, nil
+}
+
+// invokeHashParts is an Invoke's request identity. The actor joins only when named, so a claim stored before step 5a
+// (no actor) still matches its retry across the deploy.
+func invokeHashParts(m *agentfleetv1.InvokeRequest) []string {
+	parts := []string{"invoke", m.GetDefinition(), m.GetInput()}
+	if m.GetActor() != "" {
+		parts = append(parts, m.GetActor())
+	}
+	return parts
 }
