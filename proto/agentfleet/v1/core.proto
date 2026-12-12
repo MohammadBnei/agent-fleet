@@ -529,6 +529,11 @@ message SpawnWorkerRequest {
   string input = 3;
   // A retry with the same key starts nothing new. Required.
   string idempotency_key = 4;
+  // Instead of definition: a role preset (never foreman) on repo, with an optional model (docs/adr/0091 §1).
+  // The run keeps the character's trust set. Exactly one of definition and role is set.
+  string role = 5;
+  string repo = 6;
+  string model = 7;
 }
 
 message SpawnWorkerResponse {

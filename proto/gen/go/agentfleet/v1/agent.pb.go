@@ -3305,11 +3305,12 @@ func (x *GetStatusResponse) GetStatus() *Status {
 }
 
 type OpenRequest struct {
-	state      protoimpl.MessageState `protogen:"open.v1"`
-	Definition string                 `protobuf:"bytes,1,opt,name=definition,proto3" json:"definition,omitempty"`
-	ThreadKey  string                 `protobuf:"bytes,2,opt,name=thread_key,json=threadKey,proto3" json:"thread_key,omitempty"`
-	Message    string                 `protobuf:"bytes,3,opt,name=message,proto3" json:"message,omitempty"`
-	Wake       bool                   `protobuf:"varint,4,opt,name=wake,proto3" json:"wake,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Deprecated: name a role and a repo instead (docs/adr/0091 §1). Exactly one of definition and role is set.
+	Definition string `protobuf:"bytes,1,opt,name=definition,proto3" json:"definition,omitempty"`
+	ThreadKey  string `protobuf:"bytes,2,opt,name=thread_key,json=threadKey,proto3" json:"thread_key,omitempty"`
+	Message    string `protobuf:"bytes,3,opt,name=message,proto3" json:"message,omitempty"`
+	Wake       bool   `protobuf:"varint,4,opt,name=wake,proto3" json:"wake,omitempty"`
 	// Ignored: taint is gone (docs/adr/0082 §3); wake alone decides.
 	//
 	// Deprecated: Marked as deprecated in agentfleet/v1/agent.proto.
@@ -3323,8 +3324,13 @@ type OpenRequest struct {
 	IdempotencyKey string `protobuf:"bytes,9,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
 	Actor          string `protobuf:"bytes,10,opt,name=actor,proto3" json:"actor,omitempty"`
 	CausationId    string `protobuf:"bytes,11,opt,name=causation_id,json=causationId,proto3" json:"causation_id,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// A prompt preset in core (dev, reviewer or ops; never foreman), with the repo it works on and an optional model
+	// (empty is the preset's default). Set role instead of definition (docs/adr/0091 §1).
+	Role          string `protobuf:"bytes,12,opt,name=role,proto3" json:"role,omitempty"`
+	Repo          string `protobuf:"bytes,13,opt,name=repo,proto3" json:"repo,omitempty"`
+	Model         string `protobuf:"bytes,14,opt,name=model,proto3" json:"model,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *OpenRequest) Reset() {
@@ -3436,6 +3442,27 @@ func (x *OpenRequest) GetCausationId() string {
 	return ""
 }
 
+func (x *OpenRequest) GetRole() string {
+	if x != nil {
+		return x.Role
+	}
+	return ""
+}
+
+func (x *OpenRequest) GetRepo() string {
+	if x != nil {
+		return x.Repo
+	}
+	return ""
+}
+
+func (x *OpenRequest) GetModel() string {
+	if x != nil {
+		return x.Model
+	}
+	return ""
+}
+
 type OpenResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ThreadId      string                 `protobuf:"bytes,1,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
@@ -3489,9 +3516,12 @@ func (x *OpenResponse) GetSeq() int64 {
 }
 
 type CloseThreadRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Definition    string                 `protobuf:"bytes,1,opt,name=definition,proto3" json:"definition,omitempty"`
-	ThreadKey     string                 `protobuf:"bytes,2,opt,name=thread_key,json=threadKey,proto3" json:"thread_key,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Deprecated: a role thread is closed by its role and repo. Exactly one of definition and role is set.
+	Definition    string `protobuf:"bytes,1,opt,name=definition,proto3" json:"definition,omitempty"`
+	ThreadKey     string `protobuf:"bytes,2,opt,name=thread_key,json=threadKey,proto3" json:"thread_key,omitempty"`
+	Role          string `protobuf:"bytes,3,opt,name=role,proto3" json:"role,omitempty"`
+	Repo          string `protobuf:"bytes,4,opt,name=repo,proto3" json:"repo,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3540,6 +3570,20 @@ func (x *CloseThreadRequest) GetThreadKey() string {
 	return ""
 }
 
+func (x *CloseThreadRequest) GetRole() string {
+	if x != nil {
+		return x.Role
+	}
+	return ""
+}
+
+func (x *CloseThreadRequest) GetRepo() string {
+	if x != nil {
+		return x.Repo
+	}
+	return ""
+}
+
 type CloseThreadResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -3582,15 +3626,20 @@ func (*CloseThreadResponse) Descriptor() ([]byte, []int) {
 // A full fleet is ResourceExhausted carrying an InvokeCapacity detail with the thread_id; the claim stays pending, so
 // the retry with the same key runs on that thread.
 type InvokeRequest struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	Definition     string                 `protobuf:"bytes,1,opt,name=definition,proto3" json:"definition,omitempty"`
-	Input          string                 `protobuf:"bytes,2,opt,name=input,proto3" json:"input,omitempty"`
-	IdempotencyKey string                 `protobuf:"bytes,3,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Deprecated: name a role and a repo instead (docs/adr/0091 §1). Exactly one of definition and role is set.
+	Definition     string `protobuf:"bytes,1,opt,name=definition,proto3" json:"definition,omitempty"`
+	Input          string `protobuf:"bytes,2,opt,name=input,proto3" json:"input,omitempty"`
+	IdempotencyKey string `protobuf:"bytes,3,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
 	// The run's title in the session list; the idempotency key when empty.
 	Title string `protobuf:"bytes,4,opt,name=title,proto3" json:"title,omitempty"`
 	// Who the run is for (docs/adr/0091 §4). An actor in the client's actors.allow runs BC; any other actor runs AB.
-	// Empty is BC for now, counted; a later release makes it AB.
-	Actor         string `protobuf:"bytes,5,opt,name=actor,proto3" json:"actor,omitempty"`
+	// A missing actor runs AB: only an actor the client may claim runs BC.
+	Actor string `protobuf:"bytes,5,opt,name=actor,proto3" json:"actor,omitempty"`
+	// As OpenRequest: a role preset, the repo it works on and an optional model.
+	Role          string `protobuf:"bytes,6,opt,name=role,proto3" json:"role,omitempty"`
+	Repo          string `protobuf:"bytes,7,opt,name=repo,proto3" json:"repo,omitempty"`
+	Model         string `protobuf:"bytes,8,opt,name=model,proto3" json:"model,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3656,6 +3705,27 @@ func (x *InvokeRequest) GetTitle() string {
 func (x *InvokeRequest) GetActor() string {
 	if x != nil {
 		return x.Actor
+	}
+	return ""
+}
+
+func (x *InvokeRequest) GetRole() string {
+	if x != nil {
+		return x.Role
+	}
+	return ""
+}
+
+func (x *InvokeRequest) GetRepo() string {
+	if x != nil {
+		return x.Repo
+	}
+	return ""
+}
+
+func (x *InvokeRequest) GetModel() string {
+	if x != nil {
+		return x.Model
 	}
 	return ""
 }
@@ -4812,7 +4882,7 @@ const file_agentfleet_v1_agent_proto_rawDesc = "" +
 	"\x10GetStatusRequest\x12\x1b\n" +
 	"\tthread_id\x18\x01 \x01(\tR\bthreadId\"B\n" +
 	"\x11GetStatusResponse\x12-\n" +
-	"\x06status\x18\x01 \x01(\v2\x15.agentfleet.v1.StatusR\x06status\"\xde\x02\n" +
+	"\x06status\x18\x01 \x01(\v2\x15.agentfleet.v1.StatusR\x06status\"\x9c\x03\n" +
 	"\vOpenRequest\x12\x1e\n" +
 	"\n" +
 	"definition\x18\x01 \x01(\tR\n" +
@@ -4830,17 +4900,22 @@ const file_agentfleet_v1_agent_proto_rawDesc = "" +
 	"\x0fidempotency_key\x18\t \x01(\tR\x0eidempotencyKey\x12\x14\n" +
 	"\x05actor\x18\n" +
 	" \x01(\tR\x05actor\x12!\n" +
-	"\fcausation_id\x18\v \x01(\tR\vcausationId\"=\n" +
+	"\fcausation_id\x18\v \x01(\tR\vcausationId\x12\x12\n" +
+	"\x04role\x18\f \x01(\tR\x04role\x12\x12\n" +
+	"\x04repo\x18\r \x01(\tR\x04repo\x12\x14\n" +
+	"\x05model\x18\x0e \x01(\tR\x05model\"=\n" +
 	"\fOpenResponse\x12\x1b\n" +
 	"\tthread_id\x18\x01 \x01(\tR\bthreadId\x12\x10\n" +
-	"\x03seq\x18\x02 \x01(\x03R\x03seq\"S\n" +
+	"\x03seq\x18\x02 \x01(\x03R\x03seq\"{\n" +
 	"\x12CloseThreadRequest\x12\x1e\n" +
 	"\n" +
 	"definition\x18\x01 \x01(\tR\n" +
 	"definition\x12\x1d\n" +
 	"\n" +
-	"thread_key\x18\x02 \x01(\tR\tthreadKey\"\x15\n" +
-	"\x13CloseThreadResponse\"\x9a\x01\n" +
+	"thread_key\x18\x02 \x01(\tR\tthreadKey\x12\x12\n" +
+	"\x04role\x18\x03 \x01(\tR\x04role\x12\x12\n" +
+	"\x04repo\x18\x04 \x01(\tR\x04repo\"\x15\n" +
+	"\x13CloseThreadResponse\"\xd8\x01\n" +
 	"\rInvokeRequest\x12\x1e\n" +
 	"\n" +
 	"definition\x18\x01 \x01(\tR\n" +
@@ -4848,7 +4923,10 @@ const file_agentfleet_v1_agent_proto_rawDesc = "" +
 	"\x05input\x18\x02 \x01(\tR\x05input\x12'\n" +
 	"\x0fidempotency_key\x18\x03 \x01(\tR\x0eidempotencyKey\x12\x14\n" +
 	"\x05title\x18\x04 \x01(\tR\x05title\x12\x14\n" +
-	"\x05actor\x18\x05 \x01(\tR\x05actor\"-\n" +
+	"\x05actor\x18\x05 \x01(\tR\x05actor\x12\x12\n" +
+	"\x04role\x18\x06 \x01(\tR\x04role\x12\x12\n" +
+	"\x04repo\x18\a \x01(\tR\x04repo\x12\x14\n" +
+	"\x05model\x18\b \x01(\tR\x05model\"-\n" +
 	"\x0eInvokeResponse\x12\x1b\n" +
 	"\tthread_id\x18\x01 \x01(\tR\bthreadId\"-\n" +
 	"\x0eInvokeCapacity\x12\x1b\n" +
