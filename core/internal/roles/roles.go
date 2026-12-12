@@ -33,7 +33,7 @@ var ModelCeiling = []string{"claude-opus-5-5", "claude-opus-5", "claude-sonnet-5
 // SidecarTools is every sidecar tool a session can be offered. Core checks each call against the session's trust set
 // (ADR-0086 §2); that check is the wall, not this list. definitions.sidecarCeiling is this slice.
 var SidecarTools = []string{"AskUserQuestion", "send_message", "wait_for_messages", "set_session_meta", "publish_event", "draft_card", "submit_review", "memory_write",
-	"spawn_worker", "wait_for_result", "open_issue", "list_responder_cards", "view_logs", "query_metrics", "speak", "kubectl_read", "run_code",
+	"spawn_worker", "wait_for_result", "open_issue", "view_logs", "query_metrics", "speak", "kubectl_read", "run_code",
 	"forge_list", "forge_read", "forge_comment", "forge_ci"}
 
 // standingOnly follow the lifecycle (ADR-0084 §6); submitReview follows the reviewer role alone.

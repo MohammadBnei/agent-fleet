@@ -110,6 +110,11 @@ message CreateWorkerPodRequest {
   // definitions key. Absent, a definition pod never gets the shared key (a Claude
   // model has no use for it, and the shared budget is not theirs).
   bool definition_shared_gateway_key = 15;
+  // docs/adr/0091 §4. A repo session's stored Rule of Two set and role (a definition session's set is
+  // definition.trust_set). The provisioner mints the repo pod's forge token on the write vault only when the set
+  // holds C and the role is not "reviewer"; any other value, empty included, gets the read vault.
+  string trust_set = 16;
+  string role = 17;
 }
 
 // One file under /genome. path is relative and must be CLAUDE.md,

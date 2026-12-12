@@ -147,8 +147,13 @@ type CreateWorkerPodRequest struct {
 	// definitions key. Absent, a definition pod never gets the shared key (a Claude
 	// model has no use for it, and the shared budget is not theirs).
 	DefinitionSharedGatewayKey bool `protobuf:"varint,15,opt,name=definition_shared_gateway_key,json=definitionSharedGatewayKey,proto3" json:"definition_shared_gateway_key,omitempty"`
-	unknownFields              protoimpl.UnknownFields
-	sizeCache                  protoimpl.SizeCache
+	// docs/adr/0091 §4. A repo session's stored Rule of Two set and role (a definition session's set is
+	// definition.trust_set). The provisioner mints the repo pod's forge token on the write vault only when the set
+	// holds C and the role is not "reviewer"; any other value, empty included, gets the read vault.
+	TrustSet      string `protobuf:"bytes,16,opt,name=trust_set,json=trustSet,proto3" json:"trust_set,omitempty"`
+	Role          string `protobuf:"bytes,17,opt,name=role,proto3" json:"role,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CreateWorkerPodRequest) Reset() {
@@ -271,6 +276,20 @@ func (x *CreateWorkerPodRequest) GetDefinitionSharedGatewayKey() bool {
 		return x.DefinitionSharedGatewayKey
 	}
 	return false
+}
+
+func (x *CreateWorkerPodRequest) GetTrustSet() string {
+	if x != nil {
+		return x.TrustSet
+	}
+	return ""
+}
+
+func (x *CreateWorkerPodRequest) GetRole() string {
+	if x != nil {
+		return x.Role
+	}
+	return ""
 }
 
 // One file under /genome. path is relative and must be CLAUDE.md,
@@ -3278,7 +3297,7 @@ var File_agentfleet_v1_provisioner_proto protoreflect.FileDescriptor
 
 const file_agentfleet_v1_provisioner_proto_rawDesc = "" +
 	"\n" +
-	"\x1fagentfleet/v1/provisioner.proto\x12\ragentfleet.v1\"\xb5\x04\n" +
+	"\x1fagentfleet/v1/provisioner.proto\x12\ragentfleet.v1\"\xe6\x04\n" +
 	"\x16CreateWorkerPodRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
@@ -3297,7 +3316,9 @@ const file_agentfleet_v1_provisioner_proto_rawDesc = "" +
 	"definition\x18\r \x01(\v2#.agentfleet.v1.DefinitionPodProfileR\n" +
 	"definition\x121\n" +
 	"\x06genome\x18\x0e \x03(\v2\x19.agentfleet.v1.GenomeFileR\x06genome\x12A\n" +
-	"\x1ddefinition_shared_gateway_key\x18\x0f \x01(\bR\x1adefinitionSharedGatewayKeyJ\x04\b\t\x10\n" +
+	"\x1ddefinition_shared_gateway_key\x18\x0f \x01(\bR\x1adefinitionSharedGatewayKey\x12\x1b\n" +
+	"\ttrust_set\x18\x10 \x01(\tR\btrustSet\x12\x12\n" +
+	"\x04role\x18\x11 \x01(\tR\x04roleJ\x04\b\t\x10\n" +
 	"J\x04\b\v\x10\fR\bguidanceR\x13service_ingredients\"4\n" +
 	"\n" +
 	"GenomeFile\x12\x12\n" +

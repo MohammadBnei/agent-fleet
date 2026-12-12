@@ -133,7 +133,10 @@ func (f *fakeApp) Token(context.Context, string, string, bool) (string, error) {
 	return "", nil
 }
 func (f *fakeApp) Owners(context.Context) ([]string, error) { return []string{"MohammadBnei"}, nil }
-func (f *fakeApp) OwnerToken(context.Context, string) (string, error) {
+func (f *fakeApp) OwnerToken(_ context.Context, _ string, readOnly bool) (string, error) {
+	if readOnly && f.err == nil {
+		return "ro-" + f.token, nil
+	}
 	return f.token, f.err
 }
 

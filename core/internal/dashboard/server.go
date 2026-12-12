@@ -1440,7 +1440,13 @@ func (s *Server) warm(ctx context.Context, sessionID string, answer bool) (podNa
 	// grants run_code (llm_query, docs/adr/0090 §3). The model route is the worker's and does not change.
 	_, gwModel := models.Gateway(derefStr(t.Model))
 	sharedKey := profile != nil && (gwModel || runCode)
-	pod, err := s.e2e.CreateWorkerPod(ctx, sessionID, t.Repo, repoCfg.URL, repoCfg.BaseBranch, leaseID, resumeAgentSessionID, resumeFromSeq, toolKeys, image, profile, genome, sharedKey)
+	role := ""
+	if profile == nil {
+		if role, _, _, err = s.sessions.RoleSpec(ctx, sessionID); err != nil {
+			return "", errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
+		}
+	}
+	pod, err := s.e2e.CreateWorkerPod(ctx, sessionID, t.Repo, repoCfg.URL, repoCfg.BaseBranch, leaseID, resumeAgentSessionID, resumeFromSeq, toolKeys, image, profile, genome, sharedKey, t.TrustSet, role)
 	switch {
 	case err != nil && profile != nil:
 		// docs/adr/0064: an error can come after the Job exists (the call's

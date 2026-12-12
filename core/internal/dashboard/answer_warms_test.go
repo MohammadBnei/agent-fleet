@@ -30,6 +30,7 @@ type recordingProvisioner struct {
 	mu            sync.Mutex
 	calls         int
 	resumeFromSeq int64
+	trustSet      string
 }
 
 func (p *recordingProvisioner) CreateWorkerPod(_ context.Context, req *agentfleetv1.CreateWorkerPodRequest) (*agentfleetv1.CreateWorkerPodResponse, error) {
@@ -37,6 +38,7 @@ func (p *recordingProvisioner) CreateWorkerPod(_ context.Context, req *agentflee
 	defer p.mu.Unlock()
 	p.calls++
 	p.resumeFromSeq = req.GetResumeFromSeq()
+	p.trustSet = req.GetTrustSet()
 	return &agentfleetv1.CreateWorkerPodResponse{PodName: "worker-test"}, nil
 }
 
@@ -116,6 +118,10 @@ func TestAnswerQuestion_WarmsFirstSoTheAnswerIsAboveTheResumeCursor(t *testing.T
 	calls, resumeFromSeq := prov.snapshot()
 	if calls != 1 {
 		t.Fatalf("answering a cold session provisioned %d pods, want 1 — the answer has nothing to wake", calls)
+	}
+	// docs/adr/0091 §4: the warm carries the stored set, which the provisioner turns into a vault.
+	if prov.trustSet != "BC" {
+		t.Errorf("warm sent trust_set %q, want the stored BC", prov.trustSet)
 	}
 	// The field shape the deleted unit test used to guard, kept here because
 	// this is where AnswerQuestion can still be exercised.

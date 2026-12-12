@@ -130,10 +130,13 @@ func TestListReposAndToken(t *testing.T) {
 			t.Errorf("%s: token %q", full, tok)
 		}
 	}
-	if tok, err := c.OwnerToken(ctx, "MohammadBnei"); err != nil || tok != "fj-write" {
+	if tok, err := c.OwnerToken(ctx, "MohammadBnei", false); err != nil || tok != "fj-write" {
 		t.Errorf("owner token %q, %v", tok, err)
 	}
-	if _, err := c.OwnerToken(ctx, "stranger"); err == nil {
+	if tok, err := c.OwnerToken(ctx, "MohammadBnei", true); err != nil || tok != "fj-read" {
+		t.Errorf("owner read token %q, %v", tok, err)
+	}
+	if _, err := c.OwnerToken(ctx, "stranger", false); err == nil {
 		t.Error("a stranger's owner token")
 	}
 	env, _ := c.GitEnv(ctx)

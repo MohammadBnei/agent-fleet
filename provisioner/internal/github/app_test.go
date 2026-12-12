@@ -351,11 +351,11 @@ func TestApp_GitEnvUnmountedIsNoop(t *testing.T) {
 // installation, never the foreign one with the same login, never workflows.
 func TestApp_OwnerTokenIsInstallationWide(t *testing.T) {
 	a, f := newApp(t, false)
-	tok, err := a.OwnerToken(context.Background(), "mohammadbnei")
+	tok, err := a.OwnerToken(context.Background(), "mohammadbnei", false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if again, _ := a.OwnerToken(context.Background(), "MohammadBnei"); again != tok || len(f.mints) != 1 {
+	if again, _ := a.OwnerToken(context.Background(), "MohammadBnei", false); again != tok || len(f.mints) != 1 {
 		t.Fatalf("not cached: %q then %q, %d mints", tok, again, len(f.mints))
 	}
 	m := f.mints[0]
@@ -366,7 +366,7 @@ func TestApp_OwnerTokenIsInstallationWide(t *testing.T) {
 	if perms["contents"] != "write" || perms["issues"] != "write" || perms["checks"] != "read" || perms["workflows"] != nil {
 		t.Errorf("permissions %v", perms)
 	}
-	if _, err := a.OwnerToken(context.Background(), "someone-else"); err == nil {
+	if _, err := a.OwnerToken(context.Background(), "someone-else", false); err == nil {
 		t.Error("a non-allowlisted owner got a token")
 	}
 	owners, err := a.Owners(context.Background())
@@ -379,13 +379,13 @@ func TestApp_OwnerTokenIsInstallationWide(t *testing.T) {
 // token is still cached: the last good listing maps the owner.
 func TestApp_OwnerTokenSurvivesAListingFailure(t *testing.T) {
 	a, f := newApp(t, false)
-	tok, err := a.OwnerToken(context.Background(), "MohammadBnei")
+	tok, err := a.OwnerToken(context.Background(), "MohammadBnei", false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	a.now = func() time.Time { return time.Now().Add(instTTL + time.Minute) }
 	f.failList = true
-	if again, err := a.OwnerToken(context.Background(), "MohammadBnei"); err != nil || again != tok {
+	if again, err := a.OwnerToken(context.Background(), "MohammadBnei", false); err != nil || again != tok {
 		t.Fatalf("got %q, %v; want the cached %q", again, err, tok)
 	}
 }

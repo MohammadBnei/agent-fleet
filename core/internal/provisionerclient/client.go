@@ -307,7 +307,7 @@ type WorkerPod struct {
 
 // definition is nil for a repo session. For a definition session it switches
 // the pod to the definition profile (docs/adr/0064).
-func (c *Client) CreateWorkerPod(ctx context.Context, sessionID, repo, repoURL, baseBranch, leaseID, resumeAgentSessionID string, resumeFromSeq int64, toolKeys []string, image string, definition *agentfleetv1.DefinitionPodProfile, genome []*agentfleetv1.GenomeFile, sharedGatewayKey bool) (WorkerPod, error) {
+func (c *Client) CreateWorkerPod(ctx context.Context, sessionID, repo, repoURL, baseBranch, leaseID, resumeAgentSessionID string, resumeFromSeq int64, toolKeys []string, image string, definition *agentfleetv1.DefinitionPodProfile, genome []*agentfleetv1.GenomeFile, sharedGatewayKey bool, trustSet, role string) (WorkerPod, error) {
 	ctx, cancel := context.WithTimeout(ctx, sessionCallTimeout)
 	defer cancel()
 	resp, err := c.rpc.CreateWorkerPod(ctx, &agentfleetv1.CreateWorkerPodRequest{
@@ -324,6 +324,8 @@ func (c *Client) CreateWorkerPod(ctx context.Context, sessionID, repo, repoURL, 
 		Genome:          genome,
 		// A definition pod on a gateway model may take the shared key (docs/adr/0088 amendment).
 		DefinitionSharedGatewayKey: sharedGatewayKey,
+		// docs/adr/0091 §4: a repo pod's forge vault follows the stored set and the role.
+		TrustSet: trustSet, Role: role,
 	})
 	if err != nil {
 		return WorkerPod{}, fmt.Errorf("CreateWorkerPod: %w", err)

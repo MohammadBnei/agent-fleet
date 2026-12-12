@@ -170,10 +170,14 @@ func (c *Client) Token(ctx context.Context, owner, name string, readOnly bool) (
 	return c.token(WriteTokenKey)
 }
 
-// OwnerToken is a repo pods' token: the write token, for an allowlisted owner.
-func (c *Client) OwnerToken(_ context.Context, owner string) (string, error) {
+// OwnerToken is a repo pods' token for an allowlisted owner: the read token
+// when readOnly, else the write token.
+func (c *Client) OwnerToken(_ context.Context, owner string, readOnly bool) (string, error) {
 	if !slices.ContainsFunc(c.Allow, func(o string) bool { return strings.EqualFold(o, owner) }) {
 		return "", fmt.Errorf("forgejo: owner %s is not allowlisted (FORGEJO_OWNERS)", owner)
+	}
+	if readOnly {
+		return c.token(ReadTokenKey)
 	}
 	return c.token(WriteTokenKey)
 }

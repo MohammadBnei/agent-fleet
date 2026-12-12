@@ -295,7 +295,7 @@ func TestPrune_EmptiesAbsentKeepsExecutor(t *testing.T) {
 		f.Vaults["executor-x"] = &vaulttest.Vault{Services: json.RawMessage(`[{"name":"x","host":"h"}]`), Creds: map[string]string{"K": "v"}}
 	})
 	// An owner vault: core's set never names it (ReconcileOwner owns it).
-	if _, err := c.ReconcileOwner(ctx, "MohammadBnei", "ghs-x"); err != nil {
+	if _, err := c.ReconcileOwner(ctx, "MohammadBnei", "ghs-x", false); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.Prune(ctx, map[string]bool{"keep-me": true}); err != nil {
@@ -634,7 +634,7 @@ func TestReconcile_ForgeFailureFallsBackToTheMountedFile(t *testing.T) {
 func TestReconcileOwner_PassthroughWholeHosts(t *testing.T) {
 	c, f, _ := setup(t, notesSecrets)
 	ctx := context.Background()
-	widened, err := c.ReconcileOwner(ctx, "MohammadBnei", "ghs-owner")
+	widened, err := c.ReconcileOwner(ctx, "MohammadBnei", "ghs-owner", false)
 	if err != nil || !widened {
 		t.Fatalf("widened %v err %v", widened, err)
 	}
@@ -666,7 +666,7 @@ func TestReconcileOwner_PassthroughWholeHosts(t *testing.T) {
 	}
 	// A re-mint only rewrites the credential, never widens.
 	f.AddSession("owner-mohammadbnei", "live")
-	if widened, err := c.ReconcileOwner(ctx, "mohammadbnei", "ghs-owner-2"); err != nil || widened {
+	if widened, err := c.ReconcileOwner(ctx, "mohammadbnei", "ghs-owner-2", false); err != nil || widened {
 		t.Fatalf("widened %v err %v", widened, err)
 	}
 	if v, _ := f.Get("owner-mohammadbnei"); v.Creds["GH_OWNER_MOHAMMADBNEI"] != "ghs-owner-2" || len(v.Sessions) != 1 {
@@ -678,11 +678,11 @@ func TestReconcileOwner_PassthroughWholeHosts(t *testing.T) {
 // vault would widen back later and revoke every repo pod's token.
 func TestReconcileOwner_MissingValueWritesNothing(t *testing.T) {
 	c, f, _ := setup(t, map[string]string{})
-	if _, err := c.ReconcileOwner(context.Background(), "MohammadBnei", "ghs"); err == nil || !strings.Contains(err.Error(), "CLAUDE_CODE_OAUTH_TOKEN") {
+	if _, err := c.ReconcileOwner(context.Background(), "MohammadBnei", "ghs", false); err == nil || !strings.Contains(err.Error(), "CLAUDE_CODE_OAUTH_TOKEN") {
 		t.Fatalf("err %v", err)
 	}
 	c2, f2, _ := setup(t, notesSecrets)
-	if _, err := c2.ReconcileOwner(context.Background(), "MohammadBnei", ""); err == nil {
+	if _, err := c2.ReconcileOwner(context.Background(), "MohammadBnei", "", false); err == nil {
 		t.Fatal("no GitHub token accepted")
 	}
 	if w := append(f.Writes(), f2.Writes()...); len(w) != 0 {
@@ -764,7 +764,7 @@ func TestReconcile_ForgejoHosts(t *testing.T) {
 	if !reflect.DeepEqual(fj.OwnerHosts(), []string{"api.anthropic.com", host}) {
 		t.Errorf("owner hosts %v", fj.OwnerHosts())
 	}
-	if _, err := c.ReconcileOwner(context.Background(), "MohammadBnei", "fj-write"); err != nil {
+	if _, err := c.ReconcileOwner(context.Background(), "MohammadBnei", "fj-write", false); err != nil {
 		t.Fatal(err)
 	}
 	got = map[string]string{}
@@ -783,7 +783,7 @@ func TestReconcile_ForgejoHosts(t *testing.T) {
 		t.Errorf("owner policy %q", v.Policy)
 	}
 	for _, o := range []string{"api", "API", ".x"} {
-		if _, err := c.ReconcileOwner(context.Background(), o, "fj-write"); err == nil {
+		if _, err := c.ReconcileOwner(context.Background(), o, "fj-write", false); err == nil {
 			t.Errorf("owner %q accepted", o)
 		}
 	}
@@ -796,7 +796,7 @@ func TestReconcile_ForgejoHosts(t *testing.T) {
 	if _, err := c.Reconcile(context.Background(), spec); err == nil || !strings.Contains(err.Error(), "not a fleet repo") {
 		t.Errorf("refused token: err %v", err)
 	}
-	if _, err := c.ReconcileOwner(context.Background(), "MohammadBnei", ""); err == nil {
+	if _, err := c.ReconcileOwner(context.Background(), "MohammadBnei", "", false); err == nil {
 		t.Error("owner vault took the mounted GH_ file")
 	}
 	if w := f.Writes(); len(w) != 0 {

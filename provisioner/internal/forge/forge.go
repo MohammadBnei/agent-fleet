@@ -17,8 +17,9 @@ type Forge interface {
 	ListRepos(ctx context.Context) ([]Repo, error)
 	// Token is a definition vault's key for one repo, read-only when readOnly.
 	Token(ctx context.Context, owner, repo string, readOnly bool) (string, error)
-	// OwnerToken is a token over owner's repos, for its repo pods' vault.
-	OwnerToken(ctx context.Context, owner string) (string, error)
+	// OwnerToken is a token over owner's repos, for its repo pods' vault:
+	// read-only when readOnly (ADR-0091 §4), else the write token.
+	OwnerToken(ctx context.Context, owner string, readOnly bool) (string, error)
 	// Owners are the allowlisted owners' logins.
 	Owners(ctx context.Context) ([]string, error)
 	// PostReview posts an agent review and its agent-review status.

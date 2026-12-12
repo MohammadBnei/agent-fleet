@@ -232,7 +232,7 @@ func TestTearDownSession_RevokesBeforeDelete(t *testing.T) {
 		t.Errorf("%d sessions live at the Job delete, want the two unminted-here ones", liveAtDelete)
 	}
 
-	if _, err := s.CreateWorkerPod(ctx, &agentfleetv1.CreateWorkerPodRequest{SessionId: "repo-1", Repo: "repo-1", RepoUrl: newTestOriginRepo(t), BaseBranch: "main"}); err != nil {
+	if _, err := s.CreateWorkerPod(ctx, &agentfleetv1.CreateWorkerPodRequest{SessionId: "repo-1", Repo: "repo-1", RepoUrl: newTestOriginRepo(t), BaseBranch: "main", TrustSet: "BC"}); err != nil {
 		t.Fatal(err)
 	}
 	f.AddSession("owner-mohammadbnei", "repo-2.1")
@@ -299,7 +299,7 @@ func TestCreateWorkerPod_RewarmReplacesTerminalJob(t *testing.T) {
 	}
 
 	// A repo session's kept Job is replaced the same way, on its owner vault.
-	repo := &agentfleetv1.CreateWorkerPodRequest{SessionId: "repo-1", Repo: "repo-1", RepoUrl: newTestOriginRepo(t), BaseBranch: "main"}
+	repo := &agentfleetv1.CreateWorkerPodRequest{SessionId: "repo-1", Repo: "repo-1", RepoUrl: newTestOriginRepo(t), BaseBranch: "main", TrustSet: "BC"}
 	if _, err := s.CreateWorkerPod(ctx, repo); err != nil {
 		t.Fatal(err)
 	}
@@ -490,7 +490,7 @@ func TestRefreshVault_UsesTheNewestSpecNotItsSnapshot(t *testing.T) {
 }
 
 func repoRequest(t *testing.T, id string) *agentfleetv1.CreateWorkerPodRequest {
-	return &agentfleetv1.CreateWorkerPodRequest{SessionId: id, Repo: id, RepoUrl: newTestOriginRepo(t), BaseBranch: "main"}
+	return &agentfleetv1.CreateWorkerPodRequest{SessionId: id, Repo: id, RepoUrl: newTestOriginRepo(t), BaseBranch: "main", TrustSet: "BC"}
 }
 
 func workerEnv(t *testing.T, k8sc *k8s.Client, id string) map[string]string {
@@ -740,5 +740,48 @@ func TestCreateWorkerPod_ClusterReadNamesServiceAccount(t *testing.T) {
 	job, err := k8sc.Core.BatchV1().Jobs("agent-fleet").Get(context.Background(), k8s.WorkerResourceName("def-read"), metav1.GetOptions{})
 	if err != nil || job.Spec.Template.Spec.ServiceAccountName != k8s.ReadServiceAccount {
 		t.Fatalf("serviceAccountName = %q (%v), want %q", job.Spec.Template.Spec.ServiceAccountName, err, k8s.ReadServiceAccount)
+	}
+}
+
+// docs/adr/0091 §4: the forge vault follows the stored set and the role. Write only with C and not as a
+// reviewer; an empty or unknown set fails closed to read.
+func TestCreateWorkerPod_VaultFollowsTheTrustSet(t *testing.T) {
+	for _, tc := range []struct {
+		name, set, role, vault string
+		readOnly               bool
+	}{
+		{"BC writes", "BC", "dev", "owner-mohammadbnei", false},
+		{"AB reads", "AB", "dev", "ownerread-mohammadbnei", true},
+		{"B reads", "B", "dev", "ownerread-mohammadbnei", true},
+		{"reviewer with BC reads", "BC", "reviewer", "ownerread-mohammadbnei", true},
+		{"empty set reads", "", "", "ownerread-mohammadbnei", true},
+		{"unknown set reads", "XYZ", "", "ownerread-mohammadbnei", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _, _ := newTestServer(t)
+			f := withRepoVault(t, s)
+			req := repoRequest(t, "repo-1")
+			req.TrustSet, req.Role = tc.set, tc.role
+			if _, err := s.CreateWorkerPod(context.Background(), req); err != nil {
+				t.Fatal(err)
+			}
+			v, ok := f.Get(tc.vault)
+			if !ok {
+				t.Fatalf("no vault %s", tc.vault)
+			}
+			want := "ghs-owner"
+			if tc.readOnly {
+				want = "ro-ghs-owner"
+			}
+			if got := v.Creds["GH_"+strings.ToUpper(strings.ReplaceAll(tc.vault, "-", "_"))]; got != want {
+				t.Errorf("forge key %q, want %q", got, want)
+			}
+			if _, has := v.Creds["FLEET_VAULT_READ_ONLY"]; has != tc.readOnly {
+				t.Errorf("read-only marker %v, want %v", has, tc.readOnly)
+			}
+			if len(v.Sessions) != 1 {
+				t.Errorf("token minted on %s: %d sessions", tc.vault, len(v.Sessions))
+			}
+		})
 	}
 }

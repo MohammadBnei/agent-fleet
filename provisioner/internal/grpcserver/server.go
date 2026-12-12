@@ -365,11 +365,12 @@ func (s *Server) CreateWorkerPod(ctx context.Context, req *agentfleetv1.CreateWo
 	// pods minted before this one.
 	var repoVault *k8s.RepoVault
 	if definition == nil {
-		name := vault.OwnerVault(owner)
+		readOnly := repoReadOnly(req.GetRole(), req.GetTrustSet())
+		name := ownerVaultFor(owner, readOnly)
 		defer s.lockVault(ctx, name)()
 		s.reportEvent(ctx, req.GetSessionId(), agentfleetv1.SessionKind_SESSION_KIND_WORKER, agentfleetv1.PodPhase_POD_PHASE_PROVISIONING, "", "minting vault token")
-		mctx, end := spans.Start(ctx, "warm.mint_repo_token", sessAttr, attribute.String("owner", owner))
-		token, l, deadline, err := s.mintRepoToken(mctx, req.GetSessionId(), owner)
+		mctx, end := spans.Start(ctx, "warm.mint_repo_token", sessAttr, attribute.String("owner", owner), attribute.Bool("read_only", readOnly))
+		token, l, deadline, err := s.mintRepoToken(mctx, req.GetSessionId(), owner, readOnly)
 		end(err)
 		if err != nil {
 			s.reportEvent(ctx, req.GetSessionId(), agentfleetv1.SessionKind_SESSION_KIND_WORKER, agentfleetv1.PodPhase_POD_PHASE_CRASHED, "", status.Convert(err).Message())
@@ -506,11 +507,24 @@ func (s *Server) mintDefinitionToken(ctx context.Context, sessionID string, d *a
 // mintRepoToken reconciles owner's vault, then mints this pod's token on it.
 // No egress lock: a repo pod's egress is open (docs/adr/0075 §7). The caller
 // holds the vault's lock.
-func (s *Server) mintRepoToken(ctx context.Context, sessionID, owner string) (token, label string, deadline int64, err error) {
-	if err := s.reconcileOwnerLocked(ctx, owner); err != nil {
+func (s *Server) mintRepoToken(ctx context.Context, sessionID, owner string, readOnly bool) (token, label string, deadline int64, err error) {
+	if err := s.reconcileOwnerLocked(ctx, owner, readOnly); err != nil {
 		return "", "", 0, status.Error(codes.FailedPrecondition, "vault: "+err.Error())
 	}
-	return s.mintSessionToken(ctx, sessionID, vault.OwnerVault(owner))
+	return s.mintSessionToken(ctx, sessionID, ownerVaultFor(owner, readOnly))
+}
+
+// repoReadOnly is the one trust wall (docs/adr/0091 §4): a repo pod writes only with C, and never as a reviewer.
+// Fails closed: an empty or unknown set holds no C.
+func repoReadOnly(role, trustSet string) bool {
+	return role == "reviewer" || !strings.Contains(trustSet, "C")
+}
+
+func ownerVaultFor(owner string, readOnly bool) string {
+	if readOnly {
+		return vault.OwnerReadVault(owner)
+	}
+	return vault.OwnerVault(owner)
 }
 
 // mintSessionToken publishes the vault CA and mints a pod's token on vault
@@ -561,7 +575,7 @@ func (s *Server) reconcileVaultLocked(ctx context.Context, v *agentfleetv1.Vault
 // reconcileOwnerLocked reconciles owner's vault with a fresh-enough owner
 // token (docs/adr/0075 §7). A mint failure writes nothing. The caller holds
 // the vault's lock.
-func (s *Server) reconcileOwnerLocked(ctx context.Context, owner string) error {
+func (s *Server) reconcileOwnerLocked(ctx context.Context, owner string, readOnly bool) error {
 	// No App token falls back to the vault's mounted GH_OWNER_<OWNER> file
 	// (ReconcileOwner); with neither, the App's error is the one that says why.
 	var tok string
@@ -569,14 +583,14 @@ func (s *Server) reconcileOwnerLocked(ctx context.Context, owner string) error {
 	if s.gh == nil {
 		mintErr = errors.New("no forge: repo pods have no credentials")
 	} else if mintErr = spans.Do(ctx, "warm.github_owner_token", func(ctx context.Context) (err error) {
-		tok, err = s.gh.OwnerToken(ctx, owner)
+		tok, err = s.gh.OwnerToken(ctx, owner, readOnly)
 		return err
 	}, attribute.String("owner", owner)); mintErr != nil {
 		tok = ""
 	}
 	var widened bool
 	err := spans.Do(ctx, "warm.vault_reconcile_owner", func(ctx context.Context) (err error) {
-		widened, err = s.vault.ReconcileOwner(ctx, owner, tok)
+		widened, err = s.vault.ReconcileOwner(ctx, owner, tok, readOnly)
 		return err
 	}, attribute.String("owner", owner))
 	if err != nil && mintErr != nil {
@@ -585,7 +599,7 @@ func (s *Server) reconcileOwnerLocked(ctx context.Context, owner string) error {
 	if mintErr != nil {
 		slog.Warn("grpcserver: owner token mint failed, using the mounted file", "owner", owner, "error", mintErr)
 	}
-	return s.endWidened(ctx, vault.OwnerVault(owner), widened, err)
+	return s.endWidened(ctx, ownerVaultFor(owner, readOnly), widened, err)
 }
 
 // endWidened deletes the live Jobs on vault name after a widening revoked
@@ -656,11 +670,13 @@ func (s *Server) RefreshVaults(ctx context.Context) {
 			slog.Error("grpcserver: owner vault refresh", "error", err)
 		}
 		for _, o := range owners {
-			unlock := s.vault.Lock(vault.OwnerVault(o))
-			if err := s.reconcileOwnerLocked(ctx, o); err != nil {
-				slog.Error("grpcserver: owner vault refresh", "owner", o, "error", err)
+			for _, readOnly := range []bool{false, true} {
+				unlock := s.vault.Lock(ownerVaultFor(o, readOnly))
+				if err := s.reconcileOwnerLocked(ctx, o, readOnly); err != nil {
+					slog.Error("grpcserver: owner vault refresh", "owner", o, "readOnly", readOnly, "error", err)
+				}
+				unlock()
 			}
-			unlock()
 		}
 	}
 	s.specsMu.Lock()

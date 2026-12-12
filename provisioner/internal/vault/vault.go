@@ -191,6 +191,18 @@ const OwnerPrefix = "owner-"
 // OwnerVault is owner's vault name. Logins are case-insensitive on GitHub.
 func OwnerVault(owner string) string { return OwnerPrefix + strings.ToLower(owner) }
 
+// OwnerReadPrefix names owner's read-only vault (docs/adr/0091 §4): the write
+// vault's twin, for sessions without C and for reviewers. Not "owner-<x>-read":
+// an owner named "x-read" would own that name. Reserved like OwnerPrefix.
+const OwnerReadPrefix = "ownerread-"
+
+// OwnerReadVault is owner's read-only vault name.
+func OwnerReadVault(owner string) string { return OwnerReadPrefix + strings.ToLower(owner) }
+
+func reservedPrefix(name string) bool {
+	return strings.HasPrefix(name, "executor-") || strings.HasPrefix(name, OwnerPrefix) || strings.HasPrefix(name, OwnerReadPrefix)
+}
+
 // oauthKey is the model token every owner vault injects: the same mounted key
 // the definitions name.
 const oauthKey = "CLAUDE_CODE_OAUTH_TOKEN"
@@ -211,7 +223,7 @@ func forgeNPM(svc Service, h Hosts) bool {
 }
 
 func checkSpec(s Spec, h Hosts) error {
-	if !vaultNameRe.MatchString(s.Name) || strings.HasPrefix(s.Name, "executor-") || strings.HasPrefix(s.Name, OwnerPrefix) {
+	if !vaultNameRe.MatchString(s.Name) || reservedPrefix(s.Name) {
 		return fmt.Errorf("vault name %q is not a definition vault slug", s.Name)
 	}
 	repos := map[string]bool{}
@@ -442,15 +454,18 @@ func (c *Client) reconcile(ctx context.Context, s Spec, widened *bool) error {
 	return missingErr(s.Name, missing)
 }
 
-// ReconcileOwner makes owner's vault serve repo pods (docs/adr/0075 §7): all
+// ReconcileOwner makes owner's vault (readOnly: its read twin) serve repo pods (docs/adr/0075 §7): all
 // of github.com:443 and api.github.com:443 carry ghToken, the owner's
 // installation-wide token (on Forgejo, only the owner's paths of its one
 // host: the token is ukubi-fleet's), api.anthropic.com:443 the model token, and every
 // other host passes through. Any value missing is an error before the first
 // write: a narrowed owner vault would widen back on the next call and revoke
 // every repo pod's token. The caller holds Lock(OwnerVault(owner)).
-func (c *Client) ReconcileOwner(ctx context.Context, owner, ghToken string) (widened bool, err error) {
+func (c *Client) ReconcileOwner(ctx context.Context, owner, ghToken string, readOnly bool) (widened bool, err error) {
 	name := OwnerVault(owner)
+	if readOnly {
+		name = OwnerReadVault(owner)
+	}
 	if !vaultNameRe.MatchString(name) {
 		return false, fmt.Errorf("owner %q does not make a vault name", owner)
 	}
@@ -458,6 +473,10 @@ func (c *Client) ReconcileOwner(ctx context.Context, owner, ghToken string) (wid
 	// No App token (none mounted, or the mint failed): the mounted file, as a
 	// definition vault does. The offline local stack provides one
 	// (docs/adr/0080 §1); production has none, so the warm fails closed.
+	if ghToken == "" && readOnly {
+		// The mounted file is a writable PAT: never a read-only key.
+		return false, fmt.Errorf("vault %s: no read-only forge token", name)
+	}
 	if ghToken == "" && c.Hosts != GitHub {
 		return false, fmt.Errorf("vault %s: no forge token (the mounted %s is a GitHub PAT)", name, gh)
 	}
@@ -497,7 +516,7 @@ func (c *Client) ReconcileOwner(ctx context.Context, owner, ghToken string) (wid
 		}
 	}
 	values := map[string]string{gitUsernameKey: "x-access-token", gh: ghToken, oauthKey: oauth}
-	err = c.apply(ctx, name, desired, values, "passthrough", false, &widened)
+	err = c.apply(ctx, name, desired, values, "passthrough", readOnly, &widened)
 	return widened, err
 }
 
@@ -683,7 +702,7 @@ func (c *Client) Prune(ctx context.Context, keep map[string]bool) error {
 	}
 	var errs []error
 	for _, n := range names {
-		if keep[n] || strings.HasPrefix(n, "executor-") || strings.HasPrefix(n, OwnerPrefix) || !vaultNameRe.MatchString(n) {
+		if keep[n] || reservedPrefix(n) || !vaultNameRe.MatchString(n) {
 			continue
 		}
 		unlock := c.Lock(n)

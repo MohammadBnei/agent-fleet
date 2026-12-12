@@ -234,7 +234,11 @@ func (a *App) installationToken(ctx context.Context, in installation) (string, e
 // OwnerToken is a repo pods' token over every repo of owner's installation
 // (docs/adr/0075 §7), cached like Token. owner must be an allowlisted
 // account's login, matched case-insensitively.
-func (a *App) OwnerToken(ctx context.Context, owner string) (string, error) {
+func (a *App) OwnerToken(ctx context.Context, owner string, readOnly bool) (string, error) {
+	key, perms := "owner:", repoPodPermissions
+	if readOnly {
+		key, perms = "owner-ro:", readOnlyPermissions
+	}
 	insts, err := a.installations(ctx)
 	if err != nil {
 		a.instMu.Lock()
@@ -251,12 +255,12 @@ func (a *App) OwnerToken(ctx context.Context, owner string) (string, error) {
 		if !strings.EqualFold(in.Account.Login, owner) {
 			continue
 		}
-		return a.cached(ctx, "owner:"+strconv.FormatInt(in.ID, 10), func(ctx context.Context) (token, error) {
+		return a.cached(ctx, key+strconv.FormatInt(in.ID, 10), func(ctx context.Context) (token, error) {
 			jwt, err := a.jwt()
 			if err != nil {
 				return token{}, err
 			}
-			return a.accessToken(ctx, jwt, in.ID, map[string]any{"permissions": repoPodPermissions})
+			return a.accessToken(ctx, jwt, in.ID, map[string]any{"permissions": perms})
 		})
 	}
 	return "", fmt.Errorf("github app: %s has no allowlisted installation", owner)
