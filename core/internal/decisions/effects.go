@@ -57,6 +57,15 @@ type Raise struct {
 	Repo string `json:"repo"`
 }
 
+// RaiseKey is the idempotency key of a session's raise_trust card. after is the failed card whose effect did not run
+// ("" for the first card): a refiled card gets a key of its own, or Draft would return the closed one.
+func RaiseKey(sessionID, after string) string {
+	if after == "" {
+		return "raise-trust:" + sessionID
+	}
+	return "raise-trust:" + sessionID + ":" + after
+}
+
 type BriefFinding struct {
 	Name  string  `json:"name"`
 	Value float64 `json:"value"`

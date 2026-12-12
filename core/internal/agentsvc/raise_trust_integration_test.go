@@ -4,6 +4,7 @@ package agentsvc
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/MohammadBnei/agent-fleet/core/internal/auth"
 	"github.com/MohammadBnei/agent-fleet/core/internal/dashboard"
 	"github.com/MohammadBnei/agent-fleet/core/internal/dbtest"
 	"github.com/MohammadBnei/agent-fleet/core/internal/decisions"
@@ -130,5 +132,62 @@ func TestAnswerDecision_RaiseTrustIsTheOnlyWidening(t *testing.T) {
 	}
 	if r, _ := decs.Get(ctx, dec4); r.State != decisions.Open {
 		t.Errorf("a card on the same repo made the raise card %q", r.State)
+	}
+}
+
+// A raise whose effect fails after the owner's answer stands (the pod would not warm) is retryable: core files a
+// fresh card under a key of its own, says so in the failure note, and answering that card raises the session.
+func TestAnswerDecision_FailedRaiseFilesAFreshCard(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.NewPool(t)
+	store := sessions.NewStore(pool)
+	transcr := transcript.NewPostgresStore(pool, decisions.OnAppend)
+	if _, err := pool.Exec(ctx, `INSERT INTO repos (name, url) VALUES ('notes', 'https://github.com/o/r.git')`); err != nil {
+		t.Fatal(err)
+	}
+	dash := &noWarm{store: store, Server: dashboard.NewServer(store, nil, transcr, nil, nil, nil, nil, nil, sessions.Caps{MaxLive: 5}, nil, nil, nil, "test", "")}
+	decs := decisions.NewStore(pool)
+	op := &fakeOpener{pool: pool, failRaise: errors.New("no pod")}
+	s := &Server{definitions: fakeHeads{{Name: "d", SHA: "sha1"}}, dash: dash, sessions: store, transcr: transcr,
+		hub: dashboard.NewHub(), decisions: decs, opener: op}
+	id, err := store.Create(ctx, sessions.CreateParams{Repo: "notes", TrustSet: "AB"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := decs.Draft(ctx, transcr, decisions.Draft{SessionID: id, From: "system", IdempotencyKey: decisions.RaiseKey(id, ""),
+		Ask: "Grant write?", Subject: &agentfleetv1.CardSubject{Kind: "session", Name: id},
+		Options: []*agentfleetv1.CardOption{
+			{Label: "Approve", Reversible: "partial", Effect: &agentfleetv1.CardEffect{Verb: decisions.VerbRaiseTrust, Payload: `{"repo":"o/r"}`}},
+			{Label: "No", Reversible: "yes", Effect: &agentfleetv1.CardEffect{Verb: "handoff"}},
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := withPrincipal(ctx, Principal{Member: &auth.Identity{Sub: "root", Groups: []string{auth.RequiredGroup}}})
+	answer := func(dec string) error {
+		_, err := s.AnswerDecision(owner, connect.NewRequest(&agentfleetv1.AnswerDecisionRequest{DecisionId: dec, OptionId: "1"}))
+		return err
+	}
+	if err := answer(r.ID); err == nil {
+		t.Fatal("the failing raise answered without an error")
+	}
+	if got, _ := store.Get(ctx, id); got.TrustSet != "AB" {
+		t.Fatalf("a failed raise moved the set to %q", got.TrustSet)
+	}
+	var fresh string
+	if err := pool.QueryRow(ctx, `SELECT id FROM decisions WHERE session_id = $1 AND kind = 'card' AND state = 'open'`, id).Scan(&fresh); err != nil || fresh == r.ID {
+		t.Fatalf("no fresh open card: %q, %v", fresh, err)
+	}
+	var note string
+	if err := pool.QueryRow(ctx, `SELECT text FROM transcript WHERE session_id = $1 AND "from" = 'system' AND type = 'discussion' AND text LIKE 'The owner answered card %'`, id).Scan(&note); err != nil || !strings.Contains(note, fresh) {
+		t.Fatalf("the failure note does not name the new card %s: %q, %v", fresh, note, err)
+	}
+	// The retry: the same failure again files another fresh card (a different key), and once it works the raise lands.
+	op.failRaise = nil
+	if err := answer(fresh); err != nil {
+		t.Fatalf("answering the fresh card: %v", err)
+	}
+	if got, _ := store.Get(ctx, id); got.TrustSet != "AC" {
+		t.Fatalf("after the retry: %q, want AC", got.TrustSet)
 	}
 }

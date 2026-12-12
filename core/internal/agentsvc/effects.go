@@ -170,10 +170,23 @@ func (s *Server) raiseIsAB(ctx context.Context, r decisions.Record, e *agentflee
 }
 
 // effectFailed records on the card's thread that an answered card's effect did not run (the card is
-// closed, so the owner cannot retry it: core files a new one), so the failure is on the card and not
-// only in the RPC error.
+// closed, so the owner cannot retry it), so the failure is on the card and not only in the RPC error.
+// A failed raise_trust files a fresh card, under a key of its own, and the note says so.
 func (s *Server) effectFailed(ctx context.Context, r decisions.Record, e *agentfleetv1.CardEffect, cause error) {
 	note := fmt.Sprintf("The owner answered card %s, but its %s effect did not run: %v", r.ID, e.GetVerb(), cause)
+	if e.GetVerb() == decisions.VerbRaiseTrust {
+		if c := decisions.CardView(r); c == nil {
+			note += ". No new card could be filed."
+		} else if nr, err := s.decisions.Draft(ctx, s.transcr, decisions.Draft{
+			SessionID: r.SessionID, From: "system", IdempotencyKey: decisions.RaiseKey(r.SessionID, r.ID),
+			Ask: c.GetAsk(), Subject: c.GetSubject(), Options: c.GetOptions(),
+		}); err != nil {
+			slog.ErrorContext(ctx, "agentsvc: refiling a failed raise_trust card", "decisionId", r.ID, "error", err)
+			note += ". Filing a new card failed too."
+		} else {
+			note += ". A new card " + nr.ID + " is filed: answer it to retry."
+		}
+	}
 	if _, err := s.transcr.Append(ctx, r.SessionID, "system", note, "discussion", "effect-failed/"+r.ID); err != nil {
 		slog.ErrorContext(ctx, "agentsvc: recording a failed card effect", "decisionId", r.ID, "error", err)
 	}

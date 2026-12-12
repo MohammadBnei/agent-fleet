@@ -515,8 +515,8 @@ func (s *Server) fileRaiseCard(ctx context.Context, sessionID, repo string) {
 	}
 	fp := forgePath(r.URL)
 	_, err = s.decisions.Draft(ctx, s.transcr, decisions.Draft{
-		SessionID: sessionID, From: "system", IdempotencyKey: "raise-trust:" + sessionID,
-		Ask:     "This alert session is read-only. Wait for its plan in this thread; the plan may not be posted yet. Approving grants the session WRITE on " + fp + ": forge branches and sandbox cluster changes. Approve only a plan you have read and want carried out.",
+		SessionID: sessionID, From: "system", IdempotencyKey: decisions.RaiseKey(sessionID, ""),
+		Ask:     "This alert session is read-only. Wait for its plan in this thread; the plan may not be posted yet. Approving grants WRITE on your repos through the fleet bot; infra-bootstrap only while the infra-write switch is on. Approve only a plan you have read and want carried out.",
 		Subject: &agentfleetv1.CardSubject{Kind: "session", Name: sessionID},
 		Options: []*agentfleetv1.CardOption{
 			{Label: "Approve the plan: grant write on " + fp, Reversible: "partial", Effect: &agentfleetv1.CardEffect{Verb: decisions.VerbRaiseTrust, Payload: fmt.Sprintf(`{"repo":%q}`, fp)}},

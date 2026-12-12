@@ -28,6 +28,7 @@ import (
 type fakeOpener struct {
 	pool              *pgxpool.Pool
 	repo, title, body string
+	failRaise         error
 }
 
 func (f *fakeOpener) StartableRepo(ctx context.Context, name string) (*repos.Repo, error) {
@@ -36,6 +37,9 @@ func (f *fakeOpener) StartableRepo(ctx context.Context, name string) (*repos.Rep
 
 // RaiseTrust is the store's raise, as dashboard.Server.RaiseTrust does it minus the pod.
 func (f *fakeOpener) RaiseTrust(ctx context.Context, id, _ string) error {
+	if f.failRaise != nil {
+		return f.failRaise
+	}
 	ok, err := sessions.NewStore(f.pool).RaiseTrust(ctx, id)
 	if err == nil && !ok {
 		err = fmt.Errorf("not an AB repo session")
