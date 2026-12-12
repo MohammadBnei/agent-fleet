@@ -4,17 +4,19 @@
 - **Date:** 2026-12-09, rewritten 2026-12-12 on the owner's rulings below.
 - **Would supersede:** [ADR-0062](0062-defined-agents.md) (definition files, `extends`, the per-file ceiling).
 - **Would amend:**
-  - [ADR-0065](0065-agent-vault-and-the-definition-egress-lock.md): two vaults for the fleet, not one per file.
+  - [ADR-0065](0065-agent-vault-and-the-definition-egress-lock.md): two vaults for the fleet, not one per file; the
+    egress lock goes.
   - [ADR-0066](0066-agent-service.md) and [ADR-0070](0070-headless-invoke.md): a client names a role and a repo, not
     a definition; `invokers` and the client's `definitions` list go.
   - [ADR-0084](0084-long-lived-agents.md) §6 and §9: a character is a row, not a file; the cluster token moves to the
     worker; spawn caps and `turnsPerDay` go.
   - [ADR-0086](0086-rule-of-two.md), the 2026-12-07 amendment and addendum: `ukubi-fleet` is write on every repo but
-    infra-bootstrap, once each `deploy` branch is protected.
+    infra-bootstrap, the 13 `deploy` repos included, now.
   - [ADR-0088](0088-fleet-sessions-on-non-claude-models-through-llm-gateway.md) §3: one gateway key per role.
   - [ADR-0089](0089-hermes-foremen.md) §2: the foreman starts `dev` sessions, not `worker-<village>`.
 - **Keeps:** [ADR-0008](0008-unbounded-guardrail-defaults.md), [ADR-0067](0067-shared-and-private-sessions.md),
-  [ADR-0082](0082-decision-cards.md) (with its 2026-12-12 amendment), [ADR-0090](0090-code-mode.md).
+  [ADR-0082](0082-decision-cards.md) (its 2026-12-12 amendment's roster row names role and repo where it said
+  definition), [ADR-0090](0090-code-mode.md).
 - **Code read at:** `origin/main` `fa6b43bf`.
 
 ## Context
@@ -50,7 +52,8 @@ written by others. So the fleet needs a few walls the Mac does not. This ADR kee
 - **Role:** a prompt preset, in Go in core. It says how to work, not what is allowed.
 - **Repo:** any fleet repo, cloned on demand, as a console repo session is today
   (`provisioner/internal/k8s/session_storage.go`).
-- **Model:** any model in the fleet's ceiling (`definitions.ModelCeiling`). The gateway budget bounds spend (§5).
+- **Model:** any model in the fleet's ceiling. `ModelCeiling` moves from `core/internal/definitions` to sit next to
+  the role presets. The gateway budget bounds spend (§5).
 - The creator adds its own prompt, skills, thinking and lifecycle.
 
 | Role | Prompt says | What differs beyond the prompt |
@@ -85,9 +88,9 @@ repo. The owner creates and starts it in the console (ADR-0084). It is not a fil
   push, and runs an AGit PR as a fork PR, with no repo secrets, waiting for approval (ADR-0086 D3, D4, verified on
   Forgejo 15.0.12). The owner merges. The owner never sets "Approve always" for `ukubi-fleet` there. This is the only
   AGit path.
-- **The 13 repos with a `deploy` branch** (ADR-0086 addendum 2026-12-07) are read for the bot today, because `deploy`
-  is unprotected. They become write once `deploy` is protected with a whitelist that keeps CI's pin push working. Until
-  then a session lands work there through AGit, as `worker-ukubi-game` does now.
+- **The 13 repos with a `deploy` branch** (ADR-0086 addendum 2026-12-07) are read for the bot today. They become
+  write now. A bot branch's workflow then reaches what the Actions token reaches, `deploy` included. That is the risk
+  ADR-0086's 2026-12-07 amendment already accepts. The real fix is ADR-0086 D5 (CD only from `main`), a follow-up.
 
 ### 3. The cluster: read everywhere, write in `fleet-sandbox`
 
@@ -95,16 +98,17 @@ Today only a definition with `cluster.read` reads the cluster. The provisioner n
 ServiceAccount (an allowlist of kinds, never secrets, configmaps, RBAC or exec; infra-bootstrap
 `gitops/bootstrap/fleet-read-rbac.yaml`) and mounts its token in the sidecar only
 (`provisioner/internal/k8s/clusterread.go`). The agent calls `kubectl_read`. The pod label
-`fleet.bnei.dev/cluster-read` opens the API server (CNP `fleet-read-apiserver`). The thot-executor `kubectl` shim for
-console sessions on a `clusterAccess` repo is unchanged.
+`fleet.bnei.dev/cluster-read` opens the API server through the egress lock (CNP `fleet-read-apiserver`). Console
+sessions on a `clusterAccess` repo get a `kubectl` shim to thot-executor (`provisioner/internal/k8s/ingredients.go`).
 
 New:
-- **Read for every pod session.** Every session pod gets the cluster-read label and a kube token in the worker. The
-  worker image gets `kubectl`. `kubectl_read` goes once plain `kubectl` works.
+- **Read for every pod session.** Every session pod gets a projected kube token in the worker, and the worker image
+  gets `kubectl`. With no egress lock, no CNP is needed to reach the API server. `kubectl_read` and the thot-executor
+  shim retire together, once plain `kubectl` works.
 - **Write in one namespace, `fleet-sandbox`.** A new ServiceAccount `fleet-agent` gets `fleet-read` plus the `edit`
-  ClusterRole bound in `fleet-sandbox` only. The namespace has a ResourceQuota, Pod Security `restricted`, and a
-  default-deny network policy toward other namespaces. Agents use it to try things on a real cluster.
-- `cluster.logNamespaces` becomes one fleet list in code: the namespaces where infra-bootstrap grants `pods/log`.
+  ClusterRole bound in `fleet-sandbox` only. The namespace has a ResourceQuota and Pod Security `restricted`. It gets
+  no network policy: a sandbox pod reaches what a session pod already reaches, so a policy there would guard nothing.
+- RBAC is the only list of what a session may read. `cluster.logNamespaces` and `logJobs` go.
 
 ### 4. One trust rule: an untrusted wake gets no write
 
@@ -112,14 +116,13 @@ A session woken by untrusted input gets no forge write and no cluster write. Unt
 public visitor, or an event from a session that already holds A (`core/internal/sessions/trust.go`).
 
 Concretely, such a session gets:
-- the read vault: `ukubi-fleet`'s read token (`FORGEJO_FLEET_READ_TOKEN`, `forgejo.go:44`), no registry passthrough;
+- the read vault: `ukubi-fleet`'s read token (`FORGEJO_FLEET_READ_TOKEN`, `forgejo.go:44`);
 - the `fleet-read` ServiceAccount, not `fleet-agent`.
 
-Why this is the one wall that matters. An injected instruction is only dangerous if it can act or carry data out.
-The other walls bound where an action lands (default branch, sandbox, fence). They do not stop the prompt's author
-from using the session's own write rights. Removing them at the wake does. This is ADR-0086's rule of two: untrusted
-input (A) may meet sensitive reads (B), never effects (C). A registry fetch can carry data out (`proxy.golang.org`
-fetches any origin), so it counts as an effect.
+Why this is the one wall that matters. An injected instruction is dangerous when it can act. The other walls bound
+where an action lands (default branch, sandbox). They do not stop the prompt's author from using the session's own
+write rights. Removing them at the wake does. This is ADR-0086's rule of two: untrusted input (A) may meet sensitive
+reads (B), never forge or cluster writes (C).
 
 Today this rule holds per definition. `InvokeUntrusted` gives the run `A` plus the definition's `trust.untrusted`
 letter (`core/internal/agentsvc/invoke.go:43`, `sessions.TrustSetFor`). The responder holds no write credential
@@ -127,26 +130,30 @@ because its file grants none. With one identity, no file can do that. So the pro
 stored trust set: a set without C gets the read vault and `fleet-read`. The set for an untrusted wake is always `AB`.
 `trust.untrusted` goes.
 
-Every other wake (the owner, a fleet event, the foreman, the Mac client) gets `BC` and the write identity.
+A client wake gets write (`BC`) only when its actor is an owner actor (the client's `actors`). A guest or visitor
+actor makes the wake untrusted (`AB`). The client bearer alone never grants write. The owner, a fleet event and the
+foreman acting for the owner get `BC`.
+
+Trust is set by the wake only. Content the session reads later (an issue, a PR body, a web page) does not change it.
+That is accepted: an owner-woken session that reads injected text keeps its write rights.
 
 ### 5. Limits: one owner each
 
 | Limit | Owner | Goes |
 |---|---|---|
-| CPU and memory | Kubernetes: pod requests and limits, and a ResourceQuota on session pods (scoped by a `fleet-session` PriorityClass) | `MAX_IN_FLIGHT_TASKS`, `MAX_DEFINITION_SESSIONS`, `MAX_EXTERNAL_SESSIONS`, `MAX_SESSIONS_PER_MEMBER`, `limits.concurrency`, `limits.spawns`, client `maxParked` |
-| Tokens and spend | llm-gateway budget per key, one key per role (`LLM_GATEWAY_KEY_FLEET_<ROLE>`), console keeps `CONSOLE` | `limits.turnsPerDay`, `limits.maxTurns`, `limits.maxParks`, per-client model lists |
+| CPU and memory | Kubernetes: pod requests and limits, and a ResourceQuota on session pods (scoped by a `fleet-session` PriorityClass; owner console sessions run outside it) | `MAX_IN_FLIGHT_TASKS`, `MAX_DEFINITION_SESSIONS`, `MAX_EXTERNAL_SESSIONS`, `MAX_SESSIONS_PER_MEMBER`, `limits.concurrency`, `limits.spawns`, client `maxParked` |
+| Tokens and spend | llm-gateway budget per key, one key per role (`LLM_GATEWAY_KEY_FLEET_<ROLE>`), console keeps `CONSOLE` | `limits.turnsPerDay`, `limits.maxTurns`, `limits.maxParks`, `limits.timeout`, per-client model lists |
 | Merges | forge branch protection plus review | `git.branch` |
 
 No turn caps, spawn caps or code-constant caps. Core turns a quota refusal into the "fleet full, queued" state it
-shows today. Lifecycle timeouts (`timeout`, `startupBudget`, `answerTimeout`) stay as fleet defaults in code. They are
-liveness checks, not usage limits.
+shows today. `startupBudget` and `answerTimeout` stay as fleet defaults in code. They are liveness checks, not usage
+limits.
 
-### 6. Fence and prompts
+### 6. Network and prompts
 
-- **Network fence.** Unattended sessions are fenced now: today's egress lock (`k8s/provisioner/definition-egress.yaml`:
-  vault proxy, core `:9090`, llm-gateway, DNS) plus the vault's deny policy with one fleet-wide registry passthrough
-  list (`vault.EgressHosts`, `vault.go:198`). Console sessions, with the owner at the keyboard, are fenced once that
-  list has run a clean week with no blocked build.
+- **No egress fence.** Session pods and `fleet-sandbox` reach the internet freely, as the Mac does. The egress lock
+  (`k8s/provisioner/definition-egress.yaml`), the vault's deny policy and its passthrough list (`vault.EgressHosts`,
+  `vault.go:200`) go. The vault stays, only to hold the credentials.
 - **Permission prompts.** In `auto`, every call runs; only `sudo` asks a human (`fleetDecision`,
   `worker/src/session.ts:664`; agent-fleet #528 removed `rm`). The path checks that keep Edit and Write out of `.git/`
   and `.claude/` stay. With the foreman, a `sudo` ask reaches the owner (`answers: none`, ADR-0089 §2).
@@ -167,18 +174,19 @@ moves the hash, so a long-lived session started before it must be started again,
 | `model`, client model lists | per session, within the ceiling; spend on the gateway key |
 | `workspace.repo`, client repo lists | per session, any fleet repo |
 | `credentials.vault`, `.services` | two fleet vaults, write and read; chosen by the trust set |
-| `credentials.egress` | one fleet passthrough list |
+| `credentials.egress` | dropped; no egress fence |
 | `git.mode`, `git.identity` | `ukubi-fleet` everywhere; infra-bootstrap by AGit |
 | `git.branch`, `tools.allow` | dropped; branch protection and the sudo ask |
 | `tools.deny` | dropped; the trust set and the forge are the walls |
 | `sidecarTools` | every tool for every session; `submit_review` for `reviewer`; standing tools by lifecycle |
-| `cluster.read`, `logNamespaces`, `logJobs` | every pod reads; one fleet list |
+| `cluster.read`, `logNamespaces`, `logJobs` | every pod reads; RBAC is the only list |
 | `trust.untrusted` | dropped; an untrusted wake is always `AB` |
 | `trust.scale`, `subscribes` | code, next to the catalogue and the dispatcher |
 | `owns`, `persona`, `spawns.allow` | the character row |
 | `resources` | one pod size in code; standing characters Guaranteed (ADR-0084 §9) |
 | `limits.*` caps | dropped (§5) |
-| `limits.timeout`, `startupBudget`, `answerTimeout` | fleet defaults in code |
+| `limits.timeout` | dropped |
+| `limits.startupBudget`, `answerTimeout` | fleet defaults in code |
 | client `definitions` | dropped; the client names a role per call |
 | client `tokenRef`, `actors`, `answers`, `announceSessions` | kept |
 
@@ -193,20 +201,24 @@ Also deleted: the `game-*` residents and their `local/kind` mirror (ADR-0082 ame
   2026-12-07 amendment accepted, now for every repo instead of one per session. The bounds: no untrusted wake holds
   write (§4); default branches are the owner's; infra-bootstrap, where a merge will change machines, gets no branch push
   at all. The revisit trigger stays ADR-0086's: the first unexpected workflow run from a bot branch.
+- **No egress fence (accepted, owner 2026-12-12).** The fence stopped a prompt-injected session from carrying data
+  out to any host. What still bounds it: forge and model tokens stay in the vault and never enter the pod (the pod's
+  vault session token sits in the sidecar's Secret, never the worker's env, `provisioner/internal/k8s/pod.go:261-264`,
+  `:403-406`); an untrusted wake holds read credentials only (§4); RBAC bounds the cluster token.
 - **Cluster write and the token in the worker.** `fleet-agent` writes only in `fleet-sandbox`, under Pod Security
-  `restricted`: no privileged pod, no host mount. Outside it the token reads what `fleet-read` reads, no secrets.
+  `restricted`: no privileged pod, no host mount. Outside it the token reads what `fleet-read` reads, no secrets. It is the one
+  credential in the worker: projected, short-lived, and useful only against the cluster's API server.
 
 ## Migration order
 
 Small PRs, each revertable, each behind green CI and a fresh review:
 
 1. This ADR.
-2. **Forge:** protect `deploy` on the 13 repos with CI's pin push whitelisted; flip `ukubi-fleet` to write there.
-   Flip it to read on infra-bootstrap. Check "Approve always" is off for it there.
-3. **infra-bootstrap:** `fleet-sandbox` (quota, Pod Security, network policy), `fleet-agent` and its bindings, the
-   API-server CNP for every session pod. The owner merges.
+2. **Forge:** flip `ukubi-fleet` to write on the 13 `deploy` repos, and to read on infra-bootstrap. Check "Approve
+   always" is off for it there.
+3. **infra-bootstrap:** `fleet-sandbox` (quota, Pod Security), `fleet-agent` and its bindings. The owner merges.
 4. **core:** role presets and the synthesized spec; the provisioner picks the vault and ServiceAccount from the trust
-   set. Test: a set without C gets the read vault, `fleet-read` and no passthrough.
+   set. Test: a set without C gets the read vault and `fleet-read`; a guest actor on any client gets `AB`.
 5. **AgentService:** `Open`, `Invoke` and `SpawnWorker` take (role, repo, model). Clients that still list
    `definitions` keep working for one release.
 6. **Move the users:** `worker-ukubi-game` and `worker-ukubi-ui` → `dev`; `agent-reviewer-agent-fleet` → `reviewer`;
@@ -215,9 +227,10 @@ Small PRs, each revertable, each behind green CI and a fresh review:
    definition list.
 8. **Limits:** the quota and PriorityClass in, then core's slot counts, spawn caps and `turnsPerDay` out. One gateway
    key per role.
-9. **kubectl in the worker**, then drop `kubectl_read`.
-10. **Fence console sessions** after a clean week of the registry list.
-11. **Delete the definition loader** and the `agent_definitions` sync.
+9. **kubectl in the worker**, then retire `kubectl_read` and the thot-executor shim together.
+10. **Drop the egress lock**, the vault deny policy and the passthrough list.
+11. **Delete `core/internal/definitions`** (`ModelCeiling` has moved to the presets) and the `agent_definitions` sync.
+12. **Follow-up, not this ADR:** ADR-0086 D5, CD only from `main`, which closes the `deploy` exposure.
 
 ## Alternatives considered
 
@@ -239,9 +252,12 @@ Small PRs, each revertable, each behind green CI and a fresh review:
 They replace the first draft's twelve open decisions.
 
 1. Write on every repo but infra-bootstrap, which is PR only and owner-merged (it will apply Pigsty, Ansible and maybe
-   Terraform on merge). ukubi-ci is normal write. No AGit elsewhere.
-2. Unattended sessions fenced now; console sessions after a clean week.
+   Terraform on merge). It alone uses AGit. ukubi-ci and the 13 `deploy` repos are normal write now.
+2. No egress fence for sessions or the sandbox (doubt round, reversing the earlier "fence unattended now").
 3. Roles in Go in core. They are mostly prompts; usage and permissions barely differ.
 4. No hard limits: Kubernetes owns CPU and memory, the gateway owns tokens. No duplicate controls.
 5. A worker may read the cluster and write some things, with the cluster as a sandbox.
 6. Retire the `game-*` residents and delete the islands now. No per-client repo or model lists, no `resident` role.
+7. Only an owner actor's wake gets write; a guest or visitor actor is always `AB`, whatever the client bearer.
+8. `limits.timeout` goes; `logNamespaces` and `logJobs` go (RBAC is the list); the thot-executor shim retires with
+   `kubectl_read`; owner console sessions run outside the fleet quota.
