@@ -240,7 +240,7 @@ func (s *Server) PostMessage(ctx context.Context, req *connect.Request[agentflee
 		return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("you cannot post to this thread"))
 	}
 	// ADR-0091 §4: a member's post is an AB wake; only the owner or an admin may wake a thread holding more.
-	if !p.Admin() && !(t.Owner != nil && *t.Owner == p.owner()) && sessions.Lower("AB", t.TrustSet) {
+	if !p.Admin() && (t.Owner == nil || *t.Owner != p.owner()) && sessions.Lower("AB", t.TrustSet) {
 		return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("only the owner may post to this thread"))
 	}
 	if h.SHA == "" || deref(t.DefinitionSHA, "") != h.SHA {
