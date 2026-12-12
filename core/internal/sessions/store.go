@@ -310,6 +310,11 @@ type CreateParams struct {
 	TrustSet string
 	// StartedBy is the admin who started a standing character; set only with Lifecycle "standing".
 	StartedBy string
+	// Role, AgentSpec (protojson) and AgentSpecSHA are a role session's spec, built once by roles.Spec and stored
+	// as is (docs/adr/0091 §7). All three or none.
+	Role         string
+	AgentSpec    []byte
+	AgentSpecSHA string
 }
 
 func (s *Store) Create(ctx context.Context, p CreateParams) (string, error) {
@@ -335,12 +340,14 @@ func (s *Store) Create(ctx context.Context, p CreateParams) (string, error) {
 	defer tx.Rollback(ctx) //nolint:errcheck
 	err = tx.QueryRow(ctx, `
 		INSERT INTO sessions (repo, title, description, model, permission_mode, definition_name, definition_sha, effort,
-		                      owner, visibility, lifecycle, invoker, thread_key, trust_set, started_by)
+		                      owner, visibility, lifecycle, invoker, thread_key, trust_set, started_by, role, agent_spec, agent_spec_sha)
 		VALUES ($1, $2, $3, $4, COALESCE($5, 'auto'), NULLIF($6, ''), NULLIF($7, ''), NULLIF($8, ''),
-		        NULLIF($9, ''), NULLIF($10, ''), NULLIF($11, ''), NULLIF($12, ''), NULLIF($13, ''), COALESCE(NULLIF($14, ''), 'BC'), NULLIF($15, ''))
+		        NULLIF($9, ''), NULLIF($10, ''), NULLIF($11, ''), NULLIF($12, ''), NULLIF($13, ''), COALESCE(NULLIF($14, ''), 'BC'), NULLIF($15, ''),
+		        NULLIF($16, ''), $17, NULLIF($18, ''))
 		RETURNING id
 	`, p.Repo, titlePtr, p.Description, modelPtr, modePtr, p.DefinitionName, p.DefinitionSHA, p.Effort,
-		p.Owner, p.Visibility, p.Lifecycle, p.Invoker, p.ThreadKey, p.TrustSet, p.StartedBy).Scan(&id)
+		p.Owner, p.Visibility, p.Lifecycle, p.Invoker, p.ThreadKey, p.TrustSet, p.StartedBy,
+		p.Role, p.AgentSpec, p.AgentSpecSHA).Scan(&id)
 	if err != nil {
 		slog.Error("sessions Create", "repo", p.Repo, "error", err)
 		return "", fmt.Errorf("create session: %w", err)
@@ -1308,6 +1315,19 @@ func (s *Store) RestoreLease(ctx context.Context, id, minted, prev string) error
 		return fmt.Errorf("restore lease: %w", err)
 	}
 	return nil
+}
+
+// RoleSpec is a role session's stored role, spec (protojson) and sha (docs/adr/0091 §7); role is "" for any other
+// session. ErrNotFound for an unknown session.
+func (s *Store) RoleSpec(ctx context.Context, id string) (role string, spec []byte, sha string, err error) {
+	err = s.pool.QueryRow(ctx, `SELECT COALESCE(role, ''), agent_spec, COALESCE(agent_spec_sha, '') FROM sessions WHERE id = $1`, id).Scan(&role, &spec, &sha)
+	switch {
+	case err == pgx.ErrNoRows:
+		return "", nil, "", ErrNotFound
+	case err != nil:
+		return "", nil, "", fmt.Errorf("role spec: %w", err)
+	}
+	return role, spec, sha, nil
 }
 
 // PinnedEffective is the effective spec (JSON) of the definition version a

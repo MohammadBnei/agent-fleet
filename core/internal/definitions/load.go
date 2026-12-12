@@ -20,6 +20,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/MohammadBnei/agent-fleet/core/internal/events"
+	"github.com/MohammadBnei/agent-fleet/core/internal/roles"
 )
 
 // KnownGroups is the audience groups a definition may name, and so the groups
@@ -31,12 +32,8 @@ func KnownGroups() []string { return slices.Clone(knownGroups) }
 // what its parent was allowed.
 var (
 	knownGroups = []string{"platform-admins", "shared-notes"}
-	// ModelCeiling must stay a subset of the console's validModels
-	// (dashboard/ceiling_test.go), or a definition could name a model the
-	// console would refuse.
-	// Gateway ids (internal/models) ride the llm-gateway, not the subscription.
-	ModelCeiling = []string{"claude-opus-5-5", "claude-opus-5", "claude-sonnet-5", "claude-haiku-4-5",
-		"zai-org-glm-5", "z-ai-glm-5-3", "kimi-k2-7-code", "qwen3-coder-480b-a35b-instruct-turbo", "deepseek-v4-1-flash"}
+	// ModelCeiling lives with the role presets (ADR-0091 step 4a); one list.
+	ModelCeiling = roles.ModelCeiling
 	// ModeCeiling: the modes that keep canUseTool in the loop. auto is the
 	// fleet's auto, not the SDK's: the worker runs a definition session in
 	// auto with the SDK in default, so every call that is not auto-safe still
@@ -49,9 +46,7 @@ var (
 	// SDK 0.3.301 EffortLevel.
 	EffortLevels   = []string{"low", "medium", "high", "xhigh", "max"}
 	toolCeiling    = []string{"Read", "Edit", "Write", "Glob", "Grep", "Bash", "TodoWrite"}
-	sidecarCeiling = []string{"AskUserQuestion", "send_message", "wait_for_messages", "set_session_meta", "publish_event", "draft_card", "submit_review", "memory_write",
-		"spawn_worker", "wait_for_result", "open_issue", "list_responder_cards", "view_logs", "query_metrics", "speak", "kubectl_read", "run_code",
-		"forge_list", "forge_read", "forge_comment", "forge_ci"}
+	sidecarCeiling = roles.SidecarTools
 	// reachTools are a standing character's alone (ADR-0084 §6).
 	reachTools = []string{"spawn_worker", "wait_for_result", "open_issue", "list_responder_cards", "speak", "forge_list", "forge_read", "forge_comment", "forge_ci"}
 	// readTools are reads tagged B (ADR-0086): a standing character's, and a first responder's (A·B reads, never acts).
