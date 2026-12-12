@@ -43,7 +43,7 @@ func TestListAndWatchCharacters(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES ('ada', 'sha1', '{}', $1, true)`, raw); err != nil {
 		t.Fatal(err)
 	}
-	id, err := store.Create(ctx, sessions.CreateParams{Repo: "r", PermissionMode: "default", DefinitionName: "ada", DefinitionSHA: "sha1",
+	id, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "r", PermissionMode: "default", DefinitionName: "ada", DefinitionSHA: "sha1",
 		Owner: "client:standing:ada", Visibility: "private", Lifecycle: sessions.Standing, Invoker: "standing:ada", ThreadKey: "main", StartedBy: "root"})
 	if err != nil {
 		t.Fatal(err)
@@ -210,7 +210,7 @@ func TestOpenCardsByCharacter(t *testing.T) {
 	}
 	mk := func(character, lifecycle, thread string) string {
 		t.Helper()
-		p := sessions.CreateParams{Repo: "r", PermissionMode: "default", DefinitionName: character, DefinitionSHA: "sha1", Owner: "client:standing:" + character, Visibility: "private",
+		p := sessions.CreateParams{TrustSet: "BC", Repo: "r", PermissionMode: "default", DefinitionName: character, DefinitionSHA: "sha1", Owner: "client:standing:" + character, Visibility: "private",
 			Lifecycle: lifecycle, Invoker: "standing:" + character, ThreadKey: thread}
 		if lifecycle == sessions.Standing {
 			p.StartedBy = "root"
@@ -241,7 +241,7 @@ func TestOpenCardsByCharacter(t *testing.T) {
 	decide(swept, "card", "open")
 	decide(bo, "card", "open")
 	// A core-filed budget card: a non-character session, subject character/bo (amendment A3).
-	core, err := store.Create(ctx, sessions.CreateParams{Repo: "r", PermissionMode: "default", DefinitionName: "ada", DefinitionSHA: "sha1", Owner: "root", Visibility: "private", Lifecycle: "single-shot"})
+	core, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "r", PermissionMode: "default", DefinitionName: "ada", DefinitionSHA: "sha1", Owner: "root", Visibility: "private", Lifecycle: "single-shot"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -285,7 +285,7 @@ func TestCharacters_BrokenHeadStillListed_StableRunningTurn(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES ('ada', 'sha1', '{}', $1, true)`, raw); err != nil {
 		t.Fatal(err)
 	}
-	id, err := store.Create(ctx, sessions.CreateParams{Repo: "r", PermissionMode: "default", DefinitionName: "ada", DefinitionSHA: "sha1",
+	id, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "r", PermissionMode: "default", DefinitionName: "ada", DefinitionSHA: "sha1",
 		Owner: "client:standing:ada", Visibility: "private", Lifecycle: sessions.Standing, Invoker: "standing:ada", ThreadKey: "main", StartedBy: "root"})
 	if err != nil {
 		t.Fatal(err)

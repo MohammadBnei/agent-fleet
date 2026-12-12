@@ -118,7 +118,7 @@ func newRaceFixture(t *testing.T, delay time.Duration, fail int) raceFixture {
 
 func (f raceFixture) session(t *testing.T) string {
 	t.Helper()
-	id, err := f.sessions.Create(f.ctx, sessions.CreateParams{Repo: "editable-blog"})
+	id, err := f.sessions.Create(f.ctx, sessions.CreateParams{TrustSet: "BC", Repo: "editable-blog"})
 	if err != nil {
 		t.Fatal(err)
 	}

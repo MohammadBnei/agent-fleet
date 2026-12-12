@@ -39,14 +39,14 @@ func reachCharacterDB(t *testing.T, effective string) (*Server, string, string, 
 	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES ('a', 'sha-a', '{}', $1, true)`, effective); err != nil {
 		t.Fatal(err)
 	}
-	id, err := store.Create(ctx, sessions.CreateParams{
+	id, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC",
 		Repo: "r", PermissionMode: "default", DefinitionName: "a", DefinitionSHA: "sha-a",
 		Owner: "client:standing:a", Visibility: "private", Lifecycle: sessions.Standing, Invoker: "standing:a", ThreadKey: "main", StartedBy: "root",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	repoID, err := store.Create(ctx, sessions.CreateParams{Repo: "r", PermissionMode: "default"})
+	repoID, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "r", PermissionMode: "default"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -18,7 +18,7 @@ func newStanding(t *testing.T, ctx context.Context, store *PostgresStore) string
 		VALUES ('a', 'sha-a', '{}', '{"limits":{"concurrency":1},"mode":{"default":"default","allow":["default"]}}', true)`); err != nil {
 		t.Fatal(err)
 	}
-	id, err := sessions.NewStore(store.pool).Create(ctx, sessions.CreateParams{
+	id, err := sessions.NewStore(store.pool).Create(ctx, sessions.CreateParams{TrustSet: "BC",
 		Repo: "dream-analyst", PermissionMode: "default", DefinitionName: "a", DefinitionSHA: "sha-a",
 		Owner: "client:standing:a", Visibility: "private", Lifecycle: sessions.Standing, Invoker: "standing:a", ThreadKey: "main", StartedBy: "root",
 	})

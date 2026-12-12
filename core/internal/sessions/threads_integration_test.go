@@ -18,7 +18,7 @@ func newCharacter(t *testing.T) (*Store, *pgxpool.Pool, string) {
 	pool := dbtest.NewPool(t)
 	insertDefinition(t, pool, "a", "sha-a", 1)
 	store := NewStore(pool)
-	id, err := store.Create(context.Background(), CreateParams{
+	id, err := store.Create(context.Background(), CreateParams{TrustSet: "BC",
 		Repo: "dream-analyst", PermissionMode: "default", DefinitionName: "a", DefinitionSHA: "sha-a",
 		Owner: "client:standing:a", Visibility: "private", Lifecycle: Standing, Invoker: "standing:a", ThreadKey: "main", StartedBy: "root",
 	})

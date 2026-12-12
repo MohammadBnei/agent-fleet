@@ -35,7 +35,7 @@ func TestReportBudgets_CardAndRaise(t *testing.T) {
 		}
 	}
 	mk := func(n string) string {
-		id, err := store.Create(ctx, sessions.CreateParams{Repo: "r", PermissionMode: "default", DefinitionName: n, DefinitionSHA: "sha1",
+		id, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "r", PermissionMode: "default", DefinitionName: n, DefinitionSHA: "sha1",
 			Owner: "client:standing:" + n, Visibility: "private", Lifecycle: sessions.Standing, Invoker: "standing:" + n, ThreadKey: "main", StartedBy: "root"})
 		if err != nil {
 			t.Fatal(err)

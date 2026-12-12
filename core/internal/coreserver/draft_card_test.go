@@ -28,9 +28,9 @@ func TestDraftCard_GrantedDefinitionsOnly(t *testing.T) {
 		('quiet', 'sha-q', '{}', '{"sidecarTools":["send_message"]}', true)`); err != nil {
 		t.Fatal(err)
 	}
-	carder, _ := store.Create(ctx, sessions.CreateParams{Repo: "r", PermissionMode: "default", DefinitionName: "carder", DefinitionSHA: "sha-c"})
-	quiet, _ := store.Create(ctx, sessions.CreateParams{Repo: "r", PermissionMode: "default", DefinitionName: "quiet", DefinitionSHA: "sha-q"})
-	repo, _ := store.Create(ctx, sessions.CreateParams{Repo: "r"})
+	carder, _ := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "r", PermissionMode: "default", DefinitionName: "carder", DefinitionSHA: "sha-c"})
+	quiet, _ := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "r", PermissionMode: "default", DefinitionName: "quiet", DefinitionSHA: "sha-q"})
+	repo, _ := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "r"})
 
 	dec := decisions.NewStore(pool)
 	tr := transcript.NewPostgresStore(pool, decisions.OnAppend)

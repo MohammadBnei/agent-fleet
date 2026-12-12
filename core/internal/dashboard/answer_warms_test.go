@@ -105,7 +105,7 @@ func answerWarmsFirst(t *testing.T, role string) {
 	if _, err := pool.Exec(ctx, `INSERT INTO repos (name, url) VALUES ('editable-blog', 'https://example.invalid/x.git')`); err != nil {
 		t.Fatalf("repo: %v", err)
 	}
-	id, err := sessionStore.Create(ctx, sessions.CreateParams{Repo: "editable-blog", Title: "add media uploads", Role: role, AgentSpec: roleSpec(role), AgentSpecSHA: roleSHA(role)})
+	id, err := sessionStore.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "editable-blog", Title: "add media uploads", Role: role, AgentSpec: roleSpec(role), AgentSpecSHA: roleSHA(role)})
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -188,7 +188,7 @@ func TestTranscriptWindow_ALimitedReadReturnsTheNewestEntries(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO repos (name, url) VALUES ('editable-blog', 'https://example.invalid/x.git')`); err != nil {
 		t.Fatalf("repo: %v", err)
 	}
-	id, err := sessionStore.Create(ctx, sessions.CreateParams{Repo: "editable-blog"})
+	id, err := sessionStore.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "editable-blog"})
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}

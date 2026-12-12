@@ -306,7 +306,7 @@ type CreateParams struct {
 	// Invoker and ThreadKey name a client's thread (docs/adr/0066 §6).
 	Invoker   string
 	ThreadKey string
-	// TrustSet is TrustSetFor's answer for the trigger; empty is BC (an owner or fleet trigger).
+	// TrustSet is TrustSetFor's answer for the trigger. Required: Create refuses an empty set, so no path defaults to BC.
 	TrustSet string
 	// StartedBy is the admin who started a standing character; set only with Lifecycle "standing".
 	StartedBy string
@@ -320,6 +320,9 @@ type CreateParams struct {
 func (s *Store) Create(ctx context.Context, p CreateParams) (string, error) {
 	var id string
 	var titlePtr, modelPtr, modePtr *string
+	if p.TrustSet == "" {
+		return "", errors.New("create session: trust set is required")
+	}
 	if p.Title != "" {
 		titlePtr = &p.Title
 	}
@@ -342,7 +345,7 @@ func (s *Store) Create(ctx context.Context, p CreateParams) (string, error) {
 		INSERT INTO sessions (repo, title, description, model, permission_mode, definition_name, definition_sha, effort,
 		                      owner, visibility, lifecycle, invoker, thread_key, trust_set, started_by, role, agent_spec, agent_spec_sha)
 		VALUES ($1, $2, $3, $4, COALESCE($5, 'auto'), NULLIF($6, ''), NULLIF($7, ''), NULLIF($8, ''),
-		        NULLIF($9, ''), NULLIF($10, ''), NULLIF($11, ''), NULLIF($12, ''), NULLIF($13, ''), COALESCE(NULLIF($14, ''), 'BC'), NULLIF($15, ''),
+		        NULLIF($9, ''), NULLIF($10, ''), NULLIF($11, ''), NULLIF($12, ''), NULLIF($13, ''), $14, NULLIF($15, ''),
 		        NULLIF($16, ''), $17, NULLIF($18, ''))
 		RETURNING id
 	`, p.Repo, titlePtr, p.Description, modelPtr, modePtr, p.DefinitionName, p.DefinitionSHA, p.Effort,

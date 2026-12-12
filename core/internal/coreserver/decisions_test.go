@@ -27,7 +27,7 @@ func TestReuseOrAppendQuestion_WithdrawsTheSupersededDecision(t *testing.T) {
 	store := sessions.NewStore(pool)
 	tr := transcript.NewPostgresStore(pool, decisions.OnAppend)
 	srv := New(tr, store, journal.NewStore(pool), nil, nil, nil, nil)
-	id, err := store.Create(ctx, sessions.CreateParams{Repo: "agent-fleet"})
+	id, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "agent-fleet"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func nbServer(t *testing.T) (context.Context, *Server, *sessions.Store, string, 
 	tr := transcript.NewPostgresStore(pool, decisions.OnAppend)
 	srv := New(tr, store, journal.NewStore(pool), nil, nil, nil, nil)
 	srv.SetDecisions(decisions.NewStore(pool))
-	id, err := store.Create(ctx, sessions.CreateParams{Repo: "agent-fleet"})
+	id, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "agent-fleet"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func TestGetSession_DecisionWait(t *testing.T) {
 // prompt_agent reaches a session with an open decision: nothing blocks.
 func TestPromptSession_ReachesASessionWithAnOpenDecision(t *testing.T) {
 	ctx, srv, store, target, _ := nbServer(t)
-	caller, err := store.Create(ctx, sessions.CreateParams{Repo: "agent-fleet"})
+	caller, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "agent-fleet"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +198,7 @@ func TestPromptSession_ReachesASessionWithAnOpenDecision(t *testing.T) {
 func TestPromptSession_RefusesAnOlderWorkersBlockedSession(t *testing.T) {
 	for _, req := range []string{`{"tool":"Bash","input":{}}`, `{"tool":"Bash","input":{},"nb":"1"}`} {
 		ctx, srv, store, target, _ := nbServer(t)
-		caller, err := store.Create(ctx, sessions.CreateParams{Repo: "agent-fleet"})
+		caller, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "agent-fleet"})
 		if err != nil {
 			t.Fatal(err)
 		}

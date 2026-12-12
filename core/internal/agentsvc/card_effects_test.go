@@ -92,7 +92,7 @@ func TestAnswerDecision_CoreVerbs(t *testing.T) {
 	n := 0
 	draft := func(verb, payload string) string {
 		n++
-		id, err := store.Create(ctx, sessions.CreateParams{Repo: "notes", DefinitionName: "d", DefinitionSHA: "sha1",
+		id, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "notes", DefinitionName: "d", DefinitionSHA: "sha1",
 			Owner: "client:bridge", Visibility: "private", Invoker: "bridge", ThreadKey: "alert/" + strings.Repeat(fmt.Sprintf("%x", n), 16)})
 		if err != nil {
 			t.Fatal(err)
@@ -179,7 +179,7 @@ func TestAnswerDecision_CoreVerbs(t *testing.T) {
 	// A surface's page can click whatever it draws: a core verb is never answered in place, even reversible "yes".
 	remRaw = ""
 	n++
-	sw, err := store.Create(ctx, sessions.CreateParams{Repo: "notes", DefinitionName: "d", DefinitionSHA: "sha1",
+	sw, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "notes", DefinitionName: "d", DefinitionSHA: "sha1",
 		Owner: "client:bridge", Visibility: "private", Invoker: "bridge", ThreadKey: "alert/zzzzzzzzzzzzzzzz"})
 	if err != nil {
 		t.Fatal(err)

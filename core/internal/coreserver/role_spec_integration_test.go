@@ -27,7 +27,7 @@ func roleSession(t *testing.T, store *sessions.Store, role string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := store.Create(context.Background(), sessions.CreateParams{Repo: "agent-fleet", Role: role, AgentSpec: raw, AgentSpecSHA: sha})
+	id, err := store.Create(context.Background(), sessions.CreateParams{TrustSet: "BC", Repo: "agent-fleet", Role: role, AgentSpec: raw, AgentSpecSHA: sha})
 	if err != nil {
 		t.Fatal(err)
 	}

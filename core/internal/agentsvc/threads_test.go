@@ -65,6 +65,15 @@ func TestThreads_Visibility(t *testing.T) {
 	if err != nil {
 		t.Fatalf("alice shared: %v", err)
 	}
+	// F1: a non-admin member's thread is AB, an admin's BC.
+	if th, _ := store.Get(ctx, priv); th == nil || th.TrustSet != "AB" {
+		t.Fatalf("member thread set: %+v", th)
+	}
+	if id, err := create(admin, "private"); err != nil {
+		t.Fatal(err)
+	} else if th, _ := store.Get(ctx, id); th == nil || th.TrustSet != "BC" {
+		t.Fatalf("admin thread set: %+v", th)
+	}
 	if _, err := create(eve, "shared"); connect.CodeOf(err) != connect.CodeNotFound || errkeys.Of(err) != errkeys.KeyDefinitionUnavailable {
 		t.Fatalf("eve outside the audience: %v", err)
 	}
@@ -72,7 +81,7 @@ func TestThreads_Visibility(t *testing.T) {
 		t.Fatalf("bad visibility: %v", err)
 	}
 	// A console session of the same definition: owner-less, admin-only.
-	console, err := store.Create(ctx, sessions.CreateParams{Repo: "notes", DefinitionName: "d", DefinitionSHA: "sha1"})
+	console, err := store.Create(ctx, sessions.CreateParams{Repo: "notes", DefinitionName: "d", DefinitionSHA: "sha1", TrustSet: "BC"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,8 +106,8 @@ func TestThreads_Visibility(t *testing.T) {
 	if l := list(eve); len(l) != 0 {
 		t.Errorf("eve lists %v", l)
 	}
-	if l := list(admin); len(l) != 3 {
-		t.Errorf("admin lists %v (want all three, the console one too)", l)
+	if l := list(admin); len(l) != 4 {
+		t.Errorf("admin lists %v (want all four, the console one too)", l)
 	}
 
 	read := func(c context.Context, id string) error {
@@ -138,11 +147,19 @@ func TestThreads_Visibility(t *testing.T) {
 		t.Fatal(err)
 	}
 	// ADR-0091 §4: a non-owner member's post is an AB wake, refused into a BC thread: no new entry.
-	if err := post(bob, shared); connect.CodeOf(err) != connect.CodePermissionDenied {
+	bcShared, err := create(admin, "shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := post(bob, bcShared); connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Errorf("bob posts to a shared BC thread: %v", err)
 	}
-	if e, _, _ := transcr.ReadSince(ctx, shared, 0, 10); len(e) != 1 {
+	if e, _, _ := transcr.ReadSince(ctx, bcShared, 0, 10); len(e) != 0 {
 		t.Errorf("the refused post left an entry: %+v", e)
+	}
+	// F1: a member's own thread is AB, so a member's post into it still works (it reaches the warm).
+	if err := post(bob, shared); connect.CodeOf(err) == connect.CodePermissionDenied || connect.CodeOf(err) == connect.CodeNotFound {
+		t.Errorf("bob posts to a shared AB thread: %v", err)
 	}
 	// Past authorization, the post reaches the warm, which this server lacks.
 	for name, c := range map[string]context.Context{"owner": alice, "admin": admin} {

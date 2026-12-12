@@ -69,7 +69,7 @@ func TestAnswerDecision(t *testing.T) {
 	}
 	shared, priv := thread("shared"), thread("private")
 	stageAB(t, pool, shared)
-	console, err := store.Create(ctx, sessions.CreateParams{Repo: "notes"})
+	console, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "notes"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,12 @@ func TestAnswerDecision(t *testing.T) {
 	}
 
 	// ADR-0091 §4: a member answering into a thread above AB (here BC) is refused; its owner is not.
-	strict := thread("shared")
+	// A member's own CreateThread is AB now (F1), so the BC thread is made directly.
+	strict, err := store.Create(ctx, sessions.CreateParams{Repo: "notes", DefinitionName: "d", DefinitionSHA: "sha1",
+		Owner: "alice", Visibility: "shared", Lifecycle: "resident", TrustSet: "BC"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	strictReq := ask(strict, "permission_request", bash)
 	if _, err := answer("bob", &agentfleetv1.AnswerDecisionRequest{DecisionId: strictReq, Behavior: "allow"}); code(err) != connect.CodePermissionDenied {
 		t.Errorf("bob answering into a BC thread: %v", err)
@@ -221,7 +226,7 @@ func TestAnswerDecision(t *testing.T) {
 	}
 	// A client acts on its thread only while still registered for it
 	// (docs/adr/0066 §5): testClients lists nobody here.
-	botThread, err := store.Create(ctx, sessions.CreateParams{Repo: "notes", DefinitionName: "d", DefinitionSHA: "sha1", Owner: "client:bot", Visibility: "private"})
+	botThread, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "notes", DefinitionName: "d", DefinitionSHA: "sha1", Owner: "client:bot", Visibility: "private"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,7 +278,7 @@ func TestAnswerDecision(t *testing.T) {
 	// Nor does a surface answer by behavior: not withdraw, not an allow,
 	// remembered for the session or not, even on the admin's own thread of a
 	// definition that embeds the surface and whose audience it is in.
-	own, err := store.Create(ctx, sessions.CreateParams{Repo: "notes", DefinitionName: "d", DefinitionSHA: "sha1", Owner: "root", Visibility: "private"})
+	own, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "notes", DefinitionName: "d", DefinitionSHA: "sha1", Owner: "root", Visibility: "private"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -25,17 +25,17 @@ func TestDecisionCharacterJoin(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES ('ada', 'sha1', '{}', '{}', true), ('runner', 'sha1', '{}', '{}', true)`); err != nil {
 		t.Fatal(err)
 	}
-	ada, err := store.Create(ctx, sessions.CreateParams{Repo: "r", PermissionMode: "default", DefinitionName: "ada", DefinitionSHA: "sha1",
+	ada, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "r", PermissionMode: "default", DefinitionName: "ada", DefinitionSHA: "sha1",
 		Owner: "client:standing:ada", Visibility: "private", Lifecycle: sessions.Standing, Invoker: "standing:ada", ThreadKey: "main", StartedBy: "root"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	run, err := store.Create(ctx, sessions.CreateParams{Repo: "r", PermissionMode: "default", DefinitionName: "runner", DefinitionSHA: "sha1",
+	run, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "r", PermissionMode: "default", DefinitionName: "runner", DefinitionSHA: "sha1",
 		Owner: "client:standing:ada", Visibility: "private", Lifecycle: "single-shot", Invoker: "standing:ada", ThreadKey: "spawn-1"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	plain, err := store.Create(ctx, sessions.CreateParams{Repo: "r", PermissionMode: "default", DefinitionName: "runner", DefinitionSHA: "sha1",
+	plain, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "r", PermissionMode: "default", DefinitionName: "runner", DefinitionSHA: "sha1",
 		Owner: "client:bridge", Visibility: "private", Lifecycle: "single-shot", Invoker: "bridge", ThreadKey: "forge/o/r/pr/9"})
 	if err != nil {
 		t.Fatal(err)

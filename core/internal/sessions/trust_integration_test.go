@@ -17,7 +17,7 @@ func TestTrustSet_StoredAtCreateKeptByWarmAndOnlyNarrows(t *testing.T) {
 	store := NewStore(pool)
 
 	// No tier given: an owner or fleet trigger, BC.
-	owner, err := store.Create(ctx, CreateParams{Repo: "dream-analyst"})
+	owner, err := store.Create(ctx, CreateParams{TrustSet: "BC", Repo: "dream-analyst"})
 	if err != nil {
 		t.Fatal(err)
 	}

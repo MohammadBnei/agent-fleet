@@ -53,7 +53,7 @@ func TestAnswerDecision_Card(t *testing.T) {
 	c := agentfleetv1connect.NewAgentServiceClient(hs.Client(), hs.URL)
 
 	thread := func(key string) string {
-		id, err := store.Create(ctx, sessions.CreateParams{Repo: "notes", DefinitionName: "d", DefinitionSHA: "sha1",
+		id, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "notes", DefinitionName: "d", DefinitionSHA: "sha1",
 			Owner: "client:bridge", Visibility: "private", Invoker: "bridge", ThreadKey: key})
 		if err != nil {
 			t.Fatal(err)

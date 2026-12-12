@@ -36,11 +36,11 @@ func TestDefinitionLease_OverGRPC(t *testing.T) {
 		VALUES ('a', 'sha-a', '{}', '{"limits":{"concurrency":1},"mode":{"default":"default","allow":["default","plan"]}}', true)`); err != nil {
 		t.Fatal(err)
 	}
-	def, err := store.Create(ctx, sessions.CreateParams{Repo: "dream-analyst", PermissionMode: "default", DefinitionName: "a", DefinitionSHA: "sha-a"})
+	def, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "dream-analyst", PermissionMode: "default", DefinitionName: "a", DefinitionSHA: "sha-a"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	peer, err := store.Create(ctx, sessions.CreateParams{Repo: "dream-analyst"})
+	peer, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "dream-analyst"})
 	if err != nil {
 		t.Fatal(err)
 	}

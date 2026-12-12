@@ -33,14 +33,14 @@ func TestGrants_RememberedAllow(t *testing.T) {
 		t.Fatal(err)
 	}
 	newDef := func() string {
-		id, err := store.Create(ctx, sessions.CreateParams{Repo: "dream-analyst", PermissionMode: "auto", DefinitionName: "a", DefinitionSHA: "sha-a"})
+		id, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "dream-analyst", PermissionMode: "auto", DefinitionName: "a", DefinitionSHA: "sha-a"})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return id
 	}
 	one, two := newDef(), newDef()
-	repo, err := store.Create(ctx, sessions.CreateParams{Repo: "dream-analyst"})
+	repo, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "dream-analyst"})
 	if err != nil {
 		t.Fatal(err)
 	}

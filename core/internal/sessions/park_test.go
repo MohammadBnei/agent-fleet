@@ -30,7 +30,7 @@ func TestEndRuns_ParkLimit(t *testing.T) {
 	}
 	create := func(def, lifecycle string) string {
 		t.Helper()
-		id, err := store.Create(ctx, CreateParams{Repo: "notes", DefinitionName: def, DefinitionSHA: "sha1",
+		id, err := store.Create(ctx, CreateParams{TrustSet: "BC", Repo: "notes", DefinitionName: def, DefinitionSHA: "sha1",
 			Owner: "client:bot", Invoker: "bot", Visibility: "private", Lifecycle: lifecycle})
 		if err != nil {
 			t.Fatal(err)

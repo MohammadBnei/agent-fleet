@@ -41,11 +41,11 @@ func TestAgentSpec_GetSessionAndTheGate(t *testing.T) {
 		        "systemPrompt":{"append":"Be brief."},"output":{"schema":{"type":"object"}}}', true)`); err != nil {
 		t.Fatal(err)
 	}
-	def, err := store.Create(ctx, sessions.CreateParams{Repo: "dream-analyst", PermissionMode: "default", DefinitionName: "a", DefinitionSHA: "sha-a"})
+	def, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "dream-analyst", PermissionMode: "default", DefinitionName: "a", DefinitionSHA: "sha-a"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	repo, err := store.Create(ctx, sessions.CreateParams{Repo: "dream-analyst"})
+	repo, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "dream-analyst"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestAgentSpec_GetSessionAndTheGate(t *testing.T) {
 		t.Fatal(err)
 	}
 	// docs/adr/0070 §3: the same definition, as a single-shot session row.
-	shot, err := store.Create(ctx, sessions.CreateParams{Repo: "dream-analyst", PermissionMode: "default", DefinitionName: "a", DefinitionSHA: "sha-a", Lifecycle: "single-shot"})
+	shot, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "dream-analyst", PermissionMode: "default", DefinitionName: "a", DefinitionSHA: "sha-a", Lifecycle: "single-shot"})
 	if err != nil {
 		t.Fatal(err)
 	}

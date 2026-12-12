@@ -32,7 +32,7 @@ func newCharacter(t *testing.T) (*Server, *sessions.Store, *pgxpool.Pool, string
 		('a', 'sha-a', '{}', '{"sidecarTools":["send_message","publish_event","draft_card"],"mode":{"default":"default","allow":["default"]}}', true)`); err != nil {
 		t.Fatal(err)
 	}
-	id, err := store.Create(ctx, sessions.CreateParams{
+	id, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC",
 		Repo: "r", PermissionMode: "default", DefinitionName: "a", DefinitionSHA: "sha-a",
 		Owner: "client:standing:a", Visibility: "private", Lifecycle: sessions.Standing, Invoker: "standing:a", ThreadKey: "main", StartedBy: "root",
 	})

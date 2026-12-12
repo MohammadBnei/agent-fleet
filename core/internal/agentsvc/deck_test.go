@@ -104,7 +104,7 @@ func TestDecisionDeck(t *testing.T) {
 		return r.Msg.GetThread().GetId()
 	}
 	shared, priv := thread("shared"), thread("private")
-	console, err := store.Create(ctx, sessions.CreateParams{Repo: "notes"})
+	console, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "notes"})
 	if err != nil {
 		t.Fatal(err)
 	}

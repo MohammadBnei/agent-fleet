@@ -29,7 +29,7 @@ func insertDefinition(t *testing.T, pool *pgxpool.Pool, name, sha string, concur
 
 func newDefinitionSession(t *testing.T, s *Store, name, sha string) string {
 	t.Helper()
-	id, err := s.Create(context.Background(), CreateParams{Repo: "dream-analyst", PermissionMode: "default", DefinitionName: name, DefinitionSHA: sha})
+	id, err := s.Create(context.Background(), CreateParams{TrustSet: "BC", Repo: "dream-analyst", PermissionMode: "default", DefinitionName: name, DefinitionSHA: sha})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func TestCreate_DefinitionPinRoundTrips(t *testing.T) {
 		t.Fatalf("a repo session has no pin: %+v %v", repo, err)
 	}
 	// The FK: a pin to a row that does not exist is refused.
-	if _, err := store.Create(ctx, CreateParams{Repo: "x", DefinitionName: "a", DefinitionSHA: "nope"}); err == nil {
+	if _, err := store.Create(ctx, CreateParams{TrustSet: "BC", Repo: "x", DefinitionName: "a", DefinitionSHA: "nope"}); err == nil {
 		t.Fatal("want the FK to refuse an unknown (name, sha)")
 	}
 }
@@ -260,7 +260,7 @@ func TestSaveAgentSessionID_DefinitionModelIsPinned(t *testing.T) {
 	pool := dbtest.NewPool(t)
 	store := NewStore(pool)
 	insertDefinition(t, pool, "a", "sha-a", 1)
-	def, err := store.Create(ctx, CreateParams{Repo: "dream-analyst", Model: "claude-sonnet-5", PermissionMode: "default", DefinitionName: "a", DefinitionSHA: "sha-a"})
+	def, err := store.Create(ctx, CreateParams{TrustSet: "BC", Repo: "dream-analyst", Model: "claude-sonnet-5", PermissionMode: "default", DefinitionName: "a", DefinitionSHA: "sha-a"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -332,7 +332,7 @@ func TestReserveSlot_StandingPoolIsOutsideTheCap(t *testing.T) {
 	insertDefinition(t, pool, "b", "sha-b", 1)
 	caps := Caps{MaxLive: 2, MaxDefinition: 0, MaxStanding: 1}
 	char := func(def string) string {
-		id, err := store.Create(ctx, CreateParams{Repo: "r", PermissionMode: "default", DefinitionName: def, DefinitionSHA: "sha-" + def,
+		id, err := store.Create(ctx, CreateParams{TrustSet: "BC", Repo: "r", PermissionMode: "default", DefinitionName: def, DefinitionSHA: "sha-" + def,
 			Owner: "client:standing:" + def, Visibility: "private", Lifecycle: Standing, Invoker: "standing:" + def, ThreadKey: "main", StartedBy: "root"})
 		if err != nil {
 			t.Fatal(err)
@@ -381,13 +381,13 @@ func TestReserveSlot_SpawnSubPool(t *testing.T) {
 		if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES ($1, 'sha-c', '{}', $2::jsonb, true)`, name, eff); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := store.Create(ctx, CreateParams{Repo: "r", PermissionMode: "default", DefinitionName: name, DefinitionSHA: "sha-c",
+		if _, err := store.Create(ctx, CreateParams{TrustSet: "BC", Repo: "r", PermissionMode: "default", DefinitionName: name, DefinitionSHA: "sha-c",
 			Owner: "client:standing:" + name, Visibility: "private", Lifecycle: Standing, Invoker: "standing:" + name, ThreadKey: "main", StartedBy: "root"}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	spawn := func(character string) string {
-		id, err := store.Create(ctx, CreateParams{Repo: "r", PermissionMode: "default", DefinitionName: "worker", DefinitionSHA: "sha-w",
+		id, err := store.Create(ctx, CreateParams{TrustSet: "BC", Repo: "r", PermissionMode: "default", DefinitionName: "worker", DefinitionSHA: "sha-w",
 			Owner: "client:standing:" + character, Visibility: "private", Lifecycle: "single-shot", Invoker: "standing:" + character})
 		if err != nil {
 			t.Fatal(err)

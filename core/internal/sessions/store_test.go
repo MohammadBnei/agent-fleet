@@ -28,7 +28,7 @@ import (
 
 func newSession(t *testing.T, ctx context.Context, s *Store) string {
 	t.Helper()
-	id, err := s.Create(ctx, CreateParams{Repo: "agent-fleet", Title: "t", Description: "d"})
+	id, err := s.Create(ctx, CreateParams{TrustSet: "BC", Repo: "agent-fleet", Title: "t", Description: "d"})
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -51,7 +51,7 @@ func TestCreate_PersistsTheChosenPermissionMode(t *testing.T) {
 	s := NewStore(dbtest.NewPool(t))
 
 	for _, mode := range []string{"auto", "plan", "acceptEdits", "dontAsk", "default"} {
-		id, err := s.Create(ctx, CreateParams{Repo: "agent-fleet", Description: "d", PermissionMode: mode})
+		id, err := s.Create(ctx, CreateParams{TrustSet: "BC", Repo: "agent-fleet", Description: "d", PermissionMode: mode})
 		if err != nil {
 			t.Fatalf("create %q: %v", mode, err)
 		}
@@ -66,7 +66,7 @@ func TestCreate_PersistsTheChosenPermissionMode(t *testing.T) {
 
 	// Empty means "whatever the column defaults to" — 'auto' since
 	// docs/adr/0061. OpenFromProposal still passes nothing.
-	id, err := s.Create(ctx, CreateParams{Repo: "agent-fleet", Description: "d"})
+	id, err := s.Create(ctx, CreateParams{TrustSet: "BC", Repo: "agent-fleet", Description: "d"})
 	if err != nil {
 		t.Fatalf("create with no mode: %v", err)
 	}
@@ -85,7 +85,7 @@ func TestCreate_PersistsTheChosenEffort(t *testing.T) {
 	ctx := context.Background()
 	s := NewStore(dbtest.NewPool(t))
 	for _, effort := range []string{"xhigh", ""} {
-		id, err := s.Create(ctx, CreateParams{Repo: "agent-fleet", Effort: effort})
+		id, err := s.Create(ctx, CreateParams{TrustSet: "BC", Repo: "agent-fleet", Effort: effort})
 		if err != nil {
 			t.Fatalf("create %q: %v", effort, err)
 		}
@@ -837,7 +837,7 @@ func TestUpdateMeta_LeavesOmittedFieldUnchanged(t *testing.T) {
 	ctx := context.Background()
 	store := NewStore(dbtest.NewPool(t))
 	// No owner title, so the agent may set one.
-	id, err := store.Create(ctx, CreateParams{Repo: "agent-fleet", Description: "d"})
+	id, err := store.Create(ctx, CreateParams{TrustSet: "BC", Repo: "agent-fleet", Description: "d"})
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -878,11 +878,11 @@ func TestUpdateMeta_LeavesOmittedFieldUnchanged(t *testing.T) {
 func TestUpdateMeta_UntitledTakesTheAgentsTitle(t *testing.T) {
 	ctx := context.Background()
 	store := NewStore(dbtest.NewPool(t))
-	untitled, err := store.Create(ctx, CreateParams{Repo: "agent-fleet"})
+	untitled, err := store.Create(ctx, CreateParams{TrustSet: "BC", Repo: "agent-fleet"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	titled, err := store.Create(ctx, CreateParams{Repo: "agent-fleet", Title: "mine"})
+	titled, err := store.Create(ctx, CreateParams{TrustSet: "BC", Repo: "agent-fleet", Title: "mine"})
 	if err != nil {
 		t.Fatal(err)
 	}

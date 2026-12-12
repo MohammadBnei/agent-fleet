@@ -149,7 +149,7 @@ func TestCharacterLifecycleAndThreads(t *testing.T) {
 	}
 
 	// The row, started, with a pod coming up.
-	id, err := store.Create(ctx, sessions.CreateParams{Repo: "r", PermissionMode: "default", DefinitionName: "ada", DefinitionSHA: "sha1",
+	id, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "r", PermissionMode: "default", DefinitionName: "ada", DefinitionSHA: "sha1",
 		Owner: "client:standing:ada", Visibility: "private", Lifecycle: sessions.Standing, Invoker: "standing:ada", ThreadKey: "main", StartedBy: "root"})
 	if err != nil {
 		t.Fatal(err)

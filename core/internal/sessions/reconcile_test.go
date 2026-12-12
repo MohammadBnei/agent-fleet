@@ -63,11 +63,11 @@ func TestReconcilePodPhases_OrphanedRunningRowIsTerminated(t *testing.T) {
 	store := NewStore(dbtest.NewPool(t))
 
 	// One session whose pod really is up, one whose terminal event was lost.
-	alive, err := store.Create(ctx, CreateParams{Repo: "agent-fleet", Title: "", Description: "alive"})
+	alive, err := store.Create(ctx, CreateParams{TrustSet: "BC", Repo: "agent-fleet", Title: "", Description: "alive"})
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	orphan, err := store.Create(ctx, CreateParams{Repo: "agent-fleet", Title: "", Description: "orphan"})
+	orphan, err := store.Create(ctx, CreateParams{TrustSet: "BC", Repo: "agent-fleet", Title: "", Description: "orphan"})
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -130,7 +130,7 @@ func TestReconcilePodPhases_SyncsScheduledUpToRunning(t *testing.T) {
 	ctx := context.Background()
 	store := NewStore(dbtest.NewPool(t))
 
-	id, err := store.Create(ctx, CreateParams{Repo: "agent-fleet", Title: "", Description: "phase sync"})
+	id, err := store.Create(ctx, CreateParams{TrustSet: "BC", Repo: "agent-fleet", Title: "", Description: "phase sync"})
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -152,7 +152,7 @@ func TestReconcilePodPhases_SyncsScheduledUpToRunning(t *testing.T) {
 
 	// A Pending pod stays SCHEDULED: rewriting it every 60s is churn, and the
 	// two mean the same thing to everything that reads them.
-	pendingID, err := store.Create(ctx, CreateParams{Repo: "agent-fleet", Title: "", Description: "still pending"})
+	pendingID, err := store.Create(ctx, CreateParams{TrustSet: "BC", Repo: "agent-fleet", Title: "", Description: "still pending"})
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -186,7 +186,7 @@ func TestReconcilePodPhases_DoesNotOrphanASessionMidProvision(t *testing.T) {
 
 	for _, phase := range []string{"POD_PHASE_PROVISIONING", "POD_PHASE_CREATED"} {
 		t.Run(phase, func(t *testing.T) {
-			id, err := store.Create(ctx, CreateParams{Repo: "agent-fleet", Title: "", Description: "warming"})
+			id, err := store.Create(ctx, CreateParams{TrustSet: "BC", Repo: "agent-fleet", Title: "", Description: "warming"})
 			if err != nil {
 				t.Fatalf("create: %v", err)
 			}
@@ -231,7 +231,7 @@ func TestReconcilePodPhases_StuckProvisioningRowIsTerminatedOnceTheGraceIsUp(t *
 
 	for _, phase := range []string{"POD_PHASE_PROVISIONING", "POD_PHASE_CREATED"} {
 		t.Run(phase, func(t *testing.T) {
-			id, err := store.Create(ctx, CreateParams{Repo: "agent-fleet", Title: "", Description: "wedged"})
+			id, err := store.Create(ctx, CreateParams{TrustSet: "BC", Repo: "agent-fleet", Title: "", Description: "wedged"})
 			if err != nil {
 				t.Fatalf("create: %v", err)
 			}
@@ -284,7 +284,7 @@ func TestReconcilePodPhases_HumanMessagesDoNotResetTheProvisioningGrace(t *testi
 	ctx := context.Background()
 	store := NewStore(dbtest.NewPool(t))
 
-	id, err := store.Create(ctx, CreateParams{Repo: "agent-fleet", Title: "", Description: "poked"})
+	id, err := store.Create(ctx, CreateParams{TrustSet: "BC", Repo: "agent-fleet", Title: "", Description: "poked"})
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -328,7 +328,7 @@ func TestReconcilePodPhases_ProvisioningGraceIsMeasuredAcrossPasses(t *testing.T
 	ctx := context.Background()
 	store := NewStore(dbtest.NewPool(t))
 
-	id, err := store.Create(ctx, CreateParams{Repo: "agent-fleet", Title: "", Description: "warming"})
+	id, err := store.Create(ctx, CreateParams{TrustSet: "BC", Repo: "agent-fleet", Title: "", Description: "warming"})
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -372,7 +372,7 @@ func TestReconcilePodPhases_RepairsUpwardFromATerminalPhase(t *testing.T) {
 	ctx := context.Background()
 	store := NewStore(dbtest.NewPool(t))
 
-	id, err := store.Create(ctx, CreateParams{Repo: "agent-fleet", Title: "", Description: "wrongly buried"})
+	id, err := store.Create(ctx, CreateParams{TrustSet: "BC", Repo: "agent-fleet", Title: "", Description: "wrongly buried"})
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -402,7 +402,7 @@ func TestReconcilePodPhases_ListFailureChangesNothing(t *testing.T) {
 	ctx := context.Background()
 	store := NewStore(dbtest.NewPool(t))
 
-	id, err := store.Create(ctx, CreateParams{Repo: "agent-fleet", Title: "", Description: "live"})
+	id, err := store.Create(ctx, CreateParams{TrustSet: "BC", Repo: "agent-fleet", Title: "", Description: "live"})
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -436,7 +436,7 @@ func TestCollectExpired_FailedSweepDoesNotMarkSwept(t *testing.T) {
 	pool := dbtest.NewPool(t)
 	store := NewStore(pool)
 
-	id, err := store.Create(ctx, CreateParams{Repo: "agent-fleet", Title: "", Description: "old"})
+	id, err := store.Create(ctx, CreateParams{TrustSet: "BC", Repo: "agent-fleet", Title: "", Description: "old"})
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -500,7 +500,7 @@ func endRunsFixture(t *testing.T) (*Store, transcript.Store, func(lifecycle stri
 	}
 	return store, tr, func(lifecycle string) string {
 		t.Helper()
-		id, err := store.Create(ctx, CreateParams{Repo: "notes", DefinitionName: "d", DefinitionSHA: "sha1",
+		id, err := store.Create(ctx, CreateParams{TrustSet: "BC", Repo: "notes", DefinitionName: "d", DefinitionSHA: "sha1",
 			Owner: "client:bot", Invoker: "bot", Visibility: "private", Lifecycle: lifecycle})
 		if err != nil {
 			t.Fatal(err)
@@ -675,7 +675,7 @@ func TestExpireRuns_TimeoutAndMovedPinEndThroughTeardown(t *testing.T) {
 	// and returns it.
 	park := func(def string, age time.Duration) string {
 		t.Helper()
-		id, err := store.Create(ctx, CreateParams{Repo: "notes", DefinitionName: def, DefinitionSHA: "sha1",
+		id, err := store.Create(ctx, CreateParams{TrustSet: "BC", Repo: "notes", DefinitionName: def, DefinitionSHA: "sha1",
 			Owner: "client:bot", Invoker: "bot", Visibility: "private", Lifecycle: "single-shot"})
 		if err != nil {
 			t.Fatal(err)
@@ -702,7 +702,7 @@ func TestExpireRuns_TimeoutAndMovedPinEndThroughTeardown(t *testing.T) {
 	shortFresh := park("short", time.Minute)
 	// A run on the moved pin with nothing open (the exit window, or still
 	// waiting on capacity) is not parked: §6 leaves it alone.
-	movedIdle, err := store.Create(ctx, CreateParams{Repo: "notes", DefinitionName: "m", DefinitionSHA: "sha1",
+	movedIdle, err := store.Create(ctx, CreateParams{TrustSet: "BC", Repo: "notes", DefinitionName: "m", DefinitionSHA: "sha1",
 		Owner: "client:bot", Invoker: "bot", Visibility: "private", Lifecycle: "single-shot"})
 	if err != nil {
 		t.Fatal(err)
@@ -751,7 +751,7 @@ func TestExpireRuns_TimeoutAndMovedPinEndThroughTeardown(t *testing.T) {
 
 	// Retention: a parked run untouched for longer than the window keeps
 	// its PVC (answerTimeout bounds it); an untouched resident one does not.
-	resident, err := store.Create(ctx, CreateParams{Repo: "notes", Title: "", Description: "old"})
+	resident, err := store.Create(ctx, CreateParams{TrustSet: "BC", Repo: "notes", Title: "", Description: "old"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -837,7 +837,7 @@ func TestReconcilePodPhases_DoesNotOverwriteAConcurrentTerminated(t *testing.T) 
 	ctx := context.Background()
 	store := NewStore(dbtest.NewPool(t))
 
-	id, err := store.Create(ctx, CreateParams{Repo: "agent-fleet", Title: "", Description: "switching"})
+	id, err := store.Create(ctx, CreateParams{TrustSet: "BC", Repo: "agent-fleet", Title: "", Description: "switching"})
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}

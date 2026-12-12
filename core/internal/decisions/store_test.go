@@ -44,7 +44,7 @@ func setup(t *testing.T) fixture {
 
 func (f fixture) session(t *testing.T) string {
 	t.Helper()
-	id, err := f.sessions.Create(f.ctx, sessions.CreateParams{Repo: "agent-fleet"})
+	id, err := f.sessions.Create(f.ctx, sessions.CreateParams{TrustSet: "BC", Repo: "agent-fleet"})
 	if err != nil {
 		t.Fatal(err)
 	}

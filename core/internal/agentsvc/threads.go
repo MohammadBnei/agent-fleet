@@ -209,8 +209,13 @@ func (s *Server) CreateThread(ctx context.Context, req *connect.Request[agentfle
 	if !allows(h.Effective.Lifecycle, "resident") {
 		return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, errors.New("this definition takes no resident threads"))
 	}
+	// The thread's set follows who asked (ADR-0091 §4): an admin is BC, any other audience member AB.
+	set := sessions.TrustSetFor(sessions.TierUntrusted)
+	if p.Admin() {
+		set = sessions.TrustFor(sessions.TierOwner)
+	}
 	t, err := s.dash.CreateThread(ctx, h, req.Msg.GetTitle(), sessions.CreateParams{
-		Owner: p.owner(), Visibility: vis, Lifecycle: "resident", TrustSet: sessions.TrustFor(sessions.TierFleet),
+		Owner: p.owner(), Visibility: vis, Lifecycle: "resident", TrustSet: set,
 	})
 	if err != nil {
 		return nil, err

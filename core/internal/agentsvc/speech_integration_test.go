@@ -32,7 +32,7 @@ func TestPostToCharacterAndSpeak(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := func(name string) string {
-		id, err := store.Create(ctx, sessions.CreateParams{
+		id, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC",
 			Repo: "r", PermissionMode: "default", DefinitionName: name, DefinitionSHA: "sha1",
 			Owner: "client:standing:" + name, Visibility: "private", Lifecycle: sessions.Standing, Invoker: "standing:" + name, ThreadKey: "main", StartedBy: "root",
 		})

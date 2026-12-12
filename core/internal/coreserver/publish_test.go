@@ -26,9 +26,9 @@ func TestPublishEvent_GrantedDefinitionsOnly(t *testing.T) {
 		('quiet', 'sha-q', '{}', '{"sidecarTools":["send_message"]}', true)`); err != nil {
 		t.Fatal(err)
 	}
-	pub, _ := store.Create(ctx, sessions.CreateParams{Repo: "r", PermissionMode: "default", DefinitionName: "pub", DefinitionSHA: "sha-p"})
-	quiet, _ := store.Create(ctx, sessions.CreateParams{Repo: "r", PermissionMode: "default", DefinitionName: "quiet", DefinitionSHA: "sha-q"})
-	repo, _ := store.Create(ctx, sessions.CreateParams{Repo: "r"})
+	pub, _ := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "r", PermissionMode: "default", DefinitionName: "pub", DefinitionSHA: "sha-p"})
+	quiet, _ := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "r", PermissionMode: "default", DefinitionName: "quiet", DefinitionSHA: "sha-q"})
+	repo, _ := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "r"})
 
 	s := &Server{sessions: store}
 	req := func(id string) *agentfleetv1.PublishEventRequest {
