@@ -11,12 +11,14 @@
   - [ADR-0084](0084-long-lived-agents.md) §6 and §9: a character is a row, not a file; the cluster token moves to the
     worker; spawn caps and `turnsPerDay` go.
   - [ADR-0086](0086-rule-of-two.md), the 2026-12-07 amendment and addendum: `ukubi-fleet` is write on every repo but
-    infra-bootstrap, the 13 `deploy` repos included, now.
-  - [ADR-0088](0088-fleet-sessions-on-non-claude-models-through-llm-gateway.md) §3: one gateway key per role.
+    infra-bootstrap, the 13 `deploy` repos included, now. §1 scope: a session's own-tool writes are bounded by the
+    wake's trust set (§4) and branch protection; revisit trigger: the first unexpected bot-branch workflow run.
+  - [ADR-0082](0082-decision-cards.md), its 2026-12-12 amendment: W5's roster row names role and repo where it said
+    definition; W6's read rule also covers threads owned by `client:foreman` (its workers).
+  - [ADR-0088](0088-fleet-sessions-on-non-claude-models-through-llm-gateway.md) §3: one gateway key per (client, role).
   - [ADR-0089](0089-hermes-foremen.md) §2: the foreman starts `dev` sessions, not `worker-<village>`.
 - **Keeps:** [ADR-0008](0008-unbounded-guardrail-defaults.md), [ADR-0067](0067-shared-and-private-sessions.md),
-  [ADR-0082](0082-decision-cards.md) (its 2026-12-12 amendment's roster row names role and repo where it said
-  definition), [ADR-0090](0090-code-mode.md).
+  [ADR-0090](0090-code-mode.md).
 - **Code read at:** `origin/main` `fa6b43bf`.
 
 ## Context
@@ -52,14 +54,16 @@ written by others. So the fleet needs a few walls the Mac does not. This ADR kee
 - **Role:** a prompt preset, in Go in core. It says how to work, not what is allowed.
 - **Repo:** any fleet repo, cloned on demand, as a console repo session is today
   (`provisioner/internal/k8s/session_storage.go`).
-- **Model:** any model in the fleet's ceiling. `ModelCeiling` moves from `core/internal/definitions` to sit next to
-  the role presets. The gateway budget bounds spend (§5).
+- **Model:** within the fleet's ceiling. `ModelCeiling` moves from `core/internal/definitions` to sit next to the
+  role presets. Each preset names a default model (`dev`: `deepseek-v4-1-flash`, today's worker model,
+  `definitions/worker-ukubi-game.yaml:38`). Claude models are for the console and the owner's Mac client only; every
+  other client gets gateway models (owner, revisit later). The gateway budget bounds spend (§5).
 - The creator adds its own prompt, skills, thinking and lifecycle.
 
 | Role | Prompt says | What differs beyond the prompt |
 |---|---|---|
 | `dev` | Work on a feature branch, open a PR with `tea`, never merge. | nothing |
-| `reviewer` | Read the PR, review it, post the verdict. | `submit_review`, the one tool that approves (below) |
+| `reviewer` | Read the PR, review it, post the verdict. | `submit_review`, the one tool that approves; always the read vault and `fleet-read`, whatever the wake (ADR-0086 D3, ADR-0082 slice 5) |
 | `ops` | Watch the cluster, find causes, open issues and PRs. | nothing |
 | `foreman` | Not a pod. A client that starts `dev` and `reviewer` sessions (ADR-0089 §2). | n/a |
 
@@ -71,6 +75,9 @@ PR. So this is the one tool tied to a role. Nothing else is.
 Every other sidecar tool is offered to every session. Core already checks each call against the session's trust set
 (ADR-0086 §2), and that check is the wall, not a list. Tools that only make sense for a standing character
 (`spawn_worker`, `memory_write`, `speak`) follow the lifecycle, as ADR-0084 §6 already says.
+
+Core appends a per-repo note to the preset. For infra-bootstrap: push `HEAD:refs/for/main/<topic>`, no branch, no
+`tea pulls create` (§2).
 
 **Characters.** A standing agent such as `ops-lead` becomes a row in core: name, role, repo, prompt, persona, memory
 repo. The owner creates and starts it in the console (ADR-0084). It is not a file.
@@ -91,6 +98,7 @@ repo. The owner creates and starts it in the console (ADR-0084). It is not a fil
 - **The 13 repos with a `deploy` branch** (ADR-0086 addendum 2026-12-07) are read for the bot today. They become
   write now. A bot branch's workflow then reaches what the Actions token reaches, `deploy` included. That is the risk
   ADR-0086's 2026-12-07 amendment already accepts. The real fix is ADR-0086 D5 (CD only from `main`), a follow-up.
+- **`renovate/*`:** a branch protection rule lets only `ukubi-renovate` push those branches.
 
 ### 3. The cluster: read everywhere, write in `fleet-sandbox`
 
@@ -113,9 +121,9 @@ New:
 ### 4. One trust rule: an untrusted wake gets no write
 
 A session woken by untrusted input gets no forge write and no cluster write. Untrusted input is an alert payload, a
-public visitor, or an event from a session that already holds A (`core/internal/sessions/trust.go`).
+guest or visitor actor, or an event from a session that already holds A (`core/internal/sessions/trust.go`).
 
-Concretely, such a session gets:
+Concretely, such a session gets (and a `reviewer` always gets):
 - the read vault: `ukubi-fleet`'s read token (`FORGEJO_FLEET_READ_TOKEN`, `forgejo.go:44`);
 - the `fleet-read` ServiceAccount, not `fleet-agent`.
 
@@ -130,24 +138,47 @@ because its file grants none. With one identity, no file can do that. So the pro
 stored trust set: a set without C gets the read vault and `fleet-read`. The set for an untrusted wake is always `AB`.
 `trust.untrusted` goes.
 
-A client wake gets write (`BC`) only when its actor is an owner actor (the client's `actors`). A guest or visitor
-actor makes the wake untrusted (`AB`). The client bearer alone never grants write. The owner, a fleet event and the
-foreman acting for the owner get `BC`.
+**Client wakes.** `Invoke` gains an `actor` field, as `Open` has (`proto/agentfleet/v1/agent.proto:515`; `Invoke`
+has none, `:536-542`, and runs at T1, `BC`, `core/internal/agentsvc/invoke.go:36-38`). Core checks the actor against
+the client's `actors`. A missing or non-owner actor gives `AB`. The client bearer alone never grants write. A client
+serving guests sends the signed-in subject per call, never a fixed actor (today the game sends a fixed `--actor`,
+ukubi-game `cmd/game/config.go:155`). The public pod holds no fleet bearer. `SpawnWorker` runs keep their
+character's set.
 
-Trust is set by the wake only. Content the session reads later (an issue, a PR body, a web page) does not change it.
-That is accepted: an owner-woken session that reads injected text keeps its write rights.
+**Fixed at create.** A thread's trust set is set when it is created. A wake with a lower set is refused, so a guest
+actor never appends to a `BC` thread. A hand-off (`PublishEvent`) wakes a session only when the publisher's stored set
+lacks A, as the dispatcher already does for characters (`core/internal/dispatch/dispatch.go:1133`). An event carrying
+A never reaches a standing `BC` character. Content the session reads later (an issue, a PR body, a web page) does not
+change its set. That is accepted: an owner-woken session that reads injected text keeps its write rights.
+
+**Alerts and the one raise.** No alert starts a session. Alerts stay proposals the owner opens
+(`core/internal/dispatch/alert_proposal.go`); an automatic responder would be its own ADR. A session opened from an
+alert proposal starts `AB`: it investigates and proposes a plan. The owner's explicit approval of that plan raises the
+same session to `BC`. Core records it as an ADR-0082 decision card on the thread. Only the owner can answer it, and
+its effect raises the stored set and re-warms the pod with the write credentials. This is the only raise.
+
+**Dispatcher keys.** `@<character>` wakes that row. `@<role>` wakes that role on the event's repo. Hop counts, the card
+budget, `agent:<…>` actors and the idempotency request hash key on `role@repo` (the hash on role, repo and model)
+where they keyed on a definition name.
 
 ### 5. Limits: one owner each
 
 | Limit | Owner | Goes |
 |---|---|---|
-| CPU and memory | Kubernetes: pod requests and limits, and a ResourceQuota on session pods (scoped by a `fleet-session` PriorityClass; owner console sessions run outside it) | `MAX_IN_FLIGHT_TASKS`, `MAX_DEFINITION_SESSIONS`, `MAX_EXTERNAL_SESSIONS`, `MAX_SESSIONS_PER_MEMBER`, `limits.concurrency`, `limits.spawns`, client `maxParked` |
-| Tokens and spend | llm-gateway budget per key, one key per role (`LLM_GATEWAY_KEY_FLEET_<ROLE>`), console keeps `CONSOLE` | `limits.turnsPerDay`, `limits.maxTurns`, `limits.maxParks`, `limits.timeout`, per-client model lists |
+| CPU and memory | Kubernetes: pod requests and limits, and a ResourceQuota on session pods (scoped by a `fleet-session` PriorityClass; owner console sessions run outside it, with no preemption, so a full node can leave a console pod Pending, accepted) | `MAX_IN_FLIGHT_TASKS`, `MAX_DEFINITION_SESSIONS`, `MAX_EXTERNAL_SESSIONS`, `MAX_SESSIONS_PER_MEMBER`, `limits.concurrency`, `limits.spawns`, client `maxParked` |
+| Tokens and spend | llm-gateway budget per key, one key per (client, role), console keeps `CONSOLE`. A guest path, if one is built, gets its own key and a lower PriorityClass | `limits.turnsPerDay`, `limits.maxTurns`, `limits.maxParks`, `limits.timeout`, per-client model lists |
 | Merges | forge branch protection plus review | `git.branch` |
 
-No turn caps, spawn caps or code-constant caps. Core turns a quota refusal into the "fleet full, queued" state it
-shows today. `startupBudget` and `answerTimeout` stay as fleet defaults in code. They are liveness checks, not usage
-limits.
+No turn caps, spawn caps or usage caps in code. Core turns a quota refusal into the "fleet full, queued" state it
+shows today. A gateway budget refusal ends the turn as `budget_spent`; core drafts a card naming the key and marks the
+roster row.
+
+Liveness bounds stay, in one list in code. They break loops; they do not limit usage:
+- `startupBudget` and `answerTimeout`;
+- `PublishEvent` depth 3 (`core/internal/dispatch/publish.go:29`);
+- 3 hand-off wakes per thread per 24 h (`dispatch.go:81`);
+- 500 unfinished runs per client (`core/internal/agentsvc/open.go:27`);
+- 10 agent cards per role per 24 h (`core/internal/decisions/card.go:67`).
 
 ### 6. Network and prompts
 
@@ -186,13 +217,13 @@ moves the hash, so a long-lived session started before it must be started again,
 | `resources` | one pod size in code; standing characters Guaranteed (ADR-0084 §9) |
 | `limits.*` caps | dropped (§5) |
 | `limits.timeout` | dropped |
-| `limits.startupBudget`, `answerTimeout` | fleet defaults in code |
+| `limits.startupBudget`, `answerTimeout` | liveness bounds (§5) |
 | client `definitions` | dropped; the client names a role per call |
 | client `tokenRef`, `actors`, `answers`, `announceSessions` | kept |
 
 Also deleted: the `game-*` residents and their `local/kind` mirror (ADR-0082 amendment 2026-12-12); the islands
-`dev-notes` and `opus-workspace`, with the `shared-notes` audience. No `resident` or `responder` role: alerts wake
-`ops`, which then holds `AB`.
+`dev-notes` and `opus-workspace`, with the `shared-notes` audience. No `resident` or `responder` role: alerts stay
+proposals (§4).
 
 ## Security
 
@@ -204,7 +235,12 @@ Also deleted: the `game-*` residents and their `local/kind` mirror (ADR-0082 ame
 - **No egress fence (accepted, owner 2026-12-12).** The fence stopped a prompt-injected session from carrying data
   out to any host. What still bounds it: forge and model tokens stay in the vault and never enter the pod (the pod's
   vault session token sits in the sidecar's Secret, never the worker's env, `provisioner/internal/k8s/pod.go:261-264`,
-  `:403-406`); an untrusted wake holds read credentials only (§4); RBAC bounds the cluster token.
+  `:403-406`); an untrusted wake holds read credentials only (§4); RBAC bounds the cluster token. So an `AB` session
+  can still carry out private repo text and pod specs. The owner accepted that on 2026-12-12.
+- **No guest path exists today.** Building one needs §4's actor rule and its own gateway key and PriorityClass (§5)
+  first.
+- **Owner console friction.** The console reaches only repos where `ukubi-fleet` is a collaborator, and its sandbox
+  pods must pass Pod Security `restricted`.
 - **Cluster write and the token in the worker.** `fleet-agent` writes only in `fleet-sandbox`, under Pod Security
   `restricted`: no privileged pod, no host mount. Outside it the token reads what `fleet-read` reads, no secrets. It is the one
   credential in the worker: projected, short-lived, and useful only against the cluster's API server.
@@ -219,18 +255,20 @@ Small PRs, each revertable, each behind green CI and a fresh review:
 3. **infra-bootstrap:** `fleet-sandbox` (quota, Pod Security), `fleet-agent` and its bindings. The owner merges.
 4. **core:** role presets and the synthesized spec; the provisioner picks the vault and ServiceAccount from the trust
    set. Test: a set without C gets the read vault and `fleet-read`; a guest actor on any client gets `AB`.
-5. **AgentService:** `Open`, `Invoke` and `SpawnWorker` take (role, repo, model). Clients that still list
-   `definitions` keep working for one release.
+5. **AgentService:** `Open`, `Invoke` and `SpawnWorker` take (role, repo, model); `Invoke` takes `actor`. Clients that
+   still list `definitions` keep working for one release.
 6. **Move the users:** `worker-ukubi-game` and `worker-ukubi-ui` → `dev`; `agent-reviewer-agent-fleet` → `reviewer`;
    `ops-lead` → a character row with role `ops`; `ops-worker` and `alert-responder` → `ops`. Delete each file.
-7. **Delete** the `game-*` residents, the islands, `workspace-base`, `dev-dream-analyst`, and the `ukubi-game` client's
+7. **ukubi-game:** drop `Definitions()`, `/api/resident/say`, `/api/say`'s definition lookup and the `said` frame;
+   send the signed-in subject as `actor`. `/api/voice/visit` stays fleet-free.
+8. **Delete** the `game-*` residents, the islands, `workspace-base`, `dev-dream-analyst`, and the `ukubi-game` client's
    definition list.
-8. **Limits:** the quota and PriorityClass in, then core's slot counts, spawn caps and `turnsPerDay` out. One gateway
-   key per role.
-9. **kubectl in the worker**, then retire `kubectl_read` and the thot-executor shim together.
-10. **Drop the egress lock**, the vault deny policy and the passthrough list.
-11. **Delete `core/internal/definitions`** (`ModelCeiling` has moved to the presets) and the `agent_definitions` sync.
-12. **Follow-up, not this ADR:** ADR-0086 D5, CD only from `main`, which closes the `deploy` exposure.
+9. **Limits:** the quota and PriorityClass in, then core's slot counts, spawn caps and `turnsPerDay` out. One gateway
+   key per (client, role).
+10. **kubectl in the worker**, then retire `kubectl_read` and the thot-executor shim together.
+11. **Drop the egress lock**, the vault deny policy and the passthrough list.
+12. **Delete `core/internal/definitions`** (`ModelCeiling` has moved to the presets) and the `agent_definitions` sync.
+13. **Follow-up, not this ADR:** ADR-0086 D5, CD only from `main`, which closes the `deploy` exposure.
 
 ## Alternatives considered
 
@@ -261,3 +299,6 @@ They replace the first draft's twelve open decisions.
 7. Only an owner actor's wake gets write; a guest or visitor actor is always `AB`, whatever the client bearer.
 8. `limits.timeout` goes; `logNamespaces` and `logJobs` go (RBAC is the list); the thot-executor shim retires with
    `kubectl_read`; owner console sessions run outside the fleet quota.
+9. Simulations: loop breakers stay as liveness bounds in one list (S1); alerts stay proposals, no alert starts a
+   session (S2); Claude models only for the console and the Mac client (S3); one gateway key per (client, role), no
+   console preemption (S4); an alert-proposal session opens `AB` and the owner's plan approval raises it to `BC` (S5).
