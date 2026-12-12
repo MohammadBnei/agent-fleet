@@ -130,7 +130,7 @@ func (w *modelSwitcher) switchModel(ctx context.Context, sessionID, model string
 	}
 
 	if live {
-		if err := w.takeDown(ctx, sessionID); err != nil {
+		if err := w.takeDown(ctx, sessionID, "stopped for a model switch"); err != nil {
 			return err
 		}
 	}
@@ -154,7 +154,7 @@ func (w *modelSwitcher) switchModel(ctx context.Context, sessionID, model string
 // Kill): delete the Job, wait until it is gone, revoke the lease, write a
 // non-live phase. Off the caller's cancellation, so a dropped request cannot
 // leave a half-torn pod holding a live lease. A failure leaves the model unsaved.
-func (w *modelSwitcher) takeDown(ctx context.Context, sessionID string) error {
+func (w *modelSwitcher) takeDown(ctx context.Context, sessionID, why string) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Minute)
 	defer cancel()
 	if err := w.pods.TearDownWorker(ctx, sessionID); err != nil {
@@ -177,7 +177,7 @@ func (w *modelSwitcher) takeDown(ctx context.Context, sessionID string) error {
 	if err := w.sessions.ClearLease(ctx, sessionID); err != nil {
 		return errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 	}
-	if err := w.sessions.SetPodPhase(ctx, sessionID, agentfleetv1.PodPhase_POD_PHASE_TERMINATED.String(), "stopped for a model switch"); err != nil {
+	if err := w.sessions.SetPodPhase(ctx, sessionID, agentfleetv1.PodPhase_POD_PHASE_TERMINATED.String(), why); err != nil {
 		return errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 	}
 	return nil

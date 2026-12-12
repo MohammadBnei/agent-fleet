@@ -1898,6 +1898,25 @@ func (s *Store) MarkSpawnReported(ctx context.Context, id string) error {
 	return nil
 }
 
+// RaiseTrust is the one raise (docs/adr/0091 §4): an AB repo session becomes `to` (BC or AC). The flag is
+// transaction-local, so no other statement on the pool can widen. False: not an AB repo session.
+func (s *Store) RaiseTrust(ctx context.Context, id, to string) (bool, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return false, fmt.Errorf("raise trust: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT set_config('fleet.trust_raise', 'on', true)`); err != nil {
+		return false, fmt.Errorf("raise trust: %w", err)
+	}
+	tag, err := tx.Exec(ctx, `UPDATE sessions SET trust_set = $2, updated_at = now()
+		WHERE id = $1 AND trust_set = 'AB' AND definition_name IS NULL`, id, to)
+	if err != nil {
+		return false, fmt.Errorf("raise trust: %w", err)
+	}
+	return tag.RowsAffected() == 1, tx.Commit(ctx)
+}
+
 // SetModel saves a repo session's model (SetSessionModel). A definition
 // session's model is fixed at create or standing restart, so none is written for one; the
 // caller refuses those first, and false says the row was not changed.

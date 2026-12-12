@@ -421,7 +421,13 @@ func (s *Server) OpenFromProposal(ctx context.Context, req *connect.Request[agen
 	// No permission mode: a proposal-opened session takes the column default,
 	// "auto" (docs/adr/0061) — so this body runs unattended except `sudo`.
 	// That was a deliberate call, ADR records the prompt-injection trade-off.
-	id, err := s.sessions.Create(ctx, sessions.CreateParams{Repo: p.Repo, Title: p.Title, Description: p.Title, Model: s.fallbackModel(), TrustSet: sessions.TrustFor(sessions.TierOwner)})
+	// ADR-0091 §4: an alert proposal starts AB (read vault); the owner's raise_trust card, filed below, is the only
+	// way to BC.
+	tier := sessions.TierOwner
+	if p.Source == "alert" {
+		tier = sessions.TierUntrusted
+	}
+	id, err := s.sessions.Create(ctx, sessions.CreateParams{Repo: p.Repo, Title: p.Title, Description: p.Title, Model: s.fallbackModel(), TrustSet: sessions.TrustFor(tier)})
 	if err != nil {
 		return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 	}
@@ -475,12 +481,89 @@ func (s *Server) OpenFromProposal(ctx context.Context, req *connect.Request[agen
 		return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 	}
 
+	if p.Source == "alert" {
+		s.fileRaiseCard(ctx, id, p.Repo)
+	}
+
 	sess, err := s.sessions.Get(ctx, id)
 	if err != nil {
 		return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 	}
 	slog.InfoContext(ctx, "dashboard OpenFromProposal", "proposalId", p.ID, "sessionId", id, "repo", p.Repo)
 	return connect.NewResponse(&agentfleetv1.OpenFromProposalResponse{Session: SessionToProto(*sess)}), nil
+}
+
+// forgePath is a repo URL as the forge's owner/name ("https://git.bnei.dev/o/n.git" and "git@host:o/n.git" give "o/n").
+func forgePath(url string) string {
+	parts := strings.FieldsFunc(strings.TrimSuffix(url, ".git"), func(r rune) bool { return r == '/' || r == ':' })
+	if len(parts) < 2 {
+		return ""
+	}
+	return strings.Join(parts[len(parts)-2:], "/")
+}
+
+// fileRaiseCard files the owner-only card that raises an AB alert session to BC (ADR-0091 §4, ADR-0082): core
+// drafts it, only an admin answers it, and its effect is core's raise_trust. A failure is logged: the session
+// stays read-only, which is the safe side.
+func (s *Server) fileRaiseCard(ctx context.Context, sessionID, repo string) {
+	r, err := s.repos.Get(ctx, repo)
+	if err != nil || r == nil || forgePath(r.URL) == "" || s.decisions == nil {
+		slog.ErrorContext(ctx, "dashboard OpenFromProposal: no raise card", "sessionId", sessionID, "error", err)
+		return
+	}
+	fp := forgePath(r.URL)
+	_, err = s.decisions.Draft(ctx, s.transcr, decisions.Draft{
+		SessionID: sessionID, From: "system", IdempotencyKey: "raise-trust:" + sessionID,
+		Ask:     "This alert session is read-only. When you have read its plan, approving it grants the session WRITE access to " + fp + ": forge branches and cluster changes. Approve only a plan you want carried out.",
+		Subject: &agentfleetv1.CardSubject{Kind: "repo", Repo: fp},
+		Options: []*agentfleetv1.CardOption{
+			{Label: "Approve the plan: grant write on " + fp, Reversible: "partial", Effect: &agentfleetv1.CardEffect{Verb: decisions.VerbRaiseTrust, Payload: fmt.Sprintf(`{"repo":%q}`, fp)}},
+			{Label: "Not yet: keep it read-only", Reversible: "yes", Recommended: true, Effect: &agentfleetv1.CardEffect{Verb: "handoff"}},
+		},
+	})
+	if err != nil {
+		slog.ErrorContext(ctx, "dashboard OpenFromProposal: filing the raise card", "sessionId", sessionID, "error", err)
+	}
+}
+
+// RaiseTrust is raise_trust's effect (ADR-0091 §4), run after the owner's card answer stands: the pod goes down,
+// the stored set widens AB to BC, and the next pod warms with the write credentials and is told. A turn in flight
+// is cut short; the session resumes from its transcript, as in a model switch.
+func (s *Server) RaiseTrust(ctx context.Context, sessionID, cardID string) error {
+	release, err := s.sends.lock(ctx, sessionID)
+	if err != nil {
+		return errkeys.Connect(connect.CodeCanceled, errkeys.KeyInternal, err)
+	}
+	defer release()
+	t, err := s.sessions.Get(ctx, sessionID)
+	if err != nil {
+		return errkeys.Connect(connect.CodeNotFound, errkeys.KeyInternal, err)
+	}
+	if t.TrustSet != "AB" || t.DefinitionName != nil {
+		return errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, fmt.Errorf("raise_trust: the session holds %q, not AB", t.TrustSet))
+	}
+	if sessions.IsPodPhaseLive(t.PodPhase) {
+		w := &modelSwitcher{sessions: s.sessions, pods: s.e2e, poll: time.Second, waitMax: time.Minute}
+		if err := w.takeDown(ctx, sessionID, "stopped for a trust raise"); err != nil {
+			return err
+		}
+	}
+	if ok, err := s.sessions.RaiseTrust(ctx, sessionID, "BC"); err != nil || !ok {
+		if err == nil {
+			err = errors.New("the session is no longer AB")
+		}
+		return errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
+	}
+	slog.InfoContext(ctx, "trust raised AB to BC", "sessionId", sessionID, "cardId", cardID)
+	// Warm before appending (WarmIfIdle): the next pod's cursor is read at provisioning.
+	if _, err := s.warm(ctx, sessionID, false); err != nil {
+		return err
+	}
+	_, err = s.transcr.Append(ctx, sessionID, "session", "[the owner approved decision card "+cardID+": this session now has write access. Carry out the approved plan; open a PR, never merge.]", "discussion", "raise-trust/"+cardID)
+	if err != nil {
+		return errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
+	}
+	return nil
 }
 
 // openEventProposal opens the definition's thread an event proposal was filed
