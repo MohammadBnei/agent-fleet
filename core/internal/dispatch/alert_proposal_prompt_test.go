@@ -12,7 +12,7 @@ func TestDescribeAlert_ReadOnlyThenWait(t *testing.T) {
 	if strings.Contains(strings.ToLower(got), "open a pr for") {
 		t.Errorf("tells the session to open a PR before approval: %q", got)
 	}
-	for _, want := range []string{"read-only", "propose a plan", "wait"} {
+	for _, want := range []string{"read-only", "no cluster access", "propose a plan", "wait"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q: %q", want, got)
 		}
