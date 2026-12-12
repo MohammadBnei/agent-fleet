@@ -45,8 +45,8 @@ func (s *Server) SubmitReview(ctx context.Context, req *agentfleetv1.SubmitRevie
 	if err != nil {
 		return nil, status.Errorf(codes.NotFound, "session %s: %v", req.GetSessionId(), err)
 	}
-	if t.DefinitionName == nil || t.ArchivedAt != nil {
-		return nil, status.Error(codes.PermissionDenied, "only an open definition session may submit reviews")
+	if !t.HasSpec() || t.ArchivedAt != nil {
+		return nil, status.Error(codes.PermissionDenied, "only an open definition or role session may submit reviews")
 	}
 	spec, _, err := s.agentSpecOf(ctx, req.GetSessionId())
 	if err != nil {
@@ -58,16 +58,23 @@ func (s *Server) SubmitReview(ctx context.Context, req *agentfleetv1.SubmitRevie
 	// The provisioner mints a review token for whatever repo it is handed: a
 	// reviewer reviews only the repo its reviewed file names, whatever threads
 	// it is routed.
-	raw, _, err := s.sessions.PinnedEffective(ctx, req.GetSessionId())
-	if err != nil {
-		return nil, err
-	}
-	var eff definitions.Spec
-	if err := json.Unmarshal(raw, &eff); err != nil {
-		return nil, fmt.Errorf("definition spec of %s: %w", req.GetSessionId(), err)
-	}
-	if !ownRepo(eff, req.GetRepo()) {
-		return nil, status.Errorf(codes.PermissionDenied, "this definition reviews %s, not %s", definitions.GitHubRepo(eff.Credentials), req.GetRepo())
+	if t.Role != nil {
+		// A role reviews the repo its session is on (docs/adr/0091 §1), owner/name's name part.
+		if _, name, _ := strings.Cut(req.GetRepo(), "/"); !strings.EqualFold(name, t.Repo) {
+			return nil, status.Errorf(codes.PermissionDenied, "this session reviews %s, not %s", t.Repo, req.GetRepo())
+		}
+	} else {
+		raw, _, err := s.sessions.PinnedEffective(ctx, req.GetSessionId())
+		if err != nil {
+			return nil, err
+		}
+		var eff definitions.Spec
+		if err := json.Unmarshal(raw, &eff); err != nil {
+			return nil, fmt.Errorf("definition spec of %s: %w", req.GetSessionId(), err)
+		}
+		if !ownRepo(eff, req.GetRepo()) {
+			return nil, status.Errorf(codes.PermissionDenied, "this definition reviews %s, not %s", definitions.GitHubRepo(eff.Credentials), req.GetRepo())
+		}
 	}
 	// ponytail: the thread is read through OpenOnThreadKey (case-insensitive,
 	// as GitHub names are) rather than a thread_key on Session.

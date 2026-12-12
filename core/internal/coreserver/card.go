@@ -27,8 +27,8 @@ func (s *Server) DraftCard(ctx context.Context, req *agentfleetv1.DraftCardReque
 	if err != nil {
 		return nil, status.Errorf(codes.NotFound, "session %s: %v", req.GetSessionId(), err)
 	}
-	if t.DefinitionName == nil || t.ArchivedAt != nil {
-		return nil, status.Error(codes.PermissionDenied, "only an open definition session may draft cards")
+	if !t.HasSpec() || t.ArchivedAt != nil {
+		return nil, status.Error(codes.PermissionDenied, "only an open definition or role session may draft cards")
 	}
 	spec, _, err := s.agentSpecOf(ctx, req.GetSessionId())
 	if err != nil {
