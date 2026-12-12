@@ -24,6 +24,7 @@ import (
 	k8stesting "k8s.io/client-go/testing"
 
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
+	"github.com/MohammadBnei/agent-fleet/provisioner/internal/forgejo"
 	"github.com/MohammadBnei/agent-fleet/provisioner/internal/k8s"
 	"github.com/MohammadBnei/agent-fleet/provisioner/internal/vault"
 	"github.com/MohammadBnei/agent-fleet/provisioner/internal/vault/vaulttest"
@@ -760,6 +761,15 @@ func TestCreateWorkerPod_VaultFollowsTheTrustSet(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s, _, _ := newTestServer(t)
 			f := withRepoVault(t, s)
+			// The real Forgejo client over mounted token files: the read vault must carry the read-scoped
+			// token (read:repository), so the wall is the token's scope, not only the marker.
+			dir := t.TempDir()
+			for k, v := range map[string]string{forgejo.ReadTokenKey: "fj-read", forgejo.WriteTokenKey: "fj-write"} {
+				if err := os.WriteFile(filepath.Join(dir, k), []byte(v), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			s.SetForge(forgejo.New("https://git.example", dir, []string{"mohammadbnei"}), "github.com")
 			req := repoRequest(t, "repo-1")
 			req.TrustSet, req.Role = tc.set, tc.role
 			if _, err := s.CreateWorkerPod(context.Background(), req); err != nil {
@@ -769,9 +779,9 @@ func TestCreateWorkerPod_VaultFollowsTheTrustSet(t *testing.T) {
 			if !ok {
 				t.Fatalf("no vault %s", tc.vault)
 			}
-			want := "ghs-owner"
+			want := "fj-write"
 			if tc.readOnly {
-				want = "ro-ghs-owner"
+				want = "fj-read"
 			}
 			if got := v.Creds["GH_"+strings.ToUpper(strings.ReplaceAll(tc.vault, "-", "_"))]; got != want {
 				t.Errorf("forge key %q, want %q", got, want)

@@ -31,6 +31,7 @@ type recordingProvisioner struct {
 	calls         int
 	resumeFromSeq int64
 	trustSet      string
+	role          string
 }
 
 func (p *recordingProvisioner) CreateWorkerPod(_ context.Context, req *agentfleetv1.CreateWorkerPodRequest) (*agentfleetv1.CreateWorkerPodResponse, error) {
@@ -39,6 +40,7 @@ func (p *recordingProvisioner) CreateWorkerPod(_ context.Context, req *agentflee
 	p.calls++
 	p.resumeFromSeq = req.GetResumeFromSeq()
 	p.trustSet = req.GetTrustSet()
+	p.role = req.GetRole()
 	return &agentfleetv1.CreateWorkerPodResponse{PodName: "worker-test"}, nil
 }
 
@@ -64,6 +66,15 @@ func (p *recordingProvisioner) snapshot() (int, int64) {
 // pending_decisions drops to zero either way, and the console looks correct
 // either way. Only the arithmetic differs.
 func TestAnswerQuestion_WarmsFirstSoTheAnswerIsAboveTheResumeCursor(t *testing.T) {
+	answerWarmsFirst(t, "")
+}
+
+// docs/adr/0091 §4: the stored role reaches the warm with the trust set, so a reviewer's vault is read-only.
+func TestAnswerQuestion_WarmCarriesTheStoredRole(t *testing.T) {
+	answerWarmsFirst(t, "reviewer")
+}
+
+func answerWarmsFirst(t *testing.T, role string) {
 	ctx := context.Background()
 	pool := dbtest.NewPool(t)
 
@@ -94,7 +105,7 @@ func TestAnswerQuestion_WarmsFirstSoTheAnswerIsAboveTheResumeCursor(t *testing.T
 	if _, err := pool.Exec(ctx, `INSERT INTO repos (name, url) VALUES ('editable-blog', 'https://example.invalid/x.git')`); err != nil {
 		t.Fatalf("repo: %v", err)
 	}
-	id, err := sessionStore.Create(ctx, sessions.CreateParams{Repo: "editable-blog", Title: "add media uploads"})
+	id, err := sessionStore.Create(ctx, sessions.CreateParams{Repo: "editable-blog", Title: "add media uploads", Role: role, AgentSpec: roleSpec(role), AgentSpecSHA: roleSHA(role)})
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -122,6 +133,9 @@ func TestAnswerQuestion_WarmsFirstSoTheAnswerIsAboveTheResumeCursor(t *testing.T
 	// docs/adr/0091 §4: the warm carries the stored set, which the provisioner turns into a vault.
 	if prov.trustSet != "BC" {
 		t.Errorf("warm sent trust_set %q, want the stored BC", prov.trustSet)
+	}
+	if prov.role != role {
+		t.Errorf("warm sent role %q, want the stored %q", prov.role, role)
 	}
 	// The field shape the deleted unit test used to guard, kept here because
 	// this is where AnswerQuestion can still be exercised.
@@ -221,4 +235,19 @@ func TestTranscriptWindow_ALimitedReadReturnsTheNewestEntries(t *testing.T) {
 	if len(entries) > 0 && entries[0].GetSeq() != 0 {
 		t.Errorf("a no-limit read started at seq %d, want 0 — the forward-read contract other callers depend on has changed", entries[0].GetSeq())
 	}
+}
+
+// A role session stores all of role, spec and sha or none (sessions.CreateParams).
+func roleSpec(role string) []byte {
+	if role == "" {
+		return nil
+	}
+	return []byte("{}")
+}
+
+func roleSHA(role string) string {
+	if role == "" {
+		return ""
+	}
+	return "sha"
 }

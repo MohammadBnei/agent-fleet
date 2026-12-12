@@ -460,7 +460,8 @@ func (c *Client) reconcile(ctx context.Context, s Spec, widened *bool) error {
 // host: the token is ukubi-fleet's), api.anthropic.com:443 the model token, and every
 // other host passes through. Any value missing is an error before the first
 // write: a narrowed owner vault would widen back on the next call and revoke
-// every repo pod's token. The caller holds Lock(OwnerVault(owner)).
+// every repo pod's token. The caller holds the lock of the vault it names
+// (lockVault on OwnerVault(owner), or OwnerReadVault(owner) when readOnly).
 func (c *Client) ReconcileOwner(ctx context.Context, owner, ghToken string, readOnly bool) (widened bool, err error) {
 	name := OwnerVault(owner)
 	if readOnly {
