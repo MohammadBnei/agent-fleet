@@ -123,6 +123,9 @@ const SharedDefinitionsKey = "DEFINITIONS"
 // definition never gets the console key.
 func (c *Client) gatewayKey(spec WorkerPodSpec) string {
 	if spec.Definition == nil {
+		if spec.Role != "" { // docs/adr/0091 §5: a role pod is never on the owner's console key
+			return c.GatewayKeys[SharedDefinitionsKey]
+		}
 		return c.GatewayKeys["CONSOLE"]
 	}
 	if k := c.GatewayKeys[strings.ToUpper(strings.ReplaceAll(spec.Definition.Name, "-", "_"))]; k != "" {

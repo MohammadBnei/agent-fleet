@@ -796,3 +796,37 @@ func TestCreateWorkerPod_VaultFollowsTheTrustSet(t *testing.T) {
 		})
 	}
 }
+
+// docs/adr/0091 §5: a role pod runs the definition hardening (FLEET_DEFINITION=role:<role>), holds the shared
+// definitions gateway key, and gets no cluster-access shim; a repo pod with no role is as before.
+func TestCreateWorkerPod_RolePod(t *testing.T) {
+	s, k8sc, _ := newTestServer(t)
+	withRepoVault(t, s)
+	k8sc.GatewayURL, k8sc.GatewayKeys = "http://gw.test:8080", map[string]string{"CONSOLE": "console", "DEFINITIONS": "shared"}
+	for id, tc := range map[string]struct{ role, def, key string }{
+		"plain-1": {"", "", "console"},
+		"role-1":  {"dev", "role:dev", "shared"},
+	} {
+		req := repoRequest(t, id)
+		req.Role = tc.role
+		req.ToolKeys = []string{"cluster-access"}
+		if _, err := s.CreateWorkerPod(context.Background(), req); err != nil {
+			t.Fatal(err)
+		}
+		if got := workerEnv(t, k8sc, id)["FLEET_DEFINITION"]; got != tc.def {
+			t.Errorf("%s: FLEET_DEFINITION %q, want %q", id, got, tc.def)
+		}
+		sec, err := k8sc.Core.CoreV1().Secrets("agent-fleet").Get(context.Background(), k8s.CredSecretName(id), metav1.GetOptions{})
+		if err != nil || sec.StringData["GATEWAY_KEY"] != tc.key {
+			t.Errorf("%s: GATEWAY_KEY %q (%v), want %q", id, sec.StringData["GATEWAY_KEY"], err, tc.key)
+		}
+		job, _ := k8sc.Core.BatchV1().Jobs("agent-fleet").Get(context.Background(), k8s.WorkerResourceName(id), metav1.GetOptions{})
+		shim := false
+		for _, ic := range job.Spec.Template.Spec.InitContainers {
+			shim = shim || strings.Contains(ic.Name, "cluster-access")
+		}
+		if shim != (tc.role == "") {
+			t.Errorf("%s: cluster-access init container present = %v", id, shim)
+		}
+	}
+}

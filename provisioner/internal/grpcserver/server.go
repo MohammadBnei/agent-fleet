@@ -391,6 +391,11 @@ func (s *Server) CreateWorkerPod(ctx context.Context, req *agentfleetv1.CreateWo
 
 	s.reportEvent(ctx, req.GetSessionId(), agentfleetv1.SessionKind_SESSION_KIND_WORKER, agentfleetv1.PodPhase_POD_PHASE_PROVISIONING, "", "creating pod")
 	podCtx, endPod := spans.Start(ctx, "warm.k8s_create_worker_pod", sessAttr, repoAttr)
+	// docs/adr/0091 §5: a role pod gets no cluster-access shim, whatever the repo allows.
+	toolKeys := req.GetToolKeys()
+	if req.GetRole() != "" {
+		toolKeys = nil
+	}
 	err := s.k8sc.CreateWorkerPod(podCtx, k8s.WorkerPodSpec{
 		SessionID:     req.GetSessionId(),
 		Repo:          req.GetRepo(),
@@ -399,7 +404,7 @@ func (s *Server) CreateWorkerPod(ctx context.Context, req *agentfleetv1.CreateWo
 		LeaseID:       req.GetLeaseId(),
 		ResumeID:      req.GetResumeSessionId(),
 		ResumeFromSeq: req.GetResumeFromSeq(),
-		ToolKeys:      req.GetToolKeys(),
+		ToolKeys:      toolKeys,
 		Image:         req.GetImage(),
 		ServiceRefs:   nil,
 		ExtraEnv:      nil,
@@ -408,6 +413,7 @@ func (s *Server) CreateWorkerPod(ctx context.Context, req *agentfleetv1.CreateWo
 		Memory:        memory,
 		// Only a definition pod reads it (k8s gatewayKey).
 		SharedGatewayKey: req.GetDefinitionSharedGatewayKey(),
+		Role:             req.GetRole(),
 	})
 	endPod(err)
 	if err != nil {

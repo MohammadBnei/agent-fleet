@@ -235,6 +235,9 @@ type WorkerPodSpec struct {
 	// SharedGatewayKey lets a definition pod with no key of its own take the shared
 	// definitions key (docs/adr/0088 amendment). Core sets it only for a gateway model.
 	SharedGatewayKey bool
+	// Role is a repo session's role (docs/adr/0091 §5). Set, the pod is a role pod: FLEET_DEFINITION
+	// is role:<role> (the worker's definition hardening), and it takes the shared definitions gateway key.
+	Role string
 }
 
 // RepoVault is the vault half of the definition profile, for a repo session:
@@ -405,18 +408,27 @@ var repoNoProxy = []string{".cluster.local", ".svc", ".bnei.lan", "10.233.0.0/18
 // worker's env holds no token at all. Egress is open, so direct TLS needs the system roots too:
 // the CA variables name bundle.pem. NODE_EXTRA_CA_CERTS adds to Node's own
 // roots, so it takes the vault root alone.
-func repoWorkerEnv(env []corev1.EnvVar, r RepoVault, coreHost string) []corev1.EnvVar {
+func repoWorkerEnv(env []corev1.EnvVar, r RepoVault, coreHost, role string) []corev1.EnvVar {
 	noProxy := append([]string{"127.0.0.1", "localhost"}, repoNoProxy...)
 	if coreHost != "" {
 		noProxy = append(noProxy, coreHost)
 	}
-	out := vaultWorkerEnv(env, fmt.Sprintf("http://127.0.0.1:%d", SidecarEgressPort), noProxy, vaultCADir+"/bundle.pem", "", r.GitAuthorName, r.GitAuthorEmail)
+	out := vaultWorkerEnv(env, fmt.Sprintf("http://127.0.0.1:%d", SidecarEgressPort), noProxy, vaultCADir+"/bundle.pem", roleDefinition(role), r.GitAuthorName, r.GitAuthorEmail)
 	for i := range out {
 		if out[i].Name == "NODE_EXTRA_CA_CERTS" {
 			out[i].Value = vaultCADir + "/ca.pem"
 		}
 	}
 	return out
+}
+
+// roleDefinition is FLEET_DEFINITION for a role pod, "" for a plain repo pod. The worker only tests it
+// for non-empty (session.ts definitionPod), so the role: prefix keeps it from reading as a definition name.
+func roleDefinition(role string) string {
+	if role == "" {
+		return ""
+	}
+	return "role:" + role
 }
 
 // vaultWorkerEnv is the env both vault profiles share. definition is
@@ -604,7 +616,7 @@ func (c *Client) CreateWorkerPod(ctx context.Context, spec WorkerPodSpec) error 
 	case spec.Definition != nil:
 		workerEnv = definitionWorkerEnv(workerEnv, *spec.Definition, coreHost)
 	case spec.RepoVault != nil:
-		workerEnv = repoWorkerEnv(workerEnv, *spec.RepoVault, coreHost)
+		workerEnv = repoWorkerEnv(workerEnv, *spec.RepoVault, coreHost, spec.Role)
 	}
 	if c.GitURLRewrite != "" {
 		workerEnv = withGitURLRewrite(workerEnv, c.GitURLRewrite, c.forgeHosts().Git, taskID)
