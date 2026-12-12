@@ -58,7 +58,6 @@ import (
 	"github.com/MohammadBnei/agent-fleet/core/internal/ratings"
 	"github.com/MohammadBnei/agent-fleet/core/internal/remediations"
 	"github.com/MohammadBnei/agent-fleet/core/internal/repos"
-	"github.com/MohammadBnei/agent-fleet/core/internal/responder"
 	"github.com/MohammadBnei/agent-fleet/core/internal/schedules"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessionevents"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
@@ -519,7 +518,6 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 	coreSvc.SetMetrics(prom)
 	coreSvc.SetIssueFunc(provisioner.CreateIssue)
 	coreSvc.SetForgeProse(provisioner)
-	coreSvc.SetResponderCards(responder.Cards{Pool: pool}.List)
 	go agentSvc.RunSpawnReports(ctx, 15*time.Second)
 	go agentSvc.RunBudgets(ctx, time.Minute)
 	remSvc := &remediations.Service{Store: remStore}
@@ -537,21 +535,11 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 		}))
 	}
 	// The bridge's dispatcher (docs/adr/0071, 0078 §5): events reach
-	// definition threads through agentSvc as client bridge. An alert goes to a first
-	// responder, or else waits as a proposal (docs/adr/0087 §6).
+	// definition threads through agentSvc as client bridge. An alert waits as a proposal.
 	if defs != nil {
 		dispatcher := dispatch.New(pool, bridge, agentSvc, defs, proposalStore)
 		dispatcher.SetCards(decisionStore, activityStore)
 		dispatcher.SetCharacters(dashboardSvc.WarmForAppend, "client/"+cfg.Bridge.Username)
-		// First responders (docs/adr/0086 §3): an alert a responder definition subscribes to starts its run.
-		remSvc := &remediations.Service{Store: remStore}
-		dispatcher.SetResponders(&responder.Runner{
-			Client: dispatch.Client, Agents: agentSvc, Defs: defs,
-			Filer: responder.Filer{Select: remSvc.Select, Draft: func(ctx context.Context, d decisions.Draft) error {
-				_, err := decisionStore.Draft(ctx, activityStore, d)
-				return err
-			}},
-		})
 		dashboardSvc.SetEventOpener(func(ctx context.Context, p *proposals.Proposal, sub string) (string, error) {
 			return dispatch.OpenProposal(ctx, agentSvc, p, sub)
 		})

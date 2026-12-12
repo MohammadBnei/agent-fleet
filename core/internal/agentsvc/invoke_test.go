@@ -115,26 +115,12 @@ func TestInvoke(t *testing.T) {
 	if _, err := invoke(bot, "r", "x", "k0"); code(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("a definition without single-shot: %v", err)
 	}
-	// docs/adr/0086 §3: a first responder is started by an alert, never by a client's own Invoke; the alert path
-	// gives it A·B, and a definition with no trust.untrusted refuses an untrusted trigger.
+	// A definition shaped as a first responder is never started by a client's own Invoke (docs/adr/0091 6e: no alert
+	// starts a session either).
 	if _, err := invoke(bot, "resp", "x", "kr"); code(err) != connect.CodePermissionDenied {
 		t.Fatalf("a client's Invoke of a responder: %v", err)
 	}
-	asBridge := withPrincipal(ctx, Principal{Client: "bot"})
-	ur, err := s.InvokeUntrusted(asBridge, connect.NewRequest(&agentfleetv1.InvokeRequest{Definition: "resp", Input: "alert", IdempotencyKey: "alert:g:1"}))
-	if err != nil {
-		t.Fatalf("InvokeUntrusted of a responder: %v", err)
-	}
-	if rs, err := store.Get(ctx, ur.Msg.GetThreadId()); err != nil || rs.TrustSet != "AB" {
-		t.Fatalf("a responder's run is A·B: %+v %v", rs, err)
-	}
-	if _, err := s.InvokeUntrusted(asBridge, connect.NewRequest(&agentfleetv1.InvokeRequest{Definition: "d", Input: "alert", IdempotencyKey: "alert:g:2"})); code(err) != connect.CodeFailedPrecondition {
-		t.Fatalf("an untrusted trigger of a definition with no trust.untrusted: %v", err)
-	}
 	dash.warms = nil // the checks below count their own, and so do the caps
-	if err := store.Delete(ctx, ur.Msg.GetThreadId()); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := s.Open(withPrincipal(ctx, Principal{Client: "bot"}), connect.NewRequest(&agentfleetv1.OpenRequest{Definition: "d", ThreadKey: "t", Message: "x", Wake: true,
 		Lifecycle: "single-shot", Visibility: "private", IdempotencyKey: "o1"})); code(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("Open with single-shot: %v", err)

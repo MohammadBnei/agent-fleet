@@ -6,8 +6,8 @@
 // An event goes to the definitions whose owns or subscribes match it and that
 // the bridge client may open, through AgentService.Open as that client. Only
 // an explicit address wakes one (docs/adr/0082 §1-2); the fleet bot's own
-// forge events are dropped. An alert goes to the first responders that subscribe to it; one nobody
-// subscribes to waits as a proposal the owner opens as a session (alertProposal).
+// forge events are dropped. An alert waits as a proposal the owner
+// opens as a session (alertProposal); none starts a session itself.
 package dispatch
 
 import (
@@ -34,7 +34,6 @@ import (
 	"github.com/MohammadBnei/agent-fleet/core/internal/forge"
 	"github.com/MohammadBnei/agent-fleet/core/internal/metrics"
 	"github.com/MohammadBnei/agent-fleet/core/internal/proposals"
-	"github.com/MohammadBnei/agent-fleet/core/internal/responder"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/transcript"
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
@@ -99,8 +98,6 @@ type Agents interface {
 	Open(ctx context.Context, req *connect.Request[agentfleetv1.OpenRequest]) (*connect.Response[agentfleetv1.OpenResponse], error)
 	CloseThread(ctx context.Context, req *connect.Request[agentfleetv1.CloseThreadRequest]) (*connect.Response[agentfleetv1.CloseThreadResponse], error)
 	OpenAsAdmin(ctx context.Context, client, adminSub string, m *agentfleetv1.OpenRequest) (*agentfleetv1.OpenResponse, error)
-	// The first responders' alert runs (docs/adr/0086 §3).
-	InvokeUntrusted(ctx context.Context, req *connect.Request[agentfleetv1.InvokeRequest]) (*connect.Response[agentfleetv1.InvokeResponse], error)
 	WaitForResult(ctx context.Context, req *connect.Request[agentfleetv1.WaitForResultRequest]) (*connect.Response[agentfleetv1.WaitForResultResponse], error)
 }
 
@@ -133,9 +130,6 @@ type Dispatcher struct {
 	// source is the bridge client source core's own publishes carry. Both unset: no hand-off reaches a character.
 	warm   func(ctx context.Context, sessionID string) (podName string, release func(), err error)
 	source string
-	// responders runs the alert groups first-responder definitions subscribe to; nil: every alert is a proposal.
-	responders *responder.Runner
-	router     *responder.Router
 
 	lastNote string // the last "not configured" reason logged
 }
@@ -154,19 +148,10 @@ func (d *Dispatcher) SetCharacters(warm func(context.Context, string) (string, f
 	d.warm, d.source = warm, source
 }
 
-// SetResponders turns on docs/adr/0086 §3: an alert a first responder subscribes to starts its run (r).
-func (d *Dispatcher) SetResponders(r *responder.Runner) {
-	d.responders = r
-	d.router = &responder.Router{Start: r.Start}
-}
-
 // Run holds the subscription until ctx ends. Not being configured (no
 // password file) is one Info line per reason and a retry every BackoffMax; a
 // failed stream is a WARN with backoff, never an error loop.
 func (d *Dispatcher) Run(ctx context.Context) {
-	if d.responders != nil {
-		d.responders.Ctx = ctx
-	}
 	go d.prune(ctx)
 	backoff := time.Duration(0)
 	for ctx.Err() == nil {
@@ -214,23 +199,11 @@ func (d *Dispatcher) ready() bool {
 	return slices.ContainsFunc(d.defs.Clients(), func(c definitions.Client) bool { return c.Name == Client })
 }
 
-// initResponderCounter makes agentfleet_responder_start_failed_total visible at 0 for each responder known now,
-// so increase() sees its first failure. A responder added later shows up with its first failure.
-func (d *Dispatcher) initResponderCounter() {
-	heads, _ := d.defs.List()
-	for _, h := range heads {
-		if h.SHA != "" && h.Effective.Responder() {
-			metrics.ResponderStartFailed.WithLabelValues(h.Name)
-		}
-	}
-}
-
 // stream is one Subscribe call, read to its end.
 func (d *Dispatcher) stream(ctx context.Context) error {
 	if !d.ready() {
 		return errNotReady
 	}
-	d.initResponderCounter()
 	st, err := d.bridge.Subscribe(ctx, &bridgev1.SubscribeRequest{Name: Subscription, Types: Types})
 	if err != nil {
 		return err
@@ -359,37 +332,14 @@ func (d *Dispatcher) Handle(ctx context.Context, e *bridgev1.CloudEvent) error {
 	return errors.Join(errs...)
 }
 
-// alert: an alert a first responder subscribes to starts its run (docs/adr/0086 §3-§4, 0087). Any other alert
-// waits as a proposal the owner opens as a session, or dismisses (alertProposal); Alertmanager has already posted it
-// to Discord. It never opens a thread (it is machine), so no definition sees it.
+// alert: an alert waits as a proposal the owner opens as a session, or dismisses (alertProposal); Alertmanager has
+// already posted it to Discord. No alert starts a session (docs/adr/0091 S2), and it never opens a thread (it is
+// machine), so no definition sees it.
 func (d *Dispatcher) alert(ctx context.Context, e *bridgev1.CloudEvent) error {
 	if e.GetReplayed() {
 		return nil
 	}
-	var subs []definitions.Head
-	if d.responders != nil {
-		subs = responder.Subscribers(d.defs, Client, e.GetType(), e.GetSubject())
-	}
-	if len(subs) == 0 {
-		return d.alertProposal(ctx, e)
-	}
-	g, ok := responder.GroupOf(e.GetData())
-	if !ok {
-		// Acked, so no dead letter, but no run starts: loud and counted once per responder (docs/adr/0087).
-		for _, h := range subs {
-			slog.Error("dispatch: an alert a responder answers is not a JSON object, the alert reaches no session", "id", e.GetId(), "definition", h.Name)
-			metrics.ResponderStartFailed.WithLabelValues(h.Name).Inc()
-		}
-		return nil
-	}
-	for _, h := range subs {
-		if e.GetType() == typeAlertFiring {
-			d.router.Fire(h.Name, g, e.GetData())
-		} else {
-			d.router.Resolve(h.Name, g, e.GetData())
-		}
-	}
-	return nil
+	return d.alertProposal(ctx, e)
 }
 
 // route is every definition that owns or subscribes to e and that the bridge

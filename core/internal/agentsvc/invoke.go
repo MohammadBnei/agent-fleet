@@ -37,13 +37,6 @@ func (s *Server) Invoke(ctx context.Context, req *connect.Request[agentfleetv1.I
 	return s.invoke(ctx, req, sessions.TierFleet)
 }
 
-// InvokeUntrusted is Invoke for a run whose input is an untrusted machine event (docs/adr/0086 §3): the
-// dispatcher's alert-group runs. The run's set is A plus the definition's trust.untrusted letter, and a
-// definition without one refuses it (sessions.ErrNoUntrusted).
-func (s *Server) InvokeUntrusted(ctx context.Context, req *connect.Request[agentfleetv1.InvokeRequest]) (*connect.Response[agentfleetv1.InvokeResponse], error) {
-	return s.invoke(ctx, req, sessions.TierUntrusted)
-}
-
 func (s *Server) invoke(ctx context.Context, req *connect.Request[agentfleetv1.InvokeRequest], tier sessions.Tier) (*connect.Response[agentfleetv1.InvokeResponse], error) {
 	p, err := principal(ctx)
 	if err != nil {
@@ -83,10 +76,10 @@ func (s *Server) run(ctx context.Context, p Principal, m *agentfleetv1.InvokeReq
 	if !allows(head.Effective.Lifecycle, singleShot) {
 		return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, errors.New("this definition does not take single-shot runs"))
 	}
-	// A first responder is A·B and only the dispatcher's alert runs start one (docs/adr/0086 §3): a client's own
-	// Invoke would give it a trusted set.
-	if tier != sessions.TierUntrusted && head.Effective.Responder() {
-		return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("a first responder is started by an alert, not an Invoke"))
+	// A definition shaped as a first responder (trust.untrusted B) is never started by an Invoke: a client's own run
+	// would give it a trusted set. No alert starts a session now (docs/adr/0091 S2), so it is not started at all.
+	if head.Effective.Responder() {
+		return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("a first responder is not started by an Invoke"))
 	}
 	var untrusted string
 	if head.Effective.Trust != nil {

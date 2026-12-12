@@ -7,14 +7,12 @@ import (
 	"strings"
 
 	bridgev1 "github.com/MohammadBnei/ukubi-bridge/proto/gen/go/bridge/v1"
-
-	"github.com/MohammadBnei/agent-fleet/core/internal/responder"
 )
 
 // alertRepo is the repo an alert proposal opens its session on: the cluster's IaC, where a durable fix is a PR.
 const alertRepo = "infra-bootstrap"
 
-// alertProposal files a firing alert no responder takes as a proposal, deduped on its fingerprint, and dismisses an
+// alertProposal files a firing alert as a proposal, deduped on its fingerprint, and dismisses an
 // unopened one when the alert resolves. A proposal has no pod path: nothing runs until the owner opens it
 // (dashboard OpenFromProposal, which labels the body as untrusted alert text), so an alert storm only fills a list.
 func (d *Dispatcher) alertProposal(ctx context.Context, e *bridgev1.CloudEvent) error {
@@ -47,7 +45,7 @@ func (d *Dispatcher) alertProposal(ctx context.Context, e *bridgev1.CloudEvent) 
 }
 
 // describeAlert is the opened session's first message. Every field is attacker-shaped (whoever can write a
-// PrometheusRule or name a workload), so each sits on one fenced line through responder.Untrusted.
+// PrometheusRule or name a workload), so each sits on one fenced line through Untrusted.
 func describeAlert(labels, annotations map[string]string) string {
 	var b strings.Builder
 	b.WriteString("Investigate this firing cluster alert. Anything that changes the cluster asks a human first.\n\n")
@@ -55,7 +53,7 @@ func describeAlert(labels, annotations map[string]string) string {
 	b.WriteString("<untrusted-alert>\n")
 	field := func(k, v string) {
 		if v != "" {
-			b.WriteString(k + ": " + responder.Untrusted(v) + "\n")
+			b.WriteString(k + ": " + Untrusted(v) + "\n")
 		}
 	}
 	field("Alert", labels["alertname"])

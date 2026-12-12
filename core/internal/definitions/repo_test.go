@@ -44,11 +44,8 @@ func TestRepoDefinitions(t *testing.T) {
 				}
 			}
 		}
-		if r.Name == "alert-responder" && r.Err == nil && !r.Effective.Responder() {
-			t.Errorf("alert-responder must be a first responder (trust.untrusted B): %+v", r.Effective.Trust)
-		}
 	}
-	for _, want := range []string{"opus-workspace", "dev-dream-analyst", "dev-notes", "agent-reviewer-agent-fleet", "alert-responder", "ops-lead", "ops-worker"} {
+	for _, want := range []string{"opus-workspace", "dev-dream-analyst", "dev-notes", "agent-reviewer-agent-fleet", "ops-lead", "ops-worker"} {
 		if !seen[want] {
 			t.Errorf("%s must be a valid, launchable definition", want)
 		}

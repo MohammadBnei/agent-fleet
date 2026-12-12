@@ -1,4 +1,4 @@
-package responder
+package dispatch
 
 import (
 	"strings"

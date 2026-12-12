@@ -14,27 +14,23 @@ import (
 	"unicode/utf8"
 
 	"connectrpc.com/connect"
-	"github.com/prometheus/client_golang/prometheus/testutil"
 
 	"github.com/MohammadBnei/agent-fleet/core/internal/agentsvc"
 	"github.com/MohammadBnei/agent-fleet/core/internal/bridgeclient"
 	"github.com/MohammadBnei/agent-fleet/core/internal/dbtest"
 	"github.com/MohammadBnei/agent-fleet/core/internal/decisions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
-	"github.com/MohammadBnei/agent-fleet/core/internal/metrics"
 	"github.com/MohammadBnei/agent-fleet/core/internal/proposals"
-	"github.com/MohammadBnei/agent-fleet/core/internal/responder"
 	"github.com/MohammadBnei/agent-fleet/core/internal/transcript"
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
 	bridgev1 "github.com/MohammadBnei/ukubi-bridge/proto/gen/go/bridge/v1"
 )
 
 type fakeAgents struct {
-	opens     []*agentfleetv1.OpenRequest
-	invokes   []*agentfleetv1.InvokeRequest
-	closes    []string
-	err       map[string]error // by definition
-	invokeErr error            // InvokeUntrusted's refusal
+	opens   []*agentfleetv1.OpenRequest
+	invokes []*agentfleetv1.InvokeRequest // stays empty: no alert starts a session
+	closes  []string
+	err     map[string]error // by definition
 }
 
 func (f *fakeAgents) AsClient(ctx context.Context, client string) (context.Context, error) {
@@ -50,14 +46,6 @@ func (f *fakeAgents) Open(_ context.Context, req *connect.Request[agentfleetv1.O
 		return nil, err
 	}
 	return connect.NewResponse(&agentfleetv1.OpenResponse{ThreadId: "t"}), nil
-}
-
-func (f *fakeAgents) InvokeUntrusted(_ context.Context, req *connect.Request[agentfleetv1.InvokeRequest]) (*connect.Response[agentfleetv1.InvokeResponse], error) {
-	f.invokes = append(f.invokes, req.Msg)
-	if f.invokeErr != nil {
-		return nil, f.invokeErr
-	}
-	return connect.NewResponse(&agentfleetv1.InvokeResponse{ThreadId: "th"}), nil
 }
 
 func (f *fakeAgents) WaitForResult(context.Context, *connect.Request[agentfleetv1.WaitForResultRequest]) (*connect.Response[agentfleetv1.WaitForResultResponse], error) {
@@ -941,106 +929,23 @@ func TestRenderIsStorable(t *testing.T) {
 	}
 }
 
-// docs/adr/0086 §3-§4: an alert a first responder subscribes to starts its run through InvokeUntrusted, keyed by the
-// alert group, and files no proposal; an alert no responder answers is acked.
-func TestAlertsGoToAFirstResponder(t *testing.T) {
+// docs/adr/0091 6e: no alert starts a session. Even a definition shaped as a first responder gets nothing: the alert
+// waits as a proposal, and a repeat folds into it.
+func TestAlertsAreOnlyProposals(t *testing.T) {
 	d, agents, defs, props := setup(t)
 	resp := head("resp", nil, &definitions.Subscribes{Types: []string{"dev.bnei.alert."}}, Client)
 	resp.Effective.Trust = &definitions.Trust{Untrusted: "B"}
 	defs.heads = append(defs.heads, resp)
 	defs.clients[0].Spec.Definitions = append(defs.clients[0].Spec.Definitions, "resp")
-	d.SetResponders(&responder.Runner{
-		Ctx: context.Background(), Client: Client, Agents: agents, Defs: defs,
-		Filer: responder.Filer{Draft: func(context.Context, decisions.Draft) error { return nil }},
-		Wait:  func(run func()) { run() },
-	})
-
-	fire := func(id string) *bridgev1.CloudEvent {
-		return &bridgev1.CloudEvent{Id: id, Source: "alertmanager", Type: typeAlertFiring, Subject: "alert/fp", Actor: "machine",
-			Data: []byte(`{"status":"firing","fingerprint":"fp","labels":{"alertname":"Down","namespace":"game","service":"api"}}`)}
-	}
-	if err := d.Handle(context.Background(), fire("a1")); err != nil {
-		t.Fatal(err)
-	}
-	if err := d.Handle(context.Background(), fire("a2")); err != nil {
-		t.Fatal(err)
-	}
-	if open, _ := props.ListOpen(context.Background()); len(open) != 0 {
-		t.Fatalf("an alert a responder answers files no proposal, open=%d", len(open))
-	}
-	if len(agents.invokes) != 1 || agents.invokes[0].GetDefinition() != "resp" || !strings.HasPrefix(agents.invokes[0].GetIdempotencyKey(), "alert:") ||
-		!strings.Contains(agents.invokes[0].GetInput(), "<untrusted-alert>") {
-		t.Fatalf("the first firing starts one run, the repeat is held by the cooldown: %+v", agents.invokes)
-	}
-
-	// Without a responder (the bridge client no longer lists it) nothing runs: the alert waits as a proposal.
-	defs.clients[0].Spec.Definitions = defs.clients[0].Spec.Definitions[:len(defs.clients[0].Spec.Definitions)-1]
-	if err := d.Handle(context.Background(), fire("a3")); err != nil || len(agents.invokes) != 1 {
-		t.Fatalf("no responder: err %v invokes %d", err, len(agents.invokes))
-	}
-	if open, _ := props.ListOpen(context.Background()); len(open) != 1 {
-		t.Fatalf("no responder: the alert waits as a proposal, open=%d", len(open))
-	}
-}
-
-// Two responders on one group are two runs under two keys, and an invoke core refuses files nothing.
-func TestTwoRespondersAndARefusedInvoke(t *testing.T) {
-	d, agents, defs, props := setup(t)
-	for _, n := range []string{"r1", "r2"} {
-		h := head(n, nil, &definitions.Subscribes{Types: []string{"dev.bnei.alert."}}, Client)
-		h.Effective.Trust = &definitions.Trust{Untrusted: "B"}
-		defs.heads = append(defs.heads, h)
-		defs.clients[0].Spec.Definitions = append(defs.clients[0].Spec.Definitions, n)
-	}
-	d.SetResponders(&responder.Runner{
-		Ctx: context.Background(), Client: Client, Agents: agents, Defs: defs,
-		Filer: responder.Filer{Draft: func(context.Context, decisions.Draft) error { return nil }},
-		Wait:  func(run func()) { run() },
-	})
-	e := &bridgev1.CloudEvent{Id: "a1", Type: typeAlertFiring, Subject: "alert/fp",
-		Data: []byte(`{"status":"firing","fingerprint":"fp","labels":{"alertname":"Down"}}`)}
+	e := &bridgev1.CloudEvent{Id: "a1", Source: "alertmanager", Type: typeAlertFiring, Subject: "alert/fp", Actor: "machine",
+		Data: []byte(`{"status":"firing","fingerprint":"fp","labels":{"alertname":"Down","namespace":"game"}}`)}
 	if err := d.Handle(context.Background(), e); err != nil {
 		t.Fatal(err)
 	}
-	if len(agents.invokes) != 2 || agents.invokes[0].GetIdempotencyKey() == agents.invokes[1].GetIdempotencyKey() {
-		t.Fatalf("two responders, two runs: %+v", agents.invokes)
+	if open, _ := props.ListOpen(context.Background()); len(open) != 1 {
+		t.Fatalf("the alert waits as a proposal, open=%d", len(open))
 	}
-
-	agents.invokeErr = connect.NewError(connect.CodeFailedPrecondition, errors.New("no letter"))
-	e2 := &bridgev1.CloudEvent{Id: "a2", Type: typeAlertFiring, Subject: "alert/fp2",
-		Data: []byte(`{"status":"firing","fingerprint":"fp2","labels":{"alertname":"Other"}}`)}
-	if err := d.Handle(context.Background(), e2); err != nil {
-		t.Fatal(err)
-	}
-	if open, _ := props.ListOpen(context.Background()); len(open) != 0 {
-		t.Fatalf("an alert whose run could not start files no proposal: %d open", len(open))
-	}
-
-	// Data that is not an alert object is acked with a warning, not nacked into a dead letter.
-	c1, c2 := metrics.ResponderStartFailed.WithLabelValues("r1"), metrics.ResponderStartFailed.WithLabelValues("r2")
-	b1, b2 := testutil.ToFloat64(c1), testutil.ToFloat64(c2)
-	bad := &bridgev1.CloudEvent{Id: "a3", Type: typeAlertFiring, Data: []byte(`["fingerprint"]`)}
-	if err := d.Handle(context.Background(), bad); err != nil {
-		t.Fatal(err)
-	}
-	if testutil.ToFloat64(c1)-b1 != 1 || testutil.ToFloat64(c2)-b2 != 1 {
-		t.Fatal("a non-object alert counts once per subscribing responder")
-	}
-}
-
-// A responder known when the stream starts has its counter series at 0 before any failure.
-func TestInitResponderCounterCreatesSeries(t *testing.T) {
-	d, _, defs, _ := setup(t)
-	h := head("resp-series", nil, &definitions.Subscribes{Types: []string{"dev.bnei.alert."}}, Client)
-	h.Effective.Trust = &definitions.Trust{Untrusted: "B"}
-	defs.heads = append(defs.heads, h)
-	metrics.ResponderStartFailed.DeleteLabelValues("resp-series") // the registry is global: -count=2 reruns
-	before := testutil.CollectAndCount(metrics.ResponderStartFailed)
-	d.initResponderCounter()
-	if got := testutil.CollectAndCount(metrics.ResponderStartFailed); got != before+1 {
-		t.Fatalf("one new series per known responder: %d -> %d", before, got)
-	}
-	if v := testutil.ToFloat64(metrics.ResponderStartFailed.WithLabelValues("resp-series")); v != 0 {
-		t.Fatalf("starts at 0: %v", v)
+	if len(agents.invokes) != 0 || len(agents.opens) != 0 {
+		t.Fatalf("no alert starts a session: invokes %+v opens %+v", agents.invokes, agents.opens)
 	}
 }
