@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 
 	"connectrpc.com/connect"
 
@@ -102,6 +103,9 @@ func (s *Server) open(ctx context.Context, p Principal, m *agentfleetv1.OpenRequ
 		return nil, errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, fmt.Errorf("idempotency_key is required and at most %d bytes", maxKey))
 	case m.GetMessage() == "" || len(m.GetMessage()) > maxText:
 		return nil, errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, fmt.Errorf("message is required and at most %d bytes", maxText))
+	// requestSHA joins its parts with NUL, so no part may hold one.
+	case strings.ContainsRune(m.GetActor()+m.GetMessage()+m.GetThreadKey()+m.GetCausationId()+m.GetDefinition(), 0):
+		return nil, errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, errors.New("a NUL byte is not allowed in the request"))
 	case len(m.GetActor()) > maxActor || len(m.GetCausationId()) > maxKey:
 		return nil, errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, errors.New("actor or causation_id is too long"))
 	case m.GetVisibility() != "shared" && m.GetVisibility() != "private":

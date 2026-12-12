@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -49,6 +50,9 @@ func (s *Server) invoke(ctx context.Context, req *connect.Request[agentfleetv1.I
 	if err := checkInvokeBounds(m.GetIdempotencyKey(), m.GetInput()); err != nil {
 		return nil, err
 	}
+	if strings.ContainsRune(m.GetActor(), 0) {
+		return nil, errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, errors.New("a NUL byte is not allowed in actor"))
+	}
 	if len(m.GetActor()) > maxActor {
 		return nil, errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, errors.New("actor is too long"))
 	}
@@ -70,6 +74,8 @@ func checkInvokeBounds(key, input string) error {
 	switch {
 	case key == "" || len(key) > maxKey:
 		return errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, fmt.Errorf("idempotency_key is required and at most %d bytes", maxKey))
+	case strings.ContainsRune(key+input, 0):
+		return errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, errors.New("a NUL byte is not allowed in the key or input"))
 	case input == "" || len(input) > maxText:
 		return errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, fmt.Errorf("input is required and at most %d bytes", maxText))
 	}
@@ -119,6 +125,10 @@ func (s *Server) run(ctx context.Context, p Principal, m *agentfleetv1.InvokeReq
 			return nil, err
 		}
 		t = nil
+	}
+	// A claim's thread is held to the same floor as Open's (ADR-0091 §4): a lower wake never reuses a higher thread.
+	if t != nil && sessions.Lower(trustSet, t.TrustSet) {
+		return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, fmt.Errorf("a %s run is lower than this thread's %s", trustSet, t.TrustSet))
 	}
 	if t == nil {
 		if admit != nil {

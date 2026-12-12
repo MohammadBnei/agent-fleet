@@ -84,4 +84,28 @@ func TestInvoke_Actor(t *testing.T) {
 	if _, err := invoke("k-long", strings.Repeat("a", maxActor+1)); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("long actor: %v", err)
 	}
+	// F5: requestSHA joins with NUL, so a NUL in the actor or input is refused.
+	if _, err := invoke("k-nul", "a\x00b"); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("NUL actor: %v", err)
+	}
+	if _, err := s.Invoke(bot, connect.NewRequest(&agentfleetv1.InvokeRequest{Definition: "d", Input: "g\x00o", IdempotencyKey: "k-nul2", Actor: "MohammadBnei"})); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("NUL input: %v", err)
+	}
+
+	// F4: a pending claim pointing at a BC thread is not reused by an AB run of the same request.
+	m := &agentfleetv1.InvokeRequest{Definition: "d", Input: "go", IdempotencyKey: "k-reuse", Actor: "stranger"}
+	bc, err := store.Create(ctx, sessions.CreateParams{Repo: "notes", DefinitionName: "d", DefinitionSHA: "sha1", Owner: "client:bot",
+		Visibility: "private", Lifecycle: "single-shot", Invoker: "bot", TrustSet: "BC"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.ClaimRequest(ctx, "client:bot", "k-reuse", invokeHashes(m)[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.PointClaim(ctx, "client:bot", "k-reuse", bc); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Invoke(bot, connect.NewRequest(m)); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Fatalf("AB retry of a BC thread's claim: %v", err)
+	}
 }
