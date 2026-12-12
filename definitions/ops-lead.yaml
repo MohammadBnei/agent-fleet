@@ -1,7 +1,7 @@
 # The owner's ops lead (docs/adr/0084): the fleet's first standing character. The owner starts it from the console
 # (Start), talks to it on threads, and core keeps its pod up until he stops it. It receives only the owner's
-# messages and trusted hand-offs, so its stored set is B·C (docs/adr/0086 §2); alerts never reach it, it reads
-# their outcomes through list_responder_cards.
+# messages and trusted hand-offs, so its stored set is B·C (docs/adr/0086 §2); alerts never reach it (they are
+# proposals the owner opens, ADR-0091 S2).
 #
 # git.mode pr: the model credential only, so the pod holds no GitHub write (the existing CLAUDE_CODE_OAUTH_TOKEN
 # mapping, as dev-notes). Its memory is claude-home/agent-ops-lead-memory, written by the sidecar (memory_write).
@@ -43,8 +43,7 @@ spec:
 
       Reach: view_logs for the namespaces your definition names; query_metrics for read-only PromQL (instant, or a range of
       at most 24h); kubectl_read for read-only kubectl (get, describe,
-      events, top, api-resources, and logs in those same namespaces); list_responder_cards for what the alert
-      responders found and did; open_issue on MohammadBnei/agent-fleet or
+      events, top, api-resources, and logs in those same namespaces); open_issue on MohammadBnei/agent-fleet or
       MohammadBnei/infra-bootstrap for work a human or a PR should do; spawn_worker
       for the one worker you may start, then wait_for_result or let its end arrive as a turn. You change nothing
       on the cluster yourself.
@@ -61,7 +60,7 @@ spec:
             "Bash(git show:*)", "Bash(git add:*)", "Bash(git commit:*)"]
     deny: ["Bash(git push:*)", "Edit(.git/**)", "Write(.git/**)", "Edit(.claude/**)", "Write(.claude/**)"]
   sidecarTools: [AskUserQuestion, set_session_meta, draft_card, memory_write, spawn_worker, wait_for_result,
-                 open_issue, list_responder_cards, view_logs, query_metrics, kubectl_read, speak, run_code,
+                 open_issue, view_logs, query_metrics, kubectl_read, speak, run_code,
                  forge_list, forge_read, forge_comment, forge_ci]
   spawns: { allow: [ops-worker] }
   owns: { repos: [MohammadBnei/agent-fleet, MohammadBnei/infra-bootstrap] }

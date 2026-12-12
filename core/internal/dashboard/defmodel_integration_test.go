@@ -35,28 +35,28 @@ func TestSetDefinitionModel(t *testing.T) {
 	s.SetGatewayKeyNames(func(context.Context) ([]string, error) { return keys, keysErr })
 	ctx := adminCtx()
 
-	// alert-responder (allow [z-ai-glm-5-3]) refuses every other id.
+	// worker-ukubi-game (allow [deepseek-v4-1-flash]) refuses every other id.
 	for _, m := range []string{"claude-opus-5", "kimi-k2-7-code", "not-a-model"} {
 		s.SetGatewayModels(true)
-		if err := setModel(s, "alert-responder", m); code(err) != connect.CodeInvalidArgument {
-			t.Errorf("alert-responder %s: %v", m, err)
+		if err := setModel(s, "worker-ukubi-game", m); code(err) != connect.CodeInvalidArgument {
+			t.Errorf("worker-ukubi-game %s: %v", m, err)
 		}
 	}
 	// Its own id: the switch, then the key, naming what is missing, then the provisioner's availability.
 	s.SetGatewayModels(false)
-	if err := setModel(s, "alert-responder", "z-ai-glm-5-3"); code(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "FLEET_GATEWAY_MODELS") {
+	if err := setModel(s, "worker-ukubi-game", "deepseek-v4-1-flash"); code(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "FLEET_GATEWAY_MODELS") {
 		t.Fatalf("switch off: %v", err)
 	}
 	s.SetGatewayModels(true)
-	if err := setModel(s, "alert-responder", "z-ai-glm-5-3"); code(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "LLM_GATEWAY_KEY_FLEET_ALERT_RESPONDER") {
+	if err := setModel(s, "worker-ukubi-game", "deepseek-v4-1-flash"); code(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "LLM_GATEWAY_KEY_FLEET_WORKER_UKUBI_GAME") {
 		t.Fatalf("no key: %v", err)
 	}
 	keysErr = errors.New("down")
-	if err := setModel(s, "alert-responder", "z-ai-glm-5-3"); code(err) != connect.CodeUnavailable {
+	if err := setModel(s, "worker-ukubi-game", "deepseek-v4-1-flash"); code(err) != connect.CodeUnavailable {
 		t.Fatalf("provisioner down: %v", err)
 	}
 	keysErr, keys = nil, []string{"DEFINITIONS"}
-	if err := setModel(s, "alert-responder", "z-ai-glm-5-3"); err != nil {
+	if err := setModel(s, "worker-ukubi-game", "deepseek-v4-1-flash"); err != nil {
 		t.Fatalf("shared key: %v", err)
 	}
 	if err := setModel(s, "nope", "claude-sonnet-5"); code(err) != connect.CodeNotFound {
@@ -93,10 +93,10 @@ func TestSetDefinitionModel(t *testing.T) {
 				}
 			}
 		}
-		if d.GetName() == "alert-responder" {
+		if d.GetName() == "worker-ukubi-game" {
 			for _, c := range d.GetChoices() {
-				if (c.GetModel() == "z-ai-glm-5-3") != (c.GetUnavailableReason() == "") {
-					t.Errorf("alert-responder choice %v", c)
+				if (c.GetModel() == "deepseek-v4-1-flash") != (c.GetUnavailableReason() == "") {
+					t.Errorf("worker-ukubi-game choice %v", c)
 				}
 			}
 		}

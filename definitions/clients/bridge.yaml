@@ -12,7 +12,5 @@ spec:
   # are agents, never listed), and agent:<definition> for a
   # definition whose PublishEvent hand-offs may wake (docs/adr/0082 slice 5).
   actors: { allow: [MohammadBnei, "agent:agent-reviewer-agent-fleet"] }
-  # alert-responder is not listed (owner 2026-11-23): a run per alert group cost too much CPU and memory
-  # for an answer that cannot close the issue. Alerts wait as proposals the owner opens (dispatch.alertProposal).
-  # Add it back to turn the first responder on again.
+  # No alert starts a session (ADR-0091 S2): alerts wait as proposals the owner opens (dispatch.alertProposal).
   definitions: [agent-reviewer-agent-fleet]

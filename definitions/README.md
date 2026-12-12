@@ -18,26 +18,18 @@ read-only, and it posts only through `submit_review`. The `bridge` client must
 list it in `definitions`, and its `agent:<name>` in `actors.allow` for its
 hand-offs to wake the writer they @mention.
 
-## First responders (`docs/adr/0086` §3)
+## Alerts (`docs/adr/0091` S2)
 
-`alert-responder.yaml` answers Alertmanager alert groups. `trust.untrusted: B` makes a definition a first responder:
-single-shot only, `git.mode: none` (no GitHub write), a typed `output.schema` and a `subscribes` naming the alerts it
-answers. The `bridge` client must list it. The dispatcher starts one run per alert group (key `alert:<groupKey>`, 10 min
-cooldown, held firings coalesced), with the trust set `A·B`; core files its output as a remediation row or a card.
-It investigates read-only first: `kubectl_read` (`cluster.read`), `view_logs` (`cluster.logNamespaces`) and
-`query_metrics`, all tagged B. Its workspace is `agent-fleet`, since core never runs a definition on a cluster-access repo.
-A client's own `Invoke` of a responder is refused. An alert reaches the fleet only through a responder
-(`docs/adr/0087`); one no responder subscribes to waits as a proposal on `infra-bootstrap` that the owner opens
-as a session or dismisses (a resolved alert dismisses it while unopened).
-It is off for now (owner, 2026-11-23: too much CPU and memory for an answer that cannot close the issue):
-the bridge client does not list it and its `invokers` is empty, so every alert waits as a proposal.
+No alert starts a session: every firing alert waits as a proposal on `infra-bootstrap` that the owner opens as a
+session or dismisses (a resolved alert dismisses it while unopened). `trust.untrusted: B` remains only as a loader
+shape (single-shot, `git.mode: none`); a client's own `Invoke` of such a definition is refused.
 
 ## Characters (`docs/adr/0084`)
 
 `lifecycle: { allow: [standing] }` makes a definition a long-lived character: an admin Starts it from the console,
 core keeps its one pod up (Guaranteed QoS from `resources`) until Stop, and it receives only the owner's messages
 and trusted hand-offs (set B·C). `ops-lead.yaml` is the first: memory (`memory_write`), reach (`view_logs` over
-`cluster.logNamespaces`, `query_metrics`, `list_responder_cards`, `open_issue` on `owns.repos`, each `<owner>/<repo>`) and `spawn_worker` for the one
+`cluster.logNamespaces`, `query_metrics`, `open_issue` on `owns.repos`, each `<owner>/<repo>`) and `spawn_worker` for the one
 definition its `spawns.allow` names, `ops-worker.yaml` (a spawn target must be single-shot only and not a first
 responder). No client lists a character or its spawn target: Start is the admin's, and `spawns.allow` replaces
 `invokers`. `cluster.read` mounts the fleet-read token (infra-bootstrap #462) in the sidecar.

@@ -502,18 +502,18 @@ func TestReconcile_ReadOnlyMintsReadOnlyAndNeverFallsBack(t *testing.T) {
 	}
 }
 
-// A read-only spec with no forge service (alert-responder: the model
+// A read-only spec with no forge service (model-only: the model
 // credential only) holds no forge key, so it reconciles with no App and
 // never reads a GH_ file.
 func TestReconcile_ReadOnlyWithoutForgeServiceHoldsNoForgeKey(t *testing.T) {
 	c, f, _ := setup(t, map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": "oauth-sentinel-value", "GH_ALERT_RESPONDER": "ghp-writable"})
-	spec := vault.Spec{Name: "alert-responder", ReadOnly: true, Services: []vault.Service{
+	spec := vault.Spec{Name: "model-only", ReadOnly: true, Services: []vault.Service{
 		{Host: "api.anthropic.com", Secret: "CLAUDE_CODE_OAUTH_TOKEN"},
 	}}
 	if _, err := c.Reconcile(context.Background(), spec); err != nil {
 		t.Fatal(err)
 	}
-	v, _ := f.Get("alert-responder")
+	v, _ := f.Get("model-only")
 	if v.Creds["CLAUDE_CODE_OAUTH_TOKEN"] != "oauth-sentinel-value" {
 		t.Errorf("model credential = %q", v.Creds["CLAUDE_CODE_OAUTH_TOKEN"])
 	}
