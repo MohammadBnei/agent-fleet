@@ -104,8 +104,8 @@ new-session dialog fleet-wide. The only infra-bootstrap edit is an override
 `.github/workflows/docker.yml` is the pipeline; read it for the detail.
 On a push to `main` (Forgejo Actions, shared ukubi-ci v0.11.1 workflows):
 
-1. `release` (ukubi-ci `release.yml`, gated on the worker, dashboard and
-   islands test jobs) pushes an annotated `X.Y.Z` tag on the tested commit.
+1. `release` (ukubi-ci `release.yml`, gated on the `ci` job (ci.yml, the
+   lanes changed since the last tag) and `provisioner-mint`) pushes an annotated `X.Y.Z` tag on the tested commit.
    Nothing is committed to `main`; `CHANGELOG.md` is history only.
 2. `core`, `migration` and `executor` (ukubi-ci `image.yml`, `ukubi-build`
    runner) build the tag with `buildah` and push `<sha12>` tags to Zot at

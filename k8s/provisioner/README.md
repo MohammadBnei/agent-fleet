@@ -58,7 +58,7 @@ holder and the only thing that ever calls this service — hub-and-spoke).
   as separate commits, so for one sync a new worker can run beside an old
   sidecar (or the reverse): the worker↔sidecar HTTP/JSON API
   (`sidecar/internal/localapi`, `worker/src/sidecarClient.ts`) and the proto
-  must stay compatible across one release. `buf breaking` in go.yml guards
+  must stay compatible across one release. `buf breaking` in ci.yml guards
   the proto; nothing guards the HTTP API (each side tests against its own
   stub), so a change there keeps the old shape for one release.
 - `service.yaml` — ClusterIP; `core`'s gRPC client reaches it at

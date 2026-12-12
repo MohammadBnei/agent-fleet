@@ -43,7 +43,7 @@ since the feature was written.
   `docker.yml`'s `COMPONENTS` env (the release list) *and* the `changes`
   job's paths-filter + component script (the PR list — a component missing
   only from there builds on releases and never on PRs), plus the codegen
-  install steps in `go.yml`. Guarded by `core/internal/buildguard` — run with
+  install steps in `ci.yml` (formerly `go.yml`). Guarded by `core/internal/buildguard` — run with
   `-count=1`, since those tests read files Go's cache cannot see. Note what
   that guard does and does not prove: it greps `docker.yml` for the directory
   name, so listing a component in `COMPONENTS` alone satisfies it.

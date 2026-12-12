@@ -165,7 +165,7 @@ flag to gate them (`docs/adr/0017`).
   `runSession` change.
 - `cd core && go build ./... && go vet ./...`, same for `provisioner`/
   `sidecar` — plus `golangci-lint run` and `go test -race ./...` for anything
-  non-trivial (`.github/workflows/go.yml` is the exact gate, including
+  non-trivial (`.github/workflows/ci.yml` is the exact gate, including
   `-tags=integration` tests against a real Postgres).
 - If `proto/` changed: `cd proto && buf lint && buf generate`, and commit the
   output.

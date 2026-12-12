@@ -719,14 +719,17 @@ On a push to `main` (Forgejo Actions, shared ukubi-ci v0.11.1 workflows):
    the `migration` image as a `PreSync` hook on `core`'s Application
    (`docs/adr/0030`); `core` embeds no schema.
 
-`.github/workflows/go.yml` is the Go correctness gate. A pull request runs the fast gate on the Talos
-runner (`k8s-ubuntu-latest`): only the modules its diff touches, a warm cache (restored and saved), Go's test
-cache for the packages that can use it, and a disposable IntegreSQL database from `ukubi-ci`'s `dev-db`
-action. A push to `main` runs the full gate, called from `docker.yml`: every module, a cold cache (main never
-restores one), `-count=1` for the packages Go's cache cannot judge, and the provisioner's `mintPostgres` tests
-against a superuser Postgres on CT 103. The release, the images and their pins wait for it. Per module it is
-`golangci-lint` (its default linters include govet) and one `go test -race -tags=integration` (a single
-compile), plus `buf lint`/`buf breaking`/a generate-drift check.
+`.github/workflows/ci.yml` is the whole correctness gate, in one job (one runner slot) on the Talos runner
+(`k8s-ubuntu-latest`). `.github/scripts/ci-lanes.sh` picks the lanes from the diff (a pull request against its
+base, a push to `main` against the last release tag) and every other step is skipped: per Go module
+`golangci-lint` (its default linters include govet) and one `go test -race -tags=integration` (a single compile,
+a disposable IntegreSQL database from `ukubi-ci`'s `dev-db` action for core); `buf lint`/`buf breaking`/a
+generate-drift check on a `proto/` change, which also runs every Go module, the dashboard and islands; Biome,
+the worker, dashboard and islands tests; hadolint; the foreman self-test; trailers on a pull request; and the
+docs/config guards when core's lane is off. A docs-only change runs only those guards and trailers. A pull
+request restores and saves one warm cache (Go modules and build, protoc-gen binaries, bun); a push to `main`
+runs cold (main never restores one), from `docker.yml`, alongside the provisioner's `mintPostgres` tests
+against a superuser Postgres on CT 103. The release, the images and their pins wait for both.
 
 ### Observability
 

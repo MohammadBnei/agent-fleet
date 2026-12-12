@@ -43,7 +43,7 @@ is stale → check code.**
 | k8s client | `client-go` (`provisioner/` — only component with cluster RBAC; a `cluster.read` definition pod's sidecar holds the read-only `fleet-read` token, ADR-0084 §6) |
 | DB | `jackc/pgx/v5` (`core/` only — **sole** `AGENTFLEET_DB_*` holder, `adr/0020` pt1). worker/sidecar/provisioner hold zero DB creds |
 | Deploy | Docker per component. `core` = two-source ArgoCD app (chart from `infra-bootstrap`, values `k8s/core.yaml`). `provisioner` = standalone plain manifests (`k8s/provisioner/`, RBAC `common-app-chart` can't express), wrapped by a one-template `Chart.yaml` (renders them verbatim) only so ArgoCD can layer the `deploy` branch's image pins over them |
-| CI/CD | Forgejo Actions on the shared ukubi-ci v0.11.1 workflows: `docker.yml` (tests, then `release.yml` tags the commit, then one `image.yml` call per image (core, migration, executor, provisioner, worker, sidecar) on the `ukubi-build` runner, every release, no PR image build; every pin but executor's goes to the `deploy` branch, never `main`), `go.yml` (vet/lint/test + buf lint/breaking/drift), `biome.yml` (`biome ci .` over every JS/TS package; root `biome.jsonc`, Biome pinned in root `package.json`). **Images build on the `build-runner` LXC via `buildah` → in-cluster Zot `registry.bnei.lan:5000`, not Docker Hub** |
+| CI/CD | Forgejo Actions on the shared ukubi-ci v0.11.1 workflows: `docker.yml` (tests, then `release.yml` tags the commit, then one `image.yml` call per image (core, migration, executor, provisioner, worker, sidecar) on the `ukubi-build` runner, every release, no PR image build; every pin but executor's goes to the `deploy` branch, never `main`), `ci.yml` (the whole PR gate in one job, only the lanes the diff touches: lint/test per Go module, buf lint/breaking/drift, Biome over every JS/TS package, bun tests, hadolint, trailers, docs guards). **Images build on the `build-runner` LXC via `buildah` → in-cluster Zot `registry.bnei.lan:5000`, not Docker Hub** |
 
 ## Directory map
 
@@ -268,8 +268,8 @@ deploy, CI, permission or pod-lifecycle paths.
 - PR build never pushes an image. Check registry, not CI. Only last 3 tags + `latest` kept.
 - `kubectl apply --dry-run=server` creates no pod. ArgoCD `Synced`+`Degraded` = the tell.
 - Unset CI secret = empty string, not error. Non-secret CI needs → `env:`, not `secrets:`.
-- New component → wire into **every** CI path (an image job in `docker.yml` + `go.yml`
-  `changes` and codegen). Guard `core/internal/buildguard`, run `-count=1`.
+- New component → wire into **every** CI path (an image job in `docker.yml` + a lane in
+  `.github/scripts/ci-lanes.sh` and `ci.yml`, and codegen). Guard `core/internal/buildguard`, run `-count=1`.
 - **Stacked PRs.** The forge merges by rebase (Forgejo API `{"Do":"rebase"}`). After merging a
   stack, `ls` the files the upper PR claimed to delete and retarget dependents before merging
   the one below: a PR diff will not show a change a stacked branch made and then undid.
@@ -307,7 +307,7 @@ deploy, CI, permission or pod-lifecycle paths.
   `Co-Authored-By: ukubi-agent <noreply@bnei.dev>` (repo pods only), `Agent-Session: <id>` and,
   on a definition pod, `Agent-Definition: <name>@<sha>`. Agents add nothing themselves. Laptop
   and cloud sessions author as `ukubi-agent <noreply@bnei.dev>`; pods keep the `ukubi` /
-  `git.identity` author above. CI enforces part of it: `trailers.yml` scans every commit of a
+  `git.identity` author above. CI enforces part of it: `ci.yml`'s trailers step (and `trailers.yml` on a PR text edit) scans every commit of a
   PR (message, author, committer) plus its title and body and refuses a Claude or Anthropic
   co-author or identity, a `Claude-Session` trailer, claude.ai/claude.com links, a
   generated-with footer and model names (`.github/scripts/check-trailers.py`, self-tested by
