@@ -28,7 +28,6 @@ type switchSessions interface {
 
 type podRunner interface {
 	TearDownWorker(ctx context.Context, sessionID string) error
-	ListWorkerPods(ctx context.Context) (map[string]string, error)
 }
 
 type resultReader interface {
@@ -42,7 +41,7 @@ type resultReader interface {
 func (s *Server) SetSessionModel(ctx context.Context, req *connect.Request[agentfleetv1.SetSessionModelRequest]) (*connect.Response[agentfleetv1.SetSessionModelResponse], error) {
 	w := &modelSwitcher{
 		lock: s.sends.lock, sessions: s.sessions, pods: s.e2e, transcr: s.transcr, results: s.ratings,
-		gateway: s.gatewayModels, poll: time.Second, waitMax: time.Minute,
+		gateway: s.gatewayModels,
 	}
 	if err := w.switchModel(ctx, req.Msg.GetSessionId(), req.Msg.GetModel()); err != nil {
 		return nil, err
@@ -58,9 +57,7 @@ type modelSwitcher struct {
 		Append(ctx context.Context, sessionID, from, text, msgType, idempotencyKey string) (int64, error)
 	}
 	results resultReader
-	gateway bool          // FLEET_GATEWAY_MODELS
-	poll    time.Duration // between checks that the Job is gone
-	waitMax time.Duration // give up waiting for it after this
+	gateway bool // FLEET_GATEWAY_MODELS
 }
 
 func refuse(code connect.Code, format string, a ...any) error {
@@ -159,20 +156,6 @@ func (w *modelSwitcher) takeDown(ctx context.Context, sessionID, why string) err
 	defer cancel()
 	if err := w.pods.TearDownWorker(ctx, sessionID); err != nil {
 		return errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, fmt.Errorf("stopping the pod: %w", err))
-	}
-	deadline := time.Now().Add(w.waitMax)
-	for {
-		pods, err := w.pods.ListWorkerPods(ctx)
-		if err != nil {
-			return errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, fmt.Errorf("waiting for the pod to go: %w", err))
-		}
-		if _, up := pods[sessionID]; !up {
-			break
-		}
-		if time.Now().After(deadline) {
-			return refuse(connect.CodeUnavailable, "the pod is still shutting down: try again in a moment")
-		}
-		time.Sleep(w.poll)
 	}
 	if err := w.sessions.ClearLease(ctx, sessionID); err != nil {
 		return errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)

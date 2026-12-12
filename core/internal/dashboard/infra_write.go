@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"time"
 
 	"connectrpc.com/connect"
 
@@ -104,7 +103,7 @@ func (s *Server) endInfraWriters(ctx context.Context, sess infraSessions, pods p
 		slog.ErrorContext(ctx, "dashboard SetInfraWrite: listing write pods", "error", err)
 		return 0
 	}
-	w := &modelSwitcher{sessions: sess, pods: pods, poll: time.Second, waitMax: time.Minute}
+	w := &modelSwitcher{sessions: sess, pods: pods}
 	ended := 0
 	for _, id := range ids {
 		release := func() {}

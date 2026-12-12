@@ -544,7 +544,7 @@ func (s *Server) RaiseTrust(ctx context.Context, sessionID, cardID string) error
 	if t.TrustSet != "AB" || t.DefinitionName != nil {
 		return errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, fmt.Errorf("raise_trust: the session holds %q, not AB", t.TrustSet))
 	}
-	w := &modelSwitcher{sessions: s.sessions, pods: s.e2e, poll: time.Second, waitMax: time.Minute}
+	w := &modelSwitcher{sessions: s.sessions, pods: s.e2e}
 	if sessions.IsPodPhaseLive(t.PodPhase) {
 		if err := w.takeDown(ctx, sessionID, "stopped for a trust raise"); err != nil {
 			return err
@@ -560,6 +560,8 @@ func (s *Server) RaiseTrust(ctx context.Context, sessionID, cardID string) error
 	// Warm before appending (WarmIfIdle): the next pod's cursor is read at provisioning.
 	// The pod that is running right after a takeDown is the OLD one, on the read vault: it is never a warm. Tear it
 	// down again (takeDown waits for it) and warm anew; if it will not go, leave the row re-warmable and fail.
+	// ponytail: one retry only. takeDown waits for the Job now, so this covers a rollout version skew (an older
+	// provisioner whose teardown returns early); raise it if a real cause of a second one shows up.
 	for attempt := 0; ; attempt++ {
 		_, err := s.warmStrict(ctx, sessionID, false)
 		if err == nil {
@@ -568,7 +570,7 @@ func (s *Server) RaiseTrust(ctx context.Context, sessionID, cardID string) error
 		if !errors.Is(err, errPodStillRunning) {
 			return err
 		}
-		if attempt == 2 {
+		if attempt == 1 {
 			_ = s.sessions.SetPodPhase(ctx, sessionID, agentfleetv1.PodPhase_POD_PHASE_TERMINATED.String(), "trust raise: the old pod would not go")
 			return refuse(connect.CodeUnavailable, "the old pod is still running: the session holds write access and the next message starts a pod on it")
 		}
