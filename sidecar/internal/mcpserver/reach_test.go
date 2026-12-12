@@ -12,11 +12,11 @@ import (
 )
 
 type fakeReach struct {
-	def, input, thread, repo, title, body, since string
-	text, face, query, startEnd                  string
-	step                                         int32
-	wait, limit                                  int32
-	err                                          error
+	def, input, thread, repo, title, body string
+	text, face, query, startEnd           string
+	step                                  int32
+	wait                                  int32
+	err                                   error
 }
 
 func (f *fakeReach) SpawnWorker(_ context.Context, def, input, _ string) (*agentfleetv1.SpawnWorkerResponse, error) {
