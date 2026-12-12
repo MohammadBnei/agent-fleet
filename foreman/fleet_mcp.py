@@ -21,7 +21,7 @@ TOKEN_FILE = os.environ.get("FLEET_CLIENT_TOKEN_FILE", "/run/secrets/foreman/FLE
 # A transport failure, distinct from a run's own `error` Status (a finished, failed run is not a tool error).
 RPC_ERROR = "_rpc_error"
 # Who the current wake is for, set by entrypoint.sh (FOREMAN_WAKE_ACTOR, docs/adr/0091 step 5b). Never a tool argument:
-# the model cannot pick it. Empty: Invoke sends no actor (core runs it AB once step 5c lands).
+# the model cannot pick it. Empty: Invoke sends no actor and core runs it AB (step 5c).
 WAKE_ACTOR = os.environ.get("FOREMAN_WAKE_ACTOR", "")
 # Core refuses WaitForResult above 60 s (core/internal/agentsvc/invoke.go).
 MAX_WAIT = 60

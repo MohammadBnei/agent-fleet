@@ -259,6 +259,10 @@ Small PRs, each revertable, each behind green CI and a fresh review:
    a guest actor on any client gets `AB`.
 5. **AgentService:** `Open`, `Invoke` and `SpawnWorker` take (role, repo, model); `Invoke` takes `actor`. Clients that
    still list `definitions` keep working for one release.
+   **5c shipped:** a missing `Invoke` actor runs `AB`, as `Open`'s wake already did (the BC grace and the
+   `agentfleet_invoke_missing_actor_total` counter are gone). Accepted gap (owner ruling 2026-12-12, agent-fleet #557):
+   a definition session keeps its per-file vault, which can write, whatever its trust set, until part 2 (#558) removes
+   definitions.
 6. **Move the users:** `worker-ukubi-game` and `worker-ukubi-ui` → `dev`; `agent-reviewer-agent-fleet` → `reviewer`;
    `ops-lead` → a character row with role `ops`; `ops-worker` → `ops`. Delete each file.
    `alert-responder` and `core/internal/responder` (the `InvokeUntrusted` caller) are deleted (S2).
