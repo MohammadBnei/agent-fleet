@@ -152,7 +152,7 @@ func TestIndexBuildDoesNotBlockAppends(t *testing.T) {
 	}
 }
 
-// A passing reader or row lock (5s, longer than one 3s lock_timeout) must not dirty 045 or 046.
+// A passing reader or row lock (5s, longer than one 3s lock_timeout) must not dirty 045, 046 or 047 (Up runs to the latest, 047).
 func TestLockTimeoutsDoNotDirtyTheVersion(t *testing.T) {
 	for _, c := range []struct {
 		name   string
@@ -160,8 +160,9 @@ func TestLockTimeoutsDoNotDirtyTheVersion(t *testing.T) {
 		hold   string
 		wantAt uint
 	}{
-		{"reader on sessions blocks 045", 44, `SELECT count(*) FROM sessions`, 46},
-		{"row lock on sessions blocks 046", 45, `SELECT id FROM sessions FOR UPDATE`, 46},
+		{"reader on sessions blocks 045", 44, `SELECT count(*) FROM sessions`, 47},
+		{"row lock on sessions blocks 046", 45, `SELECT id FROM sessions FOR UPDATE`, 47},
+		{"reader on sessions blocks 047", 46, `SELECT count(*) FROM sessions`, 47},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			ctx := context.Background()
