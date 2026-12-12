@@ -40,6 +40,11 @@ spec:
         image: registry.bnei.lan:5000/agent-fleet-foreman:latest
         ports:
         - {name: api, containerPort: 8642}
+        env:
+        # The actor is per process (Hermes gives MCP no per-request platform). Today every wake is the owner's
+        # (api_server from ukubi-game /api/foreman/talk, platform-admins; cron only via cli). Adding any non-owner
+        # platform (Discord, a visitor route, a model-schedulable cron) must unset this or split the pod.
+        - {name: FOREMAN_OWNER_LOGIN, value: MohammadBnei}
         securityContext:
           runAsUser: 10000
           runAsGroup: 10000

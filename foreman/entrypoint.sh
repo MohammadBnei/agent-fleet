@@ -18,9 +18,14 @@ gwkey="$(secret LLM_GATEWAY_KEY)"
 [ -n "$gwkey" ] || { echo "LLM_GATEWAY_KEY is empty" >&2; exit 1; }
 apikey="$(secret API_SERVER_KEY)"
 
+# The actor an Invoke carries (docs/adr/0091 step 5b), fixed per gateway process: the owner's login from
+# FOREMAN_OWNER_LOGIN (k8s/foreman/deployment.yaml), or none, which core runs AB after step 5c.
+wake_actor="${FOREMAN_OWNER_LOGIN:-}"
+case "$wake_actor" in *[!A-Za-z0-9_.-]*) echo "FOREMAN_OWNER_LOGIN has characters outside [A-Za-z0-9_.-]" >&2; exit 1;; esac
+
 profile() { # dir soul
 	mkdir -p "$1"
-	cp /foreman/config.yaml "$1/config.yaml"
+	sed "s|@WAKE_ACTOR@|$wake_actor|" /foreman/config.yaml > "$1/config.yaml"
 	cp "$2" "$1/SOUL.md"
 	envfile="$ENVDIR/$(echo "$1" | tr / _).env"
 	# The API key goes into every profile: /p/<village>/ checks the key of that village's profile.

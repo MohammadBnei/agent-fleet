@@ -21,6 +21,8 @@ mcp_servers:
     args: ["/foreman/fleet_mcp.py"]
     env:
       FLEET_CLIENT_TOKEN_FILE: /run/secrets/foreman/FLEET_CLIENT_TOKEN
+      # Rendered by entrypoint.sh from FOREMAN_OWNER_LOGIN (docs/adr/0091 step 5b); empty sends no actor.
+      FOREMAN_WAKE_ACTOR: "@WAKE_ACTOR@"
 memory:
   memory_enabled: true
   user_profile_enabled: false

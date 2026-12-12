@@ -20,6 +20,9 @@ TOKEN_FILE = os.environ.get("FLEET_CLIENT_TOKEN_FILE", "/run/secrets/foreman/FLE
 
 # A transport failure, distinct from a run's own `error` Status (a finished, failed run is not a tool error).
 RPC_ERROR = "_rpc_error"
+# Who the current wake is for, set by entrypoint.sh (FOREMAN_WAKE_ACTOR, docs/adr/0091 step 5b). Never a tool argument:
+# the model cannot pick it. Empty: Invoke sends no actor (core runs it AB once step 5c lands).
+WAKE_ACTOR = os.environ.get("FOREMAN_WAKE_ACTOR", "")
 # Core refuses WaitForResult above 60 s (core/internal/agentsvc/invoke.go).
 MAX_WAIT = 60
 
@@ -70,8 +73,11 @@ def thread(a):
 
 
 def invoke(a):
-    out = rpc("Invoke", {"definition": a["definition"], "input": a["input"], "title": a.get("title", ""),
-                         "idempotencyKey": a.get("idempotency_key") or uuid.uuid4().hex})
+    body = {"definition": a["definition"], "input": a["input"], "title": a.get("title", ""),
+            "idempotencyKey": a.get("idempotency_key") or uuid.uuid4().hex}
+    if WAKE_ACTOR:
+        body["actor"] = WAKE_ACTOR
+    out = rpc("Invoke", body)
     tid = out.get("threadId")
     if RPC_ERROR in out or not tid:
         return out
@@ -159,7 +165,7 @@ def selftest():
     # ids: one handle name everywhere; `run` reaches core as threadId; a 404 is a result naming the known runs
     for n in ("wait_for_result", "transcript", "status"):
         assert TOOLS[n][1]["required"] == ["run"], n
-    global rpc
+    global rpc, WAKE_ACTOR
     real, seen = rpc, []
 
     def stub(m, b, timeout=30):
@@ -176,6 +182,16 @@ def selftest():
     try:
         r, _ = call("invoke", {"definition": "d", "input": "i"})
         assert json.loads(r["content"][0]["text"])["run"] == "T1" and not r["isError"]
+        assert "actor" not in seen[-1][1], seen[-1]  # env unset: no actor key
+        assert "actor" not in TOOLS["invoke"][1]["properties"]  # the model never names the actor
+        call("invoke", {"definition": "d", "input": "i", "actor": "mallory"})
+        assert "actor" not in seen[-1][1]  # a model-supplied actor is ignored
+        WAKE_ACTOR = "owner"
+        try:
+            call("invoke", {"definition": "d", "input": "i", "actor": "mallory"})
+            assert seen[-1][1]["actor"] == "owner", seen[-1]
+        finally:
+            WAKE_ACTOR = ""
         for name, method in (("wait_for_result", "WaitForResult"), ("transcript", "GetTranscript"), ("status", "GetStatus")):
             seen.clear()
             r, _ = call(name, {"run": "OLD"})  # from before a bridge restart: still passed to core
