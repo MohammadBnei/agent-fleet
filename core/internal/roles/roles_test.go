@@ -1,0 +1,90 @@
+package roles
+
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+var trustSets = []string{"A", "B", "AB", "BC", "ABC"}
+
+func mustSpec(t *testing.T, role, repo, model, set, lifecycle string) ([]string, string, string) {
+	t.Helper()
+	s, sha, err := Spec(role, repo, model, set, lifecycle)
+	if err != nil {
+		t.Fatalf("Spec(%s,%s,%s,%s,%s): %v", role, repo, model, set, lifecycle, err)
+	}
+	return s.GetSidecarTools(), s.GetSystemPromptAppend(), sha
+}
+
+// submit_review is the one tool tied to a role (ADR-0091 §1): only a reviewer is offered it, at every trust set.
+func TestSubmitReviewIsTheReviewersAlone(t *testing.T) {
+	for _, set := range trustSets {
+		for _, role := range []string{Dev, Reviewer, Ops} {
+			tools, _, _ := mustSpec(t, role, "agent-fleet", "", set, "resident")
+			if got := slices.Contains(tools, "submit_review"); got != (role == Reviewer) {
+				t.Errorf("%s at %s: submit_review = %v", role, set, got)
+			}
+		}
+	}
+}
+
+// spawn_worker, memory_write and speak follow the lifecycle, never the role.
+func TestStandingToolsFollowTheLifecycle(t *testing.T) {
+	for _, role := range []string{Dev, Reviewer, Ops} {
+		for _, lc := range []string{"resident", "single-shot", Standing} {
+			tools, _, _ := mustSpec(t, role, "agent-fleet", "", "BC", lc)
+			for _, tool := range standingOnly {
+				if got := slices.Contains(tools, tool); got != (lc == Standing) {
+					t.Errorf("%s/%s: %s = %v", role, lc, tool, got)
+				}
+			}
+			if !slices.Contains(tools, "send_message") {
+				t.Errorf("%s/%s: every other sidecar tool is offered", role, lc)
+			}
+		}
+	}
+}
+
+func TestModelCeilingAndDefault(t *testing.T) {
+	if _, _, err := Spec(Dev, "agent-fleet", "gpt-9", "BC", "resident"); err == nil {
+		t.Error("a model outside ModelCeiling is refused")
+	}
+	s, _, err := Spec(Dev, "agent-fleet", "", "BC", "resident")
+	if err != nil || !slices.Equal(s.GetModelAllow(), []string{"deepseek-v4-1-flash"}) {
+		t.Errorf("the dev default is today's worker model: %v %v", s.GetModelAllow(), err)
+	}
+	for _, bad := range []string{"", "D", "BX"} {
+		if _, _, err := Spec(Dev, "agent-fleet", "", bad, "resident"); err == nil {
+			t.Errorf("trust set %q is refused", bad)
+		}
+	}
+	if _, _, err := Spec("foreman", "agent-fleet", "", "BC", "resident"); err == nil {
+		t.Error("the foreman is a client, not a role")
+	}
+}
+
+func TestInfraNoteOnlyForInfraBootstrap(t *testing.T) {
+	_, infra, _ := mustSpec(t, Dev, "MohammadBnei/infra-bootstrap", "", "BC", "resident")
+	_, other, _ := mustSpec(t, Dev, "agent-fleet", "", "BC", "resident")
+	if !strings.Contains(infra, "refs/for/main/<topic>") || !strings.Contains(infra, "never `tea pulls create`") {
+		t.Errorf("infra-bootstrap note missing: %q", infra)
+	}
+	if strings.Contains(other, "refs/for") {
+		t.Errorf("the note leaked to another repo: %q", other)
+	}
+}
+
+// The pin (ADR-0091 §7): a preset's prompt is in the sha, so changing it moves the hash.
+func TestPresetPromptIsPinned(t *testing.T) {
+	_, _, before := mustSpec(t, Dev, "agent-fleet", "", "BC", "resident")
+	if _, _, again := mustSpec(t, Dev, "agent-fleet", "", "BC", "resident"); again != before {
+		t.Fatal("Spec is not deterministic")
+	}
+	p := presets[Dev]
+	defer func() { presets[Dev] = p }()
+	presets[Dev] = preset{model: p.model, prompt: p.prompt + " changed"}
+	if _, _, after := mustSpec(t, Dev, "agent-fleet", "", "BC", "resident"); after == before {
+		t.Fatal("changing a preset's prompt must change the sha")
+	}
+}

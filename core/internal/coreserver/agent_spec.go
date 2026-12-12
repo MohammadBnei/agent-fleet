@@ -2,19 +2,18 @@ package coreserver
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/encoding/protojson"
 
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
 
 	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
+	"github.com/MohammadBnei/agent-fleet/core/internal/roles"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 )
 
@@ -25,6 +24,20 @@ var errSpecNotApplied = status.Error(codes.FailedPrecondition, "worker has not a
 // cached: the sha GetSession hands out and the one the gate below compares
 // against are then the same computation, and a restarted core needs no state.
 func (s *Server) agentSpecOf(ctx context.Context, sessionID string) (*agentfleetv1.AgentSpec, string, error) {
+	// A role session (docs/adr/0091 §7) returns the spec and sha stored at create: never recomputed, so a release
+	// that changes a preset leaves a live session's sha as it was, and the gate keeps comparing against it.
+	switch role, raw, sha, err := s.sessions.RoleSpec(ctx, sessionID); {
+	case errors.Is(err, sessions.ErrNotFound):
+		return nil, "", status.Errorf(codes.NotFound, "session %s not found", sessionID)
+	case err != nil:
+		return nil, "", err
+	case role != "":
+		spec := &agentfleetv1.AgentSpec{}
+		if err := protojson.Unmarshal(raw, spec); err != nil {
+			return nil, "", fmt.Errorf("stored spec of %s: %w", sessionID, err)
+		}
+		return spec, sha, nil
+	}
 	raw, lifecycle, err := s.sessions.PinnedEffective(ctx, sessionID)
 	switch {
 	case errors.Is(err, sessions.ErrDefinitionInvalid):
@@ -44,12 +57,8 @@ func (s *Server) agentSpecOf(ctx context.Context, sessionID string) (*agentfleet
 	if err != nil {
 		return nil, "", err
 	}
-	b, err := proto.MarshalOptions{Deterministic: true}.Marshal(spec)
-	if err != nil {
-		return nil, "", err
-	}
-	sum := sha256.Sum256(b)
-	return spec, hex.EncodeToString(sum[:]), nil
+	sha, err := roles.SHA(spec)
+	return spec, sha, err
 }
 
 // agentSpec flattens an effective spec into what the worker applies.
