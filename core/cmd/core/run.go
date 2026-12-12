@@ -362,6 +362,7 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 	dashboardSvc.SetGatewayModels(cfg.GatewayModels)
 	dashboardSvc.SetDefinitionModels(defmodels.NewStore(pool))
 	dashboardSvc.SetSwitches(switches.NewStore(pool))
+	dashboardSvc.SeedInfraWriteGauge(ctx)
 	dashboardSvc.SetDecisions(decisionStore)
 	// PromptSession warms an idle target through the dashboard server's own
 	// warmIfIdle rather than a second copy of it (docs/adr/0041) — that

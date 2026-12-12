@@ -522,6 +522,8 @@ func repoReadOnly(role, trustSet, repo string, infraReadOnly bool) bool {
 }
 
 // infraRepo is the cluster IaC repo the infra-write switch guards.
+// ponytail: matched by repos-table name; a `name:` override in fleet-repo-overrides pointing the IaC repo at another
+// name would bypass the switch. Match on the forge path from RepoUrl if that ever happens.
 const infraRepo = "infra-bootstrap"
 
 func ownerVaultFor(owner string, readOnly bool) string {

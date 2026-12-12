@@ -1141,6 +1141,28 @@ func IsPodPhaseLive(phase *string) bool {
 	return false
 }
 
+// LiveWriteSessions is the ids of the live repo-pod sessions on repo that hold the owner's write vault (a C set, not
+// a reviewer; docs/adr/0091 §4), the ones the infra-write switch going OFF must take down.
+func (s *Store) LiveWriteSessions(ctx context.Context, repo string) ([]string, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT id FROM sessions
+		 WHERE repo = $1 AND definition_name IS NULL AND archived_at IS NULL AND pod_phase = ANY($2)
+		   AND trust_set LIKE '%C%' AND COALESCE(role, '') <> 'reviewer'`, repo, livePhases)
+	if err != nil {
+		return nil, fmt.Errorf("live write sessions: %w", err)
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("live write sessions: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 func (s *Store) CountLivePods(ctx context.Context) (int, error) {
 	var n int
 	err := s.pool.QueryRow(ctx, `
