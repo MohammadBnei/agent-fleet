@@ -331,7 +331,9 @@ Any doc, code, comment, or memory that contradicts this file or an
   agent; taint is removed; agents draft cards, which the owner answers by
   choosing an option bound to one effect (Accepted 2026-10-28; slice 1, and
   slice 2's decisions store, read API, `AnswerDecision` and one-time grants
-  built; no worker requests a grant yet).
+  built; no worker requests a grant yet). Amended 2026-12-12: the owner's surface gets the core
+  roster (`ListAgents`/`WatchAgents`) and read, watch and post on client-owned `game-*` threads, browser → core,
+  never through the game server (Accepted; not built).
 - [`0083`](adr/0083-remote-mcp-for-definitions.md) — a definition may name remote MCP
   servers, through the vault, with an explicit tool list (Proposed 2026-11-15, waiting
   for a named user; not built).
