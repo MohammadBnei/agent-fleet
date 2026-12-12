@@ -36,7 +36,7 @@ func (f *fakeOpener) StartableRepo(ctx context.Context, name string) (*repos.Rep
 
 // RaiseTrust is the store's raise, as dashboard.Server.RaiseTrust does it minus the pod.
 func (f *fakeOpener) RaiseTrust(ctx context.Context, id, _ string) error {
-	ok, err := sessions.NewStore(f.pool).RaiseTrust(ctx, id, "BC")
+	ok, err := sessions.NewStore(f.pool).RaiseTrust(ctx, id)
 	if err == nil && !ok {
 		err = fmt.Errorf("not an AB repo session")
 	}

@@ -152,7 +152,7 @@ change its set. That is accepted: an owner-woken session that reads injected tex
 **Alerts and the one raise.** No alert starts a session. Alerts stay proposals the owner opens
 (`core/internal/dispatch/alert_proposal.go`); an automatic responder would be its own ADR. A session opened from an
 alert proposal starts `AB`: it investigates and proposes a plan. The owner's explicit approval of that plan raises the
-same session to `BC`. Core records it as an ADR-0082 decision card on the thread. Only the owner can answer it, and
+same session to `AC`. Core records it as an ADR-0082 decision card on the thread. Only the owner can answer it, and
 its effect raises the stored set and re-warms the pod with the write credentials. This is the only raise.
 After the raise the session holds A and C. The owner's approval of the plan is the human gate that lets them meet; it
 is the only such path.
@@ -304,4 +304,4 @@ They replace the first draft's twelve open decisions.
    `kubectl_read`; owner console sessions run outside the fleet quota.
 9. Simulations: loop breakers stay as liveness bounds in one list (S1); alerts stay proposals, no alert starts a
    session (S2); Claude models only for the console and the Mac client (S3); one gateway key per (client, role), no
-   console preemption (S4); an alert-proposal session opens `AB` and the owner's plan approval raises it to `BC` (S5).
+   console preemption (S4); an alert-proposal session opens `AB` and the owner's plan approval raises it to `AC` (S5).

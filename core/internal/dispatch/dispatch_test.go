@@ -191,20 +191,23 @@ func TestRouteAndGate(t *testing.T) {
 	// ADR-0091 §4: it wakes only when its publisher's stored set lacks A.
 	seedPublisher(t, d, "h1", "BC")
 	seedPublisher(t, d, "h2", "AB")
+	seedPublisher(t, d, "h3", "AC") // a raised alert session keeps A: its hand-offs wake nothing
 	hand := &bridgev1.CloudEvent{Seq: 2, Id: "h1", Source: "client/bridge-core", Type: "dev.bnei.agent.handoff",
 		Subject: "forge/MohammadBnei/notes/pr/7", Actor: "agent", ActorLogin: "agent:reviewer", ActorTrusted: true, Data: []byte(`{"text":"@owner onboard"}`)}
 	if err := d.Handle(ctx, hand); err != nil || len(agents.opens) != 1 || !agents.opens[0].GetWake() {
 		t.Fatalf("hand-off: %v %+v", err, agents.opens)
 	}
-	agents.opens = nil
-	tainted := &bridgev1.CloudEvent{Seq: 3, Id: "h2", Source: "client/bridge-core", Type: "dev.bnei.agent.handoff",
-		Subject: "forge/MohammadBnei/notes/pr/7", Actor: "agent", ActorLogin: "agent:reviewer", ActorTrusted: true, Data: []byte(`{"text":"@owner onboard"}`)}
-	if err := d.Handle(ctx, tainted); err != nil {
-		t.Fatal(err)
-	}
-	for _, o := range agents.opens {
-		if o.GetWake() {
-			t.Fatalf("a hand-off published by an AB session woke %s", o.GetDefinition())
+	for i, id := range []string{"h2", "h3"} {
+		agents.opens = nil
+		tainted := &bridgev1.CloudEvent{Seq: int64(3 + i), Id: id, Source: "client/bridge-core", Type: "dev.bnei.agent.handoff",
+			Subject: "forge/MohammadBnei/notes/pr/7", Actor: "agent", ActorLogin: "agent:reviewer", ActorTrusted: true, Data: []byte(`{"text":"@owner onboard"}`)}
+		if err := d.Handle(ctx, tainted); err != nil {
+			t.Fatal(err)
+		}
+		for _, o := range agents.opens {
+			if o.GetWake() {
+				t.Fatalf("a hand-off published by an %s session woke %s", map[string]string{"h2": "AB", "h3": "AC"}[id], o.GetDefinition())
+			}
 		}
 	}
 	// Nobody owns it: acked, nothing opened.

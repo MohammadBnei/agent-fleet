@@ -422,7 +422,7 @@ func (s *Server) OpenFromProposal(ctx context.Context, req *connect.Request[agen
 	// "auto" (docs/adr/0061) — so this body runs unattended except `sudo`.
 	// That was a deliberate call, ADR records the prompt-injection trade-off.
 	// ADR-0091 §4: an alert proposal starts AB (read vault); the owner's raise_trust card, filed below, is the only
-	// way to BC.
+	// way to AC.
 	tier := sessions.TierOwner
 	if p.Source == "alert" {
 		tier = sessions.TierUntrusted
@@ -502,7 +502,7 @@ func forgePath(url string) string {
 	return strings.Join(parts[len(parts)-2:], "/")
 }
 
-// fileRaiseCard files the owner-only card that raises an AB alert session to BC (ADR-0091 §4, ADR-0082): core
+// fileRaiseCard files the owner-only card that raises an AB alert session to AC (ADR-0091 §4, ADR-0082): core
 // drafts it, only an admin answers it, and its effect is core's raise_trust. A failure is logged: the session
 // stays read-only, which is the safe side.
 func (s *Server) fileRaiseCard(ctx context.Context, sessionID, repo string) {
@@ -514,11 +514,11 @@ func (s *Server) fileRaiseCard(ctx context.Context, sessionID, repo string) {
 	fp := forgePath(r.URL)
 	_, err = s.decisions.Draft(ctx, s.transcr, decisions.Draft{
 		SessionID: sessionID, From: "system", IdempotencyKey: "raise-trust:" + sessionID,
-		Ask:     "This alert session is read-only. When you have read its plan, approving it grants the session WRITE access to " + fp + ": forge branches and cluster changes. Approve only a plan you want carried out.",
-		Subject: &agentfleetv1.CardSubject{Kind: "repo", Repo: fp},
+		Ask:     "This alert session is read-only. Wait for its plan in this thread; the plan may not be posted yet. Approving grants the session WRITE on " + fp + ": forge branches and sandbox cluster changes. Approve only a plan you have read and want carried out.",
+		Subject: &agentfleetv1.CardSubject{Kind: "session", Name: sessionID},
 		Options: []*agentfleetv1.CardOption{
 			{Label: "Approve the plan: grant write on " + fp, Reversible: "partial", Effect: &agentfleetv1.CardEffect{Verb: decisions.VerbRaiseTrust, Payload: fmt.Sprintf(`{"repo":%q}`, fp)}},
-			{Label: "Not yet: keep it read-only", Reversible: "yes", Recommended: true, Effect: &agentfleetv1.CardEffect{Verb: "handoff"}},
+			{Label: "Reject: stay read-only (final)", Reversible: "yes", Recommended: true, Effect: &agentfleetv1.CardEffect{Verb: "handoff"}},
 		},
 	})
 	if err != nil {
@@ -527,7 +527,7 @@ func (s *Server) fileRaiseCard(ctx context.Context, sessionID, repo string) {
 }
 
 // RaiseTrust is raise_trust's effect (ADR-0091 §4), run after the owner's card answer stands: the pod goes down,
-// the stored set widens AB to BC, and the next pod warms with the write credentials and is told. A turn in flight
+// the stored set widens AB to AC, and the next pod warms with the write credentials and is told. A turn in flight
 // is cut short; the session resumes from its transcript, as in a model switch.
 func (s *Server) RaiseTrust(ctx context.Context, sessionID, cardID string) error {
 	release, err := s.sends.lock(ctx, sessionID)
@@ -548,13 +548,13 @@ func (s *Server) RaiseTrust(ctx context.Context, sessionID, cardID string) error
 			return err
 		}
 	}
-	if ok, err := s.sessions.RaiseTrust(ctx, sessionID, "BC"); err != nil || !ok {
+	if ok, err := s.sessions.RaiseTrust(ctx, sessionID); err != nil || !ok {
 		if err == nil {
 			err = errors.New("the session is no longer AB")
 		}
 		return errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 	}
-	slog.InfoContext(ctx, "trust raised AB to BC", "sessionId", sessionID, "cardId", cardID)
+	slog.InfoContext(ctx, "trust raised AB to AC", "sessionId", sessionID, "cardId", cardID)
 	// Warm before appending (WarmIfIdle): the next pod's cursor is read at provisioning.
 	if _, err := s.warm(ctx, sessionID, false); err != nil {
 		return err
