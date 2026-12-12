@@ -137,9 +137,18 @@ func TestThreads_Visibility(t *testing.T) {
 		VALUES ($1, 0, 'human', 'event', 'discussion', 'e1', true)`, shared); err != nil {
 		t.Fatal(err)
 	}
+	// ADR-0091 §4: a non-owner member's post is an AB wake, refused into a BC thread: no new entry.
+	if err := post(bob, shared); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("bob posts to a shared BC thread: %v", err)
+	}
+	if e, _, _ := transcr.ReadSince(ctx, shared, 0, 10); len(e) != 1 {
+		t.Errorf("the refused post left an entry: %+v", e)
+	}
 	// Past authorization, the post reaches the warm, which this server lacks.
-	if err := post(bob, shared); connect.CodeOf(err) == connect.CodePermissionDenied || connect.CodeOf(err) == connect.CodeNotFound {
-		t.Errorf("bob posts to a shared thread holding a stranger's entry: %v", err)
+	for name, c := range map[string]context.Context{"owner": alice, "admin": admin} {
+		if err := post(c, shared); connect.CodeOf(err) == connect.CodePermissionDenied || connect.CodeOf(err) == connect.CodeNotFound {
+			t.Errorf("%s posts to a shared BC thread: %v", name, err)
+		}
 	}
 	// The definition moved on: the thread is not silently carried over.
 	s.definitions = fakeHeads{{Name: "d", SHA: "sha2", Effective: spec}}

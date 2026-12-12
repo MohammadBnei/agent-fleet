@@ -132,6 +132,16 @@ func TestOpen(t *testing.T) {
 	if after, _, _ := transcr.ReadSince(ctx, first.GetThreadId(), 0, 10); len(after) != len(before) {
 		t.Fatalf("the refused wake left an entry: %d -> %d", len(before), len(after))
 	}
+	// An unclaimable wake is allowed on an AB thread (refused only on a new thread, step 5a).
+	ab, err := store.Create(ctx, sessions.CreateParams{Repo: "notes", DefinitionName: "d", DefinitionSHA: "sha1", Owner: "client:bot",
+		Visibility: "private", Lifecycle: "resident", Invoker: "bot", ThreadKey: "pr-ab", TrustSet: "AB"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, err := s.Open(bot, connect.NewRequest(&agentfleetv1.OpenRequest{Definition: "d", ThreadKey: "pr-ab", Message: "hi", Wake: true,
+		Lifecycle: "resident", Visibility: "private", IdempotencyKey: "kab", Actor: "stranger"})); err != nil || r.Msg.GetThreadId() != ab {
+		t.Fatalf("an unclaimable wake on an AB thread: %v %v", r, err)
+	}
 	entries, _, _ := transcr.ReadSince(ctx, first.GetThreadId(), 0, 10)
 	if len(entries) != 3 || entries[0].ContextOnly || !entries[1].ContextOnly || entries[2].ContextOnly || entries[0].AuthorName != "client:bot" {
 		t.Fatalf("entries: %+v", entries)

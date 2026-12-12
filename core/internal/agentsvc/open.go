@@ -137,6 +137,7 @@ func (s *Server) open(ctx context.Context, p Principal, m *agentfleetv1.OpenRequ
 		return requestSHA(m.GetDefinition(), m.GetThreadKey(), m.GetMessage(), fmt.Sprint(m.GetWake()), tainted,
 			m.GetActor(), m.GetCausationId(), m.GetVisibility(), requestInteraction, m.GetLifecycle())
 	}
+	// ponytail: a refusal below leaves the claim pending; harmless, a retry is refused the same way.
 	claim, delivered, seq, release, err := s.claimRequest(ctx, openSlots, owner, key, []string{threadLock(owner, m.GetDefinition(), m.GetThreadKey())}, hash("false"), hash("true"))
 	defer release()
 	if err != nil {
