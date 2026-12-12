@@ -69,8 +69,9 @@ export function tapToOpen(onSelect: () => void) {
   };
 }
 
-// The keyboard twin of tapToOpen: Enter or Space on the card itself (not on a
-// button inside it) opens the session, like a tap.
+// The keyboard twin of tapToOpen, kept for the a11y lint: the cards take no
+// focus today (their own buttons are the keyboard path), so this fires only if
+// a card is ever made focusable — then Enter or Space on the card itself opens it.
 export function keyToOpen(onSelect: () => void) {
   return (e: ReactKeyboardEvent) => {
     if (e.target !== e.currentTarget) return;
