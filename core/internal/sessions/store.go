@@ -149,7 +149,15 @@ type Session struct {
 	// stopped (nil while it runs).
 	StartedBy *string    `json:"startedBy,omitempty"`
 	StoppedAt *time.Time `json:"stoppedAt,omitempty"`
+	// Role and AgentSpecSHA are a role session's (docs/adr/0091 §7), both nil for any other. The spec itself is
+	// read with RoleSpec.
+	Role         *string `json:"role,omitempty"`
+	AgentSpecSHA *string `json:"agentSpecSha,omitempty"`
 }
+
+// HasSpec is true for a session that runs on a pinned spec: a definition session or a role session. Every check
+// that used to say "a definition session" means this (docs/adr/0091 §1).
+func (s *Session) HasSpec() bool { return s.DefinitionName != nil || s.Role != nil }
 
 // Caps is the pair of ceilings ReserveSlot enforces. A struct, not two ints:
 // two adjacent same-typed arguments are exactly the transposition trap
@@ -228,7 +236,7 @@ const selectCols = `
 	s.worker_image, s.sidecar_image, s.fleet_version,
 	s.definition_name, s.definition_sha,
 	s.owner, s.visibility, s.invoker, s.lifecycle, s.created_at, s.trust_set,
-	s.started_by, s.stopped_at,
+	s.started_by, s.stopped_at, s.role, s.agent_spec_sha,
 	(SELECT count(*) FROM decisions d
 	   WHERE d.session_id = s.id AND d.state = 'open') AS pending_decisions,
 	(SELECT count(*) FROM decisions d
@@ -252,7 +260,7 @@ func scanSession(row pgx.Row) (*Session, error) {
 		&s.WorkerImage, &s.SidecarImage, &s.FleetVersion,
 		&s.DefinitionName, &s.DefinitionSHA,
 		&s.Owner, &s.Visibility, &s.Invoker, &s.Lifecycle, &s.CreatedAt, &s.TrustSet,
-		&s.StartedBy, &s.StoppedAt,
+		&s.StartedBy, &s.StoppedAt, &s.Role, &s.AgentSpecSHA,
 		&s.PendingDecisions, &s.ParkDecisions, &s.BlockingDecisions, &s.EndedDecisions,
 	)
 	if err != nil {

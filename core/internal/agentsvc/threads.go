@@ -66,13 +66,17 @@ func (s *Server) lookup(ctx context.Context, p Principal, id string, endedRuns b
 	hidden := func() bool {
 		return t.ArchivedAt != nil && (!endedRuns || deref(t.Lifecycle, "") != singleShot)
 	}
-	if errors.Is(err, sessions.ErrNotFound) || (err == nil && (t.DefinitionName == nil || hidden())) {
+	if errors.Is(err, sessions.ErrNotFound) || (err == nil && (!t.HasSpec() || hidden())) {
 		return nil, definitions.Head{}, errNoThread
 	}
 	if err != nil {
 		return nil, definitions.Head{}, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 	}
-	h, _ := s.definitions.Resolve(*t.DefinitionName)
+	// A role thread has no head: the zero Head, and canSee judges it by owner.
+	var h definitions.Head
+	if t.DefinitionName != nil {
+		h, _ = s.definitions.Resolve(*t.DefinitionName)
+	}
 	if !canSee(p, t, h) {
 		return nil, definitions.Head{}, errNoThread
 	}
@@ -82,6 +86,10 @@ func (s *Server) lookup(ctx context.Context, p Principal, id string, endedRuns b
 func canSee(p Principal, t *sessions.Session, h definitions.Head) bool {
 	if p.Admin() {
 		return true
+	}
+	// A role thread (docs/adr/0091 §1) has no audience: only its owner and an admin see it.
+	if t.DefinitionName == nil {
+		return t.Owner != nil && *t.Owner == p.owner()
 	}
 	if t.Owner == nil {
 		return false // console sessions are admin-only
@@ -224,7 +232,7 @@ func (s *Server) CreateThread(ctx context.Context, req *connect.Request[agentfle
 	if p.Admin() {
 		set = sessions.TrustFor(sessions.TierOwner)
 	}
-	t, err := s.dash.CreateThread(ctx, h, req.Msg.GetTitle(), sessions.CreateParams{
+	t, err := s.dash.CreateThread(ctx, &h, req.Msg.GetTitle(), sessions.CreateParams{
 		Owner: p.owner(), Visibility: vis, Lifecycle: "resident", TrustSet: set,
 	})
 	if err != nil {
@@ -257,7 +265,8 @@ func (s *Server) PostMessage(ctx context.Context, req *connect.Request[agentflee
 	if !p.mayWake(t) {
 		return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("only the owner may post to this thread"))
 	}
-	if h.SHA == "" || deref(t.DefinitionSHA, "") != h.SHA {
+	// A role thread's pin is its stored spec: a release that changes a preset ends it at the warm gate, not here.
+	if t.DefinitionName != nil && (h.SHA == "" || deref(t.DefinitionSHA, "") != h.SHA) {
 		// The words' prefix stays one release for islands that still read it (mountain plan/15 §4: the key is the API).
 		return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyDefinitionChanged, errors.New("DEFINITION_CHANGED: start a new thread"))
 	}

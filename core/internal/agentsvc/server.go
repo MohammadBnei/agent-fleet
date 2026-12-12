@@ -43,7 +43,7 @@ type console interface {
 	// WarmForAppend: every non-answer warm, which a parked run refuses
 	// (docs/adr/0070 §6).
 	WarmForAppend(ctx context.Context, sessionID string) (podName string, release func(), err error)
-	CreateThread(ctx context.Context, head definitions.Head, title string, thread sessions.CreateParams) (*sessions.Session, error)
+	CreateThread(ctx context.Context, head *definitions.Head, title string, thread sessions.CreateParams) (*sessions.Session, error)
 	ArchiveSession(ctx context.Context, req *connect.Request[agentfleetv1.ArchiveSessionRequest]) (*connect.Response[agentfleetv1.ArchiveSessionResponse], error)
 	SetPermissionMode(ctx context.Context, req *connect.Request[agentfleetv1.SetPermissionModeRequest]) (*connect.Response[agentfleetv1.SetPermissionModeResponse], error)
 	StopSession(ctx context.Context, req *connect.Request[agentfleetv1.StopSessionRequest]) (*connect.Response[agentfleetv1.StopSessionResponse], error)

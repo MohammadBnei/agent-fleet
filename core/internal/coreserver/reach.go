@@ -28,7 +28,7 @@ import (
 
 // Spawner is agentsvc.Server's spawn half.
 type Spawner interface {
-	SpawnWorker(ctx context.Context, characterID, definition, input, key string) (string, error)
+	SpawnWorker(ctx context.Context, characterID, definition, role, repo, model, input, key string) (string, error)
 	SpawnResult(ctx context.Context, characterID, threadID string, wait time.Duration) (*agentfleetv1.WaitForResultResponse, error)
 }
 
@@ -61,22 +61,35 @@ func (s *Server) SetForgeProse(f ForgeProse) { s.forgeProse = f }
 // SetMetrics is core's promclient, for QueryMetrics.
 func (s *Server) SetMetrics(q promclient.Querier) { s.metrics = q }
 
-// granted is the session's pinned spec when it is an open definition session whose spec lists tool in sidecarTools.
+// granted is the session's pinned spec when it is an open definition session, or a session with a stored role, whose
+// spec lists tool in sidecarTools. A role's spec holds the tool list alone (definitions.RoleSpec).
 func (s *Server) granted(ctx context.Context, sessionID, tool string) (*definitions.Spec, error) {
 	t, err := s.sessions.Get(ctx, sessionID)
 	if err != nil {
 		return nil, status.Errorf(codes.NotFound, "session %s: %v", sessionID, err)
 	}
-	if t.DefinitionName == nil || t.ArchivedAt != nil {
-		return nil, status.Error(codes.PermissionDenied, "only an open definition session may do this")
-	}
-	raw, _, err := s.sessions.PinnedEffective(ctx, sessionID)
-	if err != nil {
-		return nil, status.Errorf(codes.FailedPrecondition, "definition of %s: %v", sessionID, err)
+	if !t.HasSpec() || t.ArchivedAt != nil {
+		return nil, status.Error(codes.PermissionDenied, "only an open definition or role session may do this")
 	}
 	var eff definitions.Spec
-	if err := json.Unmarshal(raw, &eff); err != nil {
-		return nil, fmt.Errorf("definition spec of %s: %w", sessionID, err)
+	if t.Role != nil {
+		_, raw, _, err := s.sessions.RoleSpec(ctx, sessionID)
+		if err != nil {
+			return nil, status.Errorf(codes.FailedPrecondition, "role spec of %s: %v", sessionID, err)
+		}
+		spec, err := definitions.RoleSpec(raw)
+		if err != nil {
+			return nil, err
+		}
+		eff = *spec
+	} else {
+		raw, _, err := s.sessions.PinnedEffective(ctx, sessionID)
+		if err != nil {
+			return nil, status.Errorf(codes.FailedPrecondition, "definition of %s: %v", sessionID, err)
+		}
+		if err := json.Unmarshal(raw, &eff); err != nil {
+			return nil, fmt.Errorf("definition spec of %s: %w", sessionID, err)
+		}
 	}
 	if !slices.Contains(eff.SidecarTools, tool) {
 		return nil, status.Errorf(codes.PermissionDenied, "this definition does not grant %s", tool)
@@ -102,7 +115,12 @@ func (s *Server) SpawnWorker(ctx context.Context, req *agentfleetv1.SpawnWorkerR
 	if err != nil {
 		return nil, err
 	}
-	if !spec.MaySpawn(req.GetDefinition()) {
+	switch {
+	case (req.GetDefinition() == "") == (req.GetRole() == ""):
+		return nil, status.Error(codes.InvalidArgument, "exactly one of definition and role is required")
+	case req.GetRole() != "" && req.GetRepo() == "":
+		return nil, status.Error(codes.InvalidArgument, "a role spawn names its repo")
+	case req.GetRole() == "" && !spec.MaySpawn(req.GetDefinition()):
 		return nil, status.Errorf(codes.PermissionDenied, "%s is not on this definition's spawns.allow", req.GetDefinition())
 	}
 	if req.GetInput() == "" {
@@ -112,7 +130,7 @@ func (s *Server) SpawnWorker(ctx context.Context, req *agentfleetv1.SpawnWorkerR
 		return nil, status.Error(codes.InvalidArgument, "idempotency_key is required")
 	}
 	s.noteEffect(ctx, req.GetSessionId(), req.GetIdempotencyKey())
-	id, err := s.spawner.SpawnWorker(ctx, req.GetSessionId(), req.GetDefinition(), req.GetInput(), req.GetIdempotencyKey())
+	id, err := s.spawner.SpawnWorker(ctx, req.GetSessionId(), req.GetDefinition(), req.GetRole(), req.GetRepo(), req.GetModel(), req.GetInput(), req.GetIdempotencyKey())
 	if err != nil {
 		return nil, grpcErr(err)
 	}
@@ -262,12 +280,13 @@ func (s *Server) scopeLogs(ctx context.Context, namespace, job string) error {
 		}
 	}
 	// An off-cluster job is a definition session's grant alone: a repo session or the provisioner has none.
-	if job != "" && (t == nil || t.DefinitionName == nil) {
+	if job != "" && (t == nil || !t.HasSpec()) {
 		return status.Error(codes.PermissionDenied, "only a definition session may read a log job")
 	}
-	if t == nil || t.DefinitionName == nil {
+	if t == nil || !t.HasSpec() {
 		return nil
 	}
+	// A role session has no cluster.logNamespaces, so granted() below leaves it no namespace to read (ADR-0091 step 11).
 	spec, err := s.granted(ctx, sid, "view_logs")
 	if err != nil {
 		return err
@@ -312,12 +331,16 @@ func (s *Server) AuthorizeKubeRead(ctx context.Context, req *agentfleetv1.Author
 	if err != nil {
 		return nil, fmt.Errorf("AuthorizeKubeRead: %w", err)
 	}
-	if t.DefinitionName == nil || t.ArchivedAt != nil {
-		return nil, status.Error(codes.PermissionDenied, "only an open definition session may read the cluster")
+	if !t.HasSpec() || t.ArchivedAt != nil {
+		return nil, status.Error(codes.PermissionDenied, "only an open definition or role session may read the cluster")
 	}
 	if !sessions.HoldsTrust(t.TrustSet, "B") {
 		return nil, errkeys.Status(codes.PermissionDenied, errkeys.KeyRuleOfTwo,
 			"kubectl_read needs B, outside this session's trust set "+t.TrustSet+" (docs/adr/0086): ask the owner through a decision card")
+	}
+	if t.Role != nil {
+		// Cluster reads for a role come with ADR-0091 step 11, not before.
+		return nil, status.Error(codes.PermissionDenied, "a role session does not grant cluster.read yet")
 	}
 	raw, _, err := s.sessions.PinnedEffective(ctx, req.GetSessionId())
 	if err != nil {

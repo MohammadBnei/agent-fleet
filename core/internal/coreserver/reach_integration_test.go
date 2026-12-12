@@ -56,12 +56,12 @@ func reachCharacterDB(t *testing.T, effective string) (*Server, string, string, 
 func code(err error) codes.Code { return status.Code(err) }
 
 type fakeSpawner struct {
-	def, input, key string
-	err             error
+	def, role, repo, model, input, key string
+	err                                error
 }
 
-func (f *fakeSpawner) SpawnWorker(_ context.Context, _, def, input, key string) (string, error) {
-	f.def, f.input, f.key = def, input, key
+func (f *fakeSpawner) SpawnWorker(_ context.Context, _, def, role, repo, model, input, key string) (string, error) {
+	f.def, f.role, f.repo, f.model, f.input, f.key = def, role, repo, model, input, key
 	return "thread-1", f.err
 }
 

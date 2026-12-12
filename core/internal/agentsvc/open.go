@@ -13,7 +13,6 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/MohammadBnei/agent-fleet/core/internal/dashboard"
-	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/errkeys"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
@@ -37,6 +36,7 @@ var (
 	invokeSlots = make(chan struct{}, 1)
 )
 
+// threadLock's second part is the definition, or roleLockKey for a role thread.
 func threadLock(owner, definition, threadKey string) string {
 	return "thread\x00" + owner + "\x00" + definition + "\x00" + threadKey
 }
@@ -104,7 +104,7 @@ func (s *Server) open(ctx context.Context, p Principal, m *agentfleetv1.OpenRequ
 	case m.GetMessage() == "" || len(m.GetMessage()) > maxText:
 		return nil, errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, fmt.Errorf("message is required and at most %d bytes", maxText))
 	// requestSHA joins its parts with NUL, so no part may hold one.
-	case strings.ContainsRune(m.GetActor()+m.GetMessage()+m.GetThreadKey()+m.GetCausationId()+m.GetDefinition(), 0):
+	case strings.ContainsRune(m.GetActor()+m.GetMessage()+m.GetThreadKey()+m.GetCausationId()+m.GetDefinition()+m.GetRole()+m.GetRepo()+m.GetModel(), 0):
 		return nil, errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, errors.New("a NUL byte is not allowed in the request"))
 	case len(m.GetActor()) > maxActor || len(m.GetCausationId()) > maxKey:
 		return nil, errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, errors.New("actor or causation_id is too long"))
@@ -113,16 +113,6 @@ func (s *Server) open(ctx context.Context, p Principal, m *agentfleetv1.OpenRequ
 	// interaction is ignored (docs/adr/0070 §2): every session can ask.
 	case m.GetLifecycle() != "resident":
 		return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, errors.New(`Open takes lifecycle "resident": a single-shot run is Invoke's`))
-	}
-	head, ok := s.usable(p, m.GetDefinition())
-	if !ok {
-		return nil, errkeys.Connect(connect.CodeNotFound, errkeys.KeyDefinitionUnavailable, definitions.ErrUnknown)
-	}
-	if err := dashboard.StandingOnly(head.Effective); err != nil {
-		return nil, err
-	}
-	if !allows(head.Effective.Lifecycle, m.GetLifecycle()) {
-		return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, errors.New("this definition does not take that lifecycle"))
 	}
 	// A waking message's set (ADR-0091 §4): an actor the client may claim (exact, fail closed, an empty actor never
 	// claims) wakes with BC, any other with AB. A thread's set is fixed at create, so resolveThread refuses a wake
@@ -134,6 +124,18 @@ func (s *Server) open(ctx context.Context, p Principal, m *agentfleetv1.OpenRequ
 		wakeSet = forceSet
 	case m.GetWake() && !s.mayClaim(p.Client, m.GetActor()):
 		wakeSet = "AB"
+	}
+	tg, err := s.resolveTarget(ctx, p, m.GetDefinition(), m.GetRole(), m.GetRepo(), m.GetModel(), wakeSet, "")
+	if err != nil {
+		return nil, err
+	}
+	if !tg.isRole() {
+		if err := dashboard.StandingOnly(tg.head.Effective); err != nil {
+			return nil, err
+		}
+		if !allows(tg.head.Effective.Lifecycle, m.GetLifecycle()) {
+			return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, errors.New("this definition does not take that lifecycle"))
+		}
 	}
 
 	owner, key := p.owner(), m.GetIdempotencyKey()
@@ -147,7 +149,13 @@ func (s *Server) open(ctx context.Context, p Principal, m *agentfleetv1.OpenRequ
 			m.GetActor(), m.GetCausationId(), m.GetVisibility(), requestInteraction, m.GetLifecycle())
 	}
 	// ponytail: a refusal below leaves the claim pending; harmless, a retry is refused the same way.
-	claim, delivered, seq, release, err := s.claimRequest(ctx, openSlots, owner, key, []string{threadLock(owner, m.GetDefinition(), m.GetThreadKey())}, hash("false"), hash("true"))
+	shas := []string{hash("false"), hash("true")}
+	if tg.isRole() {
+		// Its own shape, from "@role": no stored claim is a role's, and a definition's hash above stays as it was.
+		shas = []string{roleRequestSHA(m.GetRole(), m.GetRepo(), m.GetModel(), m.GetThreadKey(), m.GetMessage(), fmt.Sprint(m.GetWake()),
+			m.GetActor(), m.GetCausationId(), m.GetVisibility(), requestInteraction, m.GetLifecycle())}
+	}
+	claim, delivered, seq, release, err := s.claimRequest(ctx, openSlots, owner, key, []string{threadLock(owner, tg.lockKey(), m.GetThreadKey())}, shas...)
 	defer release()
 	if err != nil {
 		return nil, err
@@ -156,7 +164,7 @@ func (s *Server) open(ctx context.Context, p Principal, m *agentfleetv1.OpenRequ
 		return connect.NewResponse(&agentfleetv1.OpenResponse{ThreadId: delivered, Seq: seq}), nil
 	}
 
-	t, predecessor, err := s.resolveThread(ctx, p, head, claim, m, wakeSet)
+	t, predecessor, err := s.resolveThread(ctx, p, tg, claim, m, wakeSet)
 	if err != nil {
 		return nil, err
 	}
@@ -171,10 +179,12 @@ func (s *Server) open(ctx context.Context, p Principal, m *agentfleetv1.OpenRequ
 		} else if n >= maxClientThreads {
 			return nil, errkeys.Connect(connect.CodeResourceExhausted, errkeys.KeyThreadCap, fmt.Errorf("this client has %d open threads; close some first", n))
 		}
-		if t, err = s.dash.CreateThread(ctx, head, m.GetThreadKey(), sessions.CreateParams{
+		params := sessions.CreateParams{
 			Owner: owner, Visibility: m.GetVisibility(), Lifecycle: m.GetLifecycle(),
 			Invoker: p.Client, ThreadKey: m.GetThreadKey(), TrustSet: wakeSet,
-		}); err != nil {
+		}
+		tg.apply(&params)
+		if t, err = s.dash.CreateThread(ctx, tg.headPtr(), m.GetThreadKey(), params); err != nil {
 			return nil, err
 		}
 	}
@@ -281,7 +291,7 @@ func (s *Server) claimRequest(ctx context.Context, slots chan struct{}, owner, k
 // resolveThread is step 4: the claim's session if still open, else the
 // thread's open session. A waking Open replaces a thread that can no longer
 // warm (§6) and returns the old id as predecessor. nil means create.
-func (s *Server) resolveThread(ctx context.Context, p Principal, head definitions.Head, claim sessions.Claim, m *agentfleetv1.OpenRequest, wakeSet string) (*sessions.Session, string, error) {
+func (s *Server) resolveThread(ctx context.Context, p Principal, tg target, claim sessions.Claim, m *agentfleetv1.OpenRequest, wakeSet string) (*sessions.Session, string, error) {
 	var t *sessions.Session
 	if claim.SessionID != "" {
 		got, err := s.sessions.Get(ctx, claim.SessionID)
@@ -293,7 +303,7 @@ func (s *Server) resolveThread(ctx context.Context, p Principal, head definition
 		}
 	}
 	if t == nil {
-		got, err := s.sessions.OpenThread(ctx, p.Client, m.GetDefinition(), m.GetThreadKey())
+		got, err := tg.openThread(ctx, s.sessions, p.Client, m.GetThreadKey())
 		if err != nil {
 			return nil, "", errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 		}
@@ -311,7 +321,7 @@ func (s *Server) resolveThread(ctx context.Context, p Principal, head definition
 	}
 	// Only a waking message replaces a thread; context must neither end the
 	// thread nor open a new one.
-	if m.GetWake() && (deref(t.DefinitionSHA, "") != head.SHA || t.SweptAt != nil) {
+	if m.GetWake() && (!tg.pinnedTo(t) || t.SweptAt != nil) {
 		if _, err := s.dash.ArchiveSession(ctx, connect.NewRequest(&agentfleetv1.ArchiveSessionRequest{SessionId: t.ID})); err != nil {
 			return nil, "", err
 		}
@@ -327,7 +337,12 @@ func (s *Server) CloseThread(ctx context.Context, req *connect.Request[agentflee
 	if err != nil {
 		return nil, err
 	}
-	lock, err := s.sessions.TryLock(ctx, threadLock(p.owner(), req.Msg.GetDefinition(), req.Msg.GetThreadKey()))
+	m := req.Msg
+	if (m.GetDefinition() == "") == (m.GetRole() == "") || (m.GetRole() != "" && m.GetRepo() == "") {
+		return nil, invalid(errors.New("name exactly one of definition and role, and a repo with a role"))
+	}
+	tg := target{name: m.GetDefinition(), role: m.GetRole(), repo: m.GetRepo()}
+	lock, err := s.sessions.TryLock(ctx, threadLock(p.owner(), tg.lockKey(), m.GetThreadKey()))
 	if errors.Is(err, sessions.ErrBusy) {
 		return nil, errkeys.Connect(connect.CodeAborted, errkeys.KeyInternal, err)
 	}
@@ -335,7 +350,7 @@ func (s *Server) CloseThread(ctx context.Context, req *connect.Request[agentflee
 		return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 	}
 	defer lock.Release()
-	t, err := s.sessions.OpenThread(ctx, p.Client, req.Msg.GetDefinition(), req.Msg.GetThreadKey())
+	t, err := tg.openThread(ctx, s.sessions, p.Client, m.GetThreadKey())
 	if err != nil {
 		return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 	}
