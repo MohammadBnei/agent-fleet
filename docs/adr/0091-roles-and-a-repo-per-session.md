@@ -1,6 +1,6 @@
 # ADR-0091 — A session is a role, a repo and a model; roles are prompt presets
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-12), not built
 - **Date:** 2026-12-09, rewritten 2026-12-12 on the owner's rulings below.
 - **Would supersede:** [ADR-0062](0062-defined-agents.md) (definition files, `extends`, the per-file ceiling).
 - **Would amend:**
