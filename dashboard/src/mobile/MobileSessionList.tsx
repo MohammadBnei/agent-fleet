@@ -1,4 +1,5 @@
 import {
+  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   useMemo,
   useState,
@@ -68,6 +69,17 @@ export function tapToOpen(onSelect: () => void) {
   };
 }
 
+// The keyboard twin of tapToOpen: Enter or Space on the card itself (not on a
+// button inside it) opens the session, like a tap.
+export function keyToOpen(onSelect: () => void) {
+  return (e: ReactKeyboardEvent) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    onSelect();
+  };
+}
+
 // Exported for MobileSessionList.test.tsx, which pins where the tap target
 // sits: the header only, never the decision UI below it.
 export function NeedsYouCard({
@@ -98,6 +110,7 @@ export function NeedsYouCard({
       <div
         className="px-3.5 pt-3.5 cursor-pointer"
         onClick={tapToOpen(onSelect)}
+        onKeyDown={keyToOpen(onSelect)}
       >
         <div className="flex items-baseline gap-2">
           <span className="text-xs text-dim2 min-w-0 truncate">
@@ -155,6 +168,7 @@ function FinishedCard({
   return (
     <div
       onClick={tapToOpen(onSelect)}
+      onKeyDown={keyToOpen(onSelect)}
       className={`border px-3.5 py-3 cursor-pointer ${failed ? "border-orange-line bg-orange-bg" : "border-green-line bg-green-bg"}`}
     >
       <div className="flex items-center gap-2">
@@ -226,6 +240,7 @@ function WorkingCard({
   return (
     <div
       onClick={tapToOpen(onSelect)}
+      onKeyDown={keyToOpen(onSelect)}
       className={`w-full text-left px-3.5 py-2.5 cursor-pointer ${last ? "" : "border-b border-line3"}`}
     >
       <div className="flex items-center gap-2">
@@ -293,6 +308,7 @@ function QuietRow({
   return (
     <div
       onClick={tapToOpen(() => onSelect(session.id))}
+      onKeyDown={keyToOpen(() => onSelect(session.id))}
       className="flex items-center gap-2 py-2 border-b border-line3 cursor-pointer"
     >
       <button
@@ -342,6 +358,7 @@ function StuckCard({
   return (
     <div
       onClick={tapToOpen(() => onSelect(session.id))}
+      onKeyDown={keyToOpen(() => onSelect(session.id))}
       className="border border-orange-line bg-orange-bg px-3 py-2.5 flex flex-col gap-2 cursor-pointer"
     >
       <div className="flex items-baseline gap-2 min-w-0">
