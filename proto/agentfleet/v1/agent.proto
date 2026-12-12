@@ -501,6 +501,7 @@ message GetStatusResponse {
 }
 
 message OpenRequest {
+  // Deprecated: name a role and a repo instead (docs/adr/0091 §1). Exactly one of definition and role is set.
   string definition = 1;
   string thread_key = 2;
   string message = 3;
@@ -514,6 +515,11 @@ message OpenRequest {
   string idempotency_key = 9;
   string actor = 10;
   string causation_id = 11;
+  // A prompt preset in core (dev, reviewer or ops; never foreman), with the repo it works on and an optional model
+  // (empty is the preset's default). Set role instead of definition (docs/adr/0091 §1).
+  string role = 12;
+  string repo = 13;
+  string model = 14;
 }
 
 message OpenResponse {
@@ -522,8 +528,11 @@ message OpenResponse {
 }
 
 message CloseThreadRequest {
+  // Deprecated: a role thread is closed by its role and repo. Exactly one of definition and role is set.
   string definition = 1;
   string thread_key = 2;
+  string role = 3;
+  string repo = 4;
 }
 
 message CloseThreadResponse {}
@@ -534,14 +543,19 @@ message CloseThreadResponse {}
 // A full fleet is ResourceExhausted carrying an InvokeCapacity detail with the thread_id; the claim stays pending, so
 // the retry with the same key runs on that thread.
 message InvokeRequest {
+  // Deprecated: name a role and a repo instead (docs/adr/0091 §1). Exactly one of definition and role is set.
   string definition = 1;
   string input = 2;
   string idempotency_key = 3;
   // The run's title in the session list; the idempotency key when empty.
   string title = 4;
   // Who the run is for (docs/adr/0091 §4). An actor in the client's actors.allow runs BC; any other actor runs AB.
-  // Empty is BC for now, counted; a later release makes it AB.
+  // A missing actor runs AB: only an actor the client may claim runs BC.
   string actor = 5;
+  // As OpenRequest: a role preset, the repo it works on and an optional model.
+  string role = 6;
+  string repo = 7;
+  string model = 8;
 }
 
 message InvokeResponse {
