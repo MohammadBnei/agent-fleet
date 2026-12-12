@@ -51,8 +51,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          # The PR's merge commit (checkout's default): lanes, buf breaking and drift are judged on what would
-          # land. Full history and tags for the diff base, origin/main and the trailers range.
+          # On Forgejo this is the PR head, not a merge commit: a branch behind main is judged as it stands, so
+          # rebase before merging. Full history and tags for the diff base, origin/main and the trailers range.
           fetch-depth: 0
 
       - name: Lanes
@@ -220,8 +220,11 @@ jobs:
             if grep -q '^BREAKING CHANGE:' <<<"$(git log --format='%B' origin/main..HEAD)"; then
               echo "::notice::skipping buf breaking — a commit declares BREAKING CHANGE:"
               git log --format='%s' origin/main..HEAD | sed 's/^/  /'
-            elif git cat-file -e origin/main:proto 2>/dev/null; then
-              buf breaking --against '../.git#ref=origin/main,subdir=proto'
+            else
+              # Against the branch's merge base, not origin/main: Forgejo checks out the PR head, not a merge
+              # commit, so a branch behind main would read main's newer fields as deleted.
+              base=$(git merge-base origin/main HEAD)
+              ! git cat-file -e "$base:proto" 2>/dev/null || buf breaking --against "../.git#ref=$base,subdir=proto"
             fi
           fi
           # protoc-gen binaries, pinned by version; the restored cache usually has them.
