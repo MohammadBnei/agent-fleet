@@ -244,3 +244,89 @@ func TestOpenFromProposal_AlertBodyIsNeverHuman(t *testing.T) {
 		t.Fatal("the alert body never reached the transcript")
 	}
 }
+
+// docs/adr/0091 §4: an alert proposal opens AB and warms with the read set; the owner's raise_trust card is filed
+// on it; RaiseTrust (the card's effect) widens the stored set to BC and the next pod warms with BC.
+func TestOpenFromProposal_AlertStartsABAndRaiseWarmsBC(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.NewPool(t)
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	prov := &recordingProvisioner{}
+	gs := grpc.NewServer()
+	agentfleetv1.RegisterProvisionerServiceServer(gs, prov)
+	go func() { _ = gs.Serve(lis) }()
+	t.Cleanup(gs.Stop)
+	provClient, err := provisionerclient.New(lis.Addr().String(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = provClient.Close() })
+	store := sessions.NewStore(pool)
+	tr := transcript.NewPostgresStore(pool, decisions.OnAppend)
+	propStore := proposals.NewStore(pool)
+	decs := decisions.NewStore(pool)
+	s := &Server{sessions: store, repos: repos.NewStore(pool), proposals: propStore, transcr: tr, e2e: provClient, caps: sessions.Caps{MaxLive: 5}}
+	s.SetDecisions(decs)
+	if _, err := pool.Exec(ctx, `INSERT INTO repos (name, url) VALUES ('infra', 'https://git.example.invalid/owner/infra.git')`); err != nil {
+		t.Fatal(err)
+	}
+	// A non-alert proposal keeps the owner's set.
+	pid, _, err := propStore.Create(ctx, "infra", "audit", "fp-0", "Audit", "body", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.OpenFromProposal(ctx, connect.NewRequest(&agentfleetv1.OpenFromProposalRequest{ProposalId: pid}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := store.Get(ctx, res.Msg.GetSession().GetId()); got.TrustSet != "BC" {
+		t.Fatalf("an audit proposal holds %q, want BC", got.TrustSet)
+	}
+
+	pid, _, err = propStore.Create(ctx, "infra", "alert", "fp-1", "Down", "body", `{}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err = s.OpenFromProposal(ctx, connect.NewRequest(&agentfleetv1.OpenFromProposalRequest{ProposalId: pid}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := res.Msg.GetSession().GetId()
+	if got, _ := store.Get(ctx, id); got.TrustSet != "AB" {
+		t.Fatalf("an alert proposal holds %q, want AB", got.TrustSet)
+	}
+	if prov.trustSet != "AB" {
+		t.Fatalf("first pod warmed with %q, want AB", prov.trustSet)
+	}
+	entries, _, _ := tr.ReadSince(ctx, id, 0, 100)
+	var card *transcript.Entry
+	for i, e := range entries {
+		if e.Type == "card" {
+			card = &entries[i]
+		}
+	}
+	if card == nil || !strings.Contains(card.Text, `"raise_trust"`) || !strings.Contains(card.Text, "owner/infra") || !strings.Contains(card.Text, "WRITE") {
+		t.Fatalf("the raise card is missing or does not name the repo and write: %+v", card)
+	}
+
+	// The pod ended (a parked proposal waiting for the owner); the owner approves.
+	if _, err := pool.Exec(ctx, `UPDATE sessions SET pod_phase = 'POD_PHASE_TERMINATED' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RaiseTrust(ctx, id, "card-1"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := store.Get(ctx, id); got.TrustSet != "BC" {
+		t.Fatalf("after the raise: %q, want BC", got.TrustSet)
+	}
+	if prov.trustSet != "BC" {
+		t.Fatalf("re-warmed with %q, want BC", prov.trustSet)
+	}
+	// Only an AB repo session raises: a second raise, and an owner's BC session, are refused.
+	if err := s.RaiseTrust(ctx, id, "card-1"); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Errorf("raising a BC session: %v", err)
+	}
+}

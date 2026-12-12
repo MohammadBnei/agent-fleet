@@ -22,11 +22,13 @@ const (
 	VerbOpenSession  = "open_session"
 	VerbExecutorStep = "executor_step"
 	VerbRaiseBudget  = "raise_budget"
+	// VerbRaiseTrust raises an AB session to BC with write credentials (docs/adr/0091 §4): the one raise.
+	VerbRaiseTrust = "raise_trust"
 )
 
 // IsCoreVerb: the verb carries a bound payload that core runs itself.
 func IsCoreVerb(v string) bool {
-	return v == VerbCatalogue || v == VerbOpenPR || v == VerbOpenSession || v == VerbExecutorStep || v == VerbRaiseBudget
+	return v == VerbCatalogue || v == VerbOpenPR || v == VerbOpenSession || v == VerbExecutorStep || v == VerbRaiseBudget || v == VerbRaiseTrust
 }
 
 // PRTarget is open_pr's payload: a branch a B.C session pushed, and the commit the owner approved.
@@ -47,6 +49,12 @@ type Brief struct {
 // Budget is raise_budget's payload: the character whose daily turn hold lifts for 24 hours (ADR-0084 §9).
 type Budget struct {
 	Character string `json:"character"`
+}
+
+// Raise is raise_trust's payload: the forge repo (owner/name) the owner grants write on. Core checks it is the repo
+// the session works on.
+type Raise struct {
+	Repo string `json:"repo"`
 }
 
 type BriefFinding struct {
@@ -128,6 +136,15 @@ func bindEffect(e *agentfleetv1.CardEffect) error {
 			return bad("%q is not a character name", b.Character)
 		}
 		canon = b
+	case VerbRaiseTrust:
+		var r Raise
+		if err := strictJSON(e.GetPayload(), &r); err != nil {
+			return bad("%v", err)
+		}
+		if err := checkRepo(r.Repo); err != nil {
+			return bad("%v", err)
+		}
+		canon = r
 	case VerbOpenSession:
 		var b Brief
 		if err := strictJSON(e.GetPayload(), &b); err != nil {

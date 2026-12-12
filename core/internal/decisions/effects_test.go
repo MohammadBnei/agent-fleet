@@ -20,6 +20,7 @@ func TestBindEffect(t *testing.T) {
 		eff(VerbOpenPR, `{"repo":"o/r","branch":"fix/x","headSha":"`+sha40+`","title":"Fix x"}`),
 		eff(VerbOpenSession, `{"repo":"r","title":"Look","findings":[{"name":"restarts","value":4}]}`),
 		eff(VerbRaiseBudget, `{"character":"dream-keeper"}`),
+		eff(VerbRaiseTrust, `{"repo":"o/r"}`),
 	}
 	for _, e := range good {
 		if err := bindEffect(e); err != nil {
@@ -48,6 +49,8 @@ func TestBindEffect(t *testing.T) {
 		"empty":         eff(VerbOpenPR, ``),
 		"budget name":   eff(VerbRaiseBudget, `{"character":"A b"}`),
 		"budget extra":  eff(VerbRaiseBudget, `{"character":"a","hours":999}`),
+		"raise no repo": eff(VerbRaiseTrust, `{"repo":"r"}`),
+		"raise extra":   eff(VerbRaiseTrust, `{"repo":"o/r","to":"ABC"}`),
 	}
 	for name, e := range bad {
 		if err := bindEffect(e); !errors.Is(err, ErrInvalid) {

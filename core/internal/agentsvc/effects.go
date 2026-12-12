@@ -36,6 +36,7 @@ func (s *Server) SetCardEffects(fx CardEffects) { s.cardFx = fx }
 type sessionOpener interface {
 	StartableRepo(ctx context.Context, name string) (*repos.Repo, error)
 	OpenSupervised(ctx context.Context, repo, title, body string) (string, error)
+	RaiseTrust(ctx context.Context, sessionID, cardID string) error
 }
 
 // coreEffect is the chosen option's effect when it is a core-run verb.
@@ -64,6 +65,8 @@ func (s *Server) checkEffect(ctx context.Context, r decisions.Record, e *agentfl
 	switch e.GetVerb() {
 	case decisions.VerbOpenPR:
 		return s.writerIsBC(ctx, r, e)
+	case decisions.VerbRaiseTrust:
+		return s.raiseIsAB(ctx, r, e)
 	case decisions.VerbRaiseBudget:
 		// The override is the writer's own: a card cannot raise another character's budget.
 		w, err := s.sessions.Get(ctx, r.SessionID)
@@ -139,6 +142,33 @@ func (s *Server) writerIsBC(ctx context.Context, r decisions.Record, e *agentfle
 	return nil
 }
 
+// raiseIsAB: raise_trust's session is still an AB repo session, and the payload's repo is the one it works on, so
+// the owner is shown, and grants, write on exactly that repo.
+func (s *Server) raiseIsAB(ctx context.Context, r decisions.Record, e *agentfleetv1.CardEffect) error {
+	w, err := s.sessions.Get(ctx, r.SessionID)
+	if err != nil || w == nil {
+		return refuse(fmt.Errorf("raise_trust: the session %s is gone", r.SessionID))
+	}
+	if w.TrustSet != "AB" || w.DefinitionName != nil {
+		return refuse(fmt.Errorf("raise_trust needs an AB repo session, this one holds %q", w.TrustSet))
+	}
+	var t decisions.Raise
+	if err := json.Unmarshal([]byte(e.GetPayload()), &t); err != nil {
+		return refuse(err)
+	}
+	if s.opener == nil {
+		return refuse(errors.New("raise_trust: no console"))
+	}
+	rp, err := s.opener.StartableRepo(ctx, w.Repo)
+	if err != nil {
+		return err
+	}
+	if u := strings.TrimSuffix(rp.URL, ".git"); !strings.HasSuffix(u, "/"+t.Repo) && !strings.HasSuffix(u, ":"+t.Repo) {
+		return refuse(fmt.Errorf("raise_trust: %s is not the repo the session works on", t.Repo))
+	}
+	return nil
+}
+
 // effectFailed records on the card's thread that an answered card's effect did not run (the card is
 // closed, so the owner cannot retry it: core files a new one), so the failure is on the card and not
 // only in the RPC error.
@@ -176,6 +206,11 @@ func (s *Server) runEffect(ctx context.Context, r decisions.Record, e *agentflee
 		})
 	case decisions.VerbRaiseBudget:
 		err = s.sessions.RaiseBudget(ctx, r.SessionID)
+	case decisions.VerbRaiseTrust:
+		if s.opener == nil {
+			return refuse(errors.New("raise_trust: no console"))
+		}
+		err = s.opener.RaiseTrust(ctx, r.SessionID, r.ID)
 	case decisions.VerbOpenSession:
 		if s.opener == nil {
 			return refuse(errors.New("open_session: no console"))

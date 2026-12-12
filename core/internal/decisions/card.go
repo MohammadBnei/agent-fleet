@@ -226,12 +226,12 @@ func normalize(c *agentfleetv1.Card) (string, error) {
 			if o.GetReversible() != "no" {
 				return bad(`option %d: close_threads is reversible "no"`, i+1)
 			}
-		case VerbCatalogue, VerbOpenPR, VerbOpenSession, VerbExecutorStep, VerbRaiseBudget:
+		case VerbCatalogue, VerbOpenPR, VerbOpenSession, VerbExecutorStep, VerbRaiseBudget, VerbRaiseTrust:
 			if err := bindEffect(o.GetEffect()); err != nil {
 				return "", err
 			}
 		default:
-			return bad(`option %d: effect.verb must be "handoff", "close_threads", "catalogue", "open_pr", "open_session" or "raise_budget"`, i+1)
+			return bad(`option %d: effect.verb must be "handoff", "close_threads", "catalogue", "open_pr", "open_session", "raise_budget" or "raise_trust"`, i+1)
 		}
 		if o.GetRecommended() {
 			recommended++
