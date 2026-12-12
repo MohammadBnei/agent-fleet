@@ -8,13 +8,11 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
-	"github.com/prometheus/client_golang/prometheus/testutil"
 
 	"github.com/MohammadBnei/agent-fleet/core/internal/dashboard"
 	"github.com/MohammadBnei/agent-fleet/core/internal/dbtest"
 	"github.com/MohammadBnei/agent-fleet/core/internal/decisions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
-	"github.com/MohammadBnei/agent-fleet/core/internal/metrics"
 	"github.com/MohammadBnei/agent-fleet/core/internal/repos"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/transcript"
@@ -22,7 +20,7 @@ import (
 )
 
 // docs/adr/0091 step 5a: Invoke names its actor. A claimable one runs BC, any other AB (never an error), a missing
-// one BC with the missing-actor count up, and the actor is part of the request's identity.
+// one AB too (step 5c), and the actor is part of the request's identity.
 func TestInvoke_Actor(t *testing.T) {
 	ctx := context.Background()
 	pool := dbtest.NewPool(t)
@@ -61,7 +59,6 @@ func TestInvoke_Actor(t *testing.T) {
 		}
 		return th.TrustSet
 	}
-	missing := func() float64 { return testutil.ToFloat64(metrics.InvokeMissingActor.WithLabelValues("bot")) }
 
 	for _, c := range []struct{ name, actor, want string }{
 		{"owner", "MohammadBnei", "BC"},
@@ -75,12 +72,10 @@ func TestInvoke_Actor(t *testing.T) {
 			t.Errorf("%s actor: set %q, want %q", c.name, got, c.want)
 		}
 	}
-	if missing() != 0 {
-		t.Fatalf("named actors counted as missing: %v", missing())
-	}
+	// Step 5c: no actor runs AB. The provisioner writes only with C (repoReadOnly), so AB gets the fleet-read vault.
 	id, err := invoke("k-none", "")
-	if err != nil || setOf(id) != "BC" || missing() != 1 {
-		t.Fatalf("missing actor: %q %v missing=%v", id, err, missing())
+	if err != nil || setOf(id) != "AB" || sessions.HoldsTrust(setOf(id), "C") {
+		t.Fatalf("missing actor: %q %v set=%q", id, err, setOf(id))
 	}
 	// The same key with another actor is another request.
 	if _, err := invoke("k-guest", "MohammadBnei"); connect.CodeOf(err) != connect.CodeFailedPrecondition {

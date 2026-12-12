@@ -94,6 +94,15 @@ func TestOpen(t *testing.T) {
 	if th, err := store.Get(ctx, guest.Msg.GetThreadId()); err != nil || th.TrustSet != "AB" {
 		t.Fatalf("guest thread: %+v %v", th, err)
 	}
+	// ADR-0091 step 5c: a wake with no actor opens AB too (an empty actor never claims).
+	noActor, err := s.Open(bot, connect.NewRequest(&agentfleetv1.OpenRequest{Definition: "d", ThreadKey: "pr-noactor", Message: "hi", Wake: true,
+		Lifecycle: "resident", Visibility: "private", IdempotencyKey: "k0n"}))
+	if err != nil {
+		t.Fatalf("wake with no actor: %v", err)
+	}
+	if th, err := store.Get(ctx, noActor.Msg.GetThreadId()); err != nil || th.TrustSet != "AB" {
+		t.Fatalf("no-actor thread: %+v %v", th, err)
+	}
 	dash.warms = nil
 	if _, err := open(other, "k0c", "hi", true, "MohammadBnei"); code(err) != connect.CodeNotFound || errkeys.Of(err) != errkeys.KeyDefinitionUnavailable {
 		t.Fatalf("client that may not open d: %v", err)

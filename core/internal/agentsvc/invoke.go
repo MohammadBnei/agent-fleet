@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"time"
 	"unicode/utf8"
 
@@ -15,7 +14,6 @@ import (
 	"github.com/MohammadBnei/agent-fleet/core/internal/decisions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/errkeys"
-	"github.com/MohammadBnei/agent-fleet/core/internal/metrics"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
 )
@@ -58,14 +56,10 @@ func (s *Server) invoke(ctx context.Context, req *connect.Request[agentfleetv1.I
 	if !ok {
 		return nil, errkeys.Connect(connect.CodeNotFound, errkeys.KeyDefinitionUnavailable, definitions.ErrUnknown)
 	}
-	// The run's set (docs/adr/0091 §4), as Open's wake: an actor the client may claim runs BC, any other AB, never an
-	// error. A missing actor stays BC for this release only (version skew, agent-fleet #525), counted for step 5c.
+	// The run's set (docs/adr/0091 §4), as Open's wake: an actor the client may claim runs BC, any other (a missing
+	// one too: mayClaim never claims an empty actor) AB, never an error.
 	trustSet := sessions.TrustFor(sessions.TierFleet)
-	switch {
-	case m.GetActor() == "":
-		metrics.InvokeMissingActor.WithLabelValues(p.Client).Inc()
-		slog.WarnContext(ctx, "agentsvc Invoke: missing actor, running BC", "client", p.Client)
-	case !s.mayClaim(p.Client, m.GetActor()):
+	if !s.mayClaim(p.Client, m.GetActor()) {
 		trustSet = sessions.TrustSetFor(sessions.TierUntrusted)
 	}
 	return s.run(ctx, p, m, head, trustSet, nil)
