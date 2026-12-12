@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -17,8 +18,7 @@ import (
 type fakeSwitch struct {
 	t        *sessions.Session
 	calls    []string
-	listed   int
-	goneAt   int // ListWorkerPods call after which the Job is gone; 0 = never
+	tearErr  error
 	last     ratings.Result
 	haveLast bool
 	appended string
@@ -42,15 +42,7 @@ func (f *fakeSwitch) SetModel(_ context.Context, _, m string) (bool, error) {
 }
 func (f *fakeSwitch) TearDownWorker(context.Context, string) error {
 	f.calls = append(f.calls, "teardown")
-	return nil
-}
-func (f *fakeSwitch) ListWorkerPods(context.Context) (map[string]string, error) {
-	f.calls = append(f.calls, "list")
-	f.listed++
-	if f.goneAt > 0 && f.listed >= f.goneAt {
-		return map[string]string{}, nil
-	}
-	return map[string]string{"s1": "Running"}, nil
+	return f.tearErr
 }
 func (f *fakeSwitch) LastResult(context.Context, string) (ratings.Result, bool, error) {
 	return f.last, f.haveLast, nil
@@ -69,7 +61,6 @@ func (f *fakeSwitch) switcher() *modelSwitcher {
 			return func() { f.calls = append(f.calls, "unlock") }, nil
 		},
 		sessions: f, pods: f, transcr: f, results: f,
-		poll: time.Millisecond, waitMax: 50 * time.Millisecond,
 	}
 }
 
@@ -80,13 +71,13 @@ func idleLive(model string) *sessions.Session {
 }
 
 func TestSwitchTeardownSequenceAndSeam(t *testing.T) {
-	f := &fakeSwitch{t: idleLive("claude-opus-5"), goneAt: 3}
+	f := &fakeSwitch{t: idleLive("claude-opus-5")}
 	w := f.switcher()
 	w.gateway = true
 	if err := w.switchModel(context.Background(), "s1", "kimi-k2-7-code"); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"lock", "get", "teardown", "list", "list", "list", "clear-lease", "phase:POD_PHASE_TERMINATED", "set-model:kimi-k2-7-code", "append:fleet:model_switch", "unlock"}
+	want := []string{"lock", "get", "teardown", "clear-lease", "phase:POD_PHASE_TERMINATED", "set-model:kimi-k2-7-code", "append:fleet:model_switch", "unlock"}
 	if !slices.Equal(f.calls, want) {
 		t.Fatalf("calls = %v\nwant    %v", f.calls, want)
 	}
@@ -133,7 +124,7 @@ func TestSwitchRefusals(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			f := &fakeSwitch{t: tc.t, goneAt: 1}
+			f := &fakeSwitch{t: tc.t}
 			if tc.last != nil {
 				f.last, f.haveLast = *tc.last, true
 			}
@@ -153,16 +144,16 @@ func TestSwitchRefusals(t *testing.T) {
 }
 
 func TestSwitchToClaudeThatFitsIsAllowed(t *testing.T) {
-	f := &fakeSwitch{t: idleLive("zai-org-glm-5"), goneAt: 1, last: ratings.Result{ContextTokens: 150000}, haveLast: true}
+	f := &fakeSwitch{t: idleLive("zai-org-glm-5"), last: ratings.Result{ContextTokens: 150000}, haveLast: true}
 	if err := f.switcher().switchModel(context.Background(), "s1", "claude-sonnet-5"); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func TestSwitchLeavesModelUnsavedWhenTheJobStays(t *testing.T) {
-	f := &fakeSwitch{t: idleLive("claude-opus-5")} // goneAt 0: never goes
+func TestSwitchLeavesModelUnsavedWhenTheTeardownFails(t *testing.T) {
+	f := &fakeSwitch{t: idleLive("claude-opus-5"), tearErr: errors.New("pod will not go")}
 	err := f.switcher().switchModel(context.Background(), "s1", "claude-sonnet-5")
-	if connect.CodeOf(err) != connect.CodeUnavailable {
+	if connect.CodeOf(err) != connect.CodeInternal {
 		t.Fatalf("err = %v", err)
 	}
 	for _, c := range f.calls {

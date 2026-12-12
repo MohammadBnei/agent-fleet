@@ -16,7 +16,6 @@ func (f *fakePods) TearDownWorker(_ context.Context, id string) error {
 	f.down = append(f.down, id)
 	return nil
 }
-func (f *fakePods) ListWorkerPods(context.Context) (map[string]string, error) { return nil, nil }
 
 // docs/adr/0091 §2: the switch going OFF takes down the live write pods on infra-bootstrap and nothing else.
 func TestEndInfraWriters(t *testing.T) {
