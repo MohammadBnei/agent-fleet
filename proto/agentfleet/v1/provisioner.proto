@@ -118,6 +118,10 @@ message CreateWorkerPodRequest {
   // The infra-write switch OFF (docs/adr/0091 §2), set by core: a repo pod on infra-bootstrap gets the read vault
   // whatever its set. Absent (an older core), the switch is ON, as before.
   bool infra_read_only = 18;
+  // docs/adr/0091 step 6b. A character's name, for a repo pod that has a role: the pod gets that character's memory
+  // (agent-<name>-memory, by trust_set, as a standing definition's pod does) and Guaranteed resources. Empty (an
+  // older core) is the pod as before. Ignored without a role.
+  string character = 19;
 }
 
 // One file under /genome. path is relative and must be CLAUDE.md,
