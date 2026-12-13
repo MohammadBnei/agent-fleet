@@ -193,6 +193,8 @@ def selftest():
         b = seen[-1][1]
         assert b["role"] == "dev" and b["repo"] == "r" and "definition" not in b and "model" not in b, b
         assert "actor" not in TOOLS["invoke"][1]["properties"]  # the model never names the actor
+        call("invoke", {"repo": "r", "input": "i", "role": "foreman", "definition": "x"})
+        assert seen[-1][1]["role"] == "dev" and "definition" not in seen[-1][1], seen[-1]  # model-supplied role/definition ignored
         call("invoke", {"repo": "r", "input": "i", "actor": "mallory"})
         assert "actor" not in seen[-1][1]  # a model-supplied actor is ignored
         WAKE_ACTOR = "owner"

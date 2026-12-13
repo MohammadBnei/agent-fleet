@@ -60,11 +60,11 @@ The spike (2026-12-07, namespace `spike-hermes`, scripts in the owner's `state/s
 ### 2. The foreman is a client, and its workers are single-shot fleet runs
 
 - A client file `definitions/clients/foreman.yaml` with token `FLEET_CLIENT_TOKEN_FOREMAN` (Infisical
-  `agent-fleet-nygh`). Its `definitions` list holds the worker definitions only, and each worker definition lists
-  `foreman` in its `invokers` (access is two-sided, `core/internal/definitions/registry.go`). `actors.allow` is
-  checked only by `Open`, so it does nothing on this path.
+  `agent-fleet-nygh`). Role calls need no definition entry (ADR-0091, owner ruling 6); `actors.allow` decides
+  `Invoke`'s trust set (BC for the owner actor, else AB).
 - **Workers run through `Invoke`.** `Open` refuses any lifecycle but `resident` (`agentsvc/open.go`); a single-shot run
-  is `Invoke`'s. The bridge's tools are `invoke`, `wait_for_result`, `transcript`, `status`, `list_roles` (fixed text; ADR-0091 step 6c: `invoke` takes a `repo` and runs role `dev`). A
+  is `Invoke`'s. The bridge's tools are `invoke`, `wait_for_result`, `transcript`, `status`, `list_roles` (fixed text;
+  ADR-0091 step 6c: `invoke` takes a `repo` and runs role `dev`). A
   follow-up is a new `Invoke` with a new idempotency key and the earlier result folded into its input: `Invoke`
   returns the existing thread for a reused key and appends nothing.
 - **The foreman cannot answer its workers' gates.** A client may call `RespondToPermission`, `ApprovePlan`,
