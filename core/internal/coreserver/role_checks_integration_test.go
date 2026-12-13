@@ -195,8 +195,8 @@ func TestViewLogs_RoleReadsCIJob(t *testing.T) {
 		return []lokiclient.LogEntry{{Msg: "job output", Timestamp: time.Now()}}, nil
 	}}
 	s.SetForgeProse(&ciRuns{runs: []*agentfleetv1.ForgeCIRun{
-		{Id: 1, HeadSha: sha, TriggerUser: "ukubi-fleet"},
-		{Id: 2, HeadSha: bad, TriggerUser: "untrusted"},
+		{Id: 1, HeadSha: sha, TriggerUser: "ukubi-fleet", Created: time.Now().Add(-time.Hour).Format(time.RFC3339)},
+		{Id: 2, HeadSha: bad, TriggerUser: "untrusted", Created: time.Now().Add(-48 * time.Hour).Format(time.RFC3339)},
 	}})
 	id := roleSessionOn(t, store, roles.Dev, "MohammadBnei/agent-fleet")
 	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(mdSessionID, id))
