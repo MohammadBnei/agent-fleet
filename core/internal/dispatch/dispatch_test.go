@@ -43,7 +43,11 @@ func (f *fakeAgents) AsClient(ctx context.Context, client string) (context.Conte
 
 func (f *fakeAgents) Open(_ context.Context, req *connect.Request[agentfleetv1.OpenRequest]) (*connect.Response[agentfleetv1.OpenResponse], error) {
 	f.opens = append(f.opens, req.Msg)
-	if err := f.err[req.Msg.GetDefinition()]; err != nil {
+	key := req.Msg.GetDefinition()
+	if req.Msg.GetRole() != "" {
+		key = req.Msg.GetRole() + "@" + req.Msg.GetRepo()
+	}
+	if err := f.err[key]; err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&agentfleetv1.OpenResponse{ThreadId: "t"}), nil
@@ -54,7 +58,11 @@ func (f *fakeAgents) WaitForResult(context.Context, *connect.Request[agentfleetv
 }
 
 func (f *fakeAgents) CloseThread(_ context.Context, req *connect.Request[agentfleetv1.CloseThreadRequest]) (*connect.Response[agentfleetv1.CloseThreadResponse], error) {
-	f.closes = append(f.closes, req.Msg.GetDefinition()+" "+req.Msg.GetThreadKey())
+	who := req.Msg.GetDefinition()
+	if req.Msg.GetRole() != "" {
+		who = req.Msg.GetRole() + "@" + req.Msg.GetRepo()
+	}
+	f.closes = append(f.closes, who+" "+req.Msg.GetThreadKey())
 	return nil, connect.NewError(connect.CodeNotFound, errors.New("no such thread"))
 }
 
@@ -305,7 +313,7 @@ func TestWakeGate(t *testing.T) {
 			map[string]any{"run": map[string]any{"title": "ci", "status": "failure"}}), map[string]bool{"owner": false}},
 		{"a PublishEvent hop addressing @owner wakes", hop("hop1", "agent:reviewer", "@owner onboard"), map[string]bool{"owner": true}},
 		{"an untargeted hop is context", hop("hop2", "agent:reviewer", "onboard"), map[string]bool{"owner": false}},
-		{"a hop addressing another is context", hop("hop3", "agent:reviewer", "@reviewer onboard"), map[string]bool{"owner": false}},
+		{"a hop addressing another is context", hop("hop3", "agent:reviewer", "@someone-else onboard"), map[string]bool{"owner": false}},
 		{"a hop never wakes its publisher", hop("hop4", "agent:owner", "@owner note to self"), map[string]bool{"owner": false}},
 		{"a T0 label naming the definition wakes", label(t0, "owner"), map[string]bool{"owner": true}},
 		{"a T0 label naming nobody", label(t0, "bug"), map[string]bool{"owner": false}},

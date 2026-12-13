@@ -34,6 +34,7 @@ import (
 	"github.com/MohammadBnei/agent-fleet/core/internal/forge"
 	"github.com/MohammadBnei/agent-fleet/core/internal/metrics"
 	"github.com/MohammadBnei/agent-fleet/core/internal/proposals"
+	"github.com/MohammadBnei/agent-fleet/core/internal/roles"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/transcript"
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
@@ -319,17 +320,134 @@ func (d *Dispatcher) Handle(ctx context.Context, e *bridgev1.CloudEvent) error {
 	if err := d.characters(ctx, e); err != nil {
 		errs = append(errs, err)
 	}
-	targets := d.route(e)
+	if e.GetType() == typePRClosed && !e.GetReplayed() {
+		if err := d.dismissRoleProposals(ctx, e); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	heads := d.route(e)
+	var targets []target
+	for _, h := range heads {
+		targets = append(targets, target{head: h, names: names(h, e.GetSubject()), labels: names(h, e.GetSubject())})
+	}
+	rts, err := d.roleTargets(ctx, e, heads)
+	if err != nil {
+		errs = append(errs, err)
+	}
+	targets = append(targets, rts...)
 	if len(targets) == 0 {
 		slog.Debug("dispatch: no definition owns or subscribes to this event", "type", e.GetType(), "subject", e.GetSubject())
 		return errors.Join(errs...)
 	}
-	for _, h := range targets {
-		if err := d.deliver(ctx, e, h); err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", h.Name, err))
+	for _, t := range targets {
+		if err := d.deliver(ctx, e, t); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", t.key(), err))
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// target is what an event is delivered to: a definition, or a role on the event's repo (docs/adr/0091 step 6a). Its
+// key names it in dispatch_decisions, proposals and hand-offs: the definition's name, or role@repo, which nameRe
+// forbids in a definition name, so no key collides.
+type target struct {
+	head          definitions.Head // a definition target
+	role, repo    string           // a role target; repo is the repos name
+	names, labels []string         // what addresses it by @mention, and by label
+}
+
+func (t target) key() string {
+	if t.role != "" {
+		return t.role + "@" + t.repo
+	}
+	return t.head.Name
+}
+
+// proposalRepo is the repo a proposal for t is filed under.
+func (t target) proposalRepo() string {
+	if t.role != "" {
+		return t.repo
+	}
+	return t.head.Effective.Workspace.Repo
+}
+
+// syncedRepo is the repos name of a forge repo core has synced (not gone), "" when it has not: a foreign repo (T3)
+// never wakes, the App being public (docs/adr/0075 §3-4).
+func (d *Dispatcher) syncedRepo(ctx context.Context, full string) (string, error) {
+	var name string
+	err := d.pool.QueryRow(ctx, `SELECT name FROM repos WHERE lower(full_name) = lower($1) AND gone_since IS NULL`, full).Scan(&name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return name, err
+}
+
+// roleNames are what addresses a role: @dev, @reviewer, @ops, by mention only (dev and ops are common label names).
+// The reviewer is also addressed as @agent-reviewer, by mention and label, for one release, unless a definition still
+// routes that alias on this event (alias false): one address must not wake both.
+func roleNames(role string, alias bool) (mentions, labels []string) {
+	mentions = []string{role}
+	if role == roles.Reviewer && alias {
+		mentions, labels = append(mentions, reviewerAlias), []string{reviewerAlias}
+	}
+	return mentions, labels
+}
+
+// roleTargets are the roles e reaches on a repo core has synced: the roles it addresses (an owner's @mention, or a
+// hand-off that @mentions one), and every role with an open bridge thread on its subject, which takes it as context.
+// Nothing else is a target: no address and
+// no thread is skipped, never a session.
+func (d *Dispatcher) roleTargets(ctx context.Context, e *bridgev1.CloudEvent, heads []definitions.Head) ([]target, error) {
+	full, _ := forge.RepoOf(e.GetSubject())
+	if full == "" || e.GetReplayed() && e.GetType() != typePRClosed {
+		return nil, nil
+	}
+	repo, err := d.syncedRepo(ctx, full)
+	if err != nil || repo == "" {
+		return nil, err
+	}
+	alias := !slices.ContainsFunc(heads, func(h definitions.Head) bool { return slices.Contains(names(h, e.GetSubject()), reviewerAlias) })
+	open := map[string]bool{}
+	rows, err := d.pool.Query(ctx, `SELECT role FROM sessions WHERE invoker = $1 AND definition_name IS NULL AND role IS NOT NULL
+		AND repo = $2 AND thread_key = $3 AND archived_at IS NULL`, Client, repo, e.GetSubject())
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var r string
+		if err := rows.Scan(&r); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		open[r] = true
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var out []target
+	for _, r := range roles.Addressable {
+		t := target{role: r, repo: repo}
+		t.names, t.labels = roleNames(r, alias)
+		if open[r] || d.addressed(e, t) {
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
+
+// addressed: e's own text addresses t (a human's forge event), or a hand-off @mentions it, from an actor the bridge
+// client may claim: anyone else's address is no address (gate would refuse it), so it opens nothing and stores nothing.
+func (d *Dispatcher) addressed(e *bridgev1.CloudEvent, t target) bool {
+	switch {
+	case !d.mayClaim(e.GetActorLogin()):
+		return false
+	case e.GetActor() == "human" && forge.FromForge(e.GetSource()):
+		return addressesBy(e, t.names, t.labels)
+	case e.GetActor() == "agent" && strings.HasPrefix(e.GetActorLogin(), "agent:"):
+		return handsOffBy(e, t.key(), t.names)
+	}
+	return false
 }
 
 // alert: an alert waits as a proposal the owner opens as a session, or dismisses (alertProposal); Alertmanager has
@@ -442,11 +560,16 @@ func mentionsAny(text string, names []string) bool {
 // @mentions one of h's names, and h did not publish it: an agent never wakes
 // itself, and an untargeted hand-off is context.
 func handsOff(e *bridgev1.CloudEvent, h definitions.Head) bool {
+	return handsOffBy(e, h.Name, names(h, e.GetSubject()))
+}
+
+// handsOffBy is handsOff for a target's key (a definition's name, or role@repo, the string a role session publishes
+// under) and names.
+func handsOffBy(e *bridgev1.CloudEvent, key string, names []string) bool {
 	var p struct {
 		Text string `json:"text"`
 	}
-	return e.GetActorLogin() != "agent:"+h.Name && json.Unmarshal(e.GetData(), &p) == nil &&
-		mentionsAny(p.Text, names(h, e.GetSubject()))
+	return e.GetActorLogin() != "agent:"+key && json.Unmarshal(e.GetData(), &p) == nil && mentionsAny(p.Text, names)
 }
 
 // addresses: the event's own text addresses one of names. A label naming it,
@@ -461,7 +584,10 @@ func handsOff(e *bridgev1.CloudEvent, h definitions.Head) bool {
 // every label write reloads issue.Labels before it notifies
 // (models/issues/issue_label.go:117,165,208,507), which convert.ToAPIIssue
 // then sends (services/convert/issue.go:66-69).
-func addresses(e *bridgev1.CloudEvent, names []string) bool {
+func addresses(e *bridgev1.CloudEvent, names []string) bool { return addressesBy(e, names, names) }
+
+// addressesBy is addresses with the label names apart from the mention names (a role is addressed by mention only).
+func addressesBy(e *bridgev1.CloudEvent, names, labels []string) bool {
 	type labelled struct {
 		Body   string
 		Labels []struct{ Name string }
@@ -490,7 +616,7 @@ func addresses(e *bridgev1.CloudEvent, names []string) bool {
 		// label is on addresses it again. A removal of it never does. Bounded: the sender is the actor actors.allow
 		// admits, and one event is one wake.
 		return on != nil && p.Sender.Login == e.GetActorLogin() && slices.ContainsFunc(on.Labels, func(l struct{ Name string }) bool {
-			return slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(l.Name, n) })
+			return slices.ContainsFunc(labels, func(n string) bool { return strings.EqualFold(l.Name, n) })
 		})
 	case kind == "issue_comment" && p.Comment != nil:
 		body = &p.Comment.Body
@@ -617,8 +743,8 @@ type decision struct {
 // decide returns the stored gate decision for (event, definition), computing
 // and storing it the first time: a redelivery reuses it, since its inputs
 // (the client's actors, whether the thread waits on a person) move on.
-func (d *Dispatcher) decide(ctx context.Context, e *bridgev1.CloudEvent, h definitions.Head) (decision, error) {
-	def := h.Name
+func (d *Dispatcher) decide(ctx context.Context, e *bridgev1.CloudEvent, t target) (decision, error) {
+	def := t.key()
 	var dec decision
 	err := d.pool.QueryRow(ctx, `SELECT wake, outcome FROM dispatch_decisions WHERE source = $1 AND event_id = $2 AND definition = $3`,
 		e.GetSource(), e.GetId(), def).Scan(&dec.wake, &dec.outcome)
@@ -628,7 +754,7 @@ func (d *Dispatcher) decide(ctx context.Context, e *bridgev1.CloudEvent, h defin
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return dec, err
 	}
-	wake, err := d.gate(ctx, e, h)
+	wake, err := d.gate(ctx, e, t)
 	if err != nil {
 		return dec, err
 	}
@@ -649,8 +775,8 @@ func (d *Dispatcher) decide(ctx context.Context, e *bridgev1.CloudEvent, h defin
 // naming the definition or @mention of it, in one of our repos. Only a live
 // pod waits: an unanswered request left by a pod that is gone is closed as
 // stale at the next warm (ReserveSlot), so it blocks nothing.
-func (d *Dispatcher) gate(ctx context.Context, e *bridgev1.CloudEvent, h definitions.Head) (bool, error) {
-	def := h.Name
+func (d *Dispatcher) gate(ctx context.Context, e *bridgev1.CloudEvent, t target) (bool, error) {
+	def := t.key()
 	if e.GetReplayed() || !d.mayClaim(e.GetActorLogin()) {
 		return false, nil
 	}
@@ -659,7 +785,7 @@ func (d *Dispatcher) gate(ctx context.Context, e *bridgev1.CloudEvent, h definit
 		if !e.GetActorTrusted() {
 			return false, nil // Publish found no bridge event behind the session: a hand-off wakes only with a cause
 		}
-		if !handsOff(e, h) {
+		if !handsOffBy(e, def, t.names) {
 			return false, nil // untargeted, or its own: context
 		}
 		// ADR-0091 §4: a hand-off wakes only when its publisher's stored set lacks A, for every session.
@@ -679,7 +805,7 @@ func (d *Dispatcher) gate(ctx context.Context, e *bridgev1.CloudEvent, h definit
 			slog.Warn("dispatch: agent hand-offs reached their cap on this thread, delivering as context", "definition", def, "subject", e.GetSubject(), "wakes", n)
 			return false, nil
 		}
-	case e.GetActor() == "human" && forge.FromForge(e.GetSource()) && addresses(e, names(h, e.GetSubject())):
+	case e.GetActor() == "human" && forge.FromForge(e.GetSource()) && addressesBy(e, t.names, t.labels):
 		// Neither of the bridge's trust facts is asked: T0 addressing a stranger's
 		// or a fork's PR wakes too (docs/adr/0082 §2), with only T0's bytes.
 		// A foreign repo (T3) never wakes: the App is public, so anyone may
@@ -697,11 +823,11 @@ func (d *Dispatcher) gate(ctx context.Context, e *bridgev1.CloudEvent, h definit
 	err := d.pool.QueryRow(ctx, `
 		SELECT EXISTS (
 		  SELECT 1 FROM sessions s JOIN transcript q ON q.session_id = s.id
-		   WHERE s.invoker = $1 AND s.definition_name = $2 AND s.thread_key = $3 AND s.archived_at IS NULL
+		   WHERE s.invoker = $1 AND (s.definition_name = $2 OR (s.role = $5 AND s.repo = $6)) AND s.thread_key = $3 AND s.archived_at IS NULL
 		     AND s.pod_phase = ANY($4)
 		     AND q.type IN ('question', 'permission_request')
 		     AND NOT EXISTS (SELECT 1 FROM transcript r WHERE r.session_id = q.session_id AND r.reply_to_seq = q.seq))`,
-		Client, def, e.GetSubject(), sessions.LivePhases()).Scan(&blocked)
+		Client, t.head.Name, e.GetSubject(), sessions.LivePhases(), t.role, t.repo).Scan(&blocked)
 	return !blocked, err
 }
 
@@ -721,8 +847,8 @@ func (d *Dispatcher) finish(ctx context.Context, e *bridgev1.CloudEvent, def, ou
 }
 
 // deliver is one event to one definition.
-func (d *Dispatcher) deliver(ctx context.Context, e *bridgev1.CloudEvent, h definitions.Head) error {
-	dec, err := d.decide(ctx, e, h)
+func (d *Dispatcher) deliver(ctx context.Context, e *bridgev1.CloudEvent, t target) error {
+	dec, err := d.decide(ctx, e, t)
 	if err != nil {
 		return err
 	}
@@ -734,14 +860,14 @@ func (d *Dispatcher) deliver(ctx context.Context, e *bridgev1.CloudEvent, h defi
 		return err
 	}
 	if e.GetType() == typePRClosed && !e.GetReplayed() {
-		return d.close(ctx, actx, e, h)
+		return d.close(ctx, actx, e, t)
 	}
 	msg := Render(e, dec.wake)
 	req := &agentfleetv1.OpenRequest{
-		Definition: h.Name, ThreadKey: e.GetSubject(), Message: msg,
+		Definition: t.head.Name, Role: t.role, Repo: t.repo, ThreadKey: e.GetSubject(), Message: msg,
 		Wake:      dec.wake,
 		Lifecycle: "resident", Visibility: "shared",
-		IdempotencyKey: e.GetSource() + ":" + e.GetId() + ":" + h.Name,
+		IdempotencyKey: e.GetSource() + ":" + e.GetId() + ":" + t.key(),
 		Actor:          e.GetActorLogin(), CausationId: Causation(e),
 	}
 	err = retryBusy(ctx, func() error {
@@ -750,40 +876,46 @@ func (d *Dispatcher) deliver(ctx context.Context, e *bridgev1.CloudEvent, h defi
 	})
 	switch {
 	case err == nil:
-		return d.finish(ctx, e, h.Name, "delivered")
+		return d.finish(ctx, e, t.key(), "delivered")
 	case errors.Is(err, agentsvc.ErrNeedsWake) && strings.HasPrefix(e.GetType(), forge.Type):
 		// No open thread and no address: forge chatter nobody asked an
 		// agent about, from T0 or anyone. Never a thread, never a proposal
 		// (docs/adr/0082 §1); a hand-off keeps its proposal below.
-		return d.finish(ctx, e, h.Name, "skipped")
+		return d.finish(ctx, e, t.key(), "skipped")
 	case errors.Is(err, agentsvc.ErrNeedsWake), connect.CodeOf(err) == connect.CodeResourceExhausted,
 		connect.CodeOf(err) == connect.CodePermissionDenied:
 		// No thread and not waking, or no slot: a person decides. (A stored
 		// wake whose actor left actors.allow no longer errors: on a new thread
 		// it runs AB; on an existing BC thread the lower-set rule refuses it.) Acked either way,
 		// since the bridge delivers head-of-line.
-		if err := d.propose(ctx, e, h, msg); err != nil {
+		if err := d.propose(ctx, e, t, msg); err != nil {
 			return err
 		}
-		return d.finish(ctx, e, h.Name, "proposal")
+		return d.finish(ctx, e, t.key(), "proposal")
+	case t.role != "" && (connect.CodeOf(err) == connect.CodeInvalidArgument || connect.CodeOf(err) == connect.CodeFailedPrecondition || connect.CodeOf(err) == connect.CodeNotFound):
+		// A role Open core refuses for good (a repo not startable, a role it dropped): a retry cannot change it, and
+		// a nack would dead-letter the event.
+		slog.Warn("dispatch: a role open was refused, event skipped", "role", t.key(), "subject", e.GetSubject(), "error", err)
+		return d.finish(ctx, e, t.key(), "skipped")
 	default:
 		return err
 	}
 }
 
 // close ends the PR's thread, and retires a proposal for it nobody opened.
-func (d *Dispatcher) close(ctx, actx context.Context, e *bridgev1.CloudEvent, h definitions.Head) error {
+func (d *Dispatcher) close(ctx, actx context.Context, e *bridgev1.CloudEvent, t target) error {
 	err := retryBusy(ctx, func() error {
-		_, err := d.agents.CloseThread(actx, connect.NewRequest(&agentfleetv1.CloseThreadRequest{Definition: h.Name, ThreadKey: e.GetSubject()}))
+		_, err := d.agents.CloseThread(actx, connect.NewRequest(&agentfleetv1.CloseThreadRequest{
+			Definition: t.head.Name, Role: t.role, Repo: t.repo, ThreadKey: e.GetSubject()}))
 		return err
 	})
 	if err != nil && connect.CodeOf(err) != connect.CodeNotFound {
 		return err
 	}
-	if _, err := d.props.DismissUnopened(ctx, h.Effective.Workspace.Repo, proposalKey(h.Name, e.GetSubject())); err != nil {
+	if _, err := d.props.DismissUnopened(ctx, t.proposalRepo(), proposalKey(t.key(), e.GetSubject())); err != nil {
 		return err
 	}
-	return d.finish(ctx, e, h.Name, "closed")
+	return d.finish(ctx, e, t.key(), "closed")
 }
 
 // closeCard is docs/adr/0082 §10's "close threads" card: the fleet closed a
@@ -815,6 +947,22 @@ func (d *Dispatcher) closeCard(ctx context.Context, e *bridgev1.CloudEvent, repo
 	}
 	for _, h := range d.route(e) {
 		if _, err := d.props.DismissUnopened(ctx, h.Effective.Workspace.Repo, proposalKey(h.Name, e.GetSubject())); err != nil {
+			return err
+		}
+	}
+	return d.dismissRoleProposals(ctx, e)
+}
+
+// dismissRoleProposals retires the unopened proposals of every role on e's subject, as close does for a definition's
+// (a role with no open thread is no target, so close never reaches it).
+func (d *Dispatcher) dismissRoleProposals(ctx context.Context, e *bridgev1.CloudEvent) error {
+	full, _ := forge.RepoOf(e.GetSubject())
+	name, err := d.syncedRepo(ctx, full)
+	if err != nil || name == "" {
+		return err
+	}
+	for _, r := range roles.Addressable {
+		if _, err := d.props.DismissUnopened(ctx, name, proposalKey(r+"@"+name, e.GetSubject())); err != nil {
 			return err
 		}
 	}
@@ -868,15 +1016,15 @@ func retryBusy(ctx context.Context, f func() error) error {
 // propose files the event as a proposal for the definition's thread, one per
 // thread while it stands: a later event folds into it, so nothing is lost
 // while it waits, and opening it delivers them all.
-func (d *Dispatcher) propose(ctx context.Context, e *bridgev1.CloudEvent, h definitions.Head, text string) error {
-	repo, key := h.Effective.Workspace.Repo, proposalKey(h.Name, e.GetSubject())
-	title := truncate(fmt.Sprintf("%s: %s on %s", h.Name, oneLine(strings.TrimPrefix(e.GetType(), "dev.bnei.")), oneLine(e.GetSubject())), 100)
+func (d *Dispatcher) propose(ctx context.Context, e *bridgev1.CloudEvent, t target, text string) error {
+	repo, key := t.proposalRepo(), proposalKey(t.key(), e.GetSubject())
+	title := truncate(fmt.Sprintf("%s: %s on %s", t.key(), oneLine(strings.TrimPrefix(e.GetType(), "dev.bnei.")), oneLine(e.GetSubject())), 100)
 	payload, _ := json.Marshal(map[string]any{
 		"seq": e.GetSeq(), "source": e.GetSource(), "id": e.GetId(), "type": e.GetType(), "subject": e.GetSubject(),
 		"actor": e.GetActor(), "actor_login": e.GetActorLogin(), "actor_trusted": e.GetActorTrusted(), "thread_owned": e.GetThreadOwned(),
 	})
 	_, created, err := d.props.CreateEvent(ctx, repo, key, title, text, string(payload), proposals.Event{
-		Definition: h.Name, ThreadKey: e.GetSubject(), CausationID: Causation(e),
+		Definition: t.key(), ThreadKey: e.GetSubject(), CausationID: Causation(e),
 	})
 	if err != nil || created {
 		return err
@@ -1087,11 +1235,16 @@ func OpenProposal(ctx context.Context, agents Agents, p *proposals.Proposal, adm
 		return "", errors.New("not an event proposal")
 	}
 	sum := sha256.Sum256([]byte(p.Body + "\x00" + adminSub))
-	res, err := agents.OpenAsAdmin(ctx, Client, adminSub, proposalWakeSet(p.Payload), &agentfleetv1.OpenRequest{
+	req := &agentfleetv1.OpenRequest{
 		Definition: p.Event.Definition, ThreadKey: p.Event.ThreadKey, Message: truncate(p.Body, maxMessage),
 		Lifecycle: "resident", Visibility: "shared",
 		IdempotencyKey: "proposal:" + p.ID + ":" + hex.EncodeToString(sum[:8]), CausationId: p.Event.CausationID,
-	})
+	}
+	// role@repo: a role proposal opens a role thread (a definition's name never holds an @).
+	if role, repo, ok := strings.Cut(p.Event.Definition, "@"); ok {
+		req.Definition, req.Role, req.Repo = "", role, repo
+	}
+	res, err := agents.OpenAsAdmin(ctx, Client, adminSub, proposalWakeSet(p.Payload), req)
 	if err != nil {
 		return "", err
 	}
