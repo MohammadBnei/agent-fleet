@@ -3306,7 +3306,7 @@ func (x *GetStatusResponse) GetStatus() *Status {
 
 type OpenRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Deprecated: name a role and a repo instead (docs/adr/0091 §1). Exactly one of definition and role is set.
+	// Being replaced by role and repo (docs/adr/0091 §1). Exactly one of definition and role is set.
 	Definition string `protobuf:"bytes,1,opt,name=definition,proto3" json:"definition,omitempty"`
 	ThreadKey  string `protobuf:"bytes,2,opt,name=thread_key,json=threadKey,proto3" json:"thread_key,omitempty"`
 	Message    string `protobuf:"bytes,3,opt,name=message,proto3" json:"message,omitempty"`
@@ -3517,7 +3517,7 @@ func (x *OpenResponse) GetSeq() int64 {
 
 type CloseThreadRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Deprecated: a role thread is closed by its role and repo. Exactly one of definition and role is set.
+	// Being replaced by role and repo (docs/adr/0091 §1). Exactly one of definition and role is set.
 	Definition    string `protobuf:"bytes,1,opt,name=definition,proto3" json:"definition,omitempty"`
 	ThreadKey     string `protobuf:"bytes,2,opt,name=thread_key,json=threadKey,proto3" json:"thread_key,omitempty"`
 	Role          string `protobuf:"bytes,3,opt,name=role,proto3" json:"role,omitempty"`
@@ -3627,7 +3627,7 @@ func (*CloseThreadResponse) Descriptor() ([]byte, []int) {
 // the retry with the same key runs on that thread.
 type InvokeRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Deprecated: name a role and a repo instead (docs/adr/0091 §1). Exactly one of definition and role is set.
+	// Being replaced by role and repo (docs/adr/0091 §1). Exactly one of definition and role is set.
 	Definition     string `protobuf:"bytes,1,opt,name=definition,proto3" json:"definition,omitempty"`
 	Input          string `protobuf:"bytes,2,opt,name=input,proto3" json:"input,omitempty"`
 	IdempotencyKey string `protobuf:"bytes,3,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`

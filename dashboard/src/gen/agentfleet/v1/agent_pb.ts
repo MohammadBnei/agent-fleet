@@ -1442,7 +1442,7 @@ export const GetStatusResponseSchema: GenMessage<GetStatusResponse> = /*@__PURE_
  */
 export type OpenRequest = Message<"agentfleet.v1.OpenRequest"> & {
   /**
-   * Deprecated: name a role and a repo instead (docs/adr/0091 §1). Exactly one of definition and role is set.
+   * Being replaced by role and repo (docs/adr/0091 §1). Exactly one of definition and role is set.
    *
    * @generated from field: string definition = 1;
    */
@@ -1557,7 +1557,7 @@ export const OpenResponseSchema: GenMessage<OpenResponse> = /*@__PURE__*/
  */
 export type CloseThreadRequest = Message<"agentfleet.v1.CloseThreadRequest"> & {
   /**
-   * Deprecated: a role thread is closed by its role and repo. Exactly one of definition and role is set.
+   * Being replaced by role and repo (docs/adr/0091 §1). Exactly one of definition and role is set.
    *
    * @generated from field: string definition = 1;
    */
@@ -1610,7 +1610,7 @@ export const CloseThreadResponseSchema: GenMessage<CloseThreadResponse> = /*@__P
  */
 export type InvokeRequest = Message<"agentfleet.v1.InvokeRequest"> & {
   /**
-   * Deprecated: name a role and a repo instead (docs/adr/0091 §1). Exactly one of definition and role is set.
+   * Being replaced by role and repo (docs/adr/0091 §1). Exactly one of definition and role is set.
    *
    * @generated from field: string definition = 1;
    */
