@@ -2,6 +2,8 @@ Worker pod. Ephemeral, one session, a real clone at `/workspace` on the session'
 
 Cross-repo docs are read-only in the clone cache: `/repo-cache/ukubi-docs` (design docs, handoffs, the Code Standard) and `/repo-cache/mountain` (the plans; the change loop is `plan/16-dev-rules.md`). Read with `git -c safe.directory='*' -C /repo-cache/<repo> show origin/main:<path>`: `origin/main` is what core last fetched (each minute), the checked-out files may lag. Repo, role and role-character pods; a definition pod (standing characters included) sees its own repo alone.
 
+`kubectl` works in this pod, read-only and cluster-wide (the `fleet-read` role): no secrets, configmaps, RBAC or exec.
+
 <!-- PORTABLE-RULES:START -->
 ## Portable rules
 
