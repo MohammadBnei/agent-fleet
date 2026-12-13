@@ -13,7 +13,8 @@ metadata: { name: agent-reviewer-agent-fleet }
 spec:
   extends: workspace-base
   audience: { group: platform-admins }
-  invokers: [bridge]
+  # No client invokes it since ADR-0091 6a: forge wakes open the reviewer role. Deleted in step 6d.
+  invokers: []
   credentials:
     vault: agent-reviewer-agent-fleet
     services:
