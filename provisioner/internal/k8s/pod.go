@@ -299,10 +299,28 @@ func guaranteedResources(cpu, memory string) corev1.ResourceRequirements {
 	return corev1.ResourceRequirements{Requests: l, Limits: l.DeepCopy()}
 }
 
-// guaranteed reports whether spec's definition asks for Guaranteed QoS.
+// characterCPU/characterMemory size a character's role pod (docs/adr/0091 step 6b): the same as the ops-lead
+// definition's resources, until a character carries its own.
+const (
+	characterCPU    = "500m"
+	characterMemory = "1536Mi"
+)
+
+// guaranteedSize reports whether spec asks for Guaranteed QoS, and the worker's size: a standing definition's
+// own resources, or a character's role pod's fixed size.
+func (spec WorkerPodSpec) guaranteedSize() (cpu, memory string, ok bool) {
+	if d := spec.Definition; d != nil {
+		return d.CPU, d.Memory, d.Guaranteed && d.CPU != "" && d.Memory != ""
+	}
+	if spec.Memory != nil && spec.Role != "" {
+		return characterCPU, characterMemory, true
+	}
+	return "", "", false
+}
+
 func (spec WorkerPodSpec) guaranteed() bool {
-	d := spec.Definition
-	return d != nil && d.Guaranteed && d.CPU != "" && d.Memory != ""
+	_, _, ok := spec.guaranteedSize()
+	return ok
 }
 
 // VaultLabelAnnotation carries DefinitionProfile.VaultLabel on the Job.
@@ -567,8 +585,8 @@ func (c *Client) CreateWorkerPod(ctx context.Context, spec WorkerPodSpec) error 
 			corev1.ResourceMemory: resource.MustParse(workerMaxMemory),
 		},
 	}
-	if spec.guaranteed() {
-		workerResources = guaranteedResources(spec.Definition.CPU, spec.Definition.Memory)
+	if cpu, mem, ok := spec.guaranteedSize(); ok {
+		workerResources = guaranteedResources(cpu, mem)
 		sidecarResources = guaranteedResources(sidecarGuaranteedCPU, sidecarGuaranteedMemory)
 	}
 

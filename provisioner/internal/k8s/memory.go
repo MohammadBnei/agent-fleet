@@ -23,18 +23,26 @@ var memorySetRe = regexp.MustCompile(`^(A|AB|AC|ABC|B|BC|C)$`)
 
 var memoryAgentRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 
+// Validate checks the agent name and set, so a caller can refuse before it mints anything.
+func (m MemoryProfile) Validate() error {
+	if !memoryAgentRe.MatchString(m.Agent) {
+		return fmt.Errorf("memory: bad agent name %q", m.Agent)
+	}
+	if !memorySetRe.MatchString(m.Set) {
+		return fmt.Errorf("memory: bad trust set %q", m.Set)
+	}
+	return nil
+}
+
 // applyMemory wires m into the pod: env and rw mounts for the sidecar, a
 // read-only memory mount for the worker when the set holds B.
 func applyMemory(ps *corev1.PodSpec, m MemoryProfile) error {
-	if !memoryAgentRe.MatchString(m.Agent) {
-		return fmt.Errorf("memory: bad agent name %q", m.Agent)
+	if err := m.Validate(); err != nil {
+		return err
 	}
 	mem, quar := "agent-"+m.Agent+"-memory", "agent-"+m.Agent+"-quarantine"
 	vm := func(dir string, ro bool) corev1.VolumeMount {
 		return corev1.VolumeMount{Name: "shared", MountPath: memoryDir + "/" + dir, SubPath: "claude-home/" + dir, ReadOnly: ro}
-	}
-	if !memorySetRe.MatchString(m.Set) {
-		return fmt.Errorf("memory: bad trust set %q", m.Set)
 	}
 	// The sidecar mounts only the repo this set may write: quarantine when it
 	// holds A, memory when it holds C without A, none otherwise.

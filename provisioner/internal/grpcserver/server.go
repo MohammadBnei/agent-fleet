@@ -254,6 +254,14 @@ func (s *Server) CreateWorkerPod(ctx context.Context, req *agentfleetv1.CreateWo
 			memory = &k8s.MemoryProfile{Agent: d.GetName(), Set: d.GetTrustSet()}
 		}
 	}
+	// docs/adr/0091 step 6b: a role pod with a character gets that character's memory by the session's stored set.
+	// Checked here so a bad name or set refuses before a token is minted.
+	if req.GetRole() != "" && req.GetCharacter() != "" && definition == nil {
+		memory = &k8s.MemoryProfile{Agent: req.GetCharacter(), Set: req.GetTrustSet()}
+		if err := memory.Validate(); err != nil {
+			return nil, status.Error(codes.InvalidArgument, err.Error())
+		}
+	}
 	// docs/adr/0075 §7: every repo pod uses its owner's vault. Checked before
 	// anything is reported or touched, like the profile above.
 	var owner string
