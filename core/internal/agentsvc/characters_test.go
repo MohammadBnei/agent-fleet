@@ -167,7 +167,7 @@ func TestCharacterProto(t *testing.T) {
 	rt := sessions.CharacterRuntime{SHA: "s1", PodLive: true, PodRunning: true, TurnsToday: 5, SpawnsLive: 1,
 		RunningThread: "chat", RunningSince: at,
 		Threads: []sessions.CharacterThread{{Key: "main", Title: "hello", LastAt: at}, {Key: "chat", Running: true, LastAt: at}}}
-	c := characterProto("ada", "s1", spec, row, rt, 3)
+	c := characterProto("ada", "s1", spec, row, rt, 3, spec.TurnBudget())
 	if c.GetName() != "ada" || c.GetDisplayName() != "Ada" || c.GetDefinition().GetName() != "ada" || c.GetDefinition().GetSha() != "s1" {
 		t.Errorf("identity: %v", c)
 	}
@@ -191,7 +191,7 @@ func TestCharacterProto(t *testing.T) {
 		t.Errorf("threads: %v", th)
 	}
 	// No persona, no grant, no spawns: the name stands in, and the limits are zero.
-	bare := characterProto("zed", "s2", &definitions.Spec{}, nil, sessions.CharacterRuntime{}, 0)
+	bare := characterProto("zed", "s2", &definitions.Spec{}, nil, sessions.CharacterRuntime{}, 0, (&definitions.Spec{}).TurnBudget())
 	if bare.GetDisplayName() != "zed" || bare.GetPersona() != nil || bare.GetCanSpeak() || bare.GetSpawns().GetLimit() != 0 || bare.GetRunningTurn() != nil ||
 		bare.GetBudget().GetLimit() != int32(definitions.DefaultTurnsPerDay) || bare.GetState() != "stopped" {
 		t.Errorf("bare: %v", bare)

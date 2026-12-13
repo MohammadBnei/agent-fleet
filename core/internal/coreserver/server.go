@@ -205,8 +205,8 @@ func (s *Server) SendMessage(ctx context.Context, req *agentfleetv1.SendMessageR
 	}
 	if typ == "result" {
 		definition := ""
-		if sess, err := s.sessions.Get(ctx, req.GetSessionId()); err == nil && sess != nil && sess.DefinitionName != nil {
-			definition = *sess.DefinitionName
+		if sess, err := s.sessions.Get(ctx, req.GetSessionId()); err == nil && sess != nil && sess.StandingName() != "" {
+			definition = sess.StandingName()
 		}
 		logUsage(ctx, req.GetSessionId(), definition, req.GetText(), seq)
 	}

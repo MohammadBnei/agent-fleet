@@ -116,11 +116,11 @@ func (s *Server) Speak(ctx context.Context, characterID, text, face, key string)
 		return false, errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, errors.New("a spoken line belongs to a turn"))
 	}
 	t, err := s.sessions.Get(ctx, characterID)
-	if err != nil || t.DefinitionName == nil {
+	if err != nil || t.StandingName() == "" {
 		return false, errkeys.Connect(connect.CodeNotFound, errkeys.KeyInternal, errors.New("no such character"))
 	}
 	return s.speech.say(characterID, fmt.Sprintf("%s:%d", thread, seq), key,
-		&agentfleetv1.WatchSpeechResponse{Character: *t.DefinitionName, Text: text, Face: face, ThreadKey: thread})
+		&agentfleetv1.WatchSpeechResponse{Character: t.StandingName(), Text: text, Face: face, ThreadKey: thread})
 }
 
 // WatchSpeech streams the lines characters speak, to an admin on the console or an admin origin, until the stream's
@@ -173,7 +173,7 @@ func (s *Server) PostToCharacter(ctx context.Context, req *connect.Request[agent
 	if key != "" && key != transcript.MainThread && !transcript.ValidThread(key) {
 		return nil, errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, transcript.ErrBadThread)
 	}
-	c, err := s.sessions.StandingByDefinition(ctx, req.Msg.GetCharacter())
+	c, err := s.sessions.StandingByName(ctx, req.Msg.GetCharacter())
 	switch {
 	case errors.Is(err, sessions.ErrNotFound):
 		return nil, errkeys.Connect(connect.CodeNotFound, errkeys.KeyInternal, errors.New("no such character"))

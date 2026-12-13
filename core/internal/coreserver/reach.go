@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"path"
 	"slices"
 	"strings"
 	"time"
@@ -175,8 +176,8 @@ func (s *Server) OpenIssue(ctx context.Context, req *agentfleetv1.OpenIssueReque
 	case utf8.RuneCountInString(req.GetBody()) > maxIssueBody:
 		return nil, status.Errorf(codes.InvalidArgument, "the body is over %d characters", maxIssueBody)
 	}
-	if spec.Owns == nil || !slices.ContainsFunc(spec.Owns.Repos, func(r string) bool { return strings.EqualFold(r, req.GetRepo()) }) {
-		return nil, status.Errorf(codes.PermissionDenied, "this definition does not own %s", req.GetRepo())
+	if err := s.mayOpenIssue(ctx, req.GetSessionId(), spec, req.GetRepo()); err != nil {
+		return nil, err
 	}
 	s.noteEffect(ctx, req.GetSessionId(), req.GetIdempotencyKey())
 	res, err := s.createIssue(ctx, &agentfleetv1.CreateIssueRequest{Repo: req.GetRepo(), Title: req.GetTitle(), Body: req.GetBody()})
@@ -189,6 +190,22 @@ func (s *Server) OpenIssue(ctx context.Context, req *agentfleetv1.OpenIssueReque
 		return nil, err // the provisioner's status as is, like SubmitReview
 	}
 	return &agentfleetv1.OpenIssueResponse{Url: res.GetUrl()}, nil
+}
+
+// mayOpenIssue is open_issue's repo check: a definition's owns.repos, or for a characters row any known, active fleet
+// repo (docs/adr/0091 step 6b-2). The provisioner mints a token for whatever repo it is handed, so this is the grant.
+func (s *Server) mayOpenIssue(ctx context.Context, sessionID string, spec *definitions.Spec, repo string) error {
+	if t, err := s.sessions.Get(ctx, sessionID); err == nil && t.Character != nil && s.repos != nil {
+		if r, err := s.repos.Get(ctx, path.Base(repo)); err == nil && r != nil && r.Active &&
+			strings.HasSuffix(strings.ToLower(strings.TrimSuffix(r.URL, ".git")), "/"+strings.ToLower(repo)) {
+			return nil
+		}
+		return status.Errorf(codes.PermissionDenied, "%s is not an active fleet repo", repo)
+	}
+	if spec.Owns == nil || !slices.ContainsFunc(spec.Owns.Repos, func(r string) bool { return strings.EqualFold(r, repo) }) {
+		return status.Errorf(codes.PermissionDenied, "this definition does not own %s", repo)
+	}
+	return nil
 }
 
 const maxForgeComment = 60000

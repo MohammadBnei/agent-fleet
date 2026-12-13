@@ -24,6 +24,9 @@ const (
 // Addressable are the roles an @mention wakes (docs/adr/0091 step 6a). The foreman is a client, never a target.
 var Addressable = []string{Dev, Reviewer, Ops}
 
+// IsName is whether name is a role's: a character row may not take it (docs/adr/0091 step 6b-2).
+func IsName(name string) bool { return slices.Contains(Addressable, name) || name == "foreman" }
+
 // Standing is the lifecycle of a character (docs/adr/0084).
 const Standing = "standing"
 

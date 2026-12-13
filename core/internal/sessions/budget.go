@@ -35,10 +35,11 @@ func (s *Store) TurnBudget(ctx context.Context, id string) (int, error) {
 		return 0, err
 	}
 	var spec definitions.Spec
-	if raw != nil {
-		if err := json.Unmarshal(raw, &spec); err != nil {
-			return 0, fmt.Errorf("turn budget: %w", err)
-		}
+	if raw == nil {
+		return 0, nil // a characters row has no turnsPerDay (docs/adr/0091 §5)
+	}
+	if err := json.Unmarshal(raw, &spec); err != nil {
+		return 0, fmt.Errorf("turn budget: %w", err)
 	}
 	return spec.TurnBudget(), nil
 }
@@ -51,7 +52,7 @@ func (s *Store) BudgetHeld(ctx context.Context, id string) (bool, error) {
 		return false, err
 	}
 	today, _, over, err := s.Turns(ctx, id)
-	return today >= budget && !over, err
+	return budget > 0 && today >= budget && !over, err
 }
 
 // RaiseBudget lifts a character's hold for BudgetOverride.

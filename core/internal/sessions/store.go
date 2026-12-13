@@ -153,11 +153,25 @@ type Session struct {
 	// read with RoleSpec.
 	Role         *string `json:"role,omitempty"`
 	AgentSpecSHA *string `json:"agentSpecSha,omitempty"`
+	// Character names the characters row a standing role session runs (docs/adr/0091 step 6b-2); nil for any other.
+	Character *string `json:"character,omitempty"`
 }
 
 // HasSpec is true for a session that runs on a pinned spec: a definition session or a role session. Every check
 // that used to say "a definition session" means this (docs/adr/0091 §1).
 func (s *Session) HasSpec() bool { return s.DefinitionName != nil || s.Role != nil }
+
+// StandingName is the name a standing session answers to everywhere a character is keyed: its definition, or its
+// characters row. "" for any other session.
+func (s *Session) StandingName() string {
+	switch {
+	case s.DefinitionName != nil:
+		return *s.DefinitionName
+	case s.Character != nil:
+		return *s.Character
+	}
+	return ""
+}
 
 // Caps is the pair of ceilings ReserveSlot enforces. A struct, not two ints:
 // two adjacent same-typed arguments are exactly the transposition trap
@@ -236,7 +250,7 @@ const selectCols = `
 	s.worker_image, s.sidecar_image, s.fleet_version,
 	s.definition_name, s.definition_sha,
 	s.owner, s.visibility, s.invoker, s.lifecycle, s.created_at, s.trust_set,
-	s.started_by, s.stopped_at, s.role, s.agent_spec_sha,
+	s.started_by, s.stopped_at, s.role, s.agent_spec_sha, s.character,
 	(SELECT count(*) FROM decisions d
 	   WHERE d.session_id = s.id AND d.state = 'open') AS pending_decisions,
 	(SELECT count(*) FROM decisions d
@@ -260,7 +274,7 @@ func scanSession(row pgx.Row) (*Session, error) {
 		&s.WorkerImage, &s.SidecarImage, &s.FleetVersion,
 		&s.DefinitionName, &s.DefinitionSHA,
 		&s.Owner, &s.Visibility, &s.Invoker, &s.Lifecycle, &s.CreatedAt, &s.TrustSet,
-		&s.StartedBy, &s.StoppedAt, &s.Role, &s.AgentSpecSHA,
+		&s.StartedBy, &s.StoppedAt, &s.Role, &s.AgentSpecSHA, &s.Character,
 		&s.PendingDecisions, &s.ParkDecisions, &s.BlockingDecisions, &s.EndedDecisions,
 	)
 	if err != nil {
@@ -323,6 +337,8 @@ type CreateParams struct {
 	Role         string
 	AgentSpec    []byte
 	AgentSpecSHA string
+	// Character is the characters row a standing role session runs; empty writes NULL.
+	Character string
 }
 
 func (s *Store) Create(ctx context.Context, p CreateParams) (string, error) {
@@ -351,14 +367,14 @@ func (s *Store) Create(ctx context.Context, p CreateParams) (string, error) {
 	defer tx.Rollback(ctx) //nolint:errcheck
 	err = tx.QueryRow(ctx, `
 		INSERT INTO sessions (repo, title, description, model, permission_mode, definition_name, definition_sha, effort,
-		                      owner, visibility, lifecycle, invoker, thread_key, trust_set, started_by, role, agent_spec, agent_spec_sha)
+		                      owner, visibility, lifecycle, invoker, thread_key, trust_set, started_by, role, agent_spec, agent_spec_sha, character)
 		VALUES ($1, $2, $3, $4, COALESCE($5, 'auto'), NULLIF($6, ''), NULLIF($7, ''), NULLIF($8, ''),
 		        NULLIF($9, ''), NULLIF($10, ''), NULLIF($11, ''), NULLIF($12, ''), NULLIF($13, ''), $14, NULLIF($15, ''),
-		        NULLIF($16, ''), $17, NULLIF($18, ''))
+		        NULLIF($16, ''), $17, NULLIF($18, ''), NULLIF($19, ''))
 		RETURNING id
 	`, p.Repo, titlePtr, p.Description, modelPtr, modePtr, p.DefinitionName, p.DefinitionSHA, p.Effort,
 		p.Owner, p.Visibility, p.Lifecycle, p.Invoker, p.ThreadKey, p.TrustSet, p.StartedBy,
-		p.Role, p.AgentSpec, p.AgentSpecSHA).Scan(&id)
+		p.Role, p.AgentSpec, p.AgentSpecSHA, p.Character).Scan(&id)
 	if err != nil {
 		slog.Error("sessions Create", "repo", p.Repo, "error", err)
 		return "", fmt.Errorf("create session: %w", err)
@@ -937,7 +953,7 @@ func (s *Store) ReserveSlot(ctx context.Context, id string, caps Caps) (leaseID 
 		return "", ErrStopped
 	}
 	if standing {
-		if !defValid {
+		if defName != nil && !defValid {
 			return "", ErrDefinitionInvalid
 		}
 		if standingLive >= caps.MaxStanding {
@@ -1825,11 +1841,35 @@ const (
 	StandingPrefix = "standing:"
 )
 
-// StandingByDefinition is the one live standing row of a character, ErrNotFound when none was ever started.
-func (s *Store) StandingByDefinition(ctx context.Context, name string) (*Session, error) {
+// StandingByName is the one live standing row of a character, a definition or a characters row (the two never share
+// a name), ErrNotFound when none was ever started.
+func (s *Store) StandingByName(ctx context.Context, name string) (*Session, error) {
 	row := s.pool.QueryRow(ctx, `SELECT `+selectCols+` FROM sessions s
-		WHERE s.lifecycle = 'standing' AND s.definition_name = $1 AND s.archived_at IS NULL`, name)
+		WHERE s.lifecycle = 'standing' AND (s.definition_name = $1 OR s.character = $1) AND s.archived_at IS NULL`, name)
 	sess, err := scanSession(row)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("standing session: %w", err)
+	}
+	return sess, nil
+}
+
+// StandingByCharacter is the live standing session of a characters row alone, ErrNotFound when none: a definition's
+// session of the same name is never it.
+func (s *Store) StandingByCharacter(ctx context.Context, name string) (*Session, error) {
+	return s.standingWhere(ctx, `s.character = $1`, name)
+}
+
+// StandingByDefinitionName is the live standing session of a definition alone.
+func (s *Store) StandingByDefinitionName(ctx context.Context, name string) (*Session, error) {
+	return s.standingWhere(ctx, `s.definition_name = $1`, name)
+}
+
+func (s *Store) standingWhere(ctx context.Context, cond, name string) (*Session, error) {
+	sess, err := scanSession(s.pool.QueryRow(ctx, `SELECT `+selectCols+` FROM sessions s
+		WHERE s.lifecycle = 'standing' AND `+cond+` AND s.archived_at IS NULL`, name))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -1845,18 +1885,23 @@ func (s *Store) StandingByDefinition(ctx context.Context, name string) (*Session
 // caller). Only the crash counters restart. The transcript and the memory stay.
 // False when the row is not stopped or its old pod is still live: a Stop's grace-period teardown must run first,
 // else Start would disarm it (ListOverdueStopIDs) and the old pod could write its SDK session id back.
-func (s *Store) RestartStanding(ctx context.Context, id, sha, by, model string) (bool, error) {
+//
+// A characters row also takes the spec rebuilt from its row (spec protojson and its sha; nil for a definition) and
+// its role and repo ("" keeps the column), so an UpdateCharacter shows at the next Start.
+func (s *Store) RestartStanding(ctx context.Context, id, sha, by, model string, spec []byte, specSHA, role, repo string) (bool, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return false, fmt.Errorf("restart standing: %w", err)
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 	tag, err := tx.Exec(ctx, `
-		UPDATE sessions SET stopped_at = NULL, stop_requested_at = NULL, started_by = $3, definition_sha = $2,
+		UPDATE sessions SET stopped_at = NULL, stop_requested_at = NULL, started_by = $3, definition_sha = CASE WHEN definition_name IS NULL THEN definition_sha ELSE $2 END,
 		       restart_after = NULL, drain_started_at = NULL, updated_at = now(), model = NULLIF($5, ''),
+		       agent_spec = COALESCE($6::jsonb, agent_spec), agent_spec_sha = COALESCE(NULLIF($7, ''), agent_spec_sha),
+		       role = COALESCE(NULLIF($8, ''), role), repo = COALESCE(NULLIF($9, ''), repo),
 		       restart_seq = (SELECT COALESCE(MAX(seq), -1) FROM transcript WHERE session_id = $1)
 		WHERE id = $1 AND lifecycle = 'standing' AND stopped_at IS NOT NULL AND COALESCE(pod_phase, '') <> ALL($4)`,
-		id, sha, by, livePhases, model)
+		id, sha, by, livePhases, model, spec, specSHA, role, repo)
 	if err != nil {
 		return false, fmt.Errorf("restart standing: %w", err)
 	}

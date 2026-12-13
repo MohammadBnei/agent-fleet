@@ -181,7 +181,7 @@ func (s *Server) fillDefinitionModel(ctx context.Context, d *agentfleetv1.AgentD
 		return nil
 	}
 	d.Standing = true
-	row, err := s.sessions.StandingByDefinition(ctx, h.Name)
+	row, err := s.sessions.StandingByName(ctx, h.Name)
 	switch {
 	case errors.Is(err, sessions.ErrNotFound):
 	case err != nil:
