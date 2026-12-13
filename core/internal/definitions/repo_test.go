@@ -45,7 +45,7 @@ func TestRepoDefinitions(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{"opus-workspace", "dev-dream-analyst", "dev-notes", "agent-reviewer-agent-fleet", "ops-lead", "ops-worker"} {
+	for _, want := range []string{"opus-workspace", "dev-dream-analyst", "dev-notes", "agent-reviewer-agent-fleet", "ops-worker"} {
 		if !seen[want] {
 			t.Errorf("%s must be a valid, launchable definition", want)
 		}
@@ -181,34 +181,6 @@ func definitionTree(t *testing.T, dir string) map[string][]byte {
 		t.Fatal(err)
 	}
 	return files
-}
-
-// TestOpsLeadToolsStayReviewed: ops-lead is the game's agent central, so it speaks. Its tool set is an explicit
-// allowlist, so a new sidecar tool has to be added here on purpose (docs/adr/0084 A11). This is not the
-// prompt-injection test; that one waits for the ask-bar slice.
-func TestOpsLeadToolsStayReviewed(t *testing.T) {
-	results, _ := Load(definitionTree(t, "definitions"))
-	for _, r := range results {
-		if r.Name != "ops-lead" {
-			continue
-		}
-		if r.Err != nil {
-			t.Fatal(r.Err)
-		}
-		if !slices.Contains(r.Effective.SidecarTools, "speak") {
-			t.Error("ops-lead must have speak")
-		}
-		allowed := []string{"AskUserQuestion", "set_session_meta", "draft_card", "memory_write", "spawn_worker",
-			"wait_for_result", "open_issue", "view_logs", "query_metrics", "speak", "kubectl_read", "run_code",
-			"forge_list", "forge_read", "forge_comment", "forge_ci"}
-		for _, tool := range r.Effective.SidecarTools {
-			if !slices.Contains(allowed, tool) {
-				t.Errorf("ops-lead tool %q is not in the reviewed B·C set", tool)
-			}
-		}
-		return
-	}
-	t.Fatal("ops-lead not loaded")
 }
 
 // The owner's Mac drives worker-ukubi-game (docs/adr/0066 §3): a client with no gate answers, and the worker takes both

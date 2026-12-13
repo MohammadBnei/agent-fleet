@@ -23,9 +23,9 @@ func TestCharacterRowStartAndWarm(t *testing.T) {
 	s.caps.MaxStanding = 2
 	s.gatewayModels = true // the dev preset runs on a gateway model
 
-	// Names: a role's, a current definition's (the repo's ops-lead.yaml) and a malformed one.
+	// Names: a role's, a current definition's (the repo's ops-worker.yaml) and a malformed one.
 	for name, want := range map[string]connect.Code{"dev": connect.CodeInvalidArgument, "foreman": connect.CodeInvalidArgument,
-		"BAD_name": connect.CodeInvalidArgument, "ops-lead": connect.CodeFailedPrecondition} {
+		"BAD_name": connect.CodeInvalidArgument, "ops-worker": connect.CodeFailedPrecondition} {
 		if err := s.CheckCharacterName(name); code(err) != want {
 			t.Errorf("CheckCharacterName(%q) = %v, want %v", name, err, want)
 		}
@@ -34,11 +34,11 @@ func TestCharacterRowStartAndWarm(t *testing.T) {
 		t.Errorf("a free name: %v", err)
 	}
 	// A definition that appeared after the row was made: Start refuses it.
-	late := sessions.CharacterRow{Name: "ops-lead", Role: "ops", Repo: "dream-analyst", Persona: []byte("{}"), CreatedBy: "root"}
+	late := sessions.CharacterRow{Name: "ops-worker", Role: "ops", Repo: "dream-analyst", Persona: []byte("{}"), CreatedBy: "root"}
 	if err := store.CreateCharacterRow(ctx, late); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.StartStanding(ctx, connect.NewRequest(&agentfleetv1.StartStandingRequest{Definition: "ops-lead"})); code(err) != connect.CodeFailedPrecondition ||
+	if _, err := s.StartStanding(ctx, connect.NewRequest(&agentfleetv1.StartStandingRequest{Definition: "ops-worker"})); code(err) != connect.CodeFailedPrecondition ||
 		!strings.Contains(errText(err), "definition") {
 		t.Fatalf("Start of a row named like a definition: %v", err)
 	}
