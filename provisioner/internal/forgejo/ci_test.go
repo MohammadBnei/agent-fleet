@@ -216,7 +216,7 @@ func TestCI_CraftedInputsCannotChangeThePath(t *testing.T) {
 			t.Errorf("kind %q: %v", kind, err)
 		}
 	}
-	for _, ref := range []string{"../pulls/1", "a/b", "..", ".", "x?y=1", "x#", "%2e%2e", "a b", ""} {
+	for _, ref := range []string{"../pulls/1", "a/../b", "fleet/..", "a//b", "/a", "a/", "a/b/c/d/e", "..", ".", "x?y=1", "x#", "%2e%2e", "a b", ""} {
 		if _, err := c.ReadCI(ctx, "MohammadBnei", "notes", forge.CIQuery{Kind: "statuses", Ref: ref}); !errors.Is(err, forge.ErrRefused) {
 			t.Errorf("ref %q: %v", ref, err)
 		}
@@ -234,6 +234,13 @@ func TestCI_CraftedInputsCannotChangeThePath(t *testing.T) {
 		t.Fatal(err)
 	}
 	if last := paths()[len(paths())-1]; last != "/repos/MohammadBnei/notes/commits/feature-x.1/statuses" {
+		t.Errorf("built %q", last)
+	}
+	// A dev branch has a slash (fleet/fix-x): accepted, one escaped path segment.
+	if _, err := c.ReadCI(ctx, "MohammadBnei", "notes", forge.CIQuery{Kind: "statuses", Ref: "fleet/fix-x.1"}); err != nil {
+		t.Fatal(err)
+	}
+	if last := paths()[len(paths())-1]; last != "/repos/MohammadBnei/notes/commits/fleet%2Ffix-x.1/statuses" {
 		t.Errorf("built %q", last)
 	}
 }

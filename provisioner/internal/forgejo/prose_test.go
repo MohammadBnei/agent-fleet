@@ -137,6 +137,16 @@ func TestProse_ReadWithholdsBodyAndComments(t *testing.T) {
 	if _, err := c.ReadItem(ctx, "MohammadBnei", "notes", "pulls", 1); !errors.Is(err, forge.ErrRefused) {
 		t.Errorf("an issue read as a pull: %v", err)
 	}
+	// The singular kind is the plural's alias.
+	if it, err = c.ReadItem(ctx, "MohammadBnei", "notes", "pull", 4); err != nil || it.Body != "bot body" {
+		t.Errorf("singular pull: %+v, %v", it, err)
+	}
+	if it, err = c.ReadItem(ctx, "MohammadBnei", "notes", "issue", 1); err != nil || it.Title != "mine" {
+		t.Errorf("singular issue: %+v, %v", it, err)
+	}
+	if _, err := c.ListItems(ctx, "MohammadBnei", "notes", "pull", "open"); err != nil {
+		t.Errorf("singular list: %v", err)
+	}
 }
 
 func TestProse_CommentOnlyOnTrustedAuthor(t *testing.T) {

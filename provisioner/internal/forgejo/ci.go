@@ -26,8 +26,8 @@ const (
 
 var (
 	nameRe = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,100}$`)
-	// refRe is a commit sha or a branch name without a slash: one path segment.
-	refRe   = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,100}$`)
+	// refRe is a commit sha or a branch name: slash-separated segments (fleet/fix-x), each checked by validRef.
+	refRe   = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,100}(/[A-Za-z0-9_.-]{1,100}){0,3}$`)
 	plainRe = regexp.MustCompile(`^[A-Za-z0-9 ._/:()#-]{0,100}$`)
 	hostRe  = regexp.MustCompile(`^[A-Za-z0-9.:-]{1,253}$`)
 	prNumRe = regexp.MustCompile(`^#([0-9]{1,9})$`)
@@ -35,6 +35,11 @@ var (
 
 // dotted reports a name that is only dots: "." and ".." would be cleaned by Forgejo's router.
 func dotted(s string) bool { return strings.Trim(s, ".") == "" }
+
+// validRef accepts a sha or a branch name; no segment may be only dots (a "../" would be cleaned by the router).
+func validRef(s string) bool {
+	return refRe.MatchString(s) && !slices.ContainsFunc(strings.Split(s, "/"), dotted)
+}
 
 // validName guards every path segment built from a caller's string.
 func validName(s string) bool { return nameRe.MatchString(s) && !dotted(s) }
@@ -183,8 +188,8 @@ func (c *Client) ReadCI(ctx context.Context, owner, name string, q forge.CIQuery
 			out.Runs = append(out.Runs, trust.show(ctx, r))
 		}
 	case "statuses":
-		if !refRe.MatchString(q.Ref) || dotted(q.Ref) {
-			return out, fmt.Errorf("ref %q: a commit sha or a branch name without a slash: %w", q.Ref, forge.ErrRefused)
+		if !validRef(q.Ref) {
+			return out, fmt.Errorf("ref %q: a commit sha or a branch name: %w", q.Ref, forge.ErrRefused)
 		}
 		var res []struct {
 			Context     string  `json:"context"`

@@ -67,17 +67,23 @@ func (c *Client) item(i issueJSON, body bool) forge.Item {
 	return it
 }
 
-func checkKind(kind string) error {
-	if kind != "pulls" && kind != "issues" {
-		return fmt.Errorf("kind %q: want pulls or issues: %w", kind, forge.ErrRefused)
+// checkKind returns the plural kind: the singular (issue, pull) is accepted too.
+func checkKind(kind string) (string, error) {
+	switch kind {
+	case "issue", "pull":
+		kind += "s"
 	}
-	return nil
+	if kind != "pulls" && kind != "issues" {
+		return "", fmt.Errorf("kind %q: want pulls or issues: %w", kind, forge.ErrRefused)
+	}
+	return kind, nil
 }
 
 // ListItems lists issues or pulls of a fleet repo with the read token: number, author, state and labels
 // always, the title only for a trusted author. Forgejo serves pulls through its issues listing (type=pulls).
 func (c *Client) ListItems(ctx context.Context, owner, name, kind, state string) ([]forge.Item, error) {
-	if err := checkKind(kind); err != nil {
+	kind, err := checkKind(kind)
+	if err != nil {
 		return nil, err
 	}
 	if !slices.Contains([]string{"open", "closed", "all"}, state) {
@@ -117,7 +123,8 @@ func (c *Client) getItem(ctx context.Context, tok, owner, name, kind string, n i
 // ReadItem returns one item with its comments (the first page). Each prose field, the item's title and body and
 // every comment body, is withheld unless its own author is trusted.
 func (c *Client) ReadItem(ctx context.Context, owner, name, kind string, n int64) (forge.Item, error) {
-	if err := checkKind(kind); err != nil {
+	kind, err := checkKind(kind)
+	if err != nil {
 		return forge.Item{}, err
 	}
 	if err := c.checkRepo(ctx, owner, name); err != nil {
