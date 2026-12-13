@@ -154,6 +154,44 @@ service AgentService {
     option (ukubi.errors.v1.keys) = "agent.character_not_found";
     option (ukubi.errors.v1.keys) = "agent.thread_not_found";
   }
+  // docs/adr/0091 step 6b-2, owner only: a character that is a row on a role and a repo, not a definition file. The
+  // name is refused when it is a role or a current definition name (agent.character_not_found is not used: AlreadyExists
+  // and InvalidArgument say why). StartCharacter starts it, as for a definition.
+  rpc CreateCharacter(CreateCharacterRequest) returns (CreateCharacterResponse);
+  // Replaces the row's role, repo, prompt and persona; a started character keeps the version it runs until its next Start.
+  rpc UpdateCharacter(UpdateCharacterRequest) returns (UpdateCharacterResponse) {
+    option (ukubi.errors.v1.keys) = "agent.character_not_found";
+  }
+}
+
+message CreateCharacterRequest {
+  // Lowercase letters, digits and hyphens (a definition's name rule); not a role (dev, reviewer, ops, foreman) and not a
+  // definition's name.
+  string name = 1;
+  // dev | reviewer | ops: the prompt preset the character's session runs on.
+  string role = 2;
+  // The repo the session works on; a known, active fleet repo.
+  string repo = 3;
+  // Appended to the role's preset in the session's pinned spec (so it is in the spec sha).
+  string prompt = 4;
+  // Optional.
+  CharacterPersona persona = 5;
+}
+
+message CreateCharacterResponse {
+  Character character = 1;
+}
+
+message UpdateCharacterRequest {
+  string name = 1;
+  string role = 2;
+  string repo = 3;
+  string prompt = 4;
+  CharacterPersona persona = 5;
+}
+
+message UpdateCharacterResponse {
+  Character character = 1;
 }
 
 message StartCharacterRequest {
