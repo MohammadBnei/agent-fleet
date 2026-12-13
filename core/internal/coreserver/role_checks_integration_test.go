@@ -8,11 +8,13 @@ import (
 	"testing"
 
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/MohammadBnei/agent-fleet/core/internal/dbtest"
 	"github.com/MohammadBnei/agent-fleet/core/internal/decisions"
+	"github.com/MohammadBnei/agent-fleet/core/internal/lokiclient"
 	"github.com/MohammadBnei/agent-fleet/core/internal/provisionerclient"
 	"github.com/MohammadBnei/agent-fleet/core/internal/repos"
 	"github.com/MohammadBnei/agent-fleet/core/internal/roles"
@@ -163,5 +165,31 @@ func TestPromptSession_RefusesClientThreads(t *testing.T) {
 	}
 	if err := prompt(console); err != nil && strings.Contains(err.Error(), "not promptable") {
 		t.Fatalf("a console role session must stay promptable: %v", err)
+	}
+}
+
+// A role session has no cluster list (ADR-0091 ruling 8), yet reads the forgejo-actions CI log by task id through
+// view_logs; no other job, no namespace, and not without the task.
+func TestViewLogs_RoleReadsCIJob(t *testing.T) {
+	pool := dbtest.NewPool(t)
+	store := sessions.NewStore(pool)
+	s := &Server{sessions: store}
+	s.loki = &mockLokiClient{queryFunc: func(context.Context, lokiclient.QueryRequest) ([]lokiclient.LogEntry, error) { return nil, nil }}
+	id := roleSessionOn(t, store, roles.Dev, "agent-fleet")
+	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(mdSessionID, id))
+	if _, err := s.ViewLogs(ctx, &agentfleetv1.ViewLogsRequest{Job: "forgejo-actions", ActionsTask: "42"}); err != nil {
+		t.Fatalf("a role reading the CI job: %v", err)
+	}
+	for name, r := range map[string]*agentfleetv1.ViewLogsRequest{
+		"another job":   {Job: "kube-apiserver-audit", ActionsTask: "42"},
+		"a job with ns": {Job: "forgejo-actions", ActionsTask: "42", Namespace: "agent-fleet"},
+		"a namespace":   {Component: "core", Namespace: "agent-fleet"},
+	} {
+		if _, err := s.ViewLogs(ctx, r); status.Code(err) != codes.PermissionDenied {
+			t.Errorf("%s: %v, want PermissionDenied", name, err)
+		}
+	}
+	if _, err := s.ViewLogs(ctx, &agentfleetv1.ViewLogsRequest{Job: "forgejo-actions"}); err == nil {
+		t.Error("a job without a task reached Loki")
 	}
 }
