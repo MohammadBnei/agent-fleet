@@ -99,6 +99,7 @@ var table = map[string]access{
 	agentfleetv1connect.AgentServiceCreateCharacterProcedure:      {member: true},
 	agentfleetv1connect.AgentServiceUpdateCharacterProcedure:      {member: true},
 	agentfleetv1connect.AgentServiceDeleteCharacterProcedure:      {member: true},
+	agentfleetv1connect.AgentServiceArchiveCharacterProcedure:     {member: true},
 }
 
 // surfaceCalls are all a surface may call (docs/adr/0082 §7, docs/adr/0084 §7).
@@ -121,6 +122,7 @@ var surfaceCalls = []string{
 	agentfleetv1connect.AgentServiceCreateCharacterProcedure,
 	agentfleetv1connect.AgentServiceUpdateCharacterProcedure,
 	agentfleetv1connect.AgentServiceDeleteCharacterProcedure,
+	agentfleetv1connect.AgentServiceArchiveCharacterProcedure,
 }
 
 func allowed(procedure string, p Principal) bool {

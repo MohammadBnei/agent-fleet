@@ -180,6 +180,7 @@ func (s *Server) rowCharacter(ctx context.Context, r sessions.CharacterRow, open
 		sha = deref(row.AgentSpecSHA, sha)
 	}
 	c := characterProto(r.Name, sha, spec, row, rt, openCards, 0)
+	c.Row = &agentfleetv1.CharacterRowSpec{Role: r.Role, Repo: r.Repo, Prompt: r.Prompt}
 	var p agentfleetv1.CharacterPersona
 	if protojson.Unmarshal(r.Persona, &p) == nil && p.GetDisplayName() != "" {
 		c.Persona, c.DisplayName = &p, p.GetDisplayName()
