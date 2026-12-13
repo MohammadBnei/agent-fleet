@@ -414,6 +414,11 @@ func TestLoad_Clients(t *testing.T) {
 		{"empty actors", clientWith("cee", "", "[]"), invoked, "actors.allow", ""},
 		{"bad actor", clientWith("cee", "", "[not a login]"), invoked, "actors.allow", ""},
 		{"agent actor", clientWith("cee", "", "[moha, agent:agent-reviewer-x]"), invoked, "", ""},
+		{"role actor", clientWith("cee", "", "[moha, agent:reviewer@agent-fleet, agent:dev@ukubi-game, agent:ops@infra-bootstrap]"), invoked, "", ""},
+		{"PR 2's bridge.yaml: no definition, the role's actor", clientWith("", "", "[MohammadBnei, agent:reviewer@agent-fleet]"), childYAML("cee", nil), "", ""},
+		{"role actor, foreman is no role", clientWith("cee", "", "[agent:foreman@agent-fleet]"), invoked, "actors.allow", ""},
+		{"role actor, empty repo", clientWith("cee", "", "[agent:dev@]"), invoked, "actors.allow", ""},
+		{"role actor, bad repo", clientWith("cee", "", "[\"agent:dev@a b\"]"), invoked, "actors.allow", ""},
 		{"agent actor bad name", clientWith("cee", "", "[agent:Bad_Name]"), invoked, "actors.allow", ""},
 		{"agent actor empty name", clientWith("cee", "", "[\"agent:\"]"), invoked, "actors.allow", ""},
 	}

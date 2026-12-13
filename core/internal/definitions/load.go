@@ -422,12 +422,14 @@ func validateClient(name string, s ClientSpec, defs map[string]*parsed, results 
 		errs = append(errs, errors.New("actors.allow must not be empty"))
 	}
 	for _, a := range s.Actors.Allow {
-		// agent:<definition> is a hand-off's publisher (docs/adr/0082 slice 5).
-		if n, ok := strings.CutPrefix(a, "agent:"); ok && nameRe.MatchString(n) {
+		// agent:<definition> is a hand-off's publisher (docs/adr/0082 slice 5); agent:<role>@<repo> a role session's
+		// (docs/adr/0091 step 6a). A core without the second form rejects the whole client, so this ships before a
+		// client file uses it.
+		if n, ok := strings.CutPrefix(a, "agent:"); ok && (nameRe.MatchString(n) || roleActor(n)) {
 			continue
 		}
 		if !loginRe.MatchString(a) {
-			errs = append(errs, fmt.Errorf("actors.allow: %q is not a forge login or agent:<definition>", a))
+			errs = append(errs, fmt.Errorf("actors.allow: %q is not a forge login, agent:<definition> or agent:<role>@<repo>", a))
 		}
 	}
 	for _, d := range s.Definitions {
@@ -1204,4 +1206,13 @@ func usesClaude(m *Model) bool {
 		return true
 	}
 	return strings.HasPrefix(m.Default, "claude-") || slices.ContainsFunc(m.Allow, func(id string) bool { return strings.HasPrefix(id, "claude-") })
+}
+
+// repoNameRe is a forge repo name, the repo half of a role session's publisher.
+var repoNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
+
+// roleActor: n is <role>@<repo> for a role a mention wakes.
+func roleActor(n string) bool {
+	role, repo, ok := strings.Cut(n, "@")
+	return ok && slices.Contains(roles.Addressable, role) && repoNameRe.MatchString(repo)
 }
