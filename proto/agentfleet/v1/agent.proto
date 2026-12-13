@@ -167,7 +167,17 @@ service AgentService {
   rpc DeleteCharacter(DeleteCharacterRequest) returns (DeleteCharacterResponse) {
     option (ukubi.errors.v1.keys) = "agent.character_not_found";
   }
+  // Owner only: archives the standing session a stopped definition left behind, which frees its name for a row (Start
+  // refuses a row while that session lives). FailedPrecondition when the session is not stopped or the name is a row's;
+  // NotFound when there is no such session.
+  rpc ArchiveCharacter(ArchiveCharacterRequest) returns (ArchiveCharacterResponse);
 }
+
+message ArchiveCharacterRequest {
+  string name = 1;
+}
+
+message ArchiveCharacterResponse {}
 
 message DeleteCharacterRequest {
   string name = 1;
@@ -299,6 +309,15 @@ message Character {
   bool can_speak = 11;
   // Open cards on the character's own session and on the runs it spawned.
   int32 open_cards = 12;
+  // Set only for a character that is a row (docs/adr/0091 step 6b-2): what Update replaces. Unset for a definition.
+  CharacterRowSpec row = 13;
+}
+
+// What a characters row holds besides its name and persona.
+message CharacterRowSpec {
+  string role = 1;
+  string repo = 2;
+  string prompt = 3;
 }
 
 message CharacterDefinition {
