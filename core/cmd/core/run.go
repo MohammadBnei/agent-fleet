@@ -187,7 +187,7 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 	var vaultErrs string
 	var vaultBusy atomic.Bool
 	repoOverrides := &repos.Overrides{Path: cfg.RepoOverridesPath}
-	var repoSyncBusy atomic.Bool
+	var repoSyncBusy, refCacheBusy atomic.Bool
 	decisionStore := decisions.NewStore(pool)
 	// A parked run pinned to a version that is no longer current ends
 	// (docs/adr/0070 §6); a registry that cannot tell ends nothing.
@@ -211,6 +211,13 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 			go func() {
 				defer repoSyncBusy.Store(false)
 				syncRepos(ctx, provisioner, repoStore, repoOverrides)
+			}()
+		}
+		// Its own guard: a hung fetch must not hold up the repos sync. Without overrides there are no repo rows to
+		// read the URLs from, so it rides the same condition.
+		if cfg.RepoOverridesPath != "" && refCacheBusy.CompareAndSwap(false, true) {
+			go func() {
+				defer refCacheBusy.Store(false)
 				syncReferenceCaches(ctx, provisioner, repoStore)
 			}()
 		}
@@ -715,8 +722,9 @@ func syncRepos(ctx context.Context, p *provisionerclient.Client, store *repos.St
 }
 
 // referenceRepos are the cross-repo docs every role pod reads at /repo-cache/<name>: a role pod mounts the whole
-// clone cache read-only (provisioner/internal/k8s.repoCacheMount). Only a session on a repo advances its cache, so
-// core refreshes these each tick. A name that is no fleet repo (ukubi-fleet no collaborator) is skipped.
+// clone cache read-only (provisioner/internal/k8s.repoCacheMount). The provisioner's prefetch refreshes only caches
+// that exist and were used in its window; it never clones one. Syncing them here clones them and keeps them in
+// that window. A name with no repos row (ukubi-fleet no collaborator) is skipped with a warning.
 var referenceRepos = []string{"ukubi-docs", "mountain"}
 
 // syncReferenceCaches keeps referenceRepos' clone caches fresh. A fetch with nothing new is cheap.
@@ -725,6 +733,7 @@ func syncReferenceCaches(ctx context.Context, p *provisionerclient.Client, store
 	for _, name := range referenceRepos {
 		r, err := store.Get(ctx, name)
 		if err != nil || r == nil {
+			slog.Warn("repos: reference repo has no row, not cached", "repo", name, "error", err)
 			continue
 		}
 		if _, err := p.SyncRepoCache(ctx, r.Name, r.URL); err != nil {
