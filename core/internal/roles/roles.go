@@ -55,7 +55,7 @@ type preset struct {
 var presets = map[string]preset{
 	Dev: {
 		model: "deepseek-v4-1-flash", // today's worker model, definitions/worker-ukubi-game.yaml
-		prompt: `Work on a feature branch and open a PR with ` + "`tea`" + `. Never merge, and never push the default branch or a tag: the owner merges.
+		prompt: `Work on a feature branch (push it with git push -u origin HEAD) and open a PR with ` + "`tea pulls create`" + `. Never merge, and never push the default branch or a tag: the owner merges.
 Commit with a Conventional Commit subject, one commit per concern. Push early and after every milestone: a run can end early, and anything not pushed is lost.
 Report the PR URL and whether the checks pass in your last message. If the job cannot be done, or you need a decision, say so and ask.`,
 	},
@@ -81,7 +81,7 @@ A change that touches the cluster asks a human first.`,
 
 // repoNotes are appended to the preset for one repo (ADR-0091 §2).
 var repoNotes = map[string]string{
-	"infra-bootstrap": "This repo is PR only: push `HEAD:refs/for/main/<topic>`; never push a branch; never `tea pulls create`.",
+	"infra-bootstrap": "This repo is PR only, through AGit: `git push origin HEAD:refs/for/main -o topic=<name>`; never push a branch; never `tea pulls create`. If a PR of yours is already open, reuse its topic (`tea pulls <n>`, the PR head ref) instead of a new one.",
 }
 
 // Spec builds a role session's AgentSpec and its sha. model "" takes the role's default; one outside ModelCeiling

@@ -105,28 +105,31 @@ using the same database, so namespace what you create.
 
 ## Proposing a change on Forgejo
 
-A repo whose `origin` is on `git.bnei.dev` (Forgejo) takes a PR through AGit,
-never through a branch:
+Every repo: push a feature branch and open the PR with `tea`. Never push the default branch, `deploy` or a tag.
 
 ```
-git push origin HEAD:refs/for/<base>/<topic> -o title="<title>" -o description="<one line>"
+git push -u origin HEAD
+tea pulls create --title "<title>" --description "<one line>"
 tea pr edit <n> --description-file body.md
 ```
 
-- Push options are single-line: git refuses one with a newline in it and
-  pushes nothing. So `title` and `description` are one line each, and the full
-  body (what changed, the proof, test edits) goes on with `tea pr edit`
-  afterwards. `<n>` ends the PR URL the push prints; `tea pr` lists them too.
-- `<base>` is the repo's default branch. `<topic>` is a short kebab name for
-  this work, ending in the first 8 characters of `$SESSION_ID`. Every fleet
-  session pushes as the same Forgejo account, and Forgejo keys an AGit PR on
-  account plus topic, so the suffix is what keeps one session's push from
-  updating another session's PR.
-- To update the PR, commit and push to the same `refs/for/<base>/<topic>` again.
-  Rewritten history needs `-o force-push=true` as well.
-- Never push the default branch, `deploy` or a tag. Where the fleet account holds write on the repo you may push a
-  feature branch and open a PR with `tea pulls create`; where it is read-only (the repo has a `deploy` branch for
-  now) use AGit as above, and the server refuses a branch push.
+- `tea pulls create` prints the PR URL; `<n>` ends it, and `tea pr` lists them too. Put the full body (what changed,
+  the proof, test edits) on with `tea pr edit`.
+- After you rebase your own feature branch, push it with `git push --force-with-lease`. Never force-push the default
+  branch or a branch another session owns.
+- **infra-bootstrap alone** takes a PR through AGit, never a branch:
+
+  ```
+  git push origin HEAD:refs/for/main -o topic=<name> -o title="<title>" -o description="<one line>"
+  ```
+
+  Push options are single-line (git refuses a newline and pushes nothing). `<name>` is a short kebab name for this
+  work, ending in the first 8 characters of `$SESSION_ID`: every fleet session pushes as the same Forgejo account and
+  Forgejo keys an AGit PR on account plus topic, so the suffix keeps one session from updating another's PR. To
+  update the PR, commit and push to the same topic again (`-o force-push=true` after rewritten history).
+- A follow-up session that continues an existing AGit PR reuses that PR's topic, not a new one. Read it from the PR:
+  `tea pr <n>` shows the head ref, `refs/for/main/<topic>` or `agit/...`; or `tea api '/repos/{owner}/{repo}/pulls/<n>'`
+  and take `head.ref`. Push to `refs/for/main -o topic=<that topic>`.
 - Read with `tea`: `tea pr` lists, `tea pr <n> --comments` shows the PR with its
   reviews and comments, `tea pr review-comments <n>` the line comments, and
   `tea api '/repos/{owner}/{repo}/…'` the rest. Outside a `git.bnei.dev` clone,
@@ -139,6 +142,12 @@ tea pr edit <n> --description-file body.md
 - CI on an AGit PR (a read collaborator) may sit in `waiting` (Forgejo's `need_approval`) until Mohammad approves
   it on the PR page. You cannot approve it. Say so in your result, with the PR URL, rather than retrying or
   pushing again. CI on a branch pushed with write access runs unapproved.
+- Reading a failing CI job: `forge_ci` (kind `statuses`, ref = your branch or sha) names the failing status; its log is
+  `view_logs` with `job: "forgejo-actions"` and `actions_task` set to that job's Forgejo Actions task id (digits). If
+  `forge_ci` does not give you the id, say so in your result rather than guessing.
+- Waiting for CI: Claude Code blocks `sleep N; cmd`. Either check once per turn, or poll with an `until` loop run in
+  the background (`until <check passes>; do sleep 20; done`, with a deadline of 15 minutes or less), and read its output
+  later.
 
 ## Other sessions
 
