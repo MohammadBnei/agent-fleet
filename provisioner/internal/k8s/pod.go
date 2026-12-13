@@ -990,6 +990,9 @@ func (c *Client) CreateWorkerPod(ctx context.Context, spec WorkerPodSpec) error 
 	if d := spec.Definition; d != nil && d.ClusterRead {
 		applyClusterRead(&job.Spec.Template, d.ClusterLogNamespaces, d.TrustSet)
 	}
+	if spec.Definition == nil {
+		applyWorkerRead(&job.Spec.Template.Spec)
+	}
 	if d := spec.Definition; d != nil {
 		// docs/adr/0065: a fixed lifetime cap, and its token's TTL is longer,
 		// so the pod never runs on a dead token.

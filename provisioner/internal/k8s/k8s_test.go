@@ -158,8 +158,8 @@ func TestCreateWorkerPod_TwoContainersSharedPVC(t *testing.T) {
 		}
 	}
 
-	if len(podSpec.Volumes) != 3 {
-		t.Fatalf("expected three volumes (session, shared, the sidecar's credential Secret), got: %+v", podSpec.Volumes)
+	if len(podSpec.Volumes) != 4 {
+		t.Fatalf("expected four volumes (session, shared, the sidecar's credential Secret, the worker's read token), got: %+v", podSpec.Volumes)
 	}
 	vols := map[string]string{}
 	for _, v := range podSpec.Volumes {

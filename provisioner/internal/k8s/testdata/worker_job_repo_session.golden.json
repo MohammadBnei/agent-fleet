@@ -68,6 +68,42 @@
             "configMap": {
               "name": "agent-vault-ca"
             }
+          },
+          {
+            "name": "kube-read",
+            "projected": {
+              "sources": [
+                {
+                  "serviceAccountToken": {
+                    "expirationSeconds": 3600,
+                    "path": "token"
+                  }
+                },
+                {
+                  "configMap": {
+                    "name": "kube-root-ca.crt",
+                    "items": [
+                      {
+                        "key": "ca.crt",
+                        "path": "ca.crt"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "downwardAPI": {
+                    "items": [
+                      {
+                        "path": "namespace",
+                        "fieldRef": {
+                          "fieldPath": "metadata.namespace"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
           }
         ],
         "initContainers": [
@@ -452,11 +488,17 @@
                 "name": "agent-vault-ca",
                 "readOnly": true,
                 "mountPath": "/etc/agent-vault"
+              },
+              {
+                "name": "kube-read",
+                "readOnly": true,
+                "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount"
               }
             ]
           }
         ],
         "restartPolicy": "Never",
+        "serviceAccountName": "fleet-read",
         "automountServiceAccountToken": false,
         "securityContext": {
           "fsGroup": 1000
