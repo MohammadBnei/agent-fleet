@@ -38,6 +38,12 @@ var (
 
 	// The owner's infra-write switch (docs/adr/0091 §2): 1 while write-trust sessions may push on infra-bootstrap, 0
 	// while it is PR-only. Flips counts each change, by the value it went to.
+	// SchemaBehind is 1 when the database schema is older than this release needs (or the check failed), else 0.
+	SchemaBehind = promauto.NewGauge(prometheus.GaugeOpts{
+		Name: "agentfleet_schema_behind",
+		Help: "1 when schema_migrations is behind the release, dirty, or unreadable; else 0.",
+	})
+
 	InfraWriteOn = promauto.NewGauge(prometheus.GaugeOpts{
 		Name: "agentfleet_infra_write_on",
 		Help: "1 when the owner's infra-write switch is on (write-trust sessions may push on infra-bootstrap), 0 when it is PR-only",
