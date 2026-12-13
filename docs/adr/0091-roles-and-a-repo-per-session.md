@@ -275,6 +275,7 @@ Small PRs, each revertable, each behind green CI and a fresh review:
 10. **Drop the egress lock**, the vault deny policy and the passthrough list.
 11. **kubectl in the worker**, then retire `kubectl_read` and the thot-executor shim together.
     *2026-12-13: 11a shipped the read half. Every non-definition pod runs as `fleet-read` with a projected token in the worker and a pinned `kubectl` in the image; definition pods keep `kubectl_read`, which retires in a later slice.*
+    *2026-12-13: 11b shipped the write half. A no-definition pod whose stored trust set holds C, and that is not a reviewer, runs as `fleet-agent` (the same wall as the write vault, `holdsWrite` in `provisioner/internal/grpcserver/server.go`, fed by `CreateWorkerPodRequest.trust_set`); an empty, unknown or C-less set keeps `fleet-read`.*
 12. **Delete `core/internal/definitions`** (`ModelCeiling` has moved to the presets) and the `agent_definitions` sync.
 13. **Follow-up, not this ADR:** ADR-0086 D5, CD only from `main`, which closes the `deploy` exposure.
 
