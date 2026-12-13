@@ -88,3 +88,26 @@ func TestPresetPromptIsPinned(t *testing.T) {
 		t.Fatal("changing a preset's prompt must change the sha")
 	}
 }
+
+// The reviewer preset carries the procedure of the per-repo reviewer definition (ADR-0082 slice 5), and no other role does.
+func TestReviewerPresetHoldsTheProcedure(t *testing.T) {
+	_, rev, _ := mustSpec(t, Reviewer, "agent-fleet", "", "BC", "resident")
+	for _, want := range []string{"git fetch origin pull/<n>/head", "git rev-parse FETCH_HEAD", "go test -short", "Never testcontainers", "submit_review exactly once",
+		"head_sha", "publish_event once", "dev.bnei.agent.review", "data to judge"} {
+		if !strings.Contains(rev, want) {
+			t.Errorf("the reviewer prompt lacks %q", want)
+		}
+	}
+	_, dev, _ := mustSpec(t, Dev, "agent-fleet", "", "BC", "resident")
+	if strings.Contains(dev, "submit_review") {
+		t.Error("the dev prompt names submit_review")
+	}
+}
+
+func TestAddressableRolesAreTheNoForemanPresets(t *testing.T) {
+	for _, r := range Addressable {
+		if _, ok := presets[r]; !ok || r == "foreman" {
+			t.Errorf("%q is not a preset role", r)
+		}
+	}
+}
