@@ -113,6 +113,7 @@ jobs:
   # core waits for migration so the migration pin lands first. A hook's image is not part of ArgoCD's diff, so a
   # migration-only pin commit never syncs: the core pin's sync runs the PreSync migrate. With the two pins racing,
   # Argo synced on the core pin with the previous migration image and 000050 never applied (2026-12-13).
+  # A failed migration build or pin also holds core back, on purpose: core never runs on an unmigrated schema.
   core:
     needs: [release, migration]
     uses: MohammadBnei/ukubi-ci/.github/workflows/image.yml@9af316b5d779b2d5ef3f55b9f11e20b8bf3f6ce8 # v0.11.1
