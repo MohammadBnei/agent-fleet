@@ -341,3 +341,32 @@ func TestRole_LowerWakeRefused(t *testing.T) {
 		t.Fatalf("the thread's set moved: %q", th.TrustSet)
 	}
 }
+
+// A repo set inactive after a role thread opened still takes context into it; a wake there is refused, and an
+// inactive repo never gets a new thread.
+func TestRole_InactiveRepoTakesContextNotWakes(t *testing.T) {
+	ctx := context.Background()
+	s, _, _, pool := newRoleServer(t)
+	bot := withPrincipal(ctx, Principal{Client: "bot"})
+	open := func(key string, wake bool) (*agentfleetv1.OpenResponse, error) {
+		r, err := s.Open(bot, connect.NewRequest(&agentfleetv1.OpenRequest{Role: "dev", Repo: "wird", ThreadKey: "pr-9", IdempotencyKey: key,
+			Message: "hi", Wake: wake, Actor: "MohammadBnei", Lifecycle: "resident", Visibility: "shared"}))
+		if err != nil {
+			return nil, err
+		}
+		return r.Msg, nil
+	}
+	first, err := open("i1", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE repos SET active = false WHERE name = 'wird'`); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := open("i2", false); err != nil || got.GetThreadId() != first.GetThreadId() {
+		t.Fatalf("context to an open thread on an inactive repo: %v %v", got, err)
+	}
+	if _, err := open("i3", true); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("a wake on an inactive repo: %v", err)
+	}
+}

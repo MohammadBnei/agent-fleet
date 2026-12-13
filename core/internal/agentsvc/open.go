@@ -125,7 +125,7 @@ func (s *Server) open(ctx context.Context, p Principal, m *agentfleetv1.OpenRequ
 	case m.GetWake() && !s.mayClaim(p.Client, m.GetActor()):
 		wakeSet = "AB"
 	}
-	tg, err := s.resolveTarget(ctx, p, m.GetDefinition(), m.GetRole(), m.GetRepo(), m.GetModel(), wakeSet, "")
+	tg, err := s.resolveTarget(ctx, p, m.GetDefinition(), m.GetRole(), m.GetRepo(), m.GetModel(), wakeSet, "", m.GetWake())
 	if err != nil {
 		return nil, err
 	}

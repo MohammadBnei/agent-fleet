@@ -82,7 +82,7 @@ func invalid(err error) error {
 // resolveTarget is the one place a call's definition or role is settled. Exactly one of definition and role is set.
 // A role call skips the definition lookup: its spec is roles.Spec's, its repo a startable fleet repo, its model inside
 // the ceiling, and a gateway model unless the client is the Mac's. trustSet and lifecycle are the call's own.
-func (s *Server) resolveTarget(ctx context.Context, p Principal, definition, role, repo, model, trustSet, lifecycle string) (target, error) {
+func (s *Server) resolveTarget(ctx context.Context, p Principal, definition, role, repo, model, trustSet, lifecycle string, startable bool) (target, error) {
 	switch {
 	case (definition == "") == (role == ""):
 		return target{}, invalid(errors.New("exactly one of definition and role must be set"))
@@ -105,11 +105,15 @@ func (s *Server) resolveTarget(ctx context.Context, p Principal, definition, rol
 	if _, gateway := models.Gateway(eff); !gateway && p.Client != claudeClient {
 		return target{}, invalid(fmt.Errorf("model %q is a Claude model; only client %q may name one", eff, claudeClient))
 	}
-	if _, err := s.opener.StartableRepo(ctx, repo); err != nil {
-		if connect.CodeOf(err) == connect.CodeNotFound {
-			return target{}, invalid(fmt.Errorf("%q is not a fleet repo", repo))
+	// startable: only a call that may start a session checks the repo. An existing thread needs none, so context to
+	// an open role thread on a repo set inactive since keeps arriving (Open without wake never creates one).
+	if startable {
+		if _, err := s.opener.StartableRepo(ctx, repo); err != nil {
+			if connect.CodeOf(err) == connect.CodeNotFound {
+				return target{}, invalid(fmt.Errorf("%q is not a fleet repo", repo))
+			}
+			return target{}, err
 		}
-		return target{}, err
 	}
 	raw, err := protojson.Marshal(spec)
 	if err != nil {
