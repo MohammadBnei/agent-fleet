@@ -55,3 +55,34 @@ func TestWarmIfIdle_RoleGetsNoToolKeys(t *testing.T) {
 		t.Errorf("console pod on a cluster-access repo: tool keys %v", r.GetToolKeys())
 	}
 }
+
+// docs/adr/0091 §4, step 6a: an owner's @reviewer opens a reviewer role session with set BC. Its warm names the role and
+// that set to the provisioner, which picks the read vault for a reviewer whatever its set (provisioner
+// TestCreateWorkerPod_VaultFollowsTheTrustSet: "reviewer with BC reads" ownerread-...). The spec holds submit_review.
+func TestWarmIfIdle_ReviewerRoleWarmsForTheReadVault(t *testing.T) {
+	ctx := context.Background()
+	s, prov, _, store := newDefinitionsServer(t)
+	spec, sha, err := roles.Spec(roles.Reviewer, "agent-fleet", "", "BC", "resident")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(spec.GetSidecarTools(), "submit_review") {
+		t.Fatalf("a reviewer role is not offered submit_review: %v", spec.GetSidecarTools())
+	}
+	raw, err := protojson.Marshal(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "agent-fleet", Role: roles.Reviewer, AgentSpec: raw, AgentSpecSHA: sha})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.WarmIfIdle(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	prov.mu.Lock()
+	defer prov.mu.Unlock()
+	if len(prov.creates) != 1 || prov.creates[0].GetRole() != roles.Reviewer || prov.creates[0].GetTrustSet() != "BC" {
+		t.Fatalf("warm: %+v", prov.creates)
+	}
+}
