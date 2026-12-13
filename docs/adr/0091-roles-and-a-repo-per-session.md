@@ -311,3 +311,12 @@ They replace the first draft's twelve open decisions.
    session (S2); Claude models only for the console and the Mac client (S3); one gateway key per (client, role), no
    console preemption (S4); an alert-proposal session opens `AB` and the owner's plan approval raises it to `AC` (S5).
 10. infra-bootstrap write is an owner switch in the fleet (ruling 2026-12-12): ON lets write-trust sessions push and merge there; OFF makes it PR-only (fail-safe). Default ON while the heavy lifting lasts; this amends ruling 1 and §2's infra-bootstrap line.
+
+## Amendment 2026-12-13: CI logs
+
+A role session reads the CI log of trusted runs of its own repo, through `view_logs` with `job: "forgejo-actions"` and
+`actions_task` = the run's head sha from `forge_ci`. Core scopes the Loki selector to the session's `repo` label
+(`owner/name`, infra-bootstrap ADR-0090), and refuses the read when any run at that sha is one the provisioner
+withholds (a fork PR or an untrusted trigger user), so a stranger's job text never reaches the agent. The task ids the
+logs live under (`actions_task`) come from a line filter on the sha, because this Forgejo's `actions/tasks` answers 500
+and a status URL names the run, not the task. Ceiling: a job that prints another run's sha would be included.
