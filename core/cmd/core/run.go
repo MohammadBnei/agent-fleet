@@ -211,6 +211,7 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 			go func() {
 				defer repoSyncBusy.Store(false)
 				syncRepos(ctx, provisioner, repoStore, repoOverrides)
+				syncReferenceCaches(ctx, provisioner, repoStore)
 			}()
 		}
 		if err := defs.Sync(ctx); err != nil {
@@ -710,6 +711,25 @@ func syncRepos(ctx context.Context, p *provisionerclient.Client, store *repos.St
 	}
 	if _, err := store.Sync(ctx, gh, overrides); err != nil {
 		slog.Error("repos: sync", "error", err)
+	}
+}
+
+// referenceRepos are the cross-repo docs every role pod reads at /repo-cache/<name>: a role pod mounts the whole
+// clone cache read-only (provisioner/internal/k8s.repoCacheMount). Only a session on a repo advances its cache, so
+// core refreshes these each tick. A name that is no fleet repo (ukubi-fleet no collaborator) is skipped.
+var referenceRepos = []string{"ukubi-docs", "mountain"}
+
+// syncReferenceCaches keeps referenceRepos' clone caches fresh. A fetch with nothing new is cheap.
+// ponytail: every tick, a slower cadence if the forge minds.
+func syncReferenceCaches(ctx context.Context, p *provisionerclient.Client, store *repos.Store) {
+	for _, name := range referenceRepos {
+		r, err := store.Get(ctx, name)
+		if err != nil || r == nil {
+			continue
+		}
+		if _, err := p.SyncRepoCache(ctx, r.Name, r.URL); err != nil {
+			slog.Error("repos: reference cache", "repo", name, "error", err)
+		}
 	}
 }
 
