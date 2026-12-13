@@ -116,8 +116,8 @@ On a push to `main` (Forgejo Actions, shared ukubi-ci workflows (release.yml v0.
    for `.images.<name>` of foreman, provisioner, worker and sidecar, under
    k8s/). ArgoCD layers them over `k8s/core.yaml` and the provisioner wrapper; one commit means one sync with core and migration
    pinned together. `executor` has no pin (it floats on `latest`). The
-   provisioner's `FLEET_VERSION` is baked into its image by `version-arg` (the
-   release being built), so its definitions ref follows each release with no
+   provisioner's and core's `FLEET_VERSION` is baked into each image by `version-arg` (the
+   release being built), so the provisioner's definitions ref follows each release with no
    hand bump; core's stays hand-set (display only). A PR builds no image.
 3. ArgoCD syncs `core` (two-source chart Application) and `provisioner`
    (standalone plain-manifest Application). `db/migrations/` is applied by
