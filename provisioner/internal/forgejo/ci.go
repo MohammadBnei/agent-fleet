@@ -64,6 +64,7 @@ type userRef struct {
 // webhook payload, with PR bodies and comments): the decoder skips it and it can never be passed on.
 type runJSON struct {
 	ID           int64           `json:"id"`
+	Index        int64           `json:"index_in_repo"` // the number in a status's /actions/runs/N URL
 	Event        string          `json:"event"`
 	TriggerEvent string          `json:"trigger_event"`
 	Status       string          `json:"status"`
@@ -171,15 +172,11 @@ func (c *Client) ReadCI(ctx context.Context, owner, name string, q forge.CIQuery
 	switch q.Kind {
 	case "runs":
 		var runs []runJSON
-		// ponytail: limit and page are sent but this Forgejo ignores them; the stream is read whole (bounded) and the
-		// newest ciLimit kept. Page it server-side if Forgejo ever honours them.
-		err := c.stream(ctx, tok, fmt.Sprintf("%s/actions/runs?limit=%d&page=1", base, ciLimit), func(dec *json.Decoder) error {
-			return decodeRuns(dec, func(r runJSON) {
-				runs = append(runs, r)
-				if len(runs) >= 4*ciLimit {
-					runs = newest(runs)
-				}
-			})
+		err := c.eachRun(ctx, tok, base, func(r runJSON) {
+			runs = append(runs, r)
+			if len(runs) >= 4*ciLimit {
+				runs = newest(runs)
+			}
 		})
 		if err != nil {
 			return out, err
@@ -201,13 +198,33 @@ func (c *Client) ReadCI(ctx context.Context, owner, name string, q forge.CIQuery
 		if err := c.call(ctx, tok, http.MethodGet, fmt.Sprintf("%s/commits/%s/statuses?limit=%d", base, url.PathEscape(q.Ref), ciLimit), nil, &res); err != nil {
 			return out, err
 		}
+		// Forgejo Actions statuses have no creator; the run their target_url names decides trust, as for the runs kind.
+		runURL := regexp.MustCompile("^/" + regexp.QuoteMeta(owner+"/"+name) + "/actions/runs/([0-9]+)/jobs/[0-9]+$")
+		var byIndex map[string]runJSON // read once, only if a status needs it
+		runOf := func(target string) (runJSON, bool) {
+			m := runURL.FindStringSubmatch(target)
+			if m == nil {
+				return runJSON{}, false
+			}
+			if byIndex == nil {
+				byIndex = map[string]runJSON{}
+				_ = c.eachRun(ctx, tok, base, func(r runJSON) { byIndex[fmt.Sprint(r.Index)] = r }) // an error leaves it withheld
+			}
+			r, ok := byIndex[m[1]]
+			return r, ok
+		}
 		for _, s := range res {
 			st := forge.CIStatus{Context: forge.Withheld, State: plain(s.Status), Description: forge.Withheld, Creator: c.who(s.Creator.Login, s.Creator.OriginalAuthor)}
 			// A relative target_url (a run of this forge) has no host: nothing to show.
 			if u, err := url.Parse(s.TargetURL); err == nil && hostRe.MatchString(u.Host) {
 				st.TargetHost = u.Host
 			}
-			if c.trusted(s.Creator.Login, s.Creator.OriginalAuthor) {
+			shown := c.trusted(s.Creator.Login, s.Creator.OriginalAuthor)
+			if s.Creator.Login == "" && s.Creator.OriginalAuthor == "" {
+				r, ok := runOf(s.TargetURL)
+				shown = ok && trust.trusted(ctx, r)
+			}
+			if shown {
 				st.Context, st.Description = s.Context, s.Description
 			}
 			out.Statuses = append(out.Statuses, st)
@@ -216,6 +233,14 @@ func (c *Client) ReadCI(ctx context.Context, owner, name string, q forge.CIQuery
 		return out, fmt.Errorf("kind %q: want runs or statuses: %w", q.Kind, forge.ErrRefused)
 	}
 	return out, nil
+}
+
+// eachRun streams the repo's whole runs listing, one run at a time. ponytail: limit and page are sent but this
+// Forgejo ignores them; the stream is read whole (bounded). Page it server-side if Forgejo ever honours them.
+func (c *Client) eachRun(ctx context.Context, tok, base string, each func(runJSON)) error {
+	return c.stream(ctx, tok, fmt.Sprintf("%s/actions/runs?limit=%d&page=1", base, ciLimit), func(dec *json.Decoder) error {
+		return decodeRuns(dec, each)
+	})
 }
 
 // newest keeps the ciLimit highest ids, newest first.
