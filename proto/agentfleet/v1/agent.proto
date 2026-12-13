@@ -170,7 +170,9 @@ service AgentService {
   // Owner only: archives the standing session a stopped definition left behind, which frees its name for a row (Start
   // refuses a row while that session lives). FailedPrecondition when the session is not stopped or the name is a row's;
   // NotFound when there is no such session.
-  rpc ArchiveCharacter(ArchiveCharacterRequest) returns (ArchiveCharacterResponse);
+  rpc ArchiveCharacter(ArchiveCharacterRequest) returns (ArchiveCharacterResponse) {
+    option (ukubi.errors.v1.keys) = "agent.character_not_found";
+  }
 }
 
 message ArchiveCharacterRequest {

@@ -5534,7 +5534,7 @@ const file_agentfleet_v1_agent_proto_rawDesc = "" +
 	"\x17DECISION_STATE_ANSWERED\x10\x02\x12\x1c\n" +
 	"\x18DECISION_STATE_WITHDRAWN\x10\x03\x12\x1a\n" +
 	"\x16DECISION_STATE_EXPIRED\x10\x04\x12\x18\n" +
-	"\x14DECISION_STATE_STALE\x10\x052\xbf\x1e\n" +
+	"\x14DECISION_STATE_STALE\x10\x052\xdf\x1e\n" +
 	"\fAgentService\x12x\n" +
 	"\x0fListDefinitions\x121.agentfleet.v1.AgentServiceListDefinitionsRequest\x1a2.agentfleet.v1.AgentServiceListDefinitionsResponse\x12T\n" +
 	"\vListThreads\x12!.agentfleet.v1.ListThreadsRequest\x1a\".agentfleet.v1.ListThreadsResponse\x12\xa4\x01\n" +
@@ -5567,8 +5567,8 @@ const file_agentfleet_v1_agent_proto_rawDesc = "" +
 	"\x14CloseCharacterThread\x12*.agentfleet.v1.CloseCharacterThreadRequest\x1a+.agentfleet.v1.CloseCharacterThreadResponse\"7\xca\xf3\x18\x19agent.character_not_found\xca\xf3\x18\x16agent.thread_not_found\x12`\n" +
 	"\x0fCreateCharacter\x12%.agentfleet.v1.CreateCharacterRequest\x1a&.agentfleet.v1.CreateCharacterResponse\x12\x7f\n" +
 	"\x0fUpdateCharacter\x12%.agentfleet.v1.UpdateCharacterRequest\x1a&.agentfleet.v1.UpdateCharacterResponse\"\x1d\xca\xf3\x18\x19agent.character_not_found\x12\x7f\n" +
-	"\x0fDeleteCharacter\x12%.agentfleet.v1.DeleteCharacterRequest\x1a&.agentfleet.v1.DeleteCharacterResponse\"\x1d\xca\xf3\x18\x19agent.character_not_found\x12c\n" +
-	"\x10ArchiveCharacter\x12&.agentfleet.v1.ArchiveCharacterRequest\x1a'.agentfleet.v1.ArchiveCharacterResponseBMZKgithub.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1;agentfleetv1b\x06proto3"
+	"\x0fDeleteCharacter\x12%.agentfleet.v1.DeleteCharacterRequest\x1a&.agentfleet.v1.DeleteCharacterResponse\"\x1d\xca\xf3\x18\x19agent.character_not_found\x12\x82\x01\n" +
+	"\x10ArchiveCharacter\x12&.agentfleet.v1.ArchiveCharacterRequest\x1a'.agentfleet.v1.ArchiveCharacterResponse\"\x1d\xca\xf3\x18\x19agent.character_not_foundBMZKgithub.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1;agentfleetv1b\x06proto3"
 
 var (
 	file_agentfleet_v1_agent_proto_rawDescOnce sync.Once
