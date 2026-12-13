@@ -21,6 +21,7 @@
 package buildguard
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -54,8 +55,8 @@ func repoRoot(t *testing.T) string {
 }
 
 // TestEveryDockerfileComponentIsWiredIntoCI asserts that every top-level
-// directory shipping a Dockerfile is built by a docker.yml job calling
-// ukubi-ci's image.yml with `dockerfile: <dir>/Dockerfile`.
+// directory shipping a Dockerfile is built by an image of the docker.yml job
+// calling ukubi-ci's images.yml, with `"dockerfile": "<dir>/Dockerfile"`.
 //
 // It used to be a "mentioned anywhere" check, and that is how provisioner,
 // worker and sidecar went unbuilt from #443 to the next fix: docker.yml still
@@ -63,13 +64,10 @@ func repoRoot(t *testing.T) string {
 // guard passed while nothing pushed their images.
 func TestEveryDockerfileComponentIsWiredIntoCI(t *testing.T) {
 	root := repoRoot(t)
-	jobs := dockerJobs(t)
 
 	built := map[string]bool{}
-	for _, j := range jobs {
-		if strings.HasPrefix(j.Uses, ukubiCI+"image.yml@") {
-			built[j.With["dockerfile"]] = true
-		}
+	for _, im := range builtImages(t) {
+		built[im.Dockerfile] = true
 	}
 
 	entries, err := os.ReadDir(root)
@@ -86,14 +84,14 @@ func TestEveryDockerfileComponentIsWiredIntoCI(t *testing.T) {
 		}
 		if !built[dockerfile] {
 			t.Errorf(
-				"%s ships but no .github/workflows/docker.yml job calls image.yml with `dockerfile: %s` — "+
+				"%s ships but no .github/workflows/docker.yml images.yml image has `dockerfile: %s` — "+
 					"its image will not be built or pushed, and a manifest referencing it will fail to pull",
 				dockerfile, dockerfile)
 		}
 	}
 }
 
-// TestProvisionerPinsReachAManifest: a docker.yml job pinning `.images.<name>`
+// TestProvisionerPinsReachAManifest: a docker.yml images.yml image pinning `.images.<name>`
 // feeds a chart-wrapper's templates/manifests.yaml (k8s/provisioner, and
 // k8s/foreman since docs/adr/0089), which swaps the pin into
 // every `registry.bnei.lan:5000/agent-fleet-<name>:` ref. A values-key or image
@@ -118,17 +116,17 @@ func TestProvisionerPinsReachAManifest(t *testing.T) {
 		manifests.Write(b)
 	}
 	n := 0
-	for id, j := range dockerJobs(t) {
-		name, ok := strings.CutPrefix(j.With["values-key"], ".images.")
+	for _, im := range builtImages(t) {
+		name, ok := strings.CutPrefix(im.ValuesKey, ".images.")
 		if !ok {
 			continue
 		}
 		n++
-		if j.With["image"] != "agent-fleet-"+name {
-			t.Errorf("docker.yml job %q pins .images.%s but builds %q, want agent-fleet-%s", id, name, j.With["image"], name)
+		if im.Image != "agent-fleet-"+name {
+			t.Errorf("docker.yml pins .images.%s but builds %q, want agent-fleet-%s", name, im.Image, name)
 		}
 		if ref := "registry.bnei.lan:5000/agent-fleet-" + name + ":"; !strings.Contains(manifests.String(), ref) {
-			t.Errorf("docker.yml job %q pins .images.%s, but no k8s/provisioner or k8s/foreman manifest has %s", id, name, ref)
+			t.Errorf("docker.yml pins .images.%s, but no k8s/provisioner or k8s/foreman manifest has %s", name, ref)
 		}
 	}
 	if n != 4 {
@@ -136,24 +134,47 @@ func TestProvisionerPinsReachAManifest(t *testing.T) {
 	}
 }
 
-type dockerJob struct {
-	Uses string            `yaml:"uses"`
-	With map[string]string `yaml:"with"`
+// builtImage is one object of the `images` JSON of docker.yml's images.yml call.
+type builtImage struct {
+	Image      string `json:"image"`
+	Dockerfile string `json:"dockerfile"`
+	ValuesFile string `json:"values-file"`
+	ValuesKey  string `json:"values-key"`
 }
 
-func dockerJobs(t *testing.T) map[string]dockerJob {
+// builtImages reads every image that docker.yml's images.yml call(s) build.
+func builtImages(t *testing.T) []builtImage {
 	t.Helper()
 	body, err := os.ReadFile(filepath.Join(repoRoot(t), ".github", "workflows", "docker.yml"))
 	if err != nil {
 		t.Fatalf("read docker.yml: %v", err)
 	}
 	var w struct {
-		Jobs map[string]dockerJob `yaml:"jobs"`
+		Jobs map[string]struct {
+			Uses string            `yaml:"uses"`
+			With map[string]string `yaml:"with"`
+		} `yaml:"jobs"`
 	}
 	if err := yaml.Unmarshal(body, &w); err != nil {
 		t.Fatalf("parse docker.yml: %v", err)
 	}
-	return w.Jobs
+	var out []builtImage
+	for id, j := range w.Jobs {
+		if !strings.HasPrefix(j.Uses, ukubiCI+"images.yml@") {
+			continue
+		}
+		var ims []builtImage
+		if err := json.Unmarshal([]byte(j.With["images"]), &ims); err != nil {
+			t.Fatalf("docker.yml job %q: `images` is not a JSON array of objects: %v", id, err)
+		}
+		for i := range ims {
+			if ims[i].ValuesKey == "" && ims[i].ValuesFile != "" {
+				ims[i].ValuesKey = ".image.tag" // images.yml's default values-key
+			}
+		}
+		out = append(out, ims...)
+	}
+	return out
 }
 
 // TestEveryGoWorkModuleIsInTheGoWorkflow asserts that every module listed
