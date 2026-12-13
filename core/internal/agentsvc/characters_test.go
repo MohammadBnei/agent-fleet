@@ -28,6 +28,10 @@ var characterCalls = []string{
 	agentfleetv1connect.AgentServiceReadCharacterThreadProcedure,
 	agentfleetv1connect.AgentServiceWatchCharacterThreadProcedure,
 	agentfleetv1connect.AgentServiceCloseCharacterThreadProcedure,
+	agentfleetv1connect.AgentServiceCreateCharacterProcedure,
+	agentfleetv1connect.AgentServiceUpdateCharacterProcedure,
+	agentfleetv1connect.AgentServiceDeleteCharacterProcedure,
+	agentfleetv1connect.AgentServiceArchiveCharacterProcedure,
 }
 
 func TestCharacterCalls_InBothListsAndNeverAClients(t *testing.T) {

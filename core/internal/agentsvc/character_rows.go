@@ -110,6 +110,11 @@ func (s *Server) ArchiveCharacter(ctx context.Context, req *connect.Request[agen
 		return nil, err
 	}
 	name := req.Msg.GetName()
+	if _, err := s.sessions.CharacterRowByName(ctx, name); err == nil {
+		return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, fmt.Errorf("%q is a row: delete it instead", name))
+	} else if !errors.Is(err, sessions.ErrNotFound) {
+		return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
+	}
 	sess, err := s.sessions.StandingByDefinitionName(ctx, name)
 	if errors.Is(err, sessions.ErrNotFound) {
 		return nil, errkeys.Connect(connect.CodeNotFound, errkeys.KeyCharacterNotFound, errors.New("no such definition character session"))
@@ -119,7 +124,7 @@ func (s *Server) ArchiveCharacter(ctx context.Context, req *connect.Request[agen
 	if sess.StoppedAt == nil {
 		return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, fmt.Errorf("%q is started: stop it first", name))
 	}
-	if _, err := s.dash.ArchiveSession(ctx, connect.NewRequest(&agentfleetv1.ArchiveSessionRequest{SessionId: sess.ID})); err != nil {
+	if err := s.dash.ArchiveStoppedSession(ctx, sess.ID); err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&agentfleetv1.ArchiveCharacterResponse{}), nil
