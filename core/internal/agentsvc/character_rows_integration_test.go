@@ -95,7 +95,7 @@ func TestCharacterRows_APIAndSpawns(t *testing.T) {
 // ArchiveCharacter archives a stopped definition's standing session and refuses a started one.
 func TestCharacterRows_ArchiveDefinitionSession(t *testing.T) {
 	ctx := context.Background()
-	s, store, _, _ := newRoleServer(t)
+	s, store, _, pool := newRoleServer(t)
 	admin := auth.Identity{Sub: "root", Groups: []string{auth.RequiredGroup}}
 	owner := withPrincipal(auth.WithIdentity(ctx, admin), Principal{Member: &admin})
 	member := auth.Identity{Sub: "m", Groups: []string{"shared-notes"}}
@@ -120,6 +120,25 @@ func TestCharacterRows_ArchiveDefinitionSession(t *testing.T) {
 	}
 	if _, err := s.dash.StopStanding(ctx, connect.NewRequest(&agentfleetv1.StopStandingRequest{Definition: "d"})); err != nil {
 		t.Fatal(err)
+	}
+	// A Start that lands after the caller looked un-stops the row: the write itself refuses the archive.
+	if _, err := pool.Exec(ctx, `UPDATE sessions SET stopped_at = NULL WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.dash.ArchiveStoppedSession(ctx, id); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("archive after a restart: %v", err)
+	}
+	if sess, err := store.Get(ctx, id); err != nil || sess.ArchivedAt != nil {
+		t.Fatalf("a started session was archived: %+v %v", sess, err)
+	}
+	if _, err := s.dash.StopStanding(ctx, connect.NewRequest(&agentfleetv1.StopStandingRequest{Definition: "d"})); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.CreateCharacterRow(ctx, sessions.CharacterRow{Name: "rowy", Role: "dev", Repo: "wird", Persona: []byte("{}"), CreatedBy: "root"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := archive(owner, "rowy"); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("archive of a row's name: %v", err)
 	}
 	if err := archive(owner, "d"); err != nil {
 		t.Fatal(err)

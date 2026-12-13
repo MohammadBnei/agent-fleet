@@ -45,6 +45,8 @@ type console interface {
 	WarmForAppend(ctx context.Context, sessionID string) (podName string, release func(), err error)
 	CreateThread(ctx context.Context, head *definitions.Head, title string, thread sessions.CreateParams) (*sessions.Session, error)
 	ArchiveSession(ctx context.Context, req *connect.Request[agentfleetv1.ArchiveSessionRequest]) (*connect.Response[agentfleetv1.ArchiveSessionResponse], error)
+	// ArchiveStoppedSession archives a session only while it is stopped (ArchiveCharacter's).
+	ArchiveStoppedSession(ctx context.Context, id string) error
 	SetPermissionMode(ctx context.Context, req *connect.Request[agentfleetv1.SetPermissionModeRequest]) (*connect.Response[agentfleetv1.SetPermissionModeResponse], error)
 	StopSession(ctx context.Context, req *connect.Request[agentfleetv1.StopSessionRequest]) (*connect.Response[agentfleetv1.StopSessionResponse], error)
 	// CheckCharacterName refuses a name a characters row may not take (a role's, a current definition's).

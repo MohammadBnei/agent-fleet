@@ -364,6 +364,25 @@ func (s *Server) ArchiveSession(ctx context.Context, req *connect.Request[agentf
 		}
 		return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 	}
+	s.afterArchive(ctx, id)
+	return connect.NewResponse(&agentfleetv1.ArchiveSessionResponse{}), nil
+}
+
+// ArchiveStoppedSession archives a stopped session and nothing else: FailedPrecondition when it is started (a Start
+// may have landed since the caller looked), already archived or gone. The same teardown follows as ArchiveSession's.
+func (s *Server) ArchiveStoppedSession(ctx context.Context, id string) error {
+	if err := s.sessions.ArchiveStopped(ctx, id); err != nil {
+		if errors.Is(err, sessions.ErrNotArchivable) {
+			return errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, errors.New("the session is not stopped: stop it first"))
+		}
+		return errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
+	}
+	s.afterArchive(ctx, id)
+	return nil
+}
+
+// afterArchive is the teardown that follows a committed archive.
+func (s *Server) afterArchive(ctx context.Context, id string) {
 	// Best-effort, logged not propagated: the archive itself has committed,
 	// and a teardown hiccup should not fail it. The reconcile loop notices a
 	// pod whose session is archived on its next pass anyway.
@@ -380,7 +399,6 @@ func (s *Server) ArchiveSession(ctx context.Context, req *connect.Request[agentf
 	if err := s.proposals.DismissForSession(ctx, id); err != nil {
 		slog.WarnContext(ctx, "dashboard ArchiveSession: proposal dismiss failed", "sessionId", id, "error", err)
 	}
-	return connect.NewResponse(&agentfleetv1.ArchiveSessionResponse{}), nil
 }
 
 func (s *Server) ListProposals(ctx context.Context, _ *connect.Request[agentfleetv1.ListProposalsRequest]) (*connect.Response[agentfleetv1.ListProposalsResponse], error) {

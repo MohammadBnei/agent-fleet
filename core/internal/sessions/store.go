@@ -1781,6 +1781,38 @@ func (s *Store) archive(ctx context.Context, id string) error {
 	return tx.Commit(ctx)
 }
 
+// ErrNotArchivable: ArchiveStopped on a session that is not stopped, or already archived (or gone).
+var ErrNotArchivable = errors.New("session is not stopped or is already archived")
+
+// ArchiveStopped is Archive for a stopped standing session only, decided in the UPDATE itself: a Start that lands
+// between a caller's read and this write un-stops the row, and the archive is refused instead of killing a started
+// character.
+func (s *Store) ArchiveStopped(ctx context.Context, id string) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("archive stopped session: %w", err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+	tag, err := tx.Exec(ctx, `
+		UPDATE sessions SET archived_at = now(), updated_at = now()
+		WHERE id = $1 AND stopped_at IS NOT NULL AND archived_at IS NULL
+	`, id)
+	if err != nil {
+		return fmt.Errorf("archive stopped session: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotArchivable
+	}
+	if err := withdrawDecisions(ctx, tx, id); err != nil {
+		return fmt.Errorf("archive stopped session: withdraw decisions: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	slog.Info("sessions ArchiveStopped", "sessionId", id)
+	return nil
+}
+
 // Delete removes the row and its transcript for real.
 //
 // A hard DELETE, where the old schema could only soft-delete: transcript
