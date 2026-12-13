@@ -59,8 +59,17 @@ func (s *Server) SubmitReview(ctx context.Context, req *agentfleetv1.SubmitRevie
 	// reviewer reviews only the repo its reviewed file names, whatever threads
 	// it is routed.
 	if t.Role != nil {
-		// A role reviews the repo its session is on (docs/adr/0091 §1), owner/name's name part.
-		if _, name, _ := strings.Cut(req.GetRepo(), "/"); !strings.EqualFold(name, t.Repo) {
+		// A role reviews the repo its session is on (docs/adr/0091 §1): the full owner/name must be that repo row's.
+		rp, err := s.repos.Get(ctx, t.Repo)
+		if err != nil {
+			return nil, status.Errorf(codes.Internal, "repo %s: %v", t.Repo, err)
+		}
+		u := ""
+		if rp != nil {
+			u = strings.ToLower(strings.TrimSuffix(rp.URL, ".git"))
+		}
+		want := strings.ToLower(req.GetRepo())
+		if u == "" || (!strings.HasSuffix(u, "/"+want) && !strings.HasSuffix(u, ":"+want)) {
 			return nil, status.Errorf(codes.PermissionDenied, "this session reviews %s, not %s", t.Repo, req.GetRepo())
 		}
 	} else {
