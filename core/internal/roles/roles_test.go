@@ -67,7 +67,7 @@ func TestModelCeilingAndDefault(t *testing.T) {
 func TestInfraNoteOnlyForInfraBootstrap(t *testing.T) {
 	_, infra, _ := mustSpec(t, Dev, "MohammadBnei/infra-bootstrap", "", "BC", "resident")
 	_, other, _ := mustSpec(t, Dev, "agent-fleet", "", "BC", "resident")
-	if !strings.Contains(infra, "refs/for/main/<topic>") || !strings.Contains(infra, "never `tea pulls create`") {
+	if !strings.Contains(infra, "refs/for/main -o topic=") || !strings.Contains(infra, "never `tea pulls create`") {
 		t.Errorf("infra-bootstrap note missing: %q", infra)
 	}
 	if strings.Contains(other, "refs/for") {
