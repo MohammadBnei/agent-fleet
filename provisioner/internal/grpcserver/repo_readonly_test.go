@@ -15,6 +15,7 @@ func TestRepoReadOnly(t *testing.T) {
 		{"", "AB", "agent-fleet", false, true},      // no C: read
 		{"", "", "agent-fleet", false, true},        // fails closed
 		{"reviewer", "BC", "agent-fleet", false, true},
+		{"", "AB", "infra-bootstrap", false, true},
 	} {
 		if got := repoReadOnly(c.role, c.set, c.repo, c.infraRO); got != c.want {
 			t.Errorf("repoReadOnly(%q, %q, %q, %v) = %v, want %v", c.role, c.set, c.repo, c.infraRO, got, c.want)

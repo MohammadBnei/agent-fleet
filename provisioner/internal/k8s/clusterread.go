@@ -12,6 +12,10 @@ import (
 // ClusterRole and the pods/log Roles live in infra-bootstrap.
 const ReadServiceAccount = "fleet-read"
 
+// WriteServiceAccount is ReadServiceAccount plus edit in namespace fleet-sandbox only (ADR-0091 §3, step 11b); a
+// session holding C runs as it. Its RBAC lives in infra-bootstrap.
+const WriteServiceAccount = "fleet-agent"
+
 // ClusterReadLabel marks a granted pod; infra-bootstrap's CiliumNetworkPolicy admits the API server for it.
 // The policy selects the whole pod, so the worker can reach the API port too, without a token: anonymous
 // endpoints only, accepted.
@@ -43,12 +47,16 @@ func applyClusterRead(t *corev1.PodTemplateSpec, logNamespaces []string, trustSe
 	}
 }
 
-// applyWorkerRead gives a repo, role or role-character pod (no definition) the same read-only identity, with
+// applyWorkerRead gives a repo, role or role-character pod (no definition) the read-only identity (the write one
+// when write, step 11b), with
 // the token in the WORKER container so plain kubectl works (ADR-0091 step 11a). Its egress is open, so the
 // ClusterReadLabel the definition-egress-lock sibling policy needs is not set. The namespace item is what
 // kubectl's in-cluster config reads for the default namespace.
-func applyWorkerRead(ps *corev1.PodSpec) {
+func applyWorkerRead(ps *corev1.PodSpec, write bool) {
 	ps.ServiceAccountName = ReadServiceAccount
+	if write {
+		ps.ServiceAccountName = WriteServiceAccount
+	}
 	ps.Volumes = append(ps.Volumes, readTokenVolume(true))
 	for i := range ps.Containers {
 		if c := &ps.Containers[i]; c.Name == "worker" {

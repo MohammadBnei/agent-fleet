@@ -753,6 +753,7 @@ func TestCreateWorkerPod_VaultFollowsTheTrustSet(t *testing.T) {
 	}{
 		{"BC writes", "BC", "dev", "owner-mohammadbnei", false},
 		{"AC writes", "AC", "dev", "owner-mohammadbnei", false},
+		{"C writes", "C", "dev", "owner-mohammadbnei", false},
 		{"AB reads", "AB", "dev", "ownerread-mohammadbnei", true},
 		{"B reads", "B", "dev", "ownerread-mohammadbnei", true},
 		{"reviewer with BC reads", "BC", "reviewer", "ownerread-mohammadbnei", true},
@@ -760,7 +761,7 @@ func TestCreateWorkerPod_VaultFollowsTheTrustSet(t *testing.T) {
 		{"unknown set reads", "XYZ", "", "ownerread-mohammadbnei", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s, _, _ := newTestServer(t)
+			s, k8sc, _ := newTestServer(t)
 			f := withRepoVault(t, s)
 			// The real Forgejo client over mounted token files: the read vault must carry the read-scoped
 			// token (read:repository), so the wall is the token's scope, not only the marker.
@@ -775,6 +776,18 @@ func TestCreateWorkerPod_VaultFollowsTheTrustSet(t *testing.T) {
 			req.TrustSet, req.Role = tc.set, tc.role
 			if _, err := s.CreateWorkerPod(context.Background(), req); err != nil {
 				t.Fatal(err)
+			}
+			// ADR-0091 step 11b: the ServiceAccount follows the same wall as the vault.
+			job, err := k8sc.Core.BatchV1().Jobs("agent-fleet").Get(context.Background(), k8s.WorkerResourceName("repo-1"), metav1.GetOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantSA := k8s.WriteServiceAccount
+			if tc.readOnly {
+				wantSA = k8s.ReadServiceAccount
+			}
+			if got := job.Spec.Template.Spec.ServiceAccountName; got != wantSA {
+				t.Errorf("serviceAccountName %q, want %q", got, wantSA)
 			}
 			v, ok := f.Get(tc.vault)
 			if !ok {

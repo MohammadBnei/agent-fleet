@@ -238,6 +238,8 @@ type WorkerPodSpec struct {
 	// Role is a repo session's role (docs/adr/0091 §5). Set, the pod is a role pod: FLEET_DEFINITION
 	// is role:<role> (the worker's definition hardening), and it takes the shared definitions gateway key.
 	Role string
+	// ClusterWrite runs a no-definition pod as WriteServiceAccount (ADR-0091 step 11b); false is the read-only default.
+	ClusterWrite bool
 }
 
 // RepoVault is the vault half of the definition profile, for a repo session:
@@ -991,7 +993,7 @@ func (c *Client) CreateWorkerPod(ctx context.Context, spec WorkerPodSpec) error 
 		applyClusterRead(&job.Spec.Template, d.ClusterLogNamespaces, d.TrustSet)
 	}
 	if spec.Definition == nil {
-		applyWorkerRead(&job.Spec.Template.Spec)
+		applyWorkerRead(&job.Spec.Template.Spec, spec.ClusterWrite)
 	}
 	if d := spec.Definition; d != nil {
 		// docs/adr/0065: a fixed lifetime cap, and its token's TTL is longer,

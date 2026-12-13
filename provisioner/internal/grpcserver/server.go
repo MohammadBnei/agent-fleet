@@ -425,6 +425,7 @@ func (s *Server) CreateWorkerPod(ctx context.Context, req *agentfleetv1.CreateWo
 		// Only a definition pod reads it (k8s gatewayKey).
 		SharedGatewayKey: req.GetDefinitionSharedGatewayKey(),
 		Role:             req.GetRole(),
+		ClusterWrite:     holdsWrite(req.GetRole(), req.GetTrustSet()),
 	})
 	endPod(err)
 	if err != nil {
@@ -543,7 +544,13 @@ func (s *Server) mintRepoToken(ctx context.Context, sessionID, owner string, rea
 // Fails closed: an empty or unknown set holds no C. The owner's infra-write switch OFF (infraReadOnly, set by core,
 // docs/adr/0091 §2) also makes every pod on infra-bootstrap read-only: that repo's work lands only as a PR.
 func repoReadOnly(role, trustSet, repo string, infraReadOnly bool) bool {
-	return role == "reviewer" || !strings.Contains(trustSet, "C") || infraReadOnly && repo == infraRepo
+	return !holdsWrite(role, trustSet) || infraReadOnly && repo == infraRepo
+}
+
+// holdsWrite is C in the stored set, never for a reviewer: the forge write vault and the fleet-agent ServiceAccount
+// (cluster write in fleet-sandbox) follow it. Empty or unknown fails closed.
+func holdsWrite(role, trustSet string) bool {
+	return role != "reviewer" && strings.Contains(trustSet, "C")
 }
 
 // infraRepo is the cluster IaC repo the infra-write switch guards.
