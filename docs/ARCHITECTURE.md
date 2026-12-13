@@ -432,7 +432,9 @@ permission tiers instead of a second, fleet-specific gate on top of them
 - **Agent reviews** ([`adr/0082`](adr/0082-decision-cards.md) §9, slice 5).
   A per-repo reviewer (`agent-reviewer-<repo>`, first
   `definitions/agent-reviewer-agent-fleet.yaml`) wakes when the owner writes
-  `@agent-reviewer` on a PR of the repo its credentials name. It runs in
+  `@agent-reviewer` on a PR of the repo its credentials name. Since
+  ADR-0091 6a, `@agent-reviewer` and `@reviewer` open the reviewer role
+  instead; the definition stays loadable until 6d. It runs in
   `git.mode: none`: its vault mints a read-only token (contents, pull requests,
   metadata read), so it fetches `pull/<n>/head` and pushes nothing. Its
   `submit_review` tool calls `CoreService.SubmitReview`, which checks the
@@ -522,8 +524,9 @@ is the reason.
   (`dispatch/publish.go`; depth, per-session budget and per-thread wake
   caps). `core/internal/announce` publishes `session.waiting`/`resumed`
   for clients with `announceSessions`. `definitions/clients/bridge.yaml`
-  opens one definition, `agent-reviewer-agent-fleet`, and lists its
-  `agent:` login so its hand-offs may wake.
+  lists no definition: an owner's `@dev`/`@reviewer`/`@ops` wakes that role
+  on the repo (`adr/0091` §1), and it allows `agent:reviewer@agent-fleet`
+  so a reviewer role session's hand-offs may wake.
 - **Repos come from GitHub** ([`adr/0074`](adr/0074-fleet-repos-come-from-github.md),
   amended by `adr/0075` §4): core projects the GitHub App `ukubi-fleet`'s
   allowlisted installations into `repos` (`core/internal/repos/sync.go`, via
