@@ -15,11 +15,9 @@ import (
 	"github.com/MohammadBnei/agent-fleet/core/internal/forge"
 )
 
-// version is the release this binary runs as: FLEET_VERSION, which deploy
-// sets on the Deployment (.github/workflows/docker.yml), or "dev" without it.
-// Not compiled in any more: an image is tagged by a hash of its inputs and
-// reused across releases that don't touch them, so the binary cannot know
-// which release it is part of.
+// version is the release this binary runs as: FLEET_VERSION, baked into the
+// image as an ENV by images.yml's version-arg (core/Dockerfile), or "dev"
+// without it. Read at run time, not compiled in.
 //
 // It covers the dashboard SPA too: that is compiled into this binary
 // (core/Dockerfile's spa stage → go:embed), so it has no version of its own.

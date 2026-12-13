@@ -183,7 +183,7 @@ func builtImages(t *testing.T) []builtImage {
 
 // TestMigrationAndProvisionerImageKeys: the migration hook's tag lives at
 // .hooks.migrate.image.tag (not images.yml's default .image.tag, which is core's),
-// and the provisioner bakes the release in as FLEET_VERSION through version-arg.
+// and core and the provisioner bake the release in as FLEET_VERSION through version-arg.
 func TestMigrationAndProvisionerImageKeys(t *testing.T) {
 	seen := map[string]builtImage{}
 	for _, im := range builtImages(t) {
@@ -192,8 +192,10 @@ func TestMigrationAndProvisionerImageKeys(t *testing.T) {
 	if got := seen["agent-fleet-migration"].ValuesKey; got != ".hooks.migrate.image.tag" {
 		t.Errorf("agent-fleet-migration values-key = %q, want .hooks.migrate.image.tag", got)
 	}
-	if !seen["agent-fleet-provisioner"].VersionArg {
-		t.Error("agent-fleet-provisioner lacks `version-arg: true`: its FLEET_VERSION would not follow the release")
+	for _, name := range []string{"agent-fleet-core", "agent-fleet-provisioner"} {
+		if !seen[name].VersionArg {
+			t.Errorf("%s lacks `version-arg: true`: its FLEET_VERSION would not follow the release", name)
+		}
 	}
 }
 

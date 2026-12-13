@@ -42,8 +42,6 @@ COPY go.work.sum ./
 # isn't portable across a partial build context.
 RUN go work init ./proto/gen/go ./core
 WORKDIR /app/core
-# No version compiled in: core reads FLEET_VERSION at run time, so one image
-# serves every release that doesn't change its inputs (docker.yml).
 # Cache mounts: the Go build and module caches stay on the build box between
 # builds, outside the image. See docker.yml for what that costs.
 RUN --mount=type=cache,id=agent-fleet-gobuild,target=/root/.cache/go-build --mount=type=cache,id=agent-fleet-gomod,target=/go/pkg/mod \
@@ -51,4 +49,8 @@ RUN --mount=type=cache,id=agent-fleet-gobuild,target=/root/.cache/go-build --mou
 
 FROM gcr.io/distroless/static-debian12
 COPY --from=build /out/core /core
+# The release, baked in by images.yml version-arg (as the provisioner). Core reads FLEET_VERSION at run time and
+# compares it with each standing pod's release to roll idle characters (adr/0084 A12).
+ARG VERSION=
+ENV FLEET_VERSION=$VERSION
 ENTRYPOINT ["/core"]

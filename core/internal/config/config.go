@@ -226,7 +226,7 @@ type Config struct {
 	// while the provisioner is still FORGE=github). Not the bridge's source host, which the bridge fixes (forge.SourceHost).
 	ForgeURL string
 
-	// Version is the release this binary runs as (FLEET_VERSION, set by deploy on the Deployment); "" = dev.
+	// Version is the release this binary runs as (FLEET_VERSION, baked into the image by images.yml version-arg); "" = dev.
 	Version string
 	// AutoRollCharacters (FLEET_AUTO_ROLL_CHARACTERS, default on; "off" disables) replaces an idle standing
 	// character's pod when it was built by an older release (docs/adr/0084 amendment A12).

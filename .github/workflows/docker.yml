@@ -129,7 +129,7 @@ jobs:
       images: |
         [
           {"image": "agent-fleet-core", "dockerfile": "core/Dockerfile",
-           "values-file": "k8s/image-core.yaml"},
+           "values-file": "k8s/image-core.yaml", "version-arg": true},
           {"image": "agent-fleet-migration", "dockerfile": "migration/Dockerfile",
            "values-file": "k8s/image-migration.yaml", "values-key": ".hooks.migrate.image.tag"},
           {"image": "agent-fleet-executor", "dockerfile": "executor/Dockerfile",
