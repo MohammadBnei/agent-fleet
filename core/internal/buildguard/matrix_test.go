@@ -134,12 +134,18 @@ func TestProvisionerPinsReachAManifest(t *testing.T) {
 	}
 }
 
-// builtImage is one object of the `images` JSON of docker.yml's images.yml call.
+// builtImage is one object of the `images` JSON of docker.yml's images.yml call,
+// with every key images.yml allows.
 type builtImage struct {
 	Image      string `json:"image"`
 	Dockerfile string `json:"dockerfile"`
+	Context    string `json:"context"`
+	Target     string `json:"target"`
 	ValuesFile string `json:"values-file"`
 	ValuesKey  string `json:"values-key"`
+	VersionArg bool   `json:"version-arg"`
+	ExtraTags  string `json:"extra-tags"`
+	BuildArgs  string `json:"build-args"`
 }
 
 // builtImages reads every image that docker.yml's images.yml call(s) build.
@@ -164,17 +170,31 @@ func builtImages(t *testing.T) []builtImage {
 			continue
 		}
 		var ims []builtImage
-		if err := json.Unmarshal([]byte(j.With["images"]), &ims); err != nil {
-			t.Fatalf("docker.yml job %q: `images` is not a JSON array of objects: %v", id, err)
-		}
-		for i := range ims {
-			if ims[i].ValuesKey == "" && ims[i].ValuesFile != "" {
-				ims[i].ValuesKey = ".image.tag" // images.yml's default values-key
-			}
+		// Unknown keys fail here, not only at release: images.yml rejects them.
+		dec := json.NewDecoder(strings.NewReader(j.With["images"]))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&ims); err != nil {
+			t.Fatalf("docker.yml job %q: `images` is not a JSON array of images.yml image objects: %v", id, err)
 		}
 		out = append(out, ims...)
 	}
 	return out
+}
+
+// TestMigrationAndProvisionerImageKeys: the migration hook's tag lives at
+// .hooks.migrate.image.tag (not images.yml's default .image.tag, which is core's),
+// and the provisioner bakes the release in as FLEET_VERSION through version-arg.
+func TestMigrationAndProvisionerImageKeys(t *testing.T) {
+	seen := map[string]builtImage{}
+	for _, im := range builtImages(t) {
+		seen[im.Image] = im
+	}
+	if got := seen["agent-fleet-migration"].ValuesKey; got != ".hooks.migrate.image.tag" {
+		t.Errorf("agent-fleet-migration values-key = %q, want .hooks.migrate.image.tag", got)
+	}
+	if !seen["agent-fleet-provisioner"].VersionArg {
+		t.Error("agent-fleet-provisioner lacks `version-arg: true`: its FLEET_VERSION would not follow the release")
+	}
 }
 
 // TestEveryGoWorkModuleIsInTheGoWorkflow asserts that every module listed
