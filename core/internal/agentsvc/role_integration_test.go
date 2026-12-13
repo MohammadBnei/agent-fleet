@@ -370,3 +370,21 @@ func TestRole_InactiveRepoTakesContextNotWakes(t *testing.T) {
 		t.Fatalf("a wake on an inactive repo: %v", err)
 	}
 }
+
+// The live smoke of step 5d: the Mac's client invokes a dev role on agent-fleet with a title, no thread key, an owner actor.
+func TestRole_InvokeSmoke(t *testing.T) {
+	ctx := context.Background()
+	s, store, _, pool := newRoleServer(t)
+	if _, err := pool.Exec(ctx, `INSERT INTO repos (name, url) VALUES ('agent-fleet', 'https://example.invalid/agent-fleet.git') ON CONFLICT (name) DO NOTHING`); err != nil {
+		t.Fatal(err)
+	}
+	mac := withPrincipal(ctx, Principal{Client: "mac"})
+	r, err := s.Invoke(mac, connect.NewRequest(&agentfleetv1.InvokeRequest{Role: "dev", Repo: "agent-fleet", Input: "go", Title: "5d role smoke", IdempotencyKey: "smoke-5d-role-1", Actor: "MohammadBnei"}))
+	if err != nil {
+		t.Fatalf("invoke: %v", err)
+	}
+	th, err := store.Get(ctx, r.Msg.GetThreadId())
+	if err != nil || deref(th.Role, "") != "dev" || th.Repo != "agent-fleet" {
+		t.Fatalf("row: %+v %v", th, err)
+	}
+}
