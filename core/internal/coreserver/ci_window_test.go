@@ -28,12 +28,16 @@ func TestCIWindow(t *testing.T) {
 	if !s.Equal(t0.Add(time.Minute)) || !e.Equal(t0.Add(2*time.Minute)) {
 		t.Fatalf("narrow: %v %v", s, e)
 	}
-	// An untrusted run inside the window is refused; one outside is not.
+	// An untrusted run inside the window, or started up to one job timeout before it, is refused; one outside is not.
 	inside := append([]*agentfleetv1.ForgeCIRun{run("untrusted", at(2*time.Hour), "other")}, runs...)
 	if _, _, err := ciWindow(inside, sha, far, t0); err == nil || !strings.Contains(err.Error(), "untrusted run was created") {
 		t.Fatalf("fork run inside the window: %v", err)
 	}
-	outside := append([]*agentfleetv1.ForgeCIRun{run("untrusted", at(-time.Hour), "other"), run("untrusted", at(20*time.Hour), "other")}, runs...)
+	before := append([]*agentfleetv1.ForgeCIRun{run("untrusted", at(-time.Hour), "other")}, runs...)
+	if _, _, err := ciWindow(before, sha, far, t0); err == nil {
+		t.Fatal("fork run started just before the window and still live: no error")
+	}
+	outside := append([]*agentfleetv1.ForgeCIRun{run("untrusted", at(-ciJobTimeout-time.Hour), "other"), run("untrusted", at(20*time.Hour), "other")}, runs...)
 	if _, _, err := ciWindow(outside, sha, far, t0); err != nil {
 		t.Fatalf("fork run outside the window: %v", err)
 	}

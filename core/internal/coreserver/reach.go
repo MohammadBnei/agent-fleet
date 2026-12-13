@@ -356,7 +356,12 @@ func (s *Server) roleCILogs(ctx context.Context, t *sessions.Session, sha string
 	if len(tasks) == 0 {
 		return "No CI log lines for that sha in the window (widen duration or start_time; a job that did not check out is not found).", nil
 	}
-	slices.Sort(tasks)
+	slices.SortFunc(tasks, func(a, b string) int { // task ids are digits: order by number, not text
+		if len(a) != len(b) {
+			return len(a) - len(b)
+		}
+		return strings.Compare(a, b)
+	})
 	if len(tasks) > maxCITasks {
 		tasks = tasks[:maxCITasks]
 	}
@@ -578,12 +583,14 @@ func ciWindow(runs []*agentfleetv1.ForgeCIRun, sha string, start, end time.Time)
 		return start, end, status.Errorf(codes.NotFound, "no run at %s among forge_ci's newest runs", sha)
 	}
 	hi = hi.Add(ciJobTimeout)
+	// A run started up to one job timeout before lo can still be writing inside the window.
+	from := lo.Add(-ciJobTimeout)
 	for _, r := range runs {
 		if r.GetTriggerUser() != ciUntrusted {
 			continue
 		}
 		c, err := parseCreated(r.GetCreated())
-		if err != nil || (!c.Before(lo) && !c.After(hi)) {
+		if err != nil || (!c.Before(from) && !c.After(hi)) {
 			return start, end, status.Errorf(codes.PermissionDenied, "an untrusted run was created while the runs at %s were live: its CI log is not shown", sha)
 		}
 	}

@@ -439,7 +439,7 @@ effects never reads an outsider's prose.
 - Residual risk: a trusted author's text may quote an untrusted one; the status context filter is a heuristic; the run
   list is read whole (up to 64 MB, 60 s) because Forgejo does not page it. The run and status shapes were checked
   against the live Forgejo; the issue and PR shapes were not.
-  The read token's scope is `read:repository` and it lacks `read:issue`, so `forge_read` and `forge_list` use ukubi-fleet's write token inside the provisioner (owner ruling 2026-12-13); no pod ever holds it, and the untrusted-prose withholding is unchanged.
+  The read token's scope is `read:repository` and it lacks `read:issue`, so `forge_read`, `forge_list` and `forge_comment` use ukubi-fleet's write token inside the provisioner (owner ruling 2026-12-13); no pod ever holds it, and the untrusted-prose withholding is unchanged.
 
 
 ## Amendment 2026-12-08: credential-free egress for the Go module proxy
