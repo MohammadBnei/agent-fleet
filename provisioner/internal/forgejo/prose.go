@@ -161,11 +161,12 @@ func (c *Client) CommentItem(ctx context.Context, owner, name string, n int64, b
 	if err := c.checkRepo(ctx, owner, name); err != nil {
 		return "", err
 	}
-	rtok, err := c.token(ReadTokenKey)
+	// The write token reads too: the read token has no read:issue scope (owner ruling 2026-12-13).
+	wtok, err := c.token(WriteTokenKey)
 	if err != nil {
 		return "", err
 	}
-	i, err := c.getItem(ctx, rtok, owner, name, "", n)
+	i, err := c.getItem(ctx, wtok, owner, name, "", n)
 	if err != nil {
 		return "", err
 	}
@@ -184,16 +185,12 @@ func (c *Client) CommentItem(ctx context.Context, owner, name string, n int64, b
 				} `json:"repo"`
 			} `json:"head"`
 		}
-		if err := c.call(ctx, rtok, http.MethodGet, fmt.Sprintf("/repos/%s/%s/pulls/%d", owner, name, n), nil, &pr); err != nil {
+		if err := c.call(ctx, wtok, http.MethodGet, fmt.Sprintf("/repos/%s/%s/pulls/%d", owner, name, n), nil, &pr); err != nil {
 			return "", err
 		}
 		if pr.Head.Repo == nil || !c.IsTrusted(pr.Head.Repo.Owner.Login) {
 			return "", fmt.Errorf("%s/%s#%d has an untrusted head repo: %w", owner, name, n, forge.ErrRefused)
 		}
-	}
-	wtok, err := c.token(WriteTokenKey)
-	if err != nil {
-		return "", err
 	}
 	var out struct {
 		HTMLURL string `json:"html_url"`
