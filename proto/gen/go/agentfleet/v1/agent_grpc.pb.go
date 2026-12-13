@@ -50,6 +50,7 @@ const (
 	AgentService_CloseCharacterThread_FullMethodName = "/agentfleet.v1.AgentService/CloseCharacterThread"
 	AgentService_CreateCharacter_FullMethodName      = "/agentfleet.v1.AgentService/CreateCharacter"
 	AgentService_UpdateCharacter_FullMethodName      = "/agentfleet.v1.AgentService/UpdateCharacter"
+	AgentService_DeleteCharacter_FullMethodName      = "/agentfleet.v1.AgentService/DeleteCharacter"
 )
 
 // AgentServiceClient is the client API for AgentService service.
@@ -130,6 +131,9 @@ type AgentServiceClient interface {
 	CreateCharacter(ctx context.Context, in *CreateCharacterRequest, opts ...grpc.CallOption) (*CreateCharacterResponse, error)
 	// Replaces the row's role, repo, prompt and persona; a started character keeps the version it runs until its next Start.
 	UpdateCharacter(ctx context.Context, in *UpdateCharacterRequest, opts ...grpc.CallOption) (*UpdateCharacterResponse, error)
+	// Owner only: stops and archives the row's standing session, then deletes the row, which frees its name (for a new
+	// definition, say). A character that is a definition file is not deleted here.
+	DeleteCharacter(ctx context.Context, in *DeleteCharacterRequest, opts ...grpc.CallOption) (*DeleteCharacterResponse, error)
 }
 
 type agentServiceClient struct {
@@ -495,6 +499,16 @@ func (c *agentServiceClient) UpdateCharacter(ctx context.Context, in *UpdateChar
 	return out, nil
 }
 
+func (c *agentServiceClient) DeleteCharacter(ctx context.Context, in *DeleteCharacterRequest, opts ...grpc.CallOption) (*DeleteCharacterResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeleteCharacterResponse)
+	err := c.cc.Invoke(ctx, AgentService_DeleteCharacter_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AgentServiceServer is the server API for AgentService service.
 // All implementations must embed UnimplementedAgentServiceServer
 // for forward compatibility.
@@ -573,6 +587,9 @@ type AgentServiceServer interface {
 	CreateCharacter(context.Context, *CreateCharacterRequest) (*CreateCharacterResponse, error)
 	// Replaces the row's role, repo, prompt and persona; a started character keeps the version it runs until its next Start.
 	UpdateCharacter(context.Context, *UpdateCharacterRequest) (*UpdateCharacterResponse, error)
+	// Owner only: stops and archives the row's standing session, then deletes the row, which frees its name (for a new
+	// definition, say). A character that is a definition file is not deleted here.
+	DeleteCharacter(context.Context, *DeleteCharacterRequest) (*DeleteCharacterResponse, error)
 	mustEmbedUnimplementedAgentServiceServer()
 }
 
@@ -675,6 +692,9 @@ func (UnimplementedAgentServiceServer) CreateCharacter(context.Context, *CreateC
 }
 func (UnimplementedAgentServiceServer) UpdateCharacter(context.Context, *UpdateCharacterRequest) (*UpdateCharacterResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method UpdateCharacter not implemented")
+}
+func (UnimplementedAgentServiceServer) DeleteCharacter(context.Context, *DeleteCharacterRequest) (*DeleteCharacterResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeleteCharacter not implemented")
 }
 func (UnimplementedAgentServiceServer) mustEmbedUnimplementedAgentServiceServer() {}
 func (UnimplementedAgentServiceServer) testEmbeddedByValue()                      {}
@@ -1220,6 +1240,24 @@ func _AgentService_UpdateCharacter_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AgentService_DeleteCharacter_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteCharacterRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).DeleteCharacter(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_DeleteCharacter_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).DeleteCharacter(ctx, req.(*DeleteCharacterRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AgentService_ServiceDesc is the grpc.ServiceDesc for AgentService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1330,6 +1368,10 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UpdateCharacter",
 			Handler:    _AgentService_UpdateCharacter_Handler,
+		},
+		{
+			MethodName: "DeleteCharacter",
+			Handler:    _AgentService_DeleteCharacter_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{
