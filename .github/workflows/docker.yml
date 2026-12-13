@@ -110,8 +110,11 @@ jobs:
 
   # Repo-root context for every image: each Dockerfile COPYs go.work,
   # proto/gen/go or db/migrations as siblings of its own directory.
+  # core waits for migration so the migration pin lands first. A hook's image is not part of ArgoCD's diff, so a
+  # migration-only pin commit never syncs: the core pin's sync runs the PreSync migrate. With the two pins racing,
+  # Argo synced on the core pin with the previous migration image and 000050 never applied (2026-12-13).
   core:
-    needs: release
+    needs: [release, migration]
     uses: MohammadBnei/ukubi-ci/.github/workflows/image.yml@9af316b5d779b2d5ef3f55b9f11e20b8bf3f6ce8 # v0.11.1
     with:
       runs-on: '["ukubi-build"]'
