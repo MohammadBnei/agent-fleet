@@ -1,22 +1,25 @@
 name: Build, Test and Deploy
 
-# Tests, then the shared ukubi-ci workflows (v0.11.1, Forgejo Actions):
+# Tests, then the shared ukubi-ci workflows (release.yml v0.11.1, images.yml v0.18.0, Forgejo Actions):
 #
 #  - release.yml cuts the version from Conventional Commits and pushes an
 #    annotated tag on the tested commit. Nothing is committed to main (no
 #    package.json bump, no CHANGELOG edit; CHANGELOG.md stays as history).
-#  - image.yml builds every image (core, migration, executor, provisioner,
-#    worker, sidecar, foreman) on every release, on the build-runner LXC
-#    (`ukubi-build`, buildah), pushes <sha12> tags to Zot, and for core and
-#    migration commits the pin to a file of its own on the `deploy` branch:
-#    k8s/image-core.yaml (.image.tag) and k8s/image-migration.yaml
-#    (.hooks.migrate.image.tag). ArgoCD has to layer both over k8s/core.yaml
-#    (infra-bootstrap's agent-fleet-core registry entry) before they deploy.
-#    executor has no pin: catalog.go floats on its `latest`, pushed here.
-#  - provisioner, worker and sidecar pin to k8s/image-<name>.yaml on the same
-#    deploy branch (.images.<name>). k8s/provisioner/ stays plain manifests
-#    that a standalone Application syncs from main; its Chart.yaml is only a
-#    wrapper that swaps those pins into the manifests' image refs, so
+#  - images.yml builds every image (core, migration, executor, provisioner,
+#    worker, sidecar, foreman) in one job on every release, on the build-runner
+#    LXC (`ukubi-build`, buildah), pushes <sha12> tags to Zot, and pins them all
+#    in ONE commit on the `deploy` branch, one file per image:
+#    k8s/image-core.yaml (.image.tag), k8s/image-migration.yaml
+#    (.hooks.migrate.image.tag) and k8s/image-<name>.yaml (.images.<name>) for
+#    foreman, provisioner, worker and sidecar. One commit means ArgoCD syncs
+#    once with core and migration pinned together, so the PreSync migrate hook
+#    runs the new migration image. ArgoCD has to layer the pin files over
+#    k8s/core.yaml (infra-bootstrap's agent-fleet-core registry entry) before
+#    they deploy. executor has no pin: catalog.go floats on its `latest`,
+#    pushed here.
+#  - k8s/provisioner/ stays plain manifests that a standalone Application syncs
+#    from main; its Chart.yaml is only a wrapper that swaps the provisioner,
+#    worker and sidecar pins into the manifests' image refs, so
 #    infra-bootstrap's platform-provisioner Application can layer them as
 #    Helm valueFiles from a `deploy` ref, as it does for core. Until it does,
 #    the refs in k8s/provisioner/*.yaml deploy, and Zot keeps 3 tags per
@@ -108,115 +111,39 @@ jobs:
       contents: write # release.yml pushes the release tag
     uses: MohammadBnei/ukubi-ci/.github/workflows/release.yml@9af316b5d779b2d5ef3f55b9f11e20b8bf3f6ce8 # v0.11.1
 
-  # Repo-root context for every image: each Dockerfile COPYs go.work,
-  # proto/gen/go or db/migrations as siblings of its own directory.
-  # core waits for migration so the migration pin lands first. A hook's image is not part of ArgoCD's diff, so a
-  # migration-only pin commit never syncs: the core pin's sync runs the PreSync migrate. With the two pins racing,
-  # Argo synced on the core pin with the previous migration image and 000050 never applied (2026-12-13).
-  # A failed migration build or pin also holds core back, on purpose: core never runs on an unmigrated schema.
-  core:
-    needs: [release, migration]
-    uses: MohammadBnei/ukubi-ci/.github/workflows/image.yml@9af316b5d779b2d5ef3f55b9f11e20b8bf3f6ce8 # v0.11.1
-    with:
-      runs-on: '["ukubi-build"]'
-      image: agent-fleet-core
-      ref: ${{ needs.release.outputs.tag }}
-      dockerfile: core/Dockerfile
-      values-file: k8s/image-core.yaml
-      cancel-in-progress: false
-    permissions:
-      contents: write
-      id-token: write
-
-  migration:
+  # ONE images.yml call builds every image in one job and writes ONE pin commit on the deploy branch, each pin
+  # with its own values-key. Seven image.yml calls cost about 21 runner jobs and seven racing pin commits: on
+  # 2026-12-13 Argo synced on core's pin before the migration hook's pin landed, and migration 000050 never applied.
+  # Repo-root context for every image: each Dockerfile COPYs go.work, proto/gen/go or db/migrations as siblings of
+  # its own directory. Builds run one after another, within build-timeout-minutes (90); a broken build, executor's
+  # included, pins nothing.
+  images:
     needs: release
-    uses: MohammadBnei/ukubi-ci/.github/workflows/image.yml@9af316b5d779b2d5ef3f55b9f11e20b8bf3f6ce8 # v0.11.1
+    uses: MohammadBnei/ukubi-ci/.github/workflows/images.yml@afa7bef4d0d3a648731981e7d5ee60bdcdc11cfd # v0.18.0
     with:
       runs-on: '["ukubi-build"]'
-      image: agent-fleet-migration
       ref: ${{ needs.release.outputs.tag }}
-      dockerfile: migration/Dockerfile
-      values-file: k8s/image-migration.yaml
-      values-key: .hooks.migrate.image.tag
-      cancel-in-progress: false
-    permissions:
-      contents: write
-      id-token: write
-
-  executor:
-    needs: release
-    uses: MohammadBnei/ukubi-ci/.github/workflows/image.yml@9af316b5d779b2d5ef3f55b9f11e20b8bf3f6ce8 # v0.11.1
-    with:
-      runs-on: '["ukubi-build"]'
-      image: agent-fleet-executor
-      ref: ${{ needs.release.outputs.tag }}
-      dockerfile: executor/Dockerfile
-      deploy: false
-      extra-tags: latest
-      cancel-in-progress: false
-    permissions:
-      contents: write
-      id-token: write
-
-  foreman:
-    needs: release
-    uses: MohammadBnei/ukubi-ci/.github/workflows/image.yml@9af316b5d779b2d5ef3f55b9f11e20b8bf3f6ce8 # v0.11.1
-    with:
-      runs-on: '["ukubi-build"]'
-      image: agent-fleet-foreman
-      ref: ${{ needs.release.outputs.tag }}
-      dockerfile: foreman/Dockerfile
-      values-file: k8s/image-foreman.yaml
-      values-key: .images.foreman
-      cancel-in-progress: false
-    permissions:
-      contents: write
-      id-token: write
-
-  provisioner:
-    needs: release
-    uses: MohammadBnei/ukubi-ci/.github/workflows/image.yml@9af316b5d779b2d5ef3f55b9f11e20b8bf3f6ce8 # v0.11.1
-    with:
-      runs-on: '["ukubi-build"]'
-      image: agent-fleet-provisioner
-      ref: ${{ needs.release.outputs.tag }}
-      dockerfile: provisioner/Dockerfile
-      # Bakes the release into the image as FLEET_VERSION (provisioner/Dockerfile): the definitions ref follows it.
-      version-arg: true
+      # Bakes the release into the provisioner image as FLEET_VERSION (provisioner/Dockerfile): the definitions ref follows it.
       version: ${{ needs.release.outputs.version }}
-      values-file: k8s/image-provisioner.yaml
-      values-key: .images.provisioner
       cancel-in-progress: false
-    permissions:
-      contents: write
-      id-token: write
-
-  worker:
-    needs: release
-    uses: MohammadBnei/ukubi-ci/.github/workflows/image.yml@9af316b5d779b2d5ef3f55b9f11e20b8bf3f6ce8 # v0.11.1
-    with:
-      runs-on: '["ukubi-build"]'
-      image: agent-fleet-worker
-      ref: ${{ needs.release.outputs.tag }}
-      dockerfile: worker/Dockerfile
-      values-file: k8s/image-worker.yaml
-      values-key: .images.worker
-      cancel-in-progress: false
-    permissions:
-      contents: write
-      id-token: write
-
-  sidecar:
-    needs: release
-    uses: MohammadBnei/ukubi-ci/.github/workflows/image.yml@9af316b5d779b2d5ef3f55b9f11e20b8bf3f6ce8 # v0.11.1
-    with:
-      runs-on: '["ukubi-build"]'
-      image: agent-fleet-sidecar
-      ref: ${{ needs.release.outputs.tag }}
-      dockerfile: sidecar/Dockerfile
-      values-file: k8s/image-sidecar.yaml
-      values-key: .images.sidecar
-      cancel-in-progress: false
+      images: |
+        [
+          {"image": "agent-fleet-core", "dockerfile": "core/Dockerfile",
+           "values-file": "k8s/image-core.yaml"},
+          {"image": "agent-fleet-migration", "dockerfile": "migration/Dockerfile",
+           "values-file": "k8s/image-migration.yaml", "values-key": ".hooks.migrate.image.tag"},
+          {"image": "agent-fleet-executor", "dockerfile": "executor/Dockerfile",
+           "extra-tags": "latest"},
+          {"image": "agent-fleet-foreman", "dockerfile": "foreman/Dockerfile",
+           "values-file": "k8s/image-foreman.yaml", "values-key": ".images.foreman"},
+          {"image": "agent-fleet-provisioner", "dockerfile": "provisioner/Dockerfile",
+           "values-file": "k8s/image-provisioner.yaml", "values-key": ".images.provisioner",
+           "version-arg": true},
+          {"image": "agent-fleet-worker", "dockerfile": "worker/Dockerfile",
+           "values-file": "k8s/image-worker.yaml", "values-key": ".images.worker"},
+          {"image": "agent-fleet-sidecar", "dockerfile": "sidecar/Dockerfile",
+           "values-file": "k8s/image-sidecar.yaml", "values-key": ".images.sidecar"}
+        ]
     permissions:
       contents: write
       id-token: write
