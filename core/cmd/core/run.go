@@ -88,6 +88,7 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 	}
 	defer spanSink.Close()
 	// The pools' rule (MAX_DEFINITION_SESSIONS < MAX_IN_FLIGHT_TASKS, ...) is config.Load's.
+	checkSchema(ctx, pool)
 	store := transcript.NewPostgresStore(pool, decisions.OnAppend)
 	sessionStore := sessions.NewStore(pool)
 	journalStore := journal.NewStore(pool)
