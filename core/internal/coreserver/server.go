@@ -1127,7 +1127,14 @@ func (s *Server) ViewLogs(ctx context.Context, req *agentfleetv1.ViewLogsRequest
 	if err := s.scopeLogs(ctx, req.GetNamespace(), req.GetJob()); err != nil {
 		return nil, err
 	}
-	if t := req.GetActionsTask(); t != "" && (req.GetJob() == "" || !actionsTask.MatchString(t)) {
+	// A role session reads a run's CI logs by head sha (roleCILogs); any other session by task id.
+	var role *sessions.Session
+	if sid := callerSession(ctx); sid != "" && req.GetJob() == roleLogJob {
+		if t, err := s.sessions.Get(ctx, sid); err == nil && t.Role != nil {
+			role = t
+		}
+	}
+	if t := req.GetActionsTask(); role == nil && t != "" && (req.GetJob() == "" || !actionsTask.MatchString(t)) {
 		return nil, fmt.Errorf("actions_task is digits and needs job")
 	}
 	// A job grant is one CI task's log, not every repo's: the task is required, and the filters that would
@@ -1177,6 +1184,17 @@ func (s *Server) ViewLogs(ctx context.Context, req *agentfleetv1.ViewLogsRequest
 	}
 	if limit > 1000 {
 		limit = 1000
+	}
+
+	if role != nil {
+		if req.GetLevel() != "" || req.GetComponent() != "" || req.GetAppName() != "" {
+			return nil, fmt.Errorf("job takes no level, component or app_name")
+		}
+		text, err := s.roleCILogs(ctx, role, req.GetActionsTask(), start, end, limit)
+		if err != nil {
+			return nil, err
+		}
+		return &agentfleetv1.ViewLogsResponse{LogsText: text}, nil
 	}
 
 	// Query Loki

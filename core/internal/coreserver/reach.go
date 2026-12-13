@@ -19,6 +19,7 @@ import (
 
 	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/errkeys"
+	"github.com/MohammadBnei/agent-fleet/core/internal/lokiclient"
 	"github.com/MohammadBnei/agent-fleet/core/internal/promclient"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
@@ -284,9 +285,92 @@ func callerSession(ctx context.Context) string {
 	return first(md, mdSessionID)
 }
 
-// roleLogJob is the off-cluster Loki job (Forgejo Actions task logs) a role session may read through view_logs. Its
-// lines carry no repo label, so the task id, not the session's repo, is what scopes the read.
+// roleLogJob is the off-cluster Loki job (Forgejo Actions task logs) a role session may read through view_logs.
+// Its streams carry repo ("owner/name") and actions_task labels (infra-bootstrap ADR-0090). A role reads only its
+// own repo's, by a run's head sha, and only runs the provisioner's trust rule shows (roleCILogs).
 const roleLogJob = "forgejo-actions"
+
+// ciUntrusted is the trigger_user the provisioner shows for a run it does not trust (provisioner forge.Untrusted).
+const ciUntrusted = "untrusted"
+
+// maxCITasks bounds the tasks (jobs) one sha read returns.
+const maxCITasks = 8
+
+// sessionRepo is the session's repo as "owner/name", the form of Loki's repo label.
+func (s *Server) sessionRepo(ctx context.Context, t *sessions.Session) (string, error) {
+	if reviewRepoRe.MatchString(t.Repo) {
+		return t.Repo, nil
+	}
+	if s.repos != nil {
+		if r, err := s.repos.Get(ctx, t.Repo); err == nil && r != nil {
+			p := strings.Split(strings.TrimSuffix(strings.TrimSuffix(r.URL, "/"), ".git"), "/")
+			if n := len(p); n >= 2 && reviewRepoRe.MatchString(p[n-2]+"/"+p[n-1]) {
+				return p[n-2] + "/" + p[n-1], nil
+			}
+		}
+	}
+	return "", status.Errorf(codes.FailedPrecondition, "cannot resolve the owner of repo %q", t.Repo)
+}
+
+// roleCILogs is a role session's CI log read: the logs of every job of the runs of its own repo at head sha,
+// when every such run is one forge_ci shows as trusted. A job log is text a fork PR's job can write, so a run the
+// provisioner withholds is never read. ponytail: a trusted run's sha is found by a line filter, so an untrusted
+// job that prints a trusted sha would be included; keep that in mind before widening who may open PRs.
+func (s *Server) roleCILogs(ctx context.Context, t *sessions.Session, sha string, start, end time.Time, limit int) (string, error) {
+	if !headSHARe.MatchString(sha) {
+		return "", status.Error(codes.InvalidArgument, "a role reads CI logs by actions_task = the 40-hex head sha of a run forge_ci lists")
+	}
+	if s.forgeProse == nil {
+		return "", status.Error(codes.Unavailable, "the provisioner is not configured")
+	}
+	repo, err := s.sessionRepo(ctx, t)
+	if err != nil {
+		return "", err
+	}
+	res, err := s.forgeProse.ReadForgeCI(ctx, &agentfleetv1.ReadForgeCIRequest{Repo: repo, Kind: "runs"})
+	if err != nil {
+		return "", err
+	}
+	seen := 0
+	for _, r := range res.GetRuns() {
+		if r.GetHeadSha() != sha {
+			continue
+		}
+		if r.GetTriggerUser() == ciUntrusted {
+			return "", status.Errorf(codes.PermissionDenied, "a run at %s is not trusted (its log may hold a stranger's text): its CI log is not shown", sha)
+		}
+		seen++
+	}
+	if seen == 0 {
+		return "", status.Errorf(codes.NotFound, "no run of %s at %s among forge_ci's newest runs", repo, sha)
+	}
+	hits, err := s.loki.Query(ctx, lokiclient.QueryRequest{Job: roleLogJob, Repo: repo, Contains: sha, Start: start, End: end, Limit: 1000})
+	if err != nil {
+		return "", fmt.Errorf("query Loki: %w", err)
+	}
+	var tasks []string
+	for _, e := range hits {
+		if e.ActionsTask != "" && !slices.Contains(tasks, e.ActionsTask) {
+			tasks = append(tasks, e.ActionsTask)
+		}
+	}
+	if len(tasks) == 0 {
+		return "No CI log lines for that sha in the window (widen duration or start_time; a job that did not check out is not found).", nil
+	}
+	slices.Sort(tasks)
+	if len(tasks) > maxCITasks {
+		tasks = tasks[:maxCITasks]
+	}
+	var b strings.Builder
+	for _, task := range tasks {
+		entries, err := s.loki.Query(ctx, lokiclient.QueryRequest{Job: roleLogJob, Repo: repo, ActionsTask: task, Start: start, End: end, Limit: limit})
+		if err != nil {
+			return "", fmt.Errorf("query Loki: %w", err)
+		}
+		fmt.Fprintf(&b, "== CI task %s ==\n%s\n", task, formatLogsForAgent(entries))
+	}
+	return b.String(), nil
+}
 
 // scopeLogs is ViewLogs' rule for a definition session (docs/adr/0084 §6): it needs the view_logs grant, and the
 // namespace must be named and on cluster.logNamespaces, or a job (no namespace) on cluster.logJobs (ADR-0087

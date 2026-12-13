@@ -361,7 +361,7 @@ func newMCPServer(core *coreclient.Client, mem MemoryWriter, kube *KubeRead, opt
 		mcp.WithDescription("View recent logs from fleet components or deployed apps. Supports duration-based queries (duration) or explicit ranges (start_time/end_time, RFC3339). Your own session's logs are the \"worker\" component — including whatever your app writes to stdout, since it runs in this same pod."),
 		mcp.WithString("component", mcp.Description("Which component: worker|sidecar|core|provisioner|app. Required unless job is set.")),
 		mcp.WithString("job", mcp.Description("An off-cluster Loki job your definition may read (cluster.logJobs), e.g. forgejo-actions, instead of component and namespace. Needs actions_task; level, component and app_name are refused with it.")),
-		mcp.WithString("actions_task", mcp.Description("With job=forgejo-actions: the Forgejo Actions task id (digits), from the alert's log hint. Required with job.")),
+		mcp.WithString("actions_task", mcp.Description("With job=forgejo-actions: the Forgejo Actions task id (digits), from the alert's log hint. A role session passes instead the 40-hex head_sha of a run from forge_ci (kind runs): it gets the logs of every job of that run of its own repo, if the run is trusted. Required with job.")),
 		mcp.WithString("app_name", mcp.Description("For component=app, the deployed app's name — usually this task's own repo name. Repos are dashboard-managed (docs/adr/0028), so there is no fixed list.")),
 		mcp.WithString("namespace", mcp.Description("Kubernetes namespace (default: agent-fleet, use 'default' for deployed apps)")),
 		mcp.WithString("level", mcp.Description("Filter by level: debug|info|warn|error (default: all)")),

@@ -6,6 +6,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -168,28 +169,68 @@ func TestPromptSession_RefusesClientThreads(t *testing.T) {
 	}
 }
 
-// A role session has no cluster list (ADR-0091 ruling 8), yet reads the forgejo-actions CI log by task id through
-// view_logs; no other job, no namespace, and not without the task.
+// ciRuns is a ForgeProse whose runs listing is fixed.
+type ciRuns struct {
+	fakeProse
+	runs []*agentfleetv1.ForgeCIRun
+}
+
+func (f *ciRuns) ReadForgeCI(context.Context, *agentfleetv1.ReadForgeCIRequest) (*agentfleetv1.ReadForgeCIResponse, error) {
+	return &agentfleetv1.ReadForgeCIResponse{Runs: f.runs}, nil
+}
+
+// A role session has no cluster list (ADR-0091 ruling 8), yet reads the forgejo-actions CI log of a run of its own
+// repo, by head sha, when the provisioner shows the run as trusted; no other job, no namespace, no task id.
 func TestViewLogs_RoleReadsCIJob(t *testing.T) {
+	const sha, bad = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 	pool := dbtest.NewPool(t)
 	store := sessions.NewStore(pool)
 	s := &Server{sessions: store}
-	s.loki = &mockLokiClient{queryFunc: func(context.Context, lokiclient.QueryRequest) ([]lokiclient.LogEntry, error) { return nil, nil }}
-	id := roleSessionOn(t, store, roles.Dev, "agent-fleet")
+	var queried []lokiclient.QueryRequest
+	s.loki = &mockLokiClient{queryFunc: func(_ context.Context, r lokiclient.QueryRequest) ([]lokiclient.LogEntry, error) {
+		queried = append(queried, r)
+		if r.Contains != "" {
+			return []lokiclient.LogEntry{{ActionsTask: "7", Msg: sha}, {ActionsTask: "7", Msg: sha}}, nil
+		}
+		return []lokiclient.LogEntry{{Msg: "job output", Timestamp: time.Now()}}, nil
+	}}
+	s.SetForgeProse(&ciRuns{runs: []*agentfleetv1.ForgeCIRun{
+		{Id: 1, HeadSha: sha, TriggerUser: "ukubi-fleet"},
+		{Id: 2, HeadSha: bad, TriggerUser: "untrusted"},
+	}})
+	id := roleSessionOn(t, store, roles.Dev, "MohammadBnei/agent-fleet")
 	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(mdSessionID, id))
-	if _, err := s.ViewLogs(ctx, &agentfleetv1.ViewLogsRequest{Job: "forgejo-actions", ActionsTask: "42"}); err != nil {
-		t.Fatalf("a role reading the CI job: %v", err)
+	res, err := s.ViewLogs(ctx, &agentfleetv1.ViewLogsRequest{Job: "forgejo-actions", ActionsTask: sha})
+	if err != nil || !strings.Contains(res.GetLogsText(), "job output") {
+		t.Fatalf("a role reading a trusted run's CI log: %q %v", res.GetLogsText(), err)
 	}
-	for name, r := range map[string]*agentfleetv1.ViewLogsRequest{
-		"another job":   {Job: "kube-apiserver-audit", ActionsTask: "42"},
-		"a job with ns": {Job: "forgejo-actions", ActionsTask: "42", Namespace: "agent-fleet"},
-		"a namespace":   {Component: "core", Namespace: "agent-fleet"},
-	} {
-		if _, err := s.ViewLogs(ctx, r); status.Code(err) != codes.PermissionDenied {
-			t.Errorf("%s: %v, want PermissionDenied", name, err)
+	if len(queried) != 2 {
+		t.Fatalf("want one find query and one per task, got %d", len(queried))
+	}
+	for _, q := range queried { // every read is scoped to the session's repo
+		if q.Repo != "MohammadBnei/agent-fleet" || q.Job != "forgejo-actions" || q.Namespace != "" {
+			t.Errorf("unscoped query %+v", q)
 		}
 	}
-	if _, err := s.ViewLogs(ctx, &agentfleetv1.ViewLogsRequest{Job: "forgejo-actions"}); err == nil {
-		t.Error("a job without a task reached Loki")
+	if queried[1].ActionsTask != "7" {
+		t.Errorf("task read: %+v", queried[1])
+	}
+	queried = nil
+	for name, r := range map[string]*agentfleetv1.ViewLogsRequest{
+		"an untrusted run":     {Job: "forgejo-actions", ActionsTask: bad},
+		"an unknown sha":       {Job: "forgejo-actions", ActionsTask: strings.Repeat("c", 40)},
+		"a task id":            {Job: "forgejo-actions", ActionsTask: "42"},
+		"another job":          {Job: "kube-apiserver-audit", ActionsTask: sha},
+		"a job with ns":        {Job: "forgejo-actions", ActionsTask: sha, Namespace: "agent-fleet"},
+		"a namespace":          {Component: "core", Namespace: "agent-fleet"},
+		"a level with the job": {Job: "forgejo-actions", ActionsTask: sha, Level: "error"},
+		"no task":              {Job: "forgejo-actions"},
+	} {
+		if _, err := s.ViewLogs(ctx, r); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+		if len(queried) != 0 {
+			t.Fatalf("%s reached Loki: %+v", name, queried)
+		}
 	}
 }
