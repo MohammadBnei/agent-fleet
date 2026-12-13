@@ -78,6 +78,24 @@ func TestCreateWorkerPod_CharacterPod(t *testing.T) {
 			t.Errorf("%+v: pod differs from the no-character pod at %d: %q vs %q", tc, i, a[max(0, i-60):min(len(a), i+60)], b[max(0, i-60):min(len(b), i+60)])
 		}
 	}
+	// A character pod never gets tool keys; and it answers character_applied.
+	{
+		req := repoRequest(t, "ch-keys")
+		req.RepoUrl, req.Role, req.Character, req.TrustSet, req.ToolKeys = url, "ops", "kai", "BC", []string{"cluster-access"}
+		if _, err := s.CreateWorkerPod(ctx, req); err == nil {
+			t.Error("a character pod with tool keys was accepted")
+		}
+		req = repoRequest(t, "ch-ok")
+		req.RepoUrl, req.Role, req.Character, req.TrustSet = url, "ops", "kai", "BC"
+		if resp, err := s.CreateWorkerPod(ctx, req); err != nil || !resp.GetCharacterApplied() {
+			t.Errorf("character_applied = %v (%v), want true", resp.GetCharacterApplied(), err)
+		}
+		req = repoRequest(t, "ch-none")
+		req.RepoUrl = url
+		if resp, err := s.CreateWorkerPod(ctx, req); err != nil || resp.GetCharacterApplied() {
+			t.Errorf("plain pod: character_applied = %v (%v), want false", resp.GetCharacterApplied(), err)
+		}
+	}
 	// A bad name or set is refused before anything is minted.
 	for _, c := range [][2]string{{"Bad_Name", "BC"}, {"kai", ""}, {"kai", "XYZ"}} {
 		req := repoRequest(t, "ch-bad")
