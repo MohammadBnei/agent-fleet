@@ -301,6 +301,17 @@ RUN curl -fsSL -o /usr/local/bin/tea https://gitea.com/gitea/tea/releases/downlo
     && echo "${TEA_SHA256}  /usr/local/bin/tea" | sha256sum -c - \
     && chmod 755 /usr/local/bin/tea \
     && tea --version
+
+# kubectl, read-only cluster access for repo, role and role-character pods
+# (ADR-0091 step 11a). Pinned to the cluster's server minor and sha256-checked.
+# No kubeconfig: kubectl's in-cluster config reads the fleet-read token the
+# provisioner projects at /var/run/secrets/kubernetes.io/serviceaccount.
+ARG KUBECTL_VERSION=1.35.4
+ARG KUBECTL_SHA256=b529430df69a688fd61b64ad2299edb5fd71cb58be2a4779dba624c7d3510efd
+RUN curl -fsSL -o /usr/local/bin/kubectl https://dl.k8s.io/release/v${KUBECTL_VERSION}/bin/linux/amd64/kubectl \
+    && echo "${KUBECTL_SHA256}  /usr/local/bin/kubectl" | sha256sum -c - \
+    && chmod 755 /usr/local/bin/kubectl \
+    && kubectl version --client
 ENV GITEA_INSTANCE_URL=https://git.bnei.dev
 
 # entrypoint.sh is 100755 in git, and COPY keeps the mode.
