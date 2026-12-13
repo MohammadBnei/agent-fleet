@@ -128,9 +128,11 @@ tea pr edit <n> --description-file body.md
 - CI on an AGit PR (a read collaborator) may sit in `waiting` (Forgejo's `need_approval`) until Mohammad approves
   it on the PR page. You cannot approve it. Say so in your result, with the PR URL, rather than retrying or
   pushing again. CI on a branch pushed with write access runs unapproved.
-- Reading a failing CI job: `forge_ci` (kind `statuses`, ref = your branch or sha) names the failing status; its log is
-  `view_logs` with `job: "forgejo-actions"` and `actions_task` set to that job's Forgejo Actions task id (digits). If
-  `forge_ci` does not give you the id, say so in your result rather than guessing.
+- Reading a failing CI job: `forge_ci` (kind `statuses`, ref = your branch or sha) names the failing status, and
+  `forge_ci` (kind `runs`) lists the runs with their `head_sha`. Its log is `view_logs` with
+  `job: "forgejo-actions"`, `actions_task` set to that run's 40-hex `head_sha` and `duration` long enough to reach back
+  (`"24h"`): you get every job of that run in your own repo. A run whose trigger user is `untrusted` is refused (its
+  log can hold a stranger's text), and a job that did not check out is not found; say so in your result.
 - Waiting for CI: Claude Code blocks `sleep N; cmd`. Either check once per turn, or poll with an `until` loop run in
   the background (`until <check passes>; do sleep 20; done`, with a deadline of 15 minutes or less), and read its output
   later.
