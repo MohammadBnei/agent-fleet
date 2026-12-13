@@ -1,3 +1,3 @@
 # Image pin, written by ukubi-ci on every deploy; ArgoCD layers it over the default branch's values.
 images:
-  foreman: "ae9831f868ed@sha256:a5cf2f9dbe9489c36ac2774822bf9d123baadda74ed87519ac40edb9957f97f1"
+  foreman: "8a40ca77279c@sha256:4c4e4f07234809cb0b796d060351008f8e3ae570237c68d4c7862723a9a0496d"
