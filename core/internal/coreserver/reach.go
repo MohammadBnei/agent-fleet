@@ -284,6 +284,10 @@ func callerSession(ctx context.Context) string {
 	return first(md, mdSessionID)
 }
 
+// roleLogJob is the off-cluster Loki job (Forgejo Actions task logs) a role session may read through view_logs. Its
+// lines carry no repo label, so the task id, not the session's repo, is what scopes the read.
+const roleLogJob = "forgejo-actions"
+
 // scopeLogs is ViewLogs' rule for a definition session (docs/adr/0084 §6): it needs the view_logs grant, and the
 // namespace must be named and on cluster.logNamespaces, or a job (no namespace) on cluster.logJobs (ADR-0087
 // amends §6). A repo session or the provisioner is unchanged.
@@ -307,6 +311,11 @@ func (s *Server) scopeLogs(ctx context.Context, namespace, job string) error {
 	spec, err := s.granted(ctx, sid, "view_logs")
 	if err != nil {
 		return err
+	}
+	// A role session carries no cluster list (ADR-0091 ruling 8: RBAC is the list), so the one job it reads is the
+	// CI log, by the same rules as a listed job: no namespace, and ViewLogs still needs the task id.
+	if job != "" && t.Role != nil && namespace == "" && job == roleLogJob {
+		return nil
 	}
 	if job != "" {
 		if namespace != "" || spec.Cluster == nil || !slices.Contains(spec.Cluster.LogJobs, job) {
