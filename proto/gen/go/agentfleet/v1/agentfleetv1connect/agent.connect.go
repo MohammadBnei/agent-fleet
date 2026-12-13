@@ -121,6 +121,9 @@ const (
 	// AgentServiceUpdateCharacterProcedure is the fully-qualified name of the AgentService's
 	// UpdateCharacter RPC.
 	AgentServiceUpdateCharacterProcedure = "/agentfleet.v1.AgentService/UpdateCharacter"
+	// AgentServiceDeleteCharacterProcedure is the fully-qualified name of the AgentService's
+	// DeleteCharacter RPC.
+	AgentServiceDeleteCharacterProcedure = "/agentfleet.v1.AgentService/DeleteCharacter"
 )
 
 // AgentServiceClient is a client for the agentfleet.v1.AgentService service.
@@ -191,6 +194,9 @@ type AgentServiceClient interface {
 	CreateCharacter(context.Context, *connect.Request[v1.CreateCharacterRequest]) (*connect.Response[v1.CreateCharacterResponse], error)
 	// Replaces the row's role, repo, prompt and persona; a started character keeps the version it runs until its next Start.
 	UpdateCharacter(context.Context, *connect.Request[v1.UpdateCharacterRequest]) (*connect.Response[v1.UpdateCharacterResponse], error)
+	// Owner only: stops and archives the row's standing session, then deletes the row, which frees its name (for a new
+	// definition, say). A character that is a definition file is not deleted here.
+	DeleteCharacter(context.Context, *connect.Request[v1.DeleteCharacterRequest]) (*connect.Response[v1.DeleteCharacterResponse], error)
 }
 
 // NewAgentServiceClient constructs a client for the agentfleet.v1.AgentService service. By default,
@@ -390,6 +396,12 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(agentServiceMethods.ByName("UpdateCharacter")),
 			connect.WithClientOptions(opts...),
 		),
+		deleteCharacter: connect.NewClient[v1.DeleteCharacterRequest, v1.DeleteCharacterResponse](
+			httpClient,
+			baseURL+AgentServiceDeleteCharacterProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("DeleteCharacter")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -426,6 +438,7 @@ type agentServiceClient struct {
 	closeCharacterThread *connect.Client[v1.CloseCharacterThreadRequest, v1.CloseCharacterThreadResponse]
 	createCharacter      *connect.Client[v1.CreateCharacterRequest, v1.CreateCharacterResponse]
 	updateCharacter      *connect.Client[v1.UpdateCharacterRequest, v1.UpdateCharacterResponse]
+	deleteCharacter      *connect.Client[v1.DeleteCharacterRequest, v1.DeleteCharacterResponse]
 }
 
 // ListDefinitions calls agentfleet.v1.AgentService.ListDefinitions.
@@ -583,6 +596,11 @@ func (c *agentServiceClient) UpdateCharacter(ctx context.Context, req *connect.R
 	return c.updateCharacter.CallUnary(ctx, req)
 }
 
+// DeleteCharacter calls agentfleet.v1.AgentService.DeleteCharacter.
+func (c *agentServiceClient) DeleteCharacter(ctx context.Context, req *connect.Request[v1.DeleteCharacterRequest]) (*connect.Response[v1.DeleteCharacterResponse], error) {
+	return c.deleteCharacter.CallUnary(ctx, req)
+}
+
 // AgentServiceHandler is an implementation of the agentfleet.v1.AgentService service.
 type AgentServiceHandler interface {
 	ListDefinitions(context.Context, *connect.Request[v1.AgentServiceListDefinitionsRequest]) (*connect.Response[v1.AgentServiceListDefinitionsResponse], error)
@@ -651,6 +669,9 @@ type AgentServiceHandler interface {
 	CreateCharacter(context.Context, *connect.Request[v1.CreateCharacterRequest]) (*connect.Response[v1.CreateCharacterResponse], error)
 	// Replaces the row's role, repo, prompt and persona; a started character keeps the version it runs until its next Start.
 	UpdateCharacter(context.Context, *connect.Request[v1.UpdateCharacterRequest]) (*connect.Response[v1.UpdateCharacterResponse], error)
+	// Owner only: stops and archives the row's standing session, then deletes the row, which frees its name (for a new
+	// definition, say). A character that is a definition file is not deleted here.
+	DeleteCharacter(context.Context, *connect.Request[v1.DeleteCharacterRequest]) (*connect.Response[v1.DeleteCharacterResponse], error)
 }
 
 // NewAgentServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -846,6 +867,12 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(agentServiceMethods.ByName("UpdateCharacter")),
 		connect.WithHandlerOptions(opts...),
 	)
+	agentServiceDeleteCharacterHandler := connect.NewUnaryHandler(
+		AgentServiceDeleteCharacterProcedure,
+		svc.DeleteCharacter,
+		connect.WithSchema(agentServiceMethods.ByName("DeleteCharacter")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/agentfleet.v1.AgentService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AgentServiceListDefinitionsProcedure:
@@ -910,6 +937,8 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 			agentServiceCreateCharacterHandler.ServeHTTP(w, r)
 		case AgentServiceUpdateCharacterProcedure:
 			agentServiceUpdateCharacterHandler.ServeHTTP(w, r)
+		case AgentServiceDeleteCharacterProcedure:
+			agentServiceDeleteCharacterHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1041,4 +1070,8 @@ func (UnimplementedAgentServiceHandler) CreateCharacter(context.Context, *connec
 
 func (UnimplementedAgentServiceHandler) UpdateCharacter(context.Context, *connect.Request[v1.UpdateCharacterRequest]) (*connect.Response[v1.UpdateCharacterResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.AgentService.UpdateCharacter is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) DeleteCharacter(context.Context, *connect.Request[v1.DeleteCharacterRequest]) (*connect.Response[v1.DeleteCharacterResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.AgentService.DeleteCharacter is not implemented"))
 }

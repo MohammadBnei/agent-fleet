@@ -162,7 +162,18 @@ service AgentService {
   rpc UpdateCharacter(UpdateCharacterRequest) returns (UpdateCharacterResponse) {
     option (ukubi.errors.v1.keys) = "agent.character_not_found";
   }
+  // Owner only: stops and archives the row's standing session, then deletes the row, which frees its name (for a new
+  // definition, say). A character that is a definition file is not deleted here.
+  rpc DeleteCharacter(DeleteCharacterRequest) returns (DeleteCharacterResponse) {
+    option (ukubi.errors.v1.keys) = "agent.character_not_found";
+  }
 }
+
+message DeleteCharacterRequest {
+  string name = 1;
+}
+
+message DeleteCharacterResponse {}
 
 message CreateCharacterRequest {
   // Lowercase letters, digits and hyphens (a definition's name rule); not a role (dev, reviewer, ops, foreman) and not a
