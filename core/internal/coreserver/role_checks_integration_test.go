@@ -14,6 +14,7 @@ import (
 	"github.com/MohammadBnei/agent-fleet/core/internal/dbtest"
 	"github.com/MohammadBnei/agent-fleet/core/internal/decisions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/provisionerclient"
+	"github.com/MohammadBnei/agent-fleet/core/internal/repos"
 	"github.com/MohammadBnei/agent-fleet/core/internal/roles"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/transcript"
@@ -54,7 +55,7 @@ func TestRoleSessionChecks(t *testing.T) {
 	pool := dbtest.NewPool(t)
 	store := sessions.NewStore(pool)
 	transcr := transcript.NewPostgresStore(pool, decisions.OnAppend)
-	s := &Server{sessions: store, transcr: transcr, decisions: decisions.NewStore(pool), provisioner: new(provisionerclient.Client)}
+	s := &Server{sessions: store, transcr: transcr, decisions: decisions.NewStore(pool), provisioner: new(provisionerclient.Client), repos: repos.NewStore(pool)}
 	rev := roleSessionOn(t, store, roles.Reviewer, "agent-fleet")
 	dev := roleSessionOn(t, store, roles.Dev, "agent-fleet")
 	review := func(id, repo string) error {
@@ -66,6 +67,9 @@ func TestRoleSessionChecks(t *testing.T) {
 	// another repo stops at the repo check; a dev stops at the grant.
 	if err := review(rev, "MohammadBnei/agent-fleet"); status.Code(err) != codes.PermissionDenied || !strings.Contains(err.Error(), "not on thread") {
 		t.Fatalf("a reviewer on its own repo: %v", err)
+	}
+	if err := review(rev, "someone-else/agent-fleet"); status.Code(err) != codes.PermissionDenied || !strings.Contains(err.Error(), "reviews agent-fleet") {
+		t.Fatalf("a reviewer on another owner's repo of the same name: %v", err)
 	}
 	if err := review(rev, "MohammadBnei/wird"); status.Code(err) != codes.PermissionDenied || !strings.Contains(err.Error(), "reviews agent-fleet") {
 		t.Fatalf("a reviewer on another repo: %v", err)
@@ -131,5 +135,33 @@ func TestRoleSessionChecks(t *testing.T) {
 	repoOnly, _ := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "r"})
 	if _, err := s.granted(ctx, repoOnly, "view_logs"); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("a console session is neither: %v", err)
+	}
+}
+
+// A client's role thread is the bridge's, as a definition thread is: PromptSession refuses it. A console role session
+// (no invoker) stays promptable.
+func TestPromptSession_RefusesClientThreads(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.NewPool(t)
+	store := sessions.NewStore(pool)
+	s := &Server{sessions: store, transcr: transcript.NewPostgresStore(pool, decisions.OnAppend)}
+	spec, sha, _ := roles.Spec(roles.Dev, "agent-fleet", "", "BC", "resident")
+	raw, _ := protojson.Marshal(spec)
+	thread, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "agent-fleet", Role: roles.Dev, AgentSpec: raw, AgentSpecSHA: sha,
+		Owner: "client:bot", Visibility: "private", Lifecycle: "resident", Invoker: "bot", ThreadKey: "k"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	console := roleSessionOn(t, store, roles.Dev, "agent-fleet")
+	caller := roleSessionOn(t, store, roles.Ops, "agent-fleet")
+	prompt := func(target string) error {
+		_, err := s.PromptSession(ctx, &agentfleetv1.PromptSessionRequest{CallerSessionId: caller, TargetSessionId: target, Text: "hi"})
+		return err
+	}
+	if err := prompt(thread); status.Code(err) != codes.PermissionDenied || !strings.Contains(err.Error(), "not promptable") {
+		t.Fatalf("a role thread was promptable: %v", err)
+	}
+	if err := prompt(console); err != nil && strings.Contains(err.Error(), "not promptable") {
+		t.Fatalf("a console role session must stay promptable: %v", err)
 	}
 }

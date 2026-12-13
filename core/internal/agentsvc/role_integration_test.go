@@ -314,3 +314,30 @@ func TestRole_SpawnWorker(t *testing.T) {
 		t.Errorf("third: %v", err)
 	}
 }
+
+// A role thread's set is fixed at create: a lower wake (a guest) never appends to an owner's thread, and an owner
+// never reads a guest thread up.
+func TestRole_LowerWakeRefused(t *testing.T) {
+	ctx := context.Background()
+	s, store, dash, _ := newRoleServer(t)
+	bot := withPrincipal(ctx, Principal{Client: "bot"})
+	open := func(key, actor string) (*agentfleetv1.OpenResponse, error) {
+		r, err := s.Open(bot, connect.NewRequest(&agentfleetv1.OpenRequest{Role: "dev", Repo: "wird", ThreadKey: "t", Message: "go", Wake: true,
+			Lifecycle: "resident", Visibility: "private", IdempotencyKey: key, Actor: actor}))
+		if err != nil {
+			return nil, err
+		}
+		return r.Msg, nil
+	}
+	owner, err := open("o1", "MohammadBnei")
+	if err != nil {
+		t.Fatal(err)
+	}
+	warms := len(dash.warms)
+	if _, err := open("g1", "stranger"); connect.CodeOf(err) != connect.CodePermissionDenied || len(dash.warms) != warms {
+		t.Fatalf("a guest wake on a BC role thread: %v (warms %d -> %d)", err, warms, len(dash.warms))
+	}
+	if th, _ := store.Get(ctx, owner.GetThreadId()); th.TrustSet != "BC" {
+		t.Fatalf("the thread's set moved: %q", th.TrustSet)
+	}
+}
