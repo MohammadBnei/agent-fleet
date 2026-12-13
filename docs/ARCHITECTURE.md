@@ -705,18 +705,19 @@ On a push to `main` (Forgejo Actions, shared ukubi-ci v0.11.1 workflows):
 1. `release` (ukubi-ci `release.yml`, gated on the worker, dashboard and
    islands test jobs) pushes an annotated `X.Y.Z` tag on the tested commit.
    Nothing is committed to `main`; `CHANGELOG.md` is history only.
-2. `core`, `migration` and `executor` (ukubi-ci `image.yml`, `ukubi-build`
-   runner) build the tag with `buildah` and push `<sha12>` tags to Zot at
-   `registry.bnei.lan:5000`; `executor` also pushes `latest`. `core` and
-   `migration` commit their pin to `k8s/image-core.yaml` and
-   `k8s/image-migration.yaml` on the `deploy` branch, which ArgoCD layers
-   over `k8s/core.yaml`. `provisioner`, `worker` and `sidecar` are not built by
-   CI (their build-only jobs went with the PR image builds, CI/CD split):
-   their pins live in `k8s/provisioner/*.yaml` on `main`, which CI no longer
-   writes, so they are bumped by a reviewed PR until that Application reads
-   pins from `deploy`. The provisioner's `FLEET_VERSION` is baked into its image by
-   `docker.yml`'s `version-arg` (the release being built), so its definitions ref follows
-   each release with no hand bump; core's stays hand-set (display only). On a PR every image builds and nothing is pushed.
+2. `images` (ukubi-ci `images.yml` v0.18.0, `ukubi-build` runner) builds the
+   tag's seven images (core, migration, executor, foreman, provisioner, worker,
+   sidecar) one after another with `buildah` and pushes `<sha12>` tags to Zot at
+   `registry.bnei.lan:5000`; `executor` also pushes `latest`. One pin commit on
+   the `deploy` branch holds every pin, one file each: `k8s/image-core.yaml`,
+   `k8s/image-migration.yaml` (`.hooks.migrate.image.tag`) and
+   `k8s/image-<name>.yaml` (`.images.<name>`) for foreman, provisioner, worker
+   and sidecar. ArgoCD layers them over `k8s/core.yaml` and the
+   `k8s/provisioner` wrapper; one commit means one sync with core and migration
+   pinned together. `executor` has no pin (it floats on `latest`). The
+   provisioner's `FLEET_VERSION` is baked into its image by `version-arg` (the
+   release being built), so its definitions ref follows each release with no
+   hand bump; core's stays hand-set (display only). A PR builds no image.
 3. ArgoCD syncs `core` (two-source chart Application) and `provisioner`
    (standalone plain-manifest Application). `db/migrations/` is applied by
    the `migration` image as a `PreSync` hook on `core`'s Application

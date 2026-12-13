@@ -2,7 +2,7 @@
 
 The village foremen (docs/adr/0089): Hermes Agent, one gateway, one profile per village (`foremen/<village>/`).
 Plain manifests in the `k8s/provisioner` chart-wrapper pattern so the deploy branch can pin the image
-(`k8s/image-foreman.yaml`, values-key `.images.foreman`, written by `docker.yml`'s `foreman` job).
+(`k8s/image-foreman.yaml`, values-key `.images.foreman`, written by `docker.yml`'s `images` job).
 
 Owned by infra-bootstrap (#703): the `foreman` namespace (labels `fleet.bnei.dev/client`,
 `pod-security.kubernetes.io/enforce: baseline`, because the init container chowns as root), the Infisical identity

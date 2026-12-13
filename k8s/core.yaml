@@ -30,7 +30,7 @@ automountServiceAccountToken: false
 image:
   repository: registry.bnei.lan:5000/agent-fleet-core
   # Overridden by k8s/image-core.yaml on the `deploy` branch, which
-  # .github/workflows/docker.yml (ukubi-ci image.yml) bumps on every release.
+  # .github/workflows/docker.yml (ukubi-ci images.yml) bumps on every release.
   tag: "src-ab11b1917552"
 
 # extraPorts.grpc backs CORE_GRPC_PORT below — sidecar and provisioner both
