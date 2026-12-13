@@ -1,6 +1,6 @@
 Worker pod. Ephemeral, one session, a real clone at `/workspace` on the session's own PVC — no worktrees since `docs/adr/0048`. Target repo's CLAUDE.md wins for codebase details.
 
-Cross-repo docs are read-only in the clone cache: `/repo-cache/ukubi-docs` (design docs, handoffs, the Code Standard) and `/repo-cache/mountain` (the plans; the change loop is `plan/16-dev-rules.md`). Read with `git -c safe.directory='*' -C /repo-cache/<repo> show origin/main:<path>`: `origin/main` is what core last fetched (each minute), the checked-out files may lag. Role and character pods only; a definition pod sees its own repo alone.
+Cross-repo docs are read-only in the clone cache: `/repo-cache/ukubi-docs` (design docs, handoffs, the Code Standard) and `/repo-cache/mountain` (the plans; the change loop is `plan/16-dev-rules.md`). Read with `git -c safe.directory='*' -C /repo-cache/<repo> show origin/main:<path>`: `origin/main` is what core last fetched (each minute), the checked-out files may lag. Repo, role and role-character pods; a definition pod (standing characters included) sees its own repo alone.
 
 <!-- PORTABLE-RULES:START -->
 ## Portable rules
