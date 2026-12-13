@@ -102,3 +102,35 @@ func (s *Server) UpdateCharacter(ctx context.Context, req *connect.Request[agent
 	}
 	return connect.NewResponse(&agentfleetv1.UpdateCharacterResponse{Character: view}), nil
 }
+
+// DeleteCharacter stops and archives the row's standing session, then deletes the row, owner only. The session goes
+// first, so a failure leaves a row that can be deleted again, never a running session with no row.
+func (s *Server) DeleteCharacter(ctx context.Context, req *connect.Request[agentfleetv1.DeleteCharacterRequest]) (*connect.Response[agentfleetv1.DeleteCharacterResponse], error) {
+	if err := ownerOnly(ctx); err != nil {
+		return nil, err
+	}
+	name := req.Msg.GetName()
+	if _, err := s.sessions.CharacterRowByName(ctx, name); errors.Is(err, sessions.ErrNotFound) {
+		return nil, errkeys.Connect(connect.CodeNotFound, errkeys.KeyCharacterNotFound, errors.New("no such character row"))
+	} else if err != nil {
+		return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
+	}
+	switch sess, err := s.sessions.StandingByCharacter(ctx, name); {
+	case errors.Is(err, sessions.ErrNotFound):
+	case err != nil:
+		return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
+	default:
+		if sess.StoppedAt == nil {
+			if _, err := s.dash.StopStanding(ctx, connect.NewRequest(&agentfleetv1.StopStandingRequest{Definition: name})); err != nil && !errors.Is(err, dashboard.ErrStandingStopped) {
+				return nil, err
+			}
+		}
+		if _, err := s.dash.ArchiveSession(ctx, connect.NewRequest(&agentfleetv1.ArchiveSessionRequest{SessionId: sess.ID})); err != nil {
+			return nil, err
+		}
+	}
+	if err := s.sessions.DeleteCharacterRow(ctx, name); err != nil && !errors.Is(err, sessions.ErrNotFound) {
+		return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
+	}
+	return connect.NewResponse(&agentfleetv1.DeleteCharacterResponse{}), nil
+}

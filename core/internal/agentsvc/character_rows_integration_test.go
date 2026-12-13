@@ -4,6 +4,8 @@ package agentsvc
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -14,7 +16,7 @@ import (
 )
 
 // docs/adr/0091 step 6b-2: the owner makes and edits a row; a role's name, a bad repo and a second create are refused;
-// the row is listed with no turn budget; its spawns are roles under code-constant caps.
+// the row is listed with no turn budget; its spawns are roles with no caps.
 func TestCharacterRows_APIAndSpawns(t *testing.T) {
 	ctx := context.Background()
 	s, store, _, _ := newRoleServer(t)
@@ -47,7 +49,7 @@ func TestCharacterRows_APIAndSpawns(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c := res.Msg.GetCharacter(); c.GetName() != "ops-lead" || c.GetState() != "stopped" || c.GetDisplayName() != "Ops Lead" ||
-		c.GetBudget().GetLimit() != 0 || c.GetBudget().GetHeld() || c.GetSpawns().GetLimit() != 1 {
+		c.GetBudget().GetLimit() != 0 || c.GetBudget().GetHeld() || c.GetSpawns().GetLimit() != 0 {
 		t.Fatalf("the created character: %v", c)
 	}
 	if _, err := create(owner, "ops-lead", "ops", "wird"); connect.CodeOf(err) != connect.CodeAlreadyExists {
@@ -67,7 +69,7 @@ func TestCharacterRows_APIAndSpawns(t *testing.T) {
 		t.Fatalf("ListCharacters: %v %v", list, err)
 	}
 
-	// A started row spawns roles: caps are constants, one at a time.
+	// A started row spawns roles, with no caps of its own.
 	id, err := store.Create(ctx, sessions.CreateParams{Repo: "wird", Owner: "client:standing:ops-lead", Visibility: "private", Lifecycle: sessions.Standing,
 		Invoker: "standing:ops-lead", ThreadKey: "main", StartedBy: "root", TrustSet: "BC", Role: "dev", AgentSpec: []byte("{}"), AgentSpecSHA: "x", Character: "ops-lead"})
 	if err != nil {
@@ -82,17 +84,53 @@ func TestCharacterRows_APIAndSpawns(t *testing.T) {
 	if _, err := s.SpawnWorker(ctx, id, "", "foreman", "wird", "", "x", "k1"); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Errorf("foreman: %v", err)
 	}
-	run, err := s.SpawnWorker(ctx, id, "", "dev", "ukubi-game", "", "one", "k2")
-	if err != nil {
-		t.Fatalf("first spawn: %v", err)
+	// No caps (owner ruling 5): several runs at once, and more than ops-lead's old six an hour.
+	for i := 0; i < 8; i++ {
+		if _, err := s.SpawnWorker(ctx, id, "", "dev", "ukubi-game", "", "go", fmt.Sprintf("k%d", i+10)); err != nil {
+			t.Fatalf("spawn %d: %v", i, err)
+		}
 	}
-	if _, err := s.SpawnWorker(ctx, id, "", "dev", "ukubi-game", "", "two", "k3"); connect.CodeOf(err) != connect.CodeResourceExhausted {
-		t.Errorf("a second at once: %v", err)
+}
+
+// DeleteCharacter stops and archives the row's session and deletes the row, which frees the name.
+func TestCharacterRows_Delete(t *testing.T) {
+	ctx := context.Background()
+	s, store, _, _ := newRoleServer(t)
+	admin := auth.Identity{Sub: "root", Groups: []string{auth.RequiredGroup}}
+	owner := withPrincipal(auth.WithIdentity(ctx, admin), Principal{Member: &admin})
+	member := auth.Identity{Sub: "m", Groups: []string{"shared-notes"}}
+	guest := withPrincipal(auth.WithIdentity(ctx, member), Principal{Member: &member})
+	del := func(c context.Context, name string) error {
+		_, err := s.DeleteCharacter(c, connect.NewRequest(&agentfleetv1.DeleteCharacterRequest{Name: name}))
+		return err
 	}
-	if err := store.Archive(ctx, run); err != nil {
+	if err := store.CreateCharacterRow(ctx, sessions.CharacterRow{Name: "ada", Role: "dev", Repo: "wird", Persona: []byte("{}"), CreatedBy: "root"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SpawnWorker(ctx, id, "", "dev", "ukubi-game", "", "two", "k3"); err != nil {
-		t.Errorf("after the first ended: %v", err)
+	id, err := store.Create(ctx, sessions.CreateParams{Repo: "wird", Owner: "client:standing:ada", Visibility: "private", Lifecycle: sessions.Standing,
+		Invoker: "standing:ada", ThreadKey: "main", StartedBy: "root", TrustSet: "BC", Role: "dev", AgentSpec: []byte("{}"), AgentSpecSHA: "x", Character: "ada"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := del(guest, "ada"); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Fatalf("a member deletes: %v", err)
+	}
+	if err := del(owner, "nobody"); connect.CodeOf(err) != connect.CodeNotFound {
+		t.Fatalf("delete of no row: %v", err)
+	}
+	if err := del(owner, "ada"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CharacterRowByName(ctx, "ada"); !errors.Is(err, sessions.ErrNotFound) {
+		t.Fatalf("the row is still there: %v", err)
+	}
+	if sess, err := store.Get(ctx, id); err != nil || sess.ArchivedAt == nil || sess.StoppedAt == nil {
+		t.Fatalf("the session after delete: %+v %v", sess, err)
+	}
+	if _, err := store.StandingByCharacter(ctx, "ada"); !errors.Is(err, sessions.ErrNotFound) {
+		t.Fatalf("a live standing session remains: %v", err)
+	}
+	if err := del(owner, "ada"); connect.CodeOf(err) != connect.CodeNotFound {
+		t.Fatalf("a second delete: %v", err)
 	}
 }
