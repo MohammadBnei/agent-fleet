@@ -1287,6 +1287,39 @@ func (d *Dispatcher) characters(ctx context.Context, e *bridgev1.CloudEvent) err
 			errs = append(errs, fmt.Errorf("%s: %w", h.Name, err))
 		}
 	}
+	// A characters row owns and subscribes to nothing: it is reached only by a hand-off that @mentions it, by the
+	// same T1 rule (docs/adr/0091 step 6b-2).
+	rows, err := d.pool.Query(ctx, `SELECT id::text, character FROM sessions WHERE lifecycle = 'standing' AND character IS NOT NULL
+		AND stopped_at IS NULL AND archived_at IS NULL`)
+	if err != nil {
+		return errors.Join(append(errs, err)...)
+	}
+	type charRow struct{ id, name string }
+	var started []charRow
+	for rows.Next() {
+		var r charRow
+		if err := rows.Scan(&r.id, &r.name); err != nil {
+			rows.Close()
+			return errors.Join(append(errs, err)...)
+		}
+		started = append(started, r)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return errors.Join(append(errs, err)...)
+	}
+	for _, r := range started {
+		if !handsOffBy(e, r.name, []string{r.name}) {
+			continue
+		}
+		ok, err := d.t1By(ctx, e)
+		if err == nil && ok {
+			err = d.appendWarm(ctx, r.id, e)
+		}
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", r.name, err))
+		}
+	}
 	return errors.Join(errs...)
 }
 
@@ -1305,8 +1338,16 @@ func (d *Dispatcher) appendWarm(ctx context.Context, id string, e *bridgev1.Clou
 
 // t1: e is a hand-off from a session whose stored trust set lacks A.
 func (d *Dispatcher) t1(ctx context.Context, e *bridgev1.CloudEvent, h definitions.Head) (bool, error) {
+	if !handsOff(e, h) {
+		return false, nil
+	}
+	return d.t1By(ctx, e)
+}
+
+// t1By is t1 without the target's own hand-off check, which the caller has made.
+func (d *Dispatcher) t1By(ctx context.Context, e *bridgev1.CloudEvent) (bool, error) {
 	// Alerts never get here: Handle files them before any delivery.
-	if e.GetReplayed() || e.GetSource() != d.source || e.GetActor() != "agent" || !strings.HasPrefix(e.GetActorLogin(), "agent:") || !e.GetActorTrusted() || !handsOff(e, h) {
+	if e.GetReplayed() || e.GetSource() != d.source || e.GetActor() != "agent" || !strings.HasPrefix(e.GetActorLogin(), "agent:") || !e.GetActorTrusted() {
 		return false, nil
 	}
 	return d.publisherLacksA(ctx, e)

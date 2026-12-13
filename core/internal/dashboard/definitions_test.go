@@ -45,6 +45,9 @@ type definitionsProvisioner struct {
 	// noGenome is a provisioner from before docs/adr/0063: it drops the
 	// request's context packs and does not confirm them.
 	noGenome bool
+	// dropsCharacter is a provisioner from before ADR-0091 step 6b-1: it ignores the request's character and does not
+	// confirm it.
+	dropsCharacter bool
 	// createErr fails the create AFTER recording it: the Job may exist.
 	createErr error
 	// onCreate runs inside the create (a caller going away mid-call).
@@ -75,7 +78,8 @@ func (p *definitionsProvisioner) CreateWorkerPod(_ context.Context, req *agentfl
 		return nil, p.createErr
 	}
 	applied := req.GetDefinition() != nil && !p.dropsProfile
-	return &agentfleetv1.CreateWorkerPodResponse{PodName: "worker-test", DefinitionProfileApplied: applied, VaultTokenApplied: applied && !p.noVaultToken, GenomeApplied: !p.noGenome}, nil
+	return &agentfleetv1.CreateWorkerPodResponse{PodName: "worker-test", DefinitionProfileApplied: applied, VaultTokenApplied: applied && !p.noVaultToken, GenomeApplied: !p.noGenome,
+		CharacterApplied: req.GetCharacter() != "" && !p.dropsCharacter}, nil
 }
 
 func (p *definitionsProvisioner) TearDownSession(_ context.Context, req *agentfleetv1.TearDownSessionRequest) (*agentfleetv1.TearDownSessionResponse, error) {

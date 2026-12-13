@@ -22,8 +22,8 @@ type PublishFunc func(ctx context.Context, sessionID, definition, typ, subject, 
 // publisherKey is the name a session publishes under: its definition, or role@repo for a role session (docs/adr/0091
 // §4), taken from the stored row, never from the text.
 func publisherKey(t *sessions.Session) string {
-	if t.DefinitionName != nil {
-		return *t.DefinitionName
+	if n := t.StandingName(); n != "" {
+		return n // a characters row publishes under its own name, as a definition does (docs/adr/0091 step 6b-2)
 	}
 	return *t.Role + "@" + t.Repo
 }

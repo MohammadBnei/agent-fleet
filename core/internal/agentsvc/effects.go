@@ -149,7 +149,7 @@ func (s *Server) raiseIsAB(ctx context.Context, r decisions.Record, e *agentflee
 	if err != nil || w == nil {
 		return refuse(fmt.Errorf("raise_trust: the session %s is gone", r.SessionID))
 	}
-	if w.TrustSet != "AB" || w.DefinitionName != nil {
+	if w.TrustSet != "AB" || w.DefinitionName != nil || w.Character != nil {
 		return refuse(fmt.Errorf("raise_trust needs an AB repo session, this one holds %q", w.TrustSet))
 	}
 	var t decisions.Raise

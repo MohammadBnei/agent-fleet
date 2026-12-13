@@ -19,6 +19,7 @@ import (
 )
 
 // character is a started standing character's row and its pinned spec: who a spawn is for (docs/adr/0084 §6).
+// The spec is nil for a characters row, which holds no definition (docs/adr/0091 step 6b-2).
 func (s *Server) character(ctx context.Context, id string) (*sessions.Session, *definitions.Spec, error) {
 	t, err := s.sessions.Get(ctx, id)
 	switch {
@@ -26,8 +27,11 @@ func (s *Server) character(ctx context.Context, id string) (*sessions.Session, *
 		return nil, nil, errkeys.Connect(connect.CodeNotFound, errkeys.KeyInternal, errors.New("no such session"))
 	case err != nil:
 		return nil, nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
-	case deref(t.Lifecycle, "") != sessions.Standing || t.ArchivedAt != nil || t.StoppedAt != nil || t.DefinitionName == nil || t.Invoker == nil:
+	case deref(t.Lifecycle, "") != sessions.Standing || t.ArchivedAt != nil || t.StoppedAt != nil || t.StandingName() == "" || t.Invoker == nil:
 		return nil, nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("only a started standing character may do this"))
+	}
+	if t.Character != nil {
+		return t, nil, nil
 	}
 	raw, _, err := s.sessions.PinnedEffective(ctx, id)
 	if err != nil {
@@ -55,6 +59,9 @@ func (s *Server) SpawnWorker(ctx context.Context, characterID, definition, role,
 		return "", err
 	}
 	var tg target
+	if spec == nil && role == "" {
+		return "", errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("this character spawns roles, not definitions"))
+	}
 	if role == "" {
 		if !spec.MaySpawn(definition) {
 			return "", errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, fmt.Errorf("%s is not on this character's spawns.allow", definition))
@@ -68,8 +75,21 @@ func (s *Server) SpawnWorker(ctx context.Context, characterID, definition, role,
 		return "", err
 	}
 	invoker := *t.Invoker
-	_, perHour, perDay := spec.SpawnCaps()
+	concurrent, perHour, perDay := spawnConcurrent, spawnPerHour, spawnPerDay
+	if spec != nil {
+		concurrent, perHour, perDay = spec.SpawnCaps()
+	}
 	admit := func(ctx context.Context) error {
+		if t.Character != nil {
+			// A row has no definition pool to hold its sub-pool (ReserveSlot), so the concurrent cap is counted here.
+			n, err := s.sessions.UnfinishedSpawns(ctx, invoker)
+			if err != nil {
+				return errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
+			}
+			if n >= concurrent {
+				return errkeys.Connect(connect.CodeResourceExhausted, errkeys.KeyInternal, fmt.Errorf("this character has %d runs going (at most %d at once)", n, concurrent))
+			}
+		}
 		for _, w := range []struct {
 			d time.Duration
 			n int
@@ -156,7 +176,7 @@ func (s *Server) reportSpawnEnd(ctx context.Context, e sessions.SpawnEnd) error 
 	if st := res.GetState(); st == "running" || st == "waiting" {
 		return nil
 	}
-	char, err := s.sessions.StandingByDefinition(ctx, e.Character)
+	char, err := s.sessions.StandingByName(ctx, e.Character)
 	if err != nil || char.StoppedAt != nil {
 		if err != nil && !errors.Is(err, sessions.ErrNotFound) {
 			return err

@@ -46,7 +46,14 @@ func (s *Server) characterKnown(ctx context.Context, name string) error {
 		return nil
 	}
 	if s.sessions != nil {
-		_, err := s.sessions.StandingByDefinition(ctx, name)
+		if _, err := s.sessions.CharacterRowByName(ctx, name); err == nil {
+			return nil
+		} else if !errors.Is(err, sessions.ErrNotFound) {
+			return errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
+		}
+	}
+	if s.sessions != nil {
+		_, err := s.sessions.StandingByName(ctx, name)
 		if err == nil {
 			return nil
 		}
@@ -71,6 +78,15 @@ func (s *Server) characterNamed(ctx context.Context, name string) (*agentfleetv1
 		var err error
 		if cards, err = s.decisions.OpenCardsByCharacter(ctx, sessions.StandingPrefix); err != nil {
 			return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
+		}
+	}
+	if !ok {
+		if r, err := s.sessions.CharacterRowByName(ctx, name); err == nil {
+			c, err := s.rowCharacter(ctx, r, cards[name])
+			if err != nil {
+				return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
+			}
+			return c, nil
 		}
 	}
 	c, err := s.characterView(ctx, h, cards[name])
@@ -162,7 +178,7 @@ func (s *Server) threadSession(ctx context.Context, name, key string) (string, e
 	if err := s.characterKnown(ctx, name); err != nil {
 		return "", err
 	}
-	row, err := s.sessions.StandingByDefinition(ctx, name)
+	row, err := s.sessions.StandingByName(ctx, name)
 	if errors.Is(err, sessions.ErrNotFound) {
 		return "", errkeys.Connect(connect.CodeNotFound, errkeys.KeyThreadNotFound, errors.New("the character was never started"))
 	}

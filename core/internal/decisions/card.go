@@ -288,7 +288,7 @@ const cardLock = `SELECT pg_advisory_xact_lock(82, 0)`
 
 // budgetKeySQL is whose card budget a session spends: its definition, or role@repo for a role session, NULL for a
 // console session (docs/adr/0091 §5). The count in onCard writes the same expression with the table alias.
-const budgetKeySQL = `COALESCE(definition_name, role || '@' || repo)`
+const budgetKeySQL = `COALESCE(definition_name, character, role || '@' || repo)`
 
 // onCard is OnAppend's card branch. It trusts nothing the entry says beyond
 // the card itself: only an agent or core writes one, it is checked again as
@@ -328,7 +328,7 @@ func onCard(ctx context.Context, tx pgx.Tx, sessionID string, e transcript.Entry
 		var n int
 		if err := tx.QueryRow(ctx, `
 			SELECT count(*) FROM decisions d JOIN sessions s ON s.id = d.session_id
-			 WHERE d.kind = 'card' AND COALESCE(s.definition_name, s.role || '@' || s.repo) IS NOT DISTINCT FROM $1
+			 WHERE d.kind = 'card' AND COALESCE(s.definition_name, s.character, s.role || '@' || s.repo) IS NOT DISTINCT FROM $1
 			   AND d.created_at > now() - $2::interval
 			   AND d.payload ->> 'draftedBy' IS DISTINCT FROM 'core'`,
 			budgetKey, CardWindow.String()).Scan(&n); err != nil {

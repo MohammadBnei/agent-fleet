@@ -287,7 +287,7 @@ func (s *Server) createSession(ctx context.Context, msg *agentfleetv1.CreateSess
 		Invoker:        thread.Invoker,
 		ThreadKey:      thread.ThreadKey,
 		StartedBy:      thread.StartedBy,
-		Role:           thread.Role, AgentSpec: thread.AgentSpec, AgentSpecSHA: thread.AgentSpecSHA,
+		Role:           thread.Role, AgentSpec: thread.AgentSpec, AgentSpecSHA: thread.AgentSpecSHA, Character: thread.Character,
 		// A client thread names its tier; the console and every other caller is the owner.
 		TrustSet: cmp.Or(thread.TrustSet, sessions.TrustFor(sessions.TierOwner)),
 	}
@@ -1565,7 +1565,7 @@ func (s *Server) warmStrict(ctx context.Context, sessionID string, answer bool) 
 	// grants run_code (llm_query, docs/adr/0090 §3). The model route is the worker's and does not change.
 	_, gwModel := models.Gateway(derefStr(t.Model))
 	sharedKey := profile != nil && (gwModel || runCode)
-	role := ""
+	role, character := "", ""
 	if profile == nil {
 		if role, _, _, err = s.sessions.RoleSpec(ctx, sessionID); err != nil {
 			return "", errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
@@ -1576,9 +1576,12 @@ func (s *Server) warmStrict(ctx context.Context, sessionID string, answer bool) 
 	if role != "" {
 		toolKeys = nil
 	}
-	pod, err := s.e2e.CreateWorkerPod(ctx, sessionID, t.Repo, repoCfg.URL, repoCfg.BaseBranch, leaseID, resumeAgentSessionID, resumeFromSeq, toolKeys, image, profile, genome, sharedKey, t.TrustSet, role, s.infraReadOnly(ctx))
+	// docs/adr/0091 step 6b: a character row's pod gets that character's memory and resources, and is refused below
+	// unless the provisioner says it applied them (an older one drops the field and builds an ordinary role pod).
+	character = derefStr(t.Character)
+	pod, err := s.e2e.CreateWorkerPod(ctx, sessionID, t.Repo, repoCfg.URL, repoCfg.BaseBranch, leaseID, resumeAgentSessionID, resumeFromSeq, toolKeys, image, profile, genome, sharedKey, t.TrustSet, role, character, s.infraReadOnly(ctx))
 	switch {
-	case err != nil && profile != nil:
+	case err != nil && (profile != nil || character != ""):
 		// docs/adr/0064: an error can come after the Job exists (the call's
 		// timeout, or an older replica dying mid-call), and an older replica's
 		// Job is the ORDINARY pod. Unconfirmed is refused. The provisioner's
@@ -1606,6 +1609,8 @@ func (s *Server) warmStrict(ctx context.Context, sessionID string, answer bool) 
 			s.releaseReservation(ctx, sessionID, err)
 		}
 		return "", errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
+	case character != "" && !pod.CharacterApplied:
+		return "", s.refuseDefinitionPod(ctx, sessionID, connect.CodeFailedPrecondition, "provisioner did not apply the character")
 	case profile != nil && !pod.DefinitionProfileApplied:
 		// The create reached a provisioner that dropped the profile (an older
 		// one, or an older replica in a rollout overlap): the ORDINARY pod.

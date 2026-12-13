@@ -8,8 +8,10 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/MohammadBnei/agent-fleet/core/internal/dashboard"
 	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/errkeys"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
@@ -92,10 +94,10 @@ func (s *Server) WatchCharacters(ctx context.Context, _ *connect.Request[agentfl
 // characters is every valid standing definition's character plus every started one whose head is invalid or gone.
 // A never-started character with a broken head cannot be started, so it is not listed.
 func (s *Server) characters(ctx context.Context) ([]*agentfleetv1.Character, error) {
-	if s.definitions == nil {
-		return nil, nil
+	var heads []definitions.Head
+	if s.definitions != nil {
+		heads, _ = s.definitions.List()
 	}
-	heads, _ := s.definitions.List()
 	cards := map[string]int{}
 	if s.decisions != nil {
 		var err error
@@ -135,7 +137,63 @@ func (s *Server) characters(ctx context.Context) ([]*agentfleetv1.Character, err
 		out = append(out, c)
 		listed[n] = true
 	}
+	// Every characters row (docs/adr/0091 step 6b-2), started or not.
+	if s.sessions == nil {
+		return out, nil
+	}
+	crows, err := s.sessions.CharacterRows(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range crows {
+		if listed[r.Name] {
+			continue // a definition by that name came later; Start refuses the row, the definition is the one shown
+		}
+		c, err := s.rowCharacter(ctx, r, cards[r.Name])
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
 	return out, nil
+}
+
+// spawnConcurrent, spawnPerHour and spawnPerDay are a row character's spawn caps: ops-lead's own, as code constants
+// until step 9b (docs/adr/0091 step 6b-2).
+const (
+	spawnConcurrent = 1
+	spawnPerHour    = 6
+	spawnPerDay     = 24
+)
+
+// rowCharacter is a characters row's character: the version a start would build now, or the one it runs. A row has no
+// turn budget (docs/adr/0091 §5).
+func (s *Server) rowCharacter(ctx context.Context, r sessions.CharacterRow, openCards int) (*agentfleetv1.Character, error) {
+	_, sha, _, err := dashboard.CharacterSpec(r)
+	if err != nil {
+		sha = "" // a row whose role was valid at create and is not now: listed, and Start refuses it
+	}
+	spec := &definitions.Spec{SidecarTools: []string{"speak"}}
+	var row *sessions.Session
+	var rt sessions.CharacterRuntime
+	switch row, err = s.sessions.StandingByName(ctx, r.Name); {
+	case errors.Is(err, sessions.ErrNotFound):
+		row = nil
+	case err != nil:
+		return nil, err
+	default:
+		if rt, err = s.sessions.CharacterRuntime(ctx, row.ID); err != nil {
+			return nil, err
+		}
+		sha = deref(row.AgentSpecSHA, sha)
+	}
+	c := characterProto(r.Name, sha, spec, row, rt, openCards, 0)
+	c.Spawns.Limit = spawnConcurrent
+	var p agentfleetv1.CharacterPersona
+	if protojson.Unmarshal(r.Persona, &p) == nil && p.GetDisplayName() != "" {
+		c.Persona, c.DisplayName = &p, p.GetDisplayName()
+	}
+	return c, nil
 }
 
 func (s *Server) characterView(ctx context.Context, h definitions.Head, openCards int) (*agentfleetv1.Character, error) {
@@ -143,9 +201,9 @@ func (s *Server) characterView(ctx context.Context, h definitions.Head, openCard
 	if spec == nil {
 		spec = &definitions.Spec{}
 	}
-	row, err := s.sessions.StandingByDefinition(ctx, h.Name)
+	row, err := s.sessions.StandingByName(ctx, h.Name)
 	if errors.Is(err, sessions.ErrNotFound) {
-		return characterProto(h.Name, sha, spec, nil, sessions.CharacterRuntime{}, openCards), nil
+		return characterProto(h.Name, sha, spec, nil, sessions.CharacterRuntime{}, openCards, spec.TurnBudget()), nil
 	}
 	if err != nil {
 		return nil, err
@@ -161,13 +219,13 @@ func (s *Server) characterView(ctx context.Context, h definitions.Head, openCard
 			spec = &pinned
 		}
 	}
-	return characterProto(h.Name, rt.SHA, spec, row, rt, openCards), nil
+	return characterProto(h.Name, rt.SHA, spec, row, rt, openCards, spec.TurnBudget()), nil
 }
 
 // characterProto is the pure half: a character's message from its pinned spec and what its row says.
-func characterProto(name, sha string, spec *definitions.Spec, row *sessions.Session, rt sessions.CharacterRuntime, openCards int) *agentfleetv1.Character {
-	budget := spec.TurnBudget()
-	held := row != nil && rt.TurnsToday >= budget && !rt.Overridden
+// budget is the turns a day, 0 for none (a characters row).
+func characterProto(name, sha string, spec *definitions.Spec, row *sessions.Session, rt sessions.CharacterRuntime, openCards, budget int) *agentfleetv1.Character {
+	held := row != nil && budget > 0 && rt.TurnsToday >= budget && !rt.Overridden
 	state, why := characterState(row != nil, rt, held)
 	c := &agentfleetv1.Character{
 		Name: name, DisplayName: name, Definition: &agentfleetv1.CharacterDefinition{Name: name, Sha: sha},

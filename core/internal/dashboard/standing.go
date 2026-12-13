@@ -52,6 +52,13 @@ var (
 // does not.
 func (s *Server) StartStanding(ctx context.Context, req *connect.Request[agentfleetv1.StartStandingRequest]) (*connect.Response[agentfleetv1.StartStandingResponse], error) {
 	name := req.Msg.GetDefinition()
+	// A characters row (docs/adr/0091 step 6b-2) starts the same way, on a role spec instead of a definition's.
+	switch crow, err := s.sessions.CharacterRowByName(ctx, name); {
+	case err == nil:
+		return s.startCharacterRow(ctx, crow)
+	case !errors.Is(err, sessions.ErrNotFound):
+		return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
+	}
 	if s.definitions == nil {
 		return nil, errkeys.Connect(connect.CodeUnavailable, errkeys.KeyInternal, errors.New("defined agents are not configured"))
 	}
@@ -72,7 +79,7 @@ func (s *Server) StartStanding(ctx context.Context, req *connect.Request[agentfl
 		return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, fmt.Errorf("definition %q is not standing: %w", name, ErrStandingUnknown))
 	}
 
-	row, err := s.sessions.StandingByDefinition(ctx, name)
+	row, err := s.sessions.StandingByName(ctx, name)
 	switch {
 	case errors.Is(err, sessions.ErrNotFound):
 		principal := sessions.StandingPrefix + name
@@ -82,7 +89,7 @@ func (s *Server) StartStanding(ctx context.Context, req *connect.Request[agentfl
 		})
 		if err != nil {
 			// A concurrent Start won the insert (sessions_open_thread_idx): report it as the clean error.
-			if _, rerr := s.sessions.StandingByDefinition(ctx, name); rerr == nil {
+			if _, rerr := s.sessions.StandingByName(ctx, name); rerr == nil {
 				return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, fmt.Errorf("%q is already started: %w", name, ErrStandingStarted))
 			}
 			return nil, err
@@ -104,7 +111,7 @@ func (s *Server) StartStanding(ctx context.Context, req *connect.Request[agentfl
 		if err != nil {
 			return nil, err
 		}
-		if ok, err := s.sessions.RestartStanding(ctx, row.ID, head.SHA, by, model); err != nil {
+		if ok, err := s.sessions.RestartStanding(ctx, row.ID, head.SHA, by, model, nil, ""); err != nil {
 			return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 		} else if !ok {
 			return nil, errkeys.Connect(connect.CodeAborted, errkeys.KeyInternal, fmt.Errorf("the character changed or its pod is still stopping; retry: %w", ErrStandingStopping))
@@ -123,7 +130,7 @@ func (s *Server) StartStanding(ctx context.Context, req *connect.Request[agentfl
 // thread keeps its SDK session id and cursor, and every waiting entry stays.
 func (s *Server) StopStanding(ctx context.Context, req *connect.Request[agentfleetv1.StopStandingRequest]) (*connect.Response[agentfleetv1.StopStandingResponse], error) {
 	name := req.Msg.GetDefinition()
-	row, err := s.sessions.StandingByDefinition(ctx, name)
+	row, err := s.sessions.StandingByName(ctx, name)
 	if errors.Is(err, sessions.ErrNotFound) {
 		return nil, errkeys.Connect(connect.CodeNotFound, errkeys.KeyInternal, fmt.Errorf("%q was never started: %w", name, ErrStandingNever))
 	}
@@ -162,7 +169,7 @@ func (s *Server) StopStanding(ctx context.Context, req *connect.Request[agentfle
 // main), which aborts a turn in flight like Ctrl-C. Main never closes.
 func (s *Server) CloseStandingThread(ctx context.Context, req *connect.Request[agentfleetv1.CloseStandingThreadRequest]) (*connect.Response[agentfleetv1.CloseStandingThreadResponse], error) {
 	name, key := req.Msg.GetDefinition(), req.Msg.GetThreadKey()
-	row, err := s.sessions.StandingByDefinition(ctx, name)
+	row, err := s.sessions.StandingByName(ctx, name)
 	if errors.Is(err, sessions.ErrNotFound) {
 		return nil, errkeys.Connect(connect.CodeNotFound, errkeys.KeyInternal, fmt.Errorf("%q was never started: %w", name, ErrStandingNever))
 	}

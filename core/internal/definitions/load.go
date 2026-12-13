@@ -1085,6 +1085,9 @@ func repoSet(c *Credentials) map[string]bool {
 
 // GitHubRepo is the one "<owner>/<repo>" a valid spec's GitHub credentials
 // name, "" when it has none (docs/adr/0065 §6: the warm binds repos.url to it).
+// ValidName is whether name is a well-formed definition (and character) name.
+func ValidName(name string) bool { return nameRe.MatchString(name) }
+
 func GitHubRepo(c *Credentials) string {
 	for r := range repoSet(c) {
 		return r

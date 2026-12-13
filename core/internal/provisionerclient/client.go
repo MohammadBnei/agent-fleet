@@ -303,11 +303,14 @@ type WorkerPod struct {
 	// GenomeApplied: the provisioner wrote and mounted the request's context
 	// packs (docs/adr/0063). An older provisioner never sets it.
 	GenomeApplied bool
+	// CharacterApplied: the provisioner applied the request's character (memory and Guaranteed resources, docs/adr/0091
+	// step 6b). An older provisioner never sets it.
+	CharacterApplied bool
 }
 
 // definition is nil for a repo session. For a definition session it switches
 // the pod to the definition profile (docs/adr/0064).
-func (c *Client) CreateWorkerPod(ctx context.Context, sessionID, repo, repoURL, baseBranch, leaseID, resumeAgentSessionID string, resumeFromSeq int64, toolKeys []string, image string, definition *agentfleetv1.DefinitionPodProfile, genome []*agentfleetv1.GenomeFile, sharedGatewayKey bool, trustSet, role string, infraReadOnly bool) (WorkerPod, error) {
+func (c *Client) CreateWorkerPod(ctx context.Context, sessionID, repo, repoURL, baseBranch, leaseID, resumeAgentSessionID string, resumeFromSeq int64, toolKeys []string, image string, definition *agentfleetv1.DefinitionPodProfile, genome []*agentfleetv1.GenomeFile, sharedGatewayKey bool, trustSet, role, character string, infraReadOnly bool) (WorkerPod, error) {
 	ctx, cancel := context.WithTimeout(ctx, sessionCallTimeout)
 	defer cancel()
 	resp, err := c.rpc.CreateWorkerPod(ctx, &agentfleetv1.CreateWorkerPodRequest{
@@ -325,7 +328,7 @@ func (c *Client) CreateWorkerPod(ctx context.Context, sessionID, repo, repoURL, 
 		// A definition pod on a gateway model may take the shared key (docs/adr/0088 amendment).
 		DefinitionSharedGatewayKey: sharedGatewayKey,
 		// docs/adr/0091 §4: a repo pod's forge vault follows the stored set and the role.
-		TrustSet: trustSet, Role: role, InfraReadOnly: infraReadOnly,
+		TrustSet: trustSet, Role: role, InfraReadOnly: infraReadOnly, Character: character,
 	})
 	if err != nil {
 		return WorkerPod{}, fmt.Errorf("CreateWorkerPod: %w", err)
@@ -338,6 +341,7 @@ func (c *Client) CreateWorkerPod(ctx context.Context, sessionID, repo, repoURL, 
 		DefinitionProfileApplied: resp.GetDefinitionProfileApplied(),
 		VaultTokenApplied:        resp.GetVaultTokenApplied(),
 		GenomeApplied:            resp.GetGenomeApplied(),
+		CharacterApplied:         resp.GetCharacterApplied(),
 	}, nil
 }
 
