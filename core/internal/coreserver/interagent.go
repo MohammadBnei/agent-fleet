@@ -100,8 +100,9 @@ func (s *Server) PromptSession(ctx context.Context, req *agentfleetv1.PromptSess
 	}
 	// From any caller, the provisioner's token included: agent-to-agent into a
 	// definition goes through the event bridge (docs/adr/0064), never here.
-	if t.DefinitionName != nil {
-		return nil, status.Error(codes.PermissionDenied, "definition sessions are not promptable; use the event bridge")
+	// A client's thread (definition or role) too: a role thread has no definition but is as much the bridge's.
+	if t.DefinitionName != nil || t.Invoker != nil {
+		return nil, status.Error(codes.PermissionDenied, "thread sessions are not promptable; use the event bridge")
 	}
 	// A session with an open decision is promptable (docs/adr/0082 §5):
 	// nothing blocks, its decision waits on the owner whatever else arrives,
