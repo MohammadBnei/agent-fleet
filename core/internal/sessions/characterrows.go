@@ -43,6 +43,18 @@ func (s *Store) CreateCharacterRow(ctx context.Context, c CharacterRow) error {
 	return nil
 }
 
+// DeleteCharacterRow removes the row; ErrNotFound when there is none. The caller has stopped and archived its session.
+func (s *Store) DeleteCharacterRow(ctx context.Context, name string) error {
+	tag, err := s.pool.Exec(ctx, `DELETE FROM characters WHERE name = $1`, name)
+	if err != nil {
+		return fmt.Errorf("delete character: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // UpdateCharacterRow replaces the row's role, repo, prompt and persona; ErrNotFound when there is no such row.
 func (s *Store) UpdateCharacterRow(ctx context.Context, c CharacterRow) error {
 	tag, err := s.pool.Exec(ctx, `UPDATE characters SET role = $2, repo = $3, prompt = $4, persona = $5 WHERE name = $1`,
@@ -75,15 +87,4 @@ func (s *Store) CharacterRows(ctx context.Context) ([]CharacterRow, error) {
 		return nil, fmt.Errorf("character rows: %w", err)
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (CharacterRow, error) { return scanCharacterRow(r) })
-}
-
-// UnfinishedSpawns counts the runs a character (invoker standing:<name>) started that have not ended: the
-// concurrent cap of a row's spawns (docs/adr/0091 step 6b-2).
-func (s *Store) UnfinishedSpawns(ctx context.Context, invoker string) (int, error) {
-	var n int
-	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM sessions WHERE invoker = $1 AND lifecycle = 'single-shot' AND archived_at IS NULL`, invoker).Scan(&n)
-	if err != nil {
-		return 0, fmt.Errorf("count unfinished spawns: %w", err)
-	}
-	return n, nil
 }

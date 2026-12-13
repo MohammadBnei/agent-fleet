@@ -158,14 +158,6 @@ func (s *Server) characters(ctx context.Context) ([]*agentfleetv1.Character, err
 	return out, nil
 }
 
-// spawnConcurrent, spawnPerHour and spawnPerDay are a row character's spawn caps: ops-lead's own, as code constants
-// until step 9b (docs/adr/0091 step 6b-2).
-const (
-	spawnConcurrent = 1
-	spawnPerHour    = 6
-	spawnPerDay     = 24
-)
-
 // rowCharacter is a characters row's character: the version a start would build now, or the one it runs. A row has no
 // turn budget (docs/adr/0091 §5).
 func (s *Server) rowCharacter(ctx context.Context, r sessions.CharacterRow, openCards int) (*agentfleetv1.Character, error) {
@@ -188,7 +180,6 @@ func (s *Server) rowCharacter(ctx context.Context, r sessions.CharacterRow, open
 		sha = deref(row.AgentSpecSHA, sha)
 	}
 	c := characterProto(r.Name, sha, spec, row, rt, openCards, 0)
-	c.Spawns.Limit = spawnConcurrent
 	var p agentfleetv1.CharacterPersona
 	if protojson.Unmarshal(r.Persona, &p) == nil && p.GetDisplayName() != "" {
 		c.Persona, c.DisplayName = &p, p.GetDisplayName()

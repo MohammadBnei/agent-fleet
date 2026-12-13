@@ -1856,6 +1856,29 @@ func (s *Store) StandingByName(ctx context.Context, name string) (*Session, erro
 	return sess, nil
 }
 
+// StandingByCharacter is the live standing session of a characters row alone, ErrNotFound when none: a definition's
+// session of the same name is never it.
+func (s *Store) StandingByCharacter(ctx context.Context, name string) (*Session, error) {
+	return s.standingWhere(ctx, `s.character = $1`, name)
+}
+
+// StandingByDefinitionName is the live standing session of a definition alone.
+func (s *Store) StandingByDefinitionName(ctx context.Context, name string) (*Session, error) {
+	return s.standingWhere(ctx, `s.definition_name = $1`, name)
+}
+
+func (s *Store) standingWhere(ctx context.Context, cond, name string) (*Session, error) {
+	sess, err := scanSession(s.pool.QueryRow(ctx, `SELECT `+selectCols+` FROM sessions s
+		WHERE s.lifecycle = 'standing' AND `+cond+` AND s.archived_at IS NULL`, name))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("standing session: %w", err)
+	}
+	return sess, nil
+}
+
 // RestartStanding is Start on a stopped character (docs/adr/0084 §2, amended A4): the row is un-stopped and
 // re-pinned to sha and set to model ("" is NULL: Claude Code picks). Every thread keeps its SDK session id and its cursor, so the next warm resumes each thread with
 // its context and no waiting entry is lost; a stopped in-flight turn was settled by Stop (MarkStandingStopped's
@@ -1863,9 +1886,9 @@ func (s *Store) StandingByName(ctx context.Context, name string) (*Session, erro
 // False when the row is not stopped or its old pod is still live: a Stop's grace-period teardown must run first,
 // else Start would disarm it (ListOverdueStopIDs) and the old pod could write its SDK session id back.
 //
-// A characters row also takes the spec rebuilt from its row (spec protojson and its sha; nil for a definition), so an
-// UpdateCharacter shows at the next Start.
-func (s *Store) RestartStanding(ctx context.Context, id, sha, by, model string, spec []byte, specSHA string) (bool, error) {
+// A characters row also takes the spec rebuilt from its row (spec protojson and its sha; nil for a definition) and
+// its role and repo ("" keeps the column), so an UpdateCharacter shows at the next Start.
+func (s *Store) RestartStanding(ctx context.Context, id, sha, by, model string, spec []byte, specSHA, role, repo string) (bool, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return false, fmt.Errorf("restart standing: %w", err)
@@ -1875,9 +1898,10 @@ func (s *Store) RestartStanding(ctx context.Context, id, sha, by, model string, 
 		UPDATE sessions SET stopped_at = NULL, stop_requested_at = NULL, started_by = $3, definition_sha = CASE WHEN definition_name IS NULL THEN definition_sha ELSE $2 END,
 		       restart_after = NULL, drain_started_at = NULL, updated_at = now(), model = NULLIF($5, ''),
 		       agent_spec = COALESCE($6::jsonb, agent_spec), agent_spec_sha = COALESCE(NULLIF($7, ''), agent_spec_sha),
+		       role = COALESCE(NULLIF($8, ''), role), repo = COALESCE(NULLIF($9, ''), repo),
 		       restart_seq = (SELECT COALESCE(MAX(seq), -1) FROM transcript WHERE session_id = $1)
 		WHERE id = $1 AND lifecycle = 'standing' AND stopped_at IS NOT NULL AND COALESCE(pod_phase, '') <> ALL($4)`,
-		id, sha, by, livePhases, model, spec, specSHA)
+		id, sha, by, livePhases, model, spec, specSHA, role, repo)
 	if err != nil {
 		return false, fmt.Errorf("restart standing: %w", err)
 	}

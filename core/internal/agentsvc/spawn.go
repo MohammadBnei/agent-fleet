@@ -75,20 +75,15 @@ func (s *Server) SpawnWorker(ctx context.Context, characterID, definition, role,
 		return "", err
 	}
 	invoker := *t.Invoker
-	concurrent, perHour, perDay := spawnConcurrent, spawnPerHour, spawnPerDay
+	// A characters row has no spawn caps (owner ruling 5, docs/adr/0091 §5): the cluster and the gateway bound it, and
+	// the loop breakers stay. A definition keeps its limits.spawns.
+	var perHour, perDay int
 	if spec != nil {
-		concurrent, perHour, perDay = spec.SpawnCaps()
+		_, perHour, perDay = spec.SpawnCaps()
 	}
 	admit := func(ctx context.Context) error {
-		if t.Character != nil {
-			// A row has no definition pool to hold its sub-pool (ReserveSlot), so the concurrent cap is counted here.
-			n, err := s.sessions.UnfinishedSpawns(ctx, invoker)
-			if err != nil {
-				return errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
-			}
-			if n >= concurrent {
-				return errkeys.Connect(connect.CodeResourceExhausted, errkeys.KeyInternal, fmt.Errorf("this character has %d runs going (at most %d at once)", n, concurrent))
-			}
+		if spec == nil {
+			return nil
 		}
 		for _, w := range []struct {
 			d time.Duration

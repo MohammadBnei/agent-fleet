@@ -111,7 +111,7 @@ func (s *Server) StartStanding(ctx context.Context, req *connect.Request[agentfl
 		if err != nil {
 			return nil, err
 		}
-		if ok, err := s.sessions.RestartStanding(ctx, row.ID, head.SHA, by, model, nil, ""); err != nil {
+		if ok, err := s.sessions.RestartStanding(ctx, row.ID, head.SHA, by, model, nil, "", "", ""); err != nil {
 			return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 		} else if !ok {
 			return nil, errkeys.Connect(connect.CodeAborted, errkeys.KeyInternal, fmt.Errorf("the character changed or its pod is still stopping; retry: %w", ErrStandingStopping))

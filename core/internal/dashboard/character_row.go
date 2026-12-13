@@ -65,7 +65,13 @@ func (s *Server) startCharacterRow(ctx context.Context, c sessions.CharacterRow)
 	if err != nil {
 		return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, err)
 	}
-	row, err := s.sessions.StandingByName(ctx, c.Name)
+	// A definition's standing session of the same name is never resumed as the row.
+	if _, err := s.sessions.StandingByDefinitionName(ctx, c.Name); err == nil {
+		return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, fmt.Errorf("a definition's standing session %q still exists; archive it first", c.Name))
+	} else if !errors.Is(err, sessions.ErrNotFound) {
+		return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
+	}
+	row, err := s.sessions.StandingByCharacter(ctx, c.Name)
 	switch {
 	case errors.Is(err, sessions.ErrNotFound):
 		principal := sessions.StandingPrefix + c.Name
@@ -76,7 +82,7 @@ func (s *Server) startCharacterRow(ctx context.Context, c sessions.CharacterRow)
 			Role: c.Role, Repo: c.Repo, Model: model, AgentSpec: raw, AgentSpecSHA: sha, Character: c.Name,
 		})
 		if err != nil {
-			if _, rerr := s.sessions.StandingByName(ctx, c.Name); rerr == nil {
+			if _, rerr := s.sessions.StandingByCharacter(ctx, c.Name); rerr == nil {
 				return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, fmt.Errorf("%q is already started: %w", c.Name, ErrStandingStarted))
 			}
 			return nil, err
@@ -92,7 +98,7 @@ func (s *Server) startCharacterRow(ctx context.Context, c sessions.CharacterRow)
 			return nil, errkeys.Connect(connect.CodeCanceled, errkeys.KeyInternal, err)
 		}
 		defer release()
-		if ok, err := s.sessions.RestartStanding(ctx, row.ID, "", by, model, raw, sha); err != nil {
+		if ok, err := s.sessions.RestartStanding(ctx, row.ID, "", by, model, raw, sha, c.Role, c.Repo); err != nil {
 			return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 		} else if !ok {
 			return nil, errkeys.Connect(connect.CodeAborted, errkeys.KeyInternal, fmt.Errorf("the character changed or its pod is still stopping; retry: %w", ErrStandingStopping))

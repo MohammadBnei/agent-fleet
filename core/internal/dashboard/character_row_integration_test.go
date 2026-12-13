@@ -116,4 +116,58 @@ func TestCharacterRowStartAndWarm(t *testing.T) {
 	if err != nil || !strings.Contains(string(spec2), "the diary") || sha2 == sha {
 		t.Fatalf("restart did not take the updated row: %s %v", spec2, err)
 	}
+
+	// A role change shows at the next Start: the row's session takes the new role and its spec (the reviewer holds submit_review).
+	if _, err := s.StopStanding(ctx, connect.NewRequest(&agentfleetv1.StopStandingRequest{Definition: "ada"})); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE sessions SET pod_phase = NULL WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	row.Role = "reviewer"
+	if err := store.UpdateCharacterRow(ctx, row); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.StartStanding(ctx, connect.NewRequest(&agentfleetv1.StartStandingRequest{Definition: "ada"})); err != nil {
+		t.Fatal(err)
+	}
+	role, spec3, _, err := store.RoleSpec(ctx, id)
+	if err != nil || role != "reviewer" || !strings.Contains(string(spec3), "submit_review") {
+		t.Fatalf("restart after a role change: role %q spec %s %v", role, spec3, err)
+	}
+	prov.set(func(p *definitionsProvisioner) { p.dropsCharacter = false })
+	if _, err := s.WarmSession(ctx, connect.NewRequest(&agentfleetv1.WarmSessionRequest{SessionId: id})); err != nil {
+		t.Fatal(err)
+	}
+	prov.mu.Lock()
+	last := prov.creates[len(prov.creates)-1]
+	prov.mu.Unlock()
+	if last.GetRole() != "reviewer" {
+		t.Fatalf("the warm sent role %q, want reviewer", last.GetRole())
+	}
+}
+
+// A definition's standing session of the same name is never resumed as a row: Start refuses until it is archived.
+func TestCharacterRowRefusesADefinitionSession(t *testing.T) {
+	s, _, _, store, pool := newDefinitionsServerPool(t)
+	ctx := auth.WithIdentity(context.Background(), auth.Identity{Sub: "root", Groups: []string{auth.RequiredGroup}})
+	s.gatewayModels = true
+	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES ('ghost', 'sha-one', '{}', '{}', true)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO sessions (repo, definition_name, definition_sha, owner, invoker, thread_key, lifecycle, started_by, stopped_at)
+		VALUES ('dream-analyst', 'ghost', 'sha-one', 'client:standing:ghost', 'standing:ghost', 'main', 'standing', 'root', now())`); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.CreateCharacterRow(ctx, sessions.CharacterRow{Name: "ghost", Role: "dev", Repo: "dream-analyst", Persona: []byte("{}"), CreatedBy: "root"}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := s.StartStanding(ctx, connect.NewRequest(&agentfleetv1.StartStandingRequest{Definition: "ghost"}))
+	if code(err) != connect.CodeFailedPrecondition || !strings.Contains(errText(err), "definition's standing session") {
+		t.Fatalf("Start of a row over a stopped definition session: %v", err)
+	}
+	var n int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM sessions WHERE character = 'ghost'`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("a row session was made: %d %v", n, err)
+	}
 }
