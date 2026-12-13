@@ -249,24 +249,3 @@ func TestMacClientDrivesWorkerUkubiGame(t *testing.T) {
 	}
 	t.Fatal("worker-ukubi-game not loaded")
 }
-
-// docs/adr/0091 step 6a ships in two PRs: this loader first, then bridge.yaml's agent:<role>@<repo> actor. Until then
-// the checked-in client file must stay loadable by a core from before the change, whose rule for an agent: actor was
-// agent:<definition> alone, or its whole bridge client is rejected.
-func TestBridgeClientLoadsUnderThePreviousRule(t *testing.T) {
-	b, err := os.ReadFile("../../../definitions/clients/bridge.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var f struct {
-		Spec ClientSpec `yaml:"spec"`
-	}
-	if err := yaml.Unmarshal(b, &f); err != nil {
-		t.Fatal(err)
-	}
-	for _, a := range f.Spec.Actors.Allow {
-		if n, ok := strings.CutPrefix(a, "agent:"); ok && !nameRe.MatchString(n) {
-			t.Errorf("actors.allow %q would be rejected by a core without agent:<role>@<repo>", a)
-		}
-	}
-}
