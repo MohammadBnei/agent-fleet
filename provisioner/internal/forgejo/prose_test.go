@@ -149,6 +149,31 @@ func TestProse_ReadWithholdsBodyAndComments(t *testing.T) {
 	}
 }
 
+// forge_read and forge_list of issues and PRs use the write token (the read token lacks read:issue).
+func TestProse_ReadsUseWriteToken(t *testing.T) {
+	c, _ := setup(t)
+	calls := proseServer(t, c)
+	ctx := context.Background()
+	if _, err := c.ListItems(ctx, "MohammadBnei", "notes", "issues", "open"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.ReadItem(ctx, "MohammadBnei", "notes", "issues", 1); err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, call := range *calls {
+		if strings.Contains(call, "/issues") {
+			n++
+			if !strings.HasPrefix(call, "fj-write ") {
+				t.Errorf("issue read with the wrong token: %q", call)
+			}
+		}
+	}
+	if n < 3 {
+		t.Errorf("want the list, the item and its comments, saw %d issue calls", n)
+	}
+}
+
 func TestProse_CommentOnlyOnTrustedAuthor(t *testing.T) {
 	c, _ := setup(t)
 	calls := proseServer(t, c)

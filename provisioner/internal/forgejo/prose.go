@@ -79,7 +79,7 @@ func checkKind(kind string) (string, error) {
 	return kind, nil
 }
 
-// ListItems lists issues or pulls of a fleet repo with the read token: number, author, state and labels
+// ListItems lists issues or pulls of a fleet repo with the write token (server-side only; the read token lacks read:issue): number, author, state and labels
 // always, the title only for a trusted author. Forgejo serves pulls through its issues listing (type=pulls).
 func (c *Client) ListItems(ctx context.Context, owner, name, kind, state string) ([]forge.Item, error) {
 	kind, err := checkKind(kind)
@@ -92,7 +92,7 @@ func (c *Client) ListItems(ctx context.Context, owner, name, kind, state string)
 	if err := c.checkRepo(ctx, owner, name); err != nil {
 		return nil, err
 	}
-	tok, err := c.token(ReadTokenKey)
+	tok, err := c.token(WriteTokenKey) // ukubi-fleet's write token: the read token lacks read:issue; it never leaves the provisioner
 	if err != nil {
 		return nil, err
 	}
@@ -130,7 +130,7 @@ func (c *Client) ReadItem(ctx context.Context, owner, name, kind string, n int64
 	if err := c.checkRepo(ctx, owner, name); err != nil {
 		return forge.Item{}, err
 	}
-	tok, err := c.token(ReadTokenKey)
+	tok, err := c.token(WriteTokenKey)
 	if err != nil {
 		return forge.Item{}, err
 	}
