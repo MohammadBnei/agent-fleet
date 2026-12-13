@@ -434,7 +434,7 @@ permission tiers instead of a second, fleet-specific gate on top of them
   `definitions/agent-reviewer-agent-fleet.yaml`) wakes when the owner writes
   `@agent-reviewer` on a PR of the repo its credentials name. Since
   ADR-0091 6a, `@agent-reviewer` and `@reviewer` open the reviewer role
-  instead; the definition stays loadable until 6d. It runs in
+  instead, and 6d deleted the definition. It runs in
   `git.mode: none`: its vault mints a read-only token (contents, pull requests,
   metadata read), so it fetches `pull/<n>/head` and pushes nothing. Its
   `submit_review` tool calls `CoreService.SubmitReview`, which checks the

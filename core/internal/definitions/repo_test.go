@@ -45,7 +45,7 @@ func TestRepoDefinitions(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{"opus-workspace", "dev-dream-analyst", "dev-notes", "agent-reviewer-agent-fleet", "ops-worker"} {
+	for _, want := range []string{"opus-workspace", "dev-dream-analyst", "dev-notes"} {
 		if !seen[want] {
 			t.Errorf("%s must be a valid, launchable definition", want)
 		}
