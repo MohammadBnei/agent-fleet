@@ -2,7 +2,7 @@
 """The foreman's `fleet` MCP server (docs/adr/0089 §2): stdio JSON-RPC, local to the foreman pod.
 
 It calls core's AgentService on :9091 as the client `foreman` (Connect JSON). Workers are single-shot
-definitions, so the path is Invoke + WaitForResult; a follow-up is a new Invoke. The client file sets
+`dev` role runs on a fleet repo, so the path is Invoke + WaitForResult; a follow-up is a new Invoke. The client file sets
 answers: none, so core refuses gate answers anyway; none are offered here either.
 
 No dependencies beyond the standard library. `--selftest` checks the protocol offline (run at image build).
@@ -55,6 +55,12 @@ def obj(required, **props):
 
 S, I = {"type": "string"}, {"type": "integer"}
 
+# What list_roles returns. Fixed: the roles are core's presets (core/internal/roles), not a list core serves.
+ROLES = {
+    "dev": "Builds a change on any fleet repo: works on a feature branch and opens a PR; never merges. invoke runs this role.",
+    "reviewer": "Reads a PR and posts the verdict. The owner's review path starts it, not this foreman; invoke does not offer it.",
+}
+
 # `run` is core's thread id, passed through unchanged. This set only remembers the runs invoked since the bridge
 # started, to name them when core says a run is unknown; core stays the judge, so a run from before a bridge restart
 # still works.
@@ -73,7 +79,8 @@ def thread(a):
 
 
 def invoke(a):
-    body = {"definition": a["definition"], "input": a["input"], "title": a.get("title", ""),
+    # Role dev, the repo from the args, no model (the preset's default), no definition (docs/adr/0091 step 6c).
+    body = {"role": "dev", "repo": a["repo"], "input": a["input"], "title": a.get("title", ""),
             "idempotencyKey": a.get("idempotency_key") or uuid.uuid4().hex}
     if WAKE_ACTOR:
         body["actor"] = WAKE_ACTOR
@@ -97,16 +104,16 @@ def follow(method, build, timeout=lambda a: 30):
 
 
 TOOLS = {
-    "list_definitions": (
-        "List the worker definitions this foreman may invoke.",
+    "list_roles": (
+        "Describe the roles a run can have. Fixed text, no call to core.",
         obj([]),
-        lambda a: rpc("ListDefinitions", {}),
+        lambda a: ROLES,
     ),
     "invoke": (
-        "Start a single-shot worker run and return its `run` handle; every other tool takes that same `run`. input "
+        "Start a single-shot `dev` run on `repo` (any fleet repo, by name) and return its `run` handle; every other tool takes that same `run`. input "
         "is the whole task; for a follow-up, invoke again with the earlier result folded into input. Pass the same "
         "idempotency_key when retrying a call that timed out, so no duplicate run starts.",
-        obj(["definition", "input"], definition=S, input=S, title=S, idempotency_key=S),
+        obj(["repo", "input"], repo=S, input=S, title=S, idempotency_key=S),
         invoke,
     ),
     "wait_for_result": (
@@ -156,7 +163,7 @@ def selftest():
     assert r["serverInfo"]["name"] == "fleet" and r["protocolVersion"] == "x"
     _, r = handle({"id": 2, "method": "tools/list"})
     names = {t["name"] for t in r["tools"]}
-    assert names == {"list_definitions", "invoke", "wait_for_result", "transcript", "status"}, names
+    assert names == {"list_roles", "invoke", "wait_for_result", "transcript", "status"}, names
     assert not names & {"open", "post", "respond", "answer", "approve"}  # no gate answers, ADR-0089 §2
     _, r = handle({"id": 3, "method": "tools/call", "params": {"name": "nope"}})
     assert r["isError"]
@@ -180,15 +187,17 @@ def selftest():
 
     rpc = stub
     try:
-        r, _ = call("invoke", {"definition": "d", "input": "i"})
+        r, _ = call("invoke", {"repo": "r", "input": "i"})
         assert json.loads(r["content"][0]["text"])["run"] == "T1" and not r["isError"]
         assert "actor" not in seen[-1][1], seen[-1]  # env unset: no actor key
+        b = seen[-1][1]
+        assert b["role"] == "dev" and b["repo"] == "r" and "definition" not in b and "model" not in b, b
         assert "actor" not in TOOLS["invoke"][1]["properties"]  # the model never names the actor
-        call("invoke", {"definition": "d", "input": "i", "actor": "mallory"})
+        call("invoke", {"repo": "r", "input": "i", "actor": "mallory"})
         assert "actor" not in seen[-1][1]  # a model-supplied actor is ignored
         WAKE_ACTOR = "owner"
         try:
-            call("invoke", {"definition": "d", "input": "i", "actor": "mallory"})
+            call("invoke", {"repo": "r", "input": "i", "actor": "mallory"})
             assert seen[-1][1]["actor"] == "owner", seen[-1]
         finally:
             WAKE_ACTOR = ""
