@@ -124,6 +124,9 @@ const (
 	// AgentServiceDeleteCharacterProcedure is the fully-qualified name of the AgentService's
 	// DeleteCharacter RPC.
 	AgentServiceDeleteCharacterProcedure = "/agentfleet.v1.AgentService/DeleteCharacter"
+	// AgentServiceArchiveCharacterProcedure is the fully-qualified name of the AgentService's
+	// ArchiveCharacter RPC.
+	AgentServiceArchiveCharacterProcedure = "/agentfleet.v1.AgentService/ArchiveCharacter"
 )
 
 // AgentServiceClient is a client for the agentfleet.v1.AgentService service.
@@ -197,6 +200,10 @@ type AgentServiceClient interface {
 	// Owner only: stops and archives the row's standing session, then deletes the row, which frees its name (for a new
 	// definition, say). A character that is a definition file is not deleted here.
 	DeleteCharacter(context.Context, *connect.Request[v1.DeleteCharacterRequest]) (*connect.Response[v1.DeleteCharacterResponse], error)
+	// Owner only: archives the standing session a stopped definition left behind, which frees its name for a row (Start
+	// refuses a row while that session lives). FailedPrecondition when the session is not stopped or the name is a row's;
+	// NotFound when there is no such session.
+	ArchiveCharacter(context.Context, *connect.Request[v1.ArchiveCharacterRequest]) (*connect.Response[v1.ArchiveCharacterResponse], error)
 }
 
 // NewAgentServiceClient constructs a client for the agentfleet.v1.AgentService service. By default,
@@ -402,6 +409,12 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(agentServiceMethods.ByName("DeleteCharacter")),
 			connect.WithClientOptions(opts...),
 		),
+		archiveCharacter: connect.NewClient[v1.ArchiveCharacterRequest, v1.ArchiveCharacterResponse](
+			httpClient,
+			baseURL+AgentServiceArchiveCharacterProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("ArchiveCharacter")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -439,6 +452,7 @@ type agentServiceClient struct {
 	createCharacter      *connect.Client[v1.CreateCharacterRequest, v1.CreateCharacterResponse]
 	updateCharacter      *connect.Client[v1.UpdateCharacterRequest, v1.UpdateCharacterResponse]
 	deleteCharacter      *connect.Client[v1.DeleteCharacterRequest, v1.DeleteCharacterResponse]
+	archiveCharacter     *connect.Client[v1.ArchiveCharacterRequest, v1.ArchiveCharacterResponse]
 }
 
 // ListDefinitions calls agentfleet.v1.AgentService.ListDefinitions.
@@ -601,6 +615,11 @@ func (c *agentServiceClient) DeleteCharacter(ctx context.Context, req *connect.R
 	return c.deleteCharacter.CallUnary(ctx, req)
 }
 
+// ArchiveCharacter calls agentfleet.v1.AgentService.ArchiveCharacter.
+func (c *agentServiceClient) ArchiveCharacter(ctx context.Context, req *connect.Request[v1.ArchiveCharacterRequest]) (*connect.Response[v1.ArchiveCharacterResponse], error) {
+	return c.archiveCharacter.CallUnary(ctx, req)
+}
+
 // AgentServiceHandler is an implementation of the agentfleet.v1.AgentService service.
 type AgentServiceHandler interface {
 	ListDefinitions(context.Context, *connect.Request[v1.AgentServiceListDefinitionsRequest]) (*connect.Response[v1.AgentServiceListDefinitionsResponse], error)
@@ -672,6 +691,10 @@ type AgentServiceHandler interface {
 	// Owner only: stops and archives the row's standing session, then deletes the row, which frees its name (for a new
 	// definition, say). A character that is a definition file is not deleted here.
 	DeleteCharacter(context.Context, *connect.Request[v1.DeleteCharacterRequest]) (*connect.Response[v1.DeleteCharacterResponse], error)
+	// Owner only: archives the standing session a stopped definition left behind, which frees its name for a row (Start
+	// refuses a row while that session lives). FailedPrecondition when the session is not stopped or the name is a row's;
+	// NotFound when there is no such session.
+	ArchiveCharacter(context.Context, *connect.Request[v1.ArchiveCharacterRequest]) (*connect.Response[v1.ArchiveCharacterResponse], error)
 }
 
 // NewAgentServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -873,6 +896,12 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(agentServiceMethods.ByName("DeleteCharacter")),
 		connect.WithHandlerOptions(opts...),
 	)
+	agentServiceArchiveCharacterHandler := connect.NewUnaryHandler(
+		AgentServiceArchiveCharacterProcedure,
+		svc.ArchiveCharacter,
+		connect.WithSchema(agentServiceMethods.ByName("ArchiveCharacter")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/agentfleet.v1.AgentService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AgentServiceListDefinitionsProcedure:
@@ -939,6 +968,8 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 			agentServiceUpdateCharacterHandler.ServeHTTP(w, r)
 		case AgentServiceDeleteCharacterProcedure:
 			agentServiceDeleteCharacterHandler.ServeHTTP(w, r)
+		case AgentServiceArchiveCharacterProcedure:
+			agentServiceArchiveCharacterHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1074,4 +1105,8 @@ func (UnimplementedAgentServiceHandler) UpdateCharacter(context.Context, *connec
 
 func (UnimplementedAgentServiceHandler) DeleteCharacter(context.Context, *connect.Request[v1.DeleteCharacterRequest]) (*connect.Response[v1.DeleteCharacterResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.AgentService.DeleteCharacter is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) ArchiveCharacter(context.Context, *connect.Request[v1.ArchiveCharacterRequest]) (*connect.Response[v1.ArchiveCharacterResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.AgentService.ArchiveCharacter is not implemented"))
 }
