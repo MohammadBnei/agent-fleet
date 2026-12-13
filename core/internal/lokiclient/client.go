@@ -42,6 +42,8 @@ type QueryRequest struct {
 	// Job is an off-cluster Loki job label (docs/adr/0090): the selector is job (and ActionsTask) alone, no namespace.
 	Job         string
 	ActionsTask string
+	Repo        string // with Job: the "owner/name" of the stream's repo label
+	Contains    string // with Job: a line filter (a literal), to find which tasks mention it
 	Component   string // "worker", "sidecar", "core", "provisioner", "app"
 	AppName     string // Optional - for component="app"
 	Level       string // "debug", "info", "warn", "error" (empty = all)
@@ -52,13 +54,14 @@ type QueryRequest struct {
 
 // LogEntry represents a single log entry returned from Loki.
 type LogEntry struct {
-	Timestamp  time.Time
-	Level      string
-	Msg        string
-	Component  string
-	PodName    string
-	Namespace  string
-	FieldsJSON string // All other slog fields as JSON
+	Timestamp   time.Time
+	Level       string
+	Msg         string
+	Component   string
+	PodName     string
+	Namespace   string
+	ActionsTask string // the stream's actions_task label (a forgejo-actions job)
+	FieldsJSON  string // All other slog fields as JSON
 }
 
 // Query executes a LogQL query and returns parsed log entries.
@@ -167,13 +170,14 @@ func parseResponse(body []byte, namespace, component string) ([]LogEntry, error)
 			level, msg, fieldsJSON := parseLogLine(logLine)
 
 			entries = append(entries, LogEntry{
-				Timestamp:  ts,
-				Level:      level,
-				Msg:        msg,
-				Component:  component,
-				PodName:    podName,
-				Namespace:  namespace,
-				FieldsJSON: fieldsJSON,
+				Timestamp:   ts,
+				Level:       level,
+				Msg:         msg,
+				Component:   component,
+				PodName:     podName,
+				Namespace:   namespace,
+				ActionsTask: result.Stream["actions_task"],
+				FieldsJSON:  fieldsJSON,
 			})
 		}
 	}

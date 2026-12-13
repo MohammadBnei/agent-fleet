@@ -22,10 +22,17 @@ func buildLogQL(req QueryRequest) string {
 	// fleet's JSON, so any `| json`-based filter discards all of it.
 	if req.Job != "" {
 		sel := fmt.Sprintf(`{job=%q`, req.Job)
+		if req.Repo != "" { // the stream's repo label is "owner/name"
+			sel += fmt.Sprintf(`, repo=%q`, req.Repo)
+		}
 		if req.ActionsTask != "" {
 			sel += fmt.Sprintf(`, actions_task=%q`, req.ActionsTask)
 		}
-		return sel + "}" // plain lines, no `| json`; core checked both values
+		sel += "}"
+		if req.Contains != "" {
+			sel += fmt.Sprintf(` |= %q`, req.Contains)
+		}
+		return sel // plain lines, no `| json`; core checked every value
 	}
 	selector := buildSelector(req.Namespace, req.Component, req.AppName, req.TaskID)
 	parts = append(parts, selector)
