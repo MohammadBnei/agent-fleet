@@ -409,7 +409,7 @@ func (d *Dispatcher) roleTargets(ctx context.Context, e *bridgev1.CloudEvent, he
 	alias := !slices.ContainsFunc(heads, func(h definitions.Head) bool { return slices.Contains(names(h, e.GetSubject()), reviewerAlias) })
 	open := map[string]bool{}
 	rows, err := d.pool.Query(ctx, `SELECT role FROM sessions WHERE invoker = $1 AND definition_name IS NULL AND role IS NOT NULL
-		AND repo = $2 AND thread_key = $3 AND archived_at IS NULL`, Client, repo, e.GetSubject())
+		AND repo = $2 AND lower(thread_key) = lower($3) AND archived_at IS NULL`, Client, repo, e.GetSubject())
 	if err != nil {
 		return nil, err
 	}
@@ -707,7 +707,7 @@ func stripCodeSpans(l string) string {
 
 // mentionIn: "@def" as a whole GitHub mention, case-insensitive: not inside
 // a word or address before it (a@def.com), and not a longer name or a team
-// (@def-two, @def/team) after it.
+// (@def-two, @def/team, @def@host) after it.
 func mentionIn(l, def string) bool {
 	l, at := strings.ToLower(l), "@"+def
 	for i := strings.Index(l, at); i >= 0; {
@@ -719,7 +719,7 @@ func mentionIn(l, def string) bool {
 		if j := i + len(at); j < len(l) {
 			after = l[j]
 		}
-		if !nameByte(before) && !strings.ContainsRune("./@`", rune(before)) && !nameByte(after) && after != '/' {
+		if !nameByte(before) && !strings.ContainsRune("./@`", rune(before)) && !nameByte(after) && after != '/' && after != '@' {
 			return true
 		}
 		next := strings.Index(l[i+1:], at)
@@ -892,9 +892,9 @@ func (d *Dispatcher) deliver(ctx context.Context, e *bridgev1.CloudEvent, t targ
 			return err
 		}
 		return d.finish(ctx, e, t.key(), "proposal")
-	case t.role != "" && (connect.CodeOf(err) == connect.CodeInvalidArgument || connect.CodeOf(err) == connect.CodeFailedPrecondition || connect.CodeOf(err) == connect.CodeNotFound):
-		// A role Open core refuses for good (a repo not startable, a role it dropped): a retry cannot change it, and
-		// a nack would dead-letter the event.
+	case t.role != "" && dec.wake && (connect.CodeOf(err) == connect.CodeInvalidArgument || connect.CodeOf(err) == connect.CodeFailedPrecondition || connect.CodeOf(err) == connect.CodeNotFound):
+		// A waking role Open core refuses for good (a repo not startable, a role it dropped): a retry cannot change it,
+		// and a nack would dead-letter the event. A context append refused is a nack, as for a definition.
 		slog.Warn("dispatch: a role open was refused, event skipped", "role", t.key(), "subject", e.GetSubject(), "error", err)
 		return d.finish(ctx, e, t.key(), "skipped")
 	default:

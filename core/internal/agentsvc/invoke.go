@@ -62,7 +62,7 @@ func (s *Server) invoke(ctx context.Context, req *connect.Request[agentfleetv1.I
 	if !s.mayClaim(p.Client, m.GetActor()) {
 		trustSet = sessions.TrustSetFor(sessions.TierUntrusted)
 	}
-	tg, err := s.resolveTarget(ctx, p, m.GetDefinition(), m.GetRole(), m.GetRepo(), m.GetModel(), trustSet, singleShot)
+	tg, err := s.resolveTarget(ctx, p, m.GetDefinition(), m.GetRole(), m.GetRepo(), m.GetModel(), trustSet, singleShot, true)
 	if err != nil {
 		return nil, err
 	}

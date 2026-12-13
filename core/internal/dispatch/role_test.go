@@ -283,3 +283,17 @@ func TestRoleProposalAndClose(t *testing.T) {
 		t.Errorf("closes %v", agents.closes)
 	}
 }
+
+// A role Open core refuses is skipped only for a wake; refused for a context append it is a nack, as for a definition.
+func TestRoleRefusalSkipsWakesOnly(t *testing.T) {
+	d, agents, _, _ := setup(t)
+	ctx := context.Background()
+	agents.err["dev@notes"] = connect.NewError(connect.CodeFailedPrecondition, errors.New("repo is not active"))
+	if err := d.Handle(ctx, comment("k1", "MohammadBnei", "@dev go", true)); err != nil {
+		t.Fatalf("a refused wake: %v", err)
+	}
+	roleThread(t, d, "dev", "notes", "forge/MohammadBnei/notes/pr/7", "")
+	if err := d.Handle(ctx, comment("k2", "stranger", "just a comment", false)); err == nil || !strings.Contains(err.Error(), "dev@notes") {
+		t.Fatalf("a refused context append must nack: %v", err)
+	}
+}

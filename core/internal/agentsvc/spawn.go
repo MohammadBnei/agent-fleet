@@ -64,7 +64,7 @@ func (s *Server) SpawnWorker(ctx context.Context, characterID, definition, role,
 			return "", errkeys.Connect(connect.CodeNotFound, errkeys.KeyDefinitionUnavailable, definitions.ErrUnknown)
 		}
 		tg = target{name: definition, head: head}
-	} else if tg, err = s.resolveTarget(ctx, Principal{Client: *t.Invoker}, definition, role, repo, model, t.TrustSet, singleShot); err != nil {
+	} else if tg, err = s.resolveTarget(ctx, Principal{Client: *t.Invoker}, definition, role, repo, model, t.TrustSet, singleShot, true); err != nil {
 		return "", err
 	}
 	invoker := *t.Invoker
