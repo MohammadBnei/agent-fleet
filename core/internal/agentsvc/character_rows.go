@@ -103,6 +103,28 @@ func (s *Server) UpdateCharacter(ctx context.Context, req *connect.Request[agent
 	return connect.NewResponse(&agentfleetv1.UpdateCharacterResponse{Character: view}), nil
 }
 
+// ArchiveCharacter archives the standing session a stopped definition left behind, owner only: Start refuses a row
+// while that session lives, so this frees the name. A row's own session goes with DeleteCharacter.
+func (s *Server) ArchiveCharacter(ctx context.Context, req *connect.Request[agentfleetv1.ArchiveCharacterRequest]) (*connect.Response[agentfleetv1.ArchiveCharacterResponse], error) {
+	if err := ownerOnly(ctx); err != nil {
+		return nil, err
+	}
+	name := req.Msg.GetName()
+	sess, err := s.sessions.StandingByDefinitionName(ctx, name)
+	if errors.Is(err, sessions.ErrNotFound) {
+		return nil, errkeys.Connect(connect.CodeNotFound, errkeys.KeyCharacterNotFound, errors.New("no such definition character session"))
+	} else if err != nil {
+		return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
+	}
+	if sess.StoppedAt == nil {
+		return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, fmt.Errorf("%q is started: stop it first", name))
+	}
+	if _, err := s.dash.ArchiveSession(ctx, connect.NewRequest(&agentfleetv1.ArchiveSessionRequest{SessionId: sess.ID})); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&agentfleetv1.ArchiveCharacterResponse{}), nil
+}
+
 // DeleteCharacter stops and archives the row's standing session, then deletes the row, owner only. The session goes
 // first, so a failure leaves a row that can be deleted again, never a running session with no row.
 func (s *Server) DeleteCharacter(ctx context.Context, req *connect.Request[agentfleetv1.DeleteCharacterRequest]) (*connect.Response[agentfleetv1.DeleteCharacterResponse], error) {

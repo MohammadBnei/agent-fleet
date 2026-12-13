@@ -49,7 +49,7 @@ func TestCharacterRows_APIAndSpawns(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c := res.Msg.GetCharacter(); c.GetName() != "ops-lead" || c.GetState() != "stopped" || c.GetDisplayName() != "Ops Lead" ||
-		c.GetBudget().GetLimit() != 0 || c.GetBudget().GetHeld() || c.GetSpawns().GetLimit() != 0 {
+		c.GetRow().GetRole() != "ops" || c.GetRow().GetRepo() != "wird" || c.GetBudget().GetLimit() != 0 || c.GetBudget().GetHeld() || c.GetSpawns().GetLimit() != 0 {
 		t.Fatalf("the created character: %v", c)
 	}
 	if _, err := create(owner, "ops-lead", "ops", "wird"); connect.CodeOf(err) != connect.CodeAlreadyExists {
@@ -89,6 +89,43 @@ func TestCharacterRows_APIAndSpawns(t *testing.T) {
 		if _, err := s.SpawnWorker(ctx, id, "", "dev", "ukubi-game", "", "go", fmt.Sprintf("k%d", i+10)); err != nil {
 			t.Fatalf("spawn %d: %v", i, err)
 		}
+	}
+}
+
+// ArchiveCharacter archives a stopped definition's standing session and refuses a started one.
+func TestCharacterRows_ArchiveDefinitionSession(t *testing.T) {
+	ctx := context.Background()
+	s, store, _, _ := newRoleServer(t)
+	admin := auth.Identity{Sub: "root", Groups: []string{auth.RequiredGroup}}
+	owner := withPrincipal(auth.WithIdentity(ctx, admin), Principal{Member: &admin})
+	member := auth.Identity{Sub: "m", Groups: []string{"shared-notes"}}
+	guest := withPrincipal(auth.WithIdentity(ctx, member), Principal{Member: &member})
+	archive := func(c context.Context, name string) error {
+		_, err := s.ArchiveCharacter(c, connect.NewRequest(&agentfleetv1.ArchiveCharacterRequest{Name: name}))
+		return err
+	}
+	id, err := store.Create(ctx, sessions.CreateParams{Repo: "wird", Owner: "client:standing:d", Visibility: "private", Lifecycle: sessions.Standing,
+		Invoker: "standing:d", ThreadKey: "main", StartedBy: "root", TrustSet: "BC", Role: "dev", AgentSpec: []byte("{}"), AgentSpecSHA: "x", DefinitionName: "d", DefinitionSHA: "sha1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := archive(guest, "d"); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Fatalf("a member archives: %v", err)
+	}
+	if err := archive(owner, "nobody"); connect.CodeOf(err) != connect.CodeNotFound {
+		t.Fatalf("archive of no session: %v", err)
+	}
+	if err := archive(owner, "d"); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("archive of a started one: %v", err)
+	}
+	if _, err := s.dash.StopStanding(ctx, connect.NewRequest(&agentfleetv1.StopStandingRequest{Definition: "d"})); err != nil {
+		t.Fatal(err)
+	}
+	if err := archive(owner, "d"); err != nil {
+		t.Fatal(err)
+	}
+	if sess, err := store.Get(ctx, id); err != nil || sess.ArchivedAt == nil {
+		t.Fatalf("the session after archive: %+v %v", sess, err)
 	}
 }
 
