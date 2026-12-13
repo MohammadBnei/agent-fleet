@@ -48,6 +48,8 @@ const (
 	AgentService_ReadCharacterThread_FullMethodName  = "/agentfleet.v1.AgentService/ReadCharacterThread"
 	AgentService_WatchCharacterThread_FullMethodName = "/agentfleet.v1.AgentService/WatchCharacterThread"
 	AgentService_CloseCharacterThread_FullMethodName = "/agentfleet.v1.AgentService/CloseCharacterThread"
+	AgentService_CreateCharacter_FullMethodName      = "/agentfleet.v1.AgentService/CreateCharacter"
+	AgentService_UpdateCharacter_FullMethodName      = "/agentfleet.v1.AgentService/UpdateCharacter"
 )
 
 // AgentServiceClient is the client API for AgentService service.
@@ -122,6 +124,12 @@ type AgentServiceClient interface {
 	// owner's next PostToCharacter on that key resumes it with full context. Only a turn in flight is aborted. Closing a
 	// parked thread is a no-op; main never closes (thread_not_found).
 	CloseCharacterThread(ctx context.Context, in *CloseCharacterThreadRequest, opts ...grpc.CallOption) (*CloseCharacterThreadResponse, error)
+	// docs/adr/0091 step 6b-2, owner only: a character that is a row on a role and a repo, not a definition file. The
+	// name is refused when it is a role or a current definition name (agent.character_not_found is not used: AlreadyExists
+	// and InvalidArgument say why). StartCharacter starts it, as for a definition.
+	CreateCharacter(ctx context.Context, in *CreateCharacterRequest, opts ...grpc.CallOption) (*CreateCharacterResponse, error)
+	// Replaces the row's role, repo, prompt and persona; a started character keeps the version it runs until its next Start.
+	UpdateCharacter(ctx context.Context, in *UpdateCharacterRequest, opts ...grpc.CallOption) (*UpdateCharacterResponse, error)
 }
 
 type agentServiceClient struct {
@@ -467,6 +475,26 @@ func (c *agentServiceClient) CloseCharacterThread(ctx context.Context, in *Close
 	return out, nil
 }
 
+func (c *agentServiceClient) CreateCharacter(ctx context.Context, in *CreateCharacterRequest, opts ...grpc.CallOption) (*CreateCharacterResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateCharacterResponse)
+	err := c.cc.Invoke(ctx, AgentService_CreateCharacter_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentServiceClient) UpdateCharacter(ctx context.Context, in *UpdateCharacterRequest, opts ...grpc.CallOption) (*UpdateCharacterResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateCharacterResponse)
+	err := c.cc.Invoke(ctx, AgentService_UpdateCharacter_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AgentServiceServer is the server API for AgentService service.
 // All implementations must embed UnimplementedAgentServiceServer
 // for forward compatibility.
@@ -539,6 +567,12 @@ type AgentServiceServer interface {
 	// owner's next PostToCharacter on that key resumes it with full context. Only a turn in flight is aborted. Closing a
 	// parked thread is a no-op; main never closes (thread_not_found).
 	CloseCharacterThread(context.Context, *CloseCharacterThreadRequest) (*CloseCharacterThreadResponse, error)
+	// docs/adr/0091 step 6b-2, owner only: a character that is a row on a role and a repo, not a definition file. The
+	// name is refused when it is a role or a current definition name (agent.character_not_found is not used: AlreadyExists
+	// and InvalidArgument say why). StartCharacter starts it, as for a definition.
+	CreateCharacter(context.Context, *CreateCharacterRequest) (*CreateCharacterResponse, error)
+	// Replaces the row's role, repo, prompt and persona; a started character keeps the version it runs until its next Start.
+	UpdateCharacter(context.Context, *UpdateCharacterRequest) (*UpdateCharacterResponse, error)
 	mustEmbedUnimplementedAgentServiceServer()
 }
 
@@ -635,6 +669,12 @@ func (UnimplementedAgentServiceServer) WatchCharacterThread(*WatchCharacterThrea
 }
 func (UnimplementedAgentServiceServer) CloseCharacterThread(context.Context, *CloseCharacterThreadRequest) (*CloseCharacterThreadResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CloseCharacterThread not implemented")
+}
+func (UnimplementedAgentServiceServer) CreateCharacter(context.Context, *CreateCharacterRequest) (*CreateCharacterResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateCharacter not implemented")
+}
+func (UnimplementedAgentServiceServer) UpdateCharacter(context.Context, *UpdateCharacterRequest) (*UpdateCharacterResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateCharacter not implemented")
 }
 func (UnimplementedAgentServiceServer) mustEmbedUnimplementedAgentServiceServer() {}
 func (UnimplementedAgentServiceServer) testEmbeddedByValue()                      {}
@@ -1144,6 +1184,42 @@ func _AgentService_CloseCharacterThread_Handler(srv interface{}, ctx context.Con
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AgentService_CreateCharacter_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateCharacterRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).CreateCharacter(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_CreateCharacter_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).CreateCharacter(ctx, req.(*CreateCharacterRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AgentService_UpdateCharacter_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateCharacterRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).UpdateCharacter(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_UpdateCharacter_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).UpdateCharacter(ctx, req.(*UpdateCharacterRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AgentService_ServiceDesc is the grpc.ServiceDesc for AgentService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1246,6 +1322,14 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CloseCharacterThread",
 			Handler:    _AgentService_CloseCharacterThread_Handler,
+		},
+		{
+			MethodName: "CreateCharacter",
+			Handler:    _AgentService_CreateCharacter_Handler,
+		},
+		{
+			MethodName: "UpdateCharacter",
+			Handler:    _AgentService_UpdateCharacter_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

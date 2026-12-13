@@ -115,6 +115,12 @@ const (
 	// AgentServiceCloseCharacterThreadProcedure is the fully-qualified name of the AgentService's
 	// CloseCharacterThread RPC.
 	AgentServiceCloseCharacterThreadProcedure = "/agentfleet.v1.AgentService/CloseCharacterThread"
+	// AgentServiceCreateCharacterProcedure is the fully-qualified name of the AgentService's
+	// CreateCharacter RPC.
+	AgentServiceCreateCharacterProcedure = "/agentfleet.v1.AgentService/CreateCharacter"
+	// AgentServiceUpdateCharacterProcedure is the fully-qualified name of the AgentService's
+	// UpdateCharacter RPC.
+	AgentServiceUpdateCharacterProcedure = "/agentfleet.v1.AgentService/UpdateCharacter"
 )
 
 // AgentServiceClient is a client for the agentfleet.v1.AgentService service.
@@ -179,6 +185,12 @@ type AgentServiceClient interface {
 	// owner's next PostToCharacter on that key resumes it with full context. Only a turn in flight is aborted. Closing a
 	// parked thread is a no-op; main never closes (thread_not_found).
 	CloseCharacterThread(context.Context, *connect.Request[v1.CloseCharacterThreadRequest]) (*connect.Response[v1.CloseCharacterThreadResponse], error)
+	// docs/adr/0091 step 6b-2, owner only: a character that is a row on a role and a repo, not a definition file. The
+	// name is refused when it is a role or a current definition name (agent.character_not_found is not used: AlreadyExists
+	// and InvalidArgument say why). StartCharacter starts it, as for a definition.
+	CreateCharacter(context.Context, *connect.Request[v1.CreateCharacterRequest]) (*connect.Response[v1.CreateCharacterResponse], error)
+	// Replaces the row's role, repo, prompt and persona; a started character keeps the version it runs until its next Start.
+	UpdateCharacter(context.Context, *connect.Request[v1.UpdateCharacterRequest]) (*connect.Response[v1.UpdateCharacterResponse], error)
 }
 
 // NewAgentServiceClient constructs a client for the agentfleet.v1.AgentService service. By default,
@@ -366,6 +378,18 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(agentServiceMethods.ByName("CloseCharacterThread")),
 			connect.WithClientOptions(opts...),
 		),
+		createCharacter: connect.NewClient[v1.CreateCharacterRequest, v1.CreateCharacterResponse](
+			httpClient,
+			baseURL+AgentServiceCreateCharacterProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("CreateCharacter")),
+			connect.WithClientOptions(opts...),
+		),
+		updateCharacter: connect.NewClient[v1.UpdateCharacterRequest, v1.UpdateCharacterResponse](
+			httpClient,
+			baseURL+AgentServiceUpdateCharacterProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("UpdateCharacter")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -400,6 +424,8 @@ type agentServiceClient struct {
 	readCharacterThread  *connect.Client[v1.ReadCharacterThreadRequest, v1.ReadCharacterThreadResponse]
 	watchCharacterThread *connect.Client[v1.WatchCharacterThreadRequest, v1.WatchCharacterThreadResponse]
 	closeCharacterThread *connect.Client[v1.CloseCharacterThreadRequest, v1.CloseCharacterThreadResponse]
+	createCharacter      *connect.Client[v1.CreateCharacterRequest, v1.CreateCharacterResponse]
+	updateCharacter      *connect.Client[v1.UpdateCharacterRequest, v1.UpdateCharacterResponse]
 }
 
 // ListDefinitions calls agentfleet.v1.AgentService.ListDefinitions.
@@ -547,6 +573,16 @@ func (c *agentServiceClient) CloseCharacterThread(ctx context.Context, req *conn
 	return c.closeCharacterThread.CallUnary(ctx, req)
 }
 
+// CreateCharacter calls agentfleet.v1.AgentService.CreateCharacter.
+func (c *agentServiceClient) CreateCharacter(ctx context.Context, req *connect.Request[v1.CreateCharacterRequest]) (*connect.Response[v1.CreateCharacterResponse], error) {
+	return c.createCharacter.CallUnary(ctx, req)
+}
+
+// UpdateCharacter calls agentfleet.v1.AgentService.UpdateCharacter.
+func (c *agentServiceClient) UpdateCharacter(ctx context.Context, req *connect.Request[v1.UpdateCharacterRequest]) (*connect.Response[v1.UpdateCharacterResponse], error) {
+	return c.updateCharacter.CallUnary(ctx, req)
+}
+
 // AgentServiceHandler is an implementation of the agentfleet.v1.AgentService service.
 type AgentServiceHandler interface {
 	ListDefinitions(context.Context, *connect.Request[v1.AgentServiceListDefinitionsRequest]) (*connect.Response[v1.AgentServiceListDefinitionsResponse], error)
@@ -609,6 +645,12 @@ type AgentServiceHandler interface {
 	// owner's next PostToCharacter on that key resumes it with full context. Only a turn in flight is aborted. Closing a
 	// parked thread is a no-op; main never closes (thread_not_found).
 	CloseCharacterThread(context.Context, *connect.Request[v1.CloseCharacterThreadRequest]) (*connect.Response[v1.CloseCharacterThreadResponse], error)
+	// docs/adr/0091 step 6b-2, owner only: a character that is a row on a role and a repo, not a definition file. The
+	// name is refused when it is a role or a current definition name (agent.character_not_found is not used: AlreadyExists
+	// and InvalidArgument say why). StartCharacter starts it, as for a definition.
+	CreateCharacter(context.Context, *connect.Request[v1.CreateCharacterRequest]) (*connect.Response[v1.CreateCharacterResponse], error)
+	// Replaces the row's role, repo, prompt and persona; a started character keeps the version it runs until its next Start.
+	UpdateCharacter(context.Context, *connect.Request[v1.UpdateCharacterRequest]) (*connect.Response[v1.UpdateCharacterResponse], error)
 }
 
 // NewAgentServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -792,6 +834,18 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(agentServiceMethods.ByName("CloseCharacterThread")),
 		connect.WithHandlerOptions(opts...),
 	)
+	agentServiceCreateCharacterHandler := connect.NewUnaryHandler(
+		AgentServiceCreateCharacterProcedure,
+		svc.CreateCharacter,
+		connect.WithSchema(agentServiceMethods.ByName("CreateCharacter")),
+		connect.WithHandlerOptions(opts...),
+	)
+	agentServiceUpdateCharacterHandler := connect.NewUnaryHandler(
+		AgentServiceUpdateCharacterProcedure,
+		svc.UpdateCharacter,
+		connect.WithSchema(agentServiceMethods.ByName("UpdateCharacter")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/agentfleet.v1.AgentService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AgentServiceListDefinitionsProcedure:
@@ -852,6 +906,10 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 			agentServiceWatchCharacterThreadHandler.ServeHTTP(w, r)
 		case AgentServiceCloseCharacterThreadProcedure:
 			agentServiceCloseCharacterThreadHandler.ServeHTTP(w, r)
+		case AgentServiceCreateCharacterProcedure:
+			agentServiceCreateCharacterHandler.ServeHTTP(w, r)
+		case AgentServiceUpdateCharacterProcedure:
+			agentServiceUpdateCharacterHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -975,4 +1033,12 @@ func (UnimplementedAgentServiceHandler) WatchCharacterThread(context.Context, *c
 
 func (UnimplementedAgentServiceHandler) CloseCharacterThread(context.Context, *connect.Request[v1.CloseCharacterThreadRequest]) (*connect.Response[v1.CloseCharacterThreadResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.AgentService.CloseCharacterThread is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) CreateCharacter(context.Context, *connect.Request[v1.CreateCharacterRequest]) (*connect.Response[v1.CreateCharacterResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.AgentService.CreateCharacter is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) UpdateCharacter(context.Context, *connect.Request[v1.UpdateCharacterRequest]) (*connect.Response[v1.UpdateCharacterResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.AgentService.UpdateCharacter is not implemented"))
 }
