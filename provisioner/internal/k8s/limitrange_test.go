@@ -102,6 +102,32 @@ func TestCreateWorkerPod_ResourcesWithinLimitRange(t *testing.T) {
 	}
 }
 
+// docs/adr/0091 step 6b: a character's role pod (role + memory profile, no definition) is Guaranteed too.
+func TestCreateWorkerPod_CharacterPodGuaranteed(t *testing.T) {
+	c := newTestClient()
+	ctx := context.Background()
+	if err := c.CreateWorkerPod(ctx, WorkerPodSpec{
+		SessionID: "task-c", Repo: "r", LeaseID: "l", Role: "ops", Memory: &MemoryProfile{Agent: "kai", Set: "BC"},
+		RepoVault: &RepoVault{Vault: "owner-o", ProxyURL: "http://tok@vault:1", DeadlineSeconds: 60, VaultLabel: "task-c.1"},
+	}); err != nil {
+		t.Fatalf("CreateWorkerPod: %v", err)
+	}
+	job, err := c.Core.BatchV1().Jobs("agent-fleet").Get(ctx, WorkerResourceName("task-c"), metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ps := job.Spec.Template.Spec
+	all := append(append([]corev1.Container{}, ps.InitContainers...), ps.Containers...)
+	if len(all) < 3 {
+		t.Fatalf("want worker, sidecar and clone, got %d containers", len(all))
+	}
+	for _, ct := range all {
+		if !equalLists(ct.Resources.Requests, ct.Resources.Limits) {
+			t.Errorf("%s: requests %v != limits %v, pod is not Guaranteed", ct.Name, ct.Resources.Requests, ct.Resources.Limits)
+		}
+	}
+}
+
 func equalLists(a, b corev1.ResourceList) bool {
 	if len(a) != len(b) || len(a) == 0 {
 		return false

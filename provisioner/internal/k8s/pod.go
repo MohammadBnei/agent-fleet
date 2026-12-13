@@ -306,6 +306,7 @@ const (
 	characterMemory = "1536Mi"
 )
 
+// Character pods also take STANDING_STORAGE_CLASS for the session PVC (spec.Memory != nil above), on purpose.
 // guaranteedSize reports whether spec asks for Guaranteed QoS, and the worker's size: a standing definition's
 // own resources, or a character's role pod's fixed size.
 func (spec WorkerPodSpec) guaranteedSize() (cpu, memory string, ok bool) {

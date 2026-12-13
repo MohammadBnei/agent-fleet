@@ -257,6 +257,9 @@ func (s *Server) CreateWorkerPod(ctx context.Context, req *agentfleetv1.CreateWo
 	// docs/adr/0091 step 6b: a role pod with a character gets that character's memory by the session's stored set.
 	// Checked here so a bad name or set refuses before a token is minted.
 	if req.GetRole() != "" && req.GetCharacter() != "" && definition == nil {
+		if len(req.GetToolKeys()) > 0 {
+			return nil, status.Error(codes.InvalidArgument, "a character pod never gets tool keys")
+		}
 		memory = &k8s.MemoryProfile{Agent: req.GetCharacter(), Set: req.GetTrustSet()}
 		if err := memory.Validate(); err != nil {
 			return nil, status.Error(codes.InvalidArgument, err.Error())
@@ -450,6 +453,7 @@ func (s *Server) CreateWorkerPod(ctx context.Context, req *agentfleetv1.CreateWo
 		WorkerImage:              workerImage,
 		SidecarImage:             sidecarImage,
 		DefinitionProfileApplied: definition != nil,
+		CharacterApplied:         memory != nil && definition == nil,
 		VaultTokenApplied:        true,
 		GenomeApplied:            true,
 		FleetVersion:             s.version,
