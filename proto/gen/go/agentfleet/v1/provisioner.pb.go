@@ -155,6 +155,10 @@ type CreateWorkerPodRequest struct {
 	// The infra-write switch OFF (docs/adr/0091 §2), set by core: a repo pod on infra-bootstrap gets the read vault
 	// whatever its set. Absent (an older core), the switch is ON, as before.
 	InfraReadOnly bool `protobuf:"varint,18,opt,name=infra_read_only,json=infraReadOnly,proto3" json:"infra_read_only,omitempty"`
+	// docs/adr/0091 step 6b. A character's name, for a repo pod that has a role: the pod gets that character's memory
+	// (agent-<name>-memory, by trust_set, as a standing definition's pod does) and Guaranteed resources. Empty (an
+	// older core) is the pod as before. Ignored without a role.
+	Character     string `protobuf:"bytes,19,opt,name=character,proto3" json:"character,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -300,6 +304,13 @@ func (x *CreateWorkerPodRequest) GetInfraReadOnly() bool {
 		return x.InfraReadOnly
 	}
 	return false
+}
+
+func (x *CreateWorkerPodRequest) GetCharacter() string {
+	if x != nil {
+		return x.Character
+	}
+	return ""
 }
 
 // One file under /genome. path is relative and must be CLAUDE.md,
@@ -3307,7 +3318,7 @@ var File_agentfleet_v1_provisioner_proto protoreflect.FileDescriptor
 
 const file_agentfleet_v1_provisioner_proto_rawDesc = "" +
 	"\n" +
-	"\x1fagentfleet/v1/provisioner.proto\x12\ragentfleet.v1\"\x8e\x05\n" +
+	"\x1fagentfleet/v1/provisioner.proto\x12\ragentfleet.v1\"\xac\x05\n" +
 	"\x16CreateWorkerPodRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
@@ -3329,7 +3340,8 @@ const file_agentfleet_v1_provisioner_proto_rawDesc = "" +
 	"\x1ddefinition_shared_gateway_key\x18\x0f \x01(\bR\x1adefinitionSharedGatewayKey\x12\x1b\n" +
 	"\ttrust_set\x18\x10 \x01(\tR\btrustSet\x12\x12\n" +
 	"\x04role\x18\x11 \x01(\tR\x04role\x12&\n" +
-	"\x0finfra_read_only\x18\x12 \x01(\bR\rinfraReadOnlyJ\x04\b\t\x10\n" +
+	"\x0finfra_read_only\x18\x12 \x01(\bR\rinfraReadOnly\x12\x1c\n" +
+	"\tcharacter\x18\x13 \x01(\tR\tcharacterJ\x04\b\t\x10\n" +
 	"J\x04\b\v\x10\fR\bguidanceR\x13service_ingredients\"4\n" +
 	"\n" +
 	"GenomeFile\x12\x12\n" +
