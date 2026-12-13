@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Character } from "../gen/agentfleet/v1/agent_pb";
-import { canArchive, CharacterRow, kindOf, toggleOf } from "./CharactersPanel";
+import { CharacterRow, canArchive, kindOf, toggleOf } from "./CharactersPanel";
 
 const ch = (o: Partial<Character> = {}): Character =>
   ({ name: "ada", state: "stopped", why: "", threads: [], ...o }) as Character;
@@ -9,7 +9,14 @@ const row = { role: "dev", repo: "wird", prompt: "" };
 const noop = () => {};
 const html = (c: Character) =>
   renderToStaticMarkup(
-    <CharacterRow c={c} busy={false} onToggle={noop} onEdit={noop} onDelete={noop} onArchive={noop} />,
+    <CharacterRow
+      c={c}
+      busy={false}
+      onToggle={noop}
+      onEdit={noop}
+      onDelete={noop}
+      onArchive={noop}
+    />,
   );
 
 test("start when stopped, stop when up, nothing while stopping", () => {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { agent, client } from "../connectClient";
 import { agentErrorText } from "../agentErrors";
+import { agent, client } from "../connectClient";
 import type { Character } from "../gen/agentfleet/v1/agent_pb";
 import { pollVisible } from "../pollVisible";
 import { useBusyAction } from "../useBusyAction";
@@ -58,11 +58,12 @@ function CharacterForm({
   const [d, setD] = useState(initial);
   const { run, busyKeys, error } = useBusyAction();
   const set = (k: keyof Draft) => (e: { target: { value: string } }) =>
-    setD({ ...d, [k]: e.target.value });
+    setD((p) => ({ ...p, [k]: e.target.value }));
   const submit = async () => {
     const ok = await run(async () => {
       // Update replaces the whole row, persona included: send back the one it has.
-      if (editing) await agent.updateCharacter({ ...d, persona: editing.persona });
+      if (editing)
+        await agent.updateCharacter({ ...d, persona: editing.persona });
       else await agent.createCharacter({ ...d, persona: undefined });
     }, "save");
     if (ok) onDone();
@@ -131,7 +132,11 @@ function CharacterForm({
       </label>
       <InlineError message={error} />
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className="btn btn-sm btn-ghost">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="btn btn-sm btn-ghost"
+        >
           Cancel
         </button>
         <button
@@ -241,6 +246,7 @@ export function CharactersPanel() {
   // null: closed; "new" or the row being edited.
   const [form, setForm] = useState<"new" | Character | null>(null);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
+  const [pendingArchive, setPendingArchive] = useState<string | null>(null);
   const { run, busyKeys, error } = useBusyAction();
   const seq = useRef(0);
 
@@ -286,7 +292,8 @@ export function CharactersPanel() {
           +
         </button>
       </div>
-      <InlineError message={loadError ?? error} />
+      <InlineError message={loadError} />
+      <InlineError message={error} />
       {list === null ? (
         <div className="text-xs text-dim">loading…</div>
       ) : list.length === 0 ? (
@@ -306,9 +313,7 @@ export function CharactersPanel() {
             }
             onEdit={() => setForm(c)}
             onDelete={() => setPendingDelete(c.name)}
-            onArchive={() =>
-              void act(c.name, () => agent.archiveCharacter({ name: c.name }))
-            }
+            onArchive={() => setPendingArchive(c.name)}
           />
         ))
       )}
@@ -336,6 +341,18 @@ export function CharactersPanel() {
           const name = pendingDelete;
           setPendingDelete(null);
           if (name) void act(name, () => agent.deleteCharacter({ name }));
+        }}
+      />
+      <ConfirmModal
+        open={pendingArchive !== null}
+        title="Archive its session?"
+        message={`${pendingArchive ?? ""}'s stopped session is archived: it can no longer be resumed, and its name is free for a row.`}
+        confirmLabel="Archive"
+        onCancel={() => setPendingArchive(null)}
+        onConfirm={() => {
+          const name = pendingArchive;
+          setPendingArchive(null);
+          if (name) void act(name, () => agent.archiveCharacter({ name }));
         }}
       />
     </div>
