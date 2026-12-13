@@ -265,7 +265,7 @@ func (s *Server) PostMessage(ctx context.Context, req *connect.Request[agentflee
 	if !p.mayWake(t) {
 		return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("only the owner may post to this thread"))
 	}
-	// A role thread's pin is its stored spec: a release that changes a preset ends it at the warm gate, not here.
+	// A role thread keeps its stored spec until a waking Open or Invoke replaces it (resolveThread compares the sha).
 	if t.DefinitionName != nil && (h.SHA == "" || deref(t.DefinitionSHA, "") != h.SHA) {
 		// The words' prefix stays one release for islands that still read it (mountain plan/15 §4: the key is the API).
 		return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyDefinitionChanged, errors.New("DEFINITION_CHANGED: start a new thread"))
