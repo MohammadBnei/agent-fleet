@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -293,6 +294,10 @@ const roleLogJob = "forgejo-actions"
 // ciUntrusted is the trigger_user the provisioner shows for a run it does not trust (provisioner forge.Untrusted).
 const ciUntrusted = "untrusted"
 
+// ciJobTimeout bounds how long after its creation a run's job can still write log lines (Forgejo's default job
+// timeout is 3h; this leaves room for queueing).
+const ciJobTimeout = 6 * time.Hour
+
 // maxCITasks bounds the tasks (jobs) one sha read returns.
 const maxCITasks = 8
 
@@ -313,9 +318,9 @@ func (s *Server) sessionRepo(ctx context.Context, t *sessions.Session) (string, 
 }
 
 // roleCILogs is a role session's CI log read: the logs of every job of the runs of its own repo at head sha,
-// when every such run is one forge_ci shows as trusted. A job log is text a fork PR's job can write, so a run the
-// provisioner withholds is never read. ponytail: a trusted run's sha is found by a line filter, so an untrusted
-// job that prints a trusted sha would be included; keep that in mind before widening who may open PRs.
+// when every such run is one forge_ci shows as trusted, inside the runs' lifetime (ciWindow). A job log is text a
+// fork PR's job can write, so a run the provisioner withholds is never read, and neither is a window in which one
+// ran. ponytail: the run list is the newest 30 only, and a trusted job could itself print another job's text.
 func (s *Server) roleCILogs(ctx context.Context, t *sessions.Session, sha string, start, end time.Time, limit int) (string, error) {
 	if !headSHARe.MatchString(sha) {
 		return "", status.Error(codes.InvalidArgument, "a role reads CI logs by actions_task = the 40-hex head sha of a run forge_ci lists")
@@ -331,18 +336,12 @@ func (s *Server) roleCILogs(ctx context.Context, t *sessions.Session, sha string
 	if err != nil {
 		return "", err
 	}
-	seen := 0
-	for _, r := range res.GetRuns() {
-		if r.GetHeadSha() != sha {
-			continue
-		}
-		if r.GetTriggerUser() == ciUntrusted {
-			return "", status.Errorf(codes.PermissionDenied, "a run at %s is not trusted (its log may hold a stranger's text): its CI log is not shown", sha)
-		}
-		seen++
+	start, end, err = ciWindow(res.GetRuns(), sha, start, end)
+	if err != nil {
+		return "", err
 	}
-	if seen == 0 {
-		return "", status.Errorf(codes.NotFound, "no run of %s at %s among forge_ci's newest runs", repo, sha)
+	if !start.Before(end) {
+		return "No CI log lines for that sha in the window (the log is read only within the run's lifetime).", nil
 	}
 	hits, err := s.loki.Query(ctx, lokiclient.QueryRequest{Job: roleLogJob, Repo: repo, Contains: sha, Start: start, End: end, Limit: 1000})
 	if err != nil {
@@ -536,4 +535,63 @@ func (s *Server) QueryMetrics(ctx context.Context, req *agentfleetv1.CoreQueryMe
 // answers Unavailable. ponytail: delete it with the RPC in the proto change that follows the #525 two-deploy order.
 func (s *Server) ListResponderCards(context.Context, *agentfleetv1.ListResponderCardsRequest) (*agentfleetv1.ListResponderCardsResponse, error) {
 	return nil, status.Error(codes.Unavailable, "responder cards are gone (ADR-0091 step 6e)")
+}
+
+// parseCreated reads a run's created field: RFC3339, or unix seconds.
+func parseCreated(s string) (time.Time, error) {
+	if t, err := time.Parse(time.RFC3339, s); err == nil {
+		return t, nil
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("run created %q: unreadable", s)
+	}
+	return time.Unix(n, 0), nil
+}
+
+// ciWindow clamps the requested [start,end] to the lifetime of the runs at sha (earliest created to latest created
+// plus ciJobTimeout) and refuses when any run at sha is untrusted, or any untrusted run was created inside that
+// window: a line filter on the sha also matches a stranger's job that printed it, so no such job may have run then.
+func ciWindow(runs []*agentfleetv1.ForgeCIRun, sha string, start, end time.Time) (time.Time, time.Time, error) {
+	var lo, hi time.Time
+	seen := 0
+	for _, r := range runs {
+		if r.GetHeadSha() != sha {
+			continue
+		}
+		if r.GetTriggerUser() == ciUntrusted {
+			return start, end, status.Errorf(codes.PermissionDenied, "a run at %s is not trusted (its log may hold a stranger's text): its CI log is not shown", sha)
+		}
+		c, err := parseCreated(r.GetCreated())
+		if err != nil {
+			return start, end, status.Error(codes.FailedPrecondition, err.Error())
+		}
+		if seen == 0 || c.Before(lo) {
+			lo = c
+		}
+		if seen == 0 || c.After(hi) {
+			hi = c
+		}
+		seen++
+	}
+	if seen == 0 {
+		return start, end, status.Errorf(codes.NotFound, "no run at %s among forge_ci's newest runs", sha)
+	}
+	hi = hi.Add(ciJobTimeout)
+	for _, r := range runs {
+		if r.GetTriggerUser() != ciUntrusted {
+			continue
+		}
+		c, err := parseCreated(r.GetCreated())
+		if err != nil || (!c.Before(lo) && !c.After(hi)) {
+			return start, end, status.Errorf(codes.PermissionDenied, "an untrusted run was created while the runs at %s were live: its CI log is not shown", sha)
+		}
+	}
+	if start.Before(lo) {
+		start = lo
+	}
+	if end.After(hi) {
+		end = hi
+	}
+	return start, end, nil
 }

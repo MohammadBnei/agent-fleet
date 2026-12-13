@@ -318,6 +318,6 @@ They replace the first draft's twelve open decisions.
 A role session reads the CI log of trusted runs of its own repo, through `view_logs` with `job: "forgejo-actions"` and
 `actions_task` = the run's head sha from `forge_ci`. Core scopes the Loki selector to the session's `repo` label
 (`owner/name`, infra-bootstrap ADR-0090), and refuses the read when any run at that sha is one the provisioner
-withholds (a fork PR or an untrusted trigger user), so a stranger's job text never reaches the agent. The task ids the
+withholds (a fork PR or an untrusted trigger user), and the log is read only inside the lifetime of the runs at that sha (their earliest creation to the latest plus six hours, which also bounds the query), and not at all when an untrusted run was created inside that window. The task ids the
 logs live under (`actions_task`) come from a line filter on the sha, because this Forgejo's `actions/tasks` answers 500
-and a status URL names the run, not the task. Ceiling: a job that prints another run's sha would be included.
+and a status URL names the run, not the task. Ceiling: the run list is the newest 30, and a trusted job that prints another job's text would be included.
