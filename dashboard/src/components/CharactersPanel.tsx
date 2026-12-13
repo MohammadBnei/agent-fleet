@@ -126,7 +126,7 @@ function CharacterForm({
           value={d.prompt}
           onChange={set("prompt")}
           rows={6}
-          className="textarea textarea-bordered text-sm text-base-content tracking-normal"
+          className="textarea textarea-bordered w-full text-sm text-base-content tracking-normal"
         />
       </label>
       <InlineError message={error} />
