@@ -37,7 +37,7 @@ const (
 )
 
 // The token files in Dir. Read: ukubi-fleet's read:repository token (the
-// provisioner's own git, listings, read-only vaults). It lacks read:issue, so forge_read and forge_list of
+// provisioner's own git, listings, read-only vaults). It lacks read:issue, so forge_read, forge_list and forge_comment's author check of
 // issues and PRs use the Write token, server-side only (owner ruling 2026-12-13); no pod ever sees it. Write: its
 // write:repository (and write:issue) token: it pushes feature branches and
 // opens PRs and issues (never the default branch, which is protected). Review: ukubi-review's.

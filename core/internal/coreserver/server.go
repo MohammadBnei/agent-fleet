@@ -1130,7 +1130,11 @@ func (s *Server) ViewLogs(ctx context.Context, req *agentfleetv1.ViewLogsRequest
 	// A role session reads a run's CI logs by head sha (roleCILogs); any other session by task id.
 	var role *sessions.Session
 	if sid := callerSession(ctx); sid != "" && req.GetJob() == roleLogJob {
-		if t, err := s.sessions.Get(ctx, sid); err == nil && t.Role != nil {
+		t, err := s.sessions.Get(ctx, sid)
+		if err != nil {
+			return nil, err // never fall back to the task-id path a role session's grant does not cover
+		}
+		if t.Role != nil {
 			role = t
 		}
 	}
