@@ -155,9 +155,9 @@ Condensed. Full detail + rationale in `agent-fleet/docs/DECISIONS.md` + `docs/ad
 - **A repo pod holds no real secret either** (`adr/0075` §7). Its owner's vault
   (`owner-<login>`, reserved prefix, skipped by `Prune`) maps all of `github.com:443` and
   `api.github.com:443` to an installation-wide App token (never `workflows`) and
-  `api.anthropic.com:443` to the model token; every other host passes through. Egress stays
+  `api.anthropic.com:443` to the model token, and on a write pod `realm.bnei.dev:443/mcp` to the realm bearer `UKUBI_REALM_MCP_TOKEN_FLEET` (`adr/0083` amendment; the read twin gets none); every other host passes through. Egress stays
   open, and the worker's `HTTPS_PROXY` is the sidecar's egress router (`127.0.0.1:9093`): only
-  those three hosts go to the vault, with the token the sidecar alone holds; the rest goes
+  those four hosts go to the vault, with the token the sidecar alone holds; the rest goes
   direct (so h2/gRPC work). `NO_PROXY` covers the cluster, the LAN and `.bnei.lan` (not `.bnei.dev`: `git.bnei.dev` must reach the vault), and the CA vars name
   `bundle.pem` (system roots + vault root). Same 12h cap, per-warm token, revoke paths and
   local-only clone as a definition pod; commits as `FLEET_GIT_AUTHOR_*` (`ukubi`). The
