@@ -332,7 +332,7 @@ func (s *Server) CreateWorkerPod(ctx context.Context, req *agentfleetv1.CreateWo
 	}
 	repoVault := &k8s.RepoVault{
 		Vault: vaultName, ProxyURL: s.vault.ProxyURL(token, vaultName), DeadlineSeconds: deadline, VaultLabel: label,
-		GitAuthorName: s.gitName, GitAuthorEmail: s.gitEmail,
+		GitAuthorName: s.gitName, GitAuthorEmail: s.gitEmail, ReadOnly: readOnly,
 	}
 
 	s.reportEvent(ctx, req.GetSessionId(), agentfleetv1.SessionKind_SESSION_KIND_WORKER, agentfleetv1.PodPhase_POD_PHASE_PROVISIONING, "", "creating pod")

@@ -244,6 +244,8 @@ type RepoVault struct {
 	VaultLabel      string
 	GitAuthorName   string
 	GitAuthorEmail  string
+	// ReadOnly is the read twin vault: it holds no realm credential, so the worker registers no realm MCP server.
+	ReadOnly bool
 }
 
 // VaultOwnerLabel marks a repo session's pod with its owner vault. The
@@ -356,6 +358,10 @@ func repoWorkerEnv(env []corev1.EnvVar, r RepoVault, coreHost, role string) []co
 		if out[i].Name == "NODE_EXTRA_CA_CERTS" {
 			out[i].Value = vaultCADir + "/ca.pem"
 		}
+	}
+	if !r.ReadOnly {
+		// The write vault injects the realm MCP token (docs/adr/0083 amendment 2026-12-14); the worker registers the server on this.
+		out = append(out, corev1.EnvVar{Name: "FLEET_REALM_MCP", Value: "1"})
 	}
 	return out
 }
