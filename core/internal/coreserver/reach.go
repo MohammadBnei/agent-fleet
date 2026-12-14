@@ -400,7 +400,7 @@ func (s *Server) scopeLogs(ctx context.Context, namespace, job string) error {
 	if t.Role != nil && namespace == "" && job == roleLogJob {
 		return nil
 	}
-	return status.Error(codes.PermissionDenied, "view_logs reads only the CI log (job forgejo-actions); use kubectl for a namespace")
+	return status.Error(codes.PermissionDenied, "view_logs reads only the CI log (job forgejo-actions); logs are not available to a definition session")
 }
 
 // Speak is a character's line for the owner's browser (docs/adr/0084 §7), granted per definition through the speak

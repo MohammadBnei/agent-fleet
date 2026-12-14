@@ -24,17 +24,9 @@ type Repo struct {
 	// generic — an init container copying a Go toolchain onto an emptyDir is
 	// an elaborate way of saying "this repo needs Go".
 	Image string
-	// ClusterAccess is whether this repo's sessions get the kubectl shim that
-	// RPCs to thot-executor (docs/adr/0037) — the one recipe ingredient that
-	// did NOT collapse into Image, because it is a privilege grant rather
-	// than a toolchain. The pod still holds zero Kubernetes credentials
-	// either way; the shim is just an RPC client.
-	//
-	// Data rather than code for docs/adr/0037's own reason: which sessions
-	// may reach the cluster is a human's decision. Since docs/adr/0074 that
-	// decision is made only in infra-bootstrap's overrides file, by a
-	// reviewed PR. A bool rather than a profile row because there is exactly
-	// one such privilege and it composes with nothing.
+	// ClusterAccess is inert: the kubectl shim it once granted retired in
+	// docs/adr/0091 step 11c, and no pod is built from it. Only the dashboard's
+	// refusal of definition sessions on such a repo still reads it.
 	ClusterAccess bool
 	// FullName is GitHub's owner/repo ("" until the first sync).
 	FullName string

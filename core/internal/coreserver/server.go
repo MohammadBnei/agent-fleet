@@ -54,8 +54,8 @@ type Server struct {
 	sessions *sessions.Store
 	journal  *journal.Store
 
-	// repos supplies the per-repo cluster_access grant (docs/adr/0037) —
-	// the one ingredient that outlived the recipe system.
+	// repos is the repo table; its cluster_access column is inert since
+	// docs/adr/0091 step 11c (the kubectl shim is gone).
 	repos       *repos.Store
 	provisioner *provisionerclient.Client
 	files       filestore.Store

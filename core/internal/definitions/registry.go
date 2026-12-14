@@ -334,10 +334,10 @@ func (r *Registry) current(ctx context.Context, tx pgx.Tx, name, headSHA string)
 }
 
 // retiredKeys are effective keys an older core wrote and this one dropped
-// from Spec (docs/adr/0070 slice 12: interaction). current() strips them
+// from Spec (docs/adr/0070 slice 12: interaction; docs/adr/0091: cluster). current() strips them
 // before the strict decode, so those rows are still judged under this core's
 // ceiling instead of being read as a newer core's.
-var retiredKeys = []string{"interaction"}
+var retiredKeys = []string{"interaction", "cluster"}
 
 // withoutRetired returns eff minus retiredKeys; eff unchanged when it holds
 // none or is not a JSON object (the strict decode then reports it).

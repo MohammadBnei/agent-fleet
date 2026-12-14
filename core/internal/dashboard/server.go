@@ -2007,11 +2007,9 @@ func (s *Server) SetReposActive(ctx context.Context, req *connect.Request[agentf
 // ingredients became request_service(kind) — which stays fleet-side only
 // because it needs cluster RBAC the agent does not have.
 //
-// cluster-access is the one key that did not collapse into an image, because
-// it is a privilege grant rather than a toolchain. It is repos.cluster_access
-// now, still data rather than code for docs/adr/0037's own reason: which
-// sessions may reach the cluster is a human's decision, editable without a
-// redeploy.
+// cluster-access was the one key that did not collapse into an image. It is
+// repos.cluster_access now, and inert since docs/adr/0091 step 11c retired the
+// kubectl shim.
 
 // --- shared file space (docs/adr/0030) — core mints presigned URLs, the
 // dashboard's browser moves the actual bytes directly against Garage ---
