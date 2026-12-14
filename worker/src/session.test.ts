@@ -468,6 +468,9 @@ const {
   decisionWaitMs,
   matchesToolRule,
   definitionDecision,
+  fleetDecision,
+  realmMcpOn,
+  realmAgentName,
   scriptDecision,
   outputFormatFor,
   gitArgsAreInert,
@@ -550,6 +553,63 @@ test("definition pod: native cross-session channel refused, SendMessage/ListAgen
     "ListAgents",
   ]);
   expect(allowedTools).toContain("mcp__agent-fleet-sidecar__*");
+});
+
+// docs/adr/0083 amendment 2026-12-14: the realm MCP server rides a write-vault repo pod.
+test("realm MCP: registered with a stable name and no token on a write-vault repo pod and a role pod, not elsewhere", async () => {
+  const run = async (env: Record<string, string>) => {
+    Object.assign(process.env, env);
+    try {
+      const promise = runSession();
+      await Bun.sleep(20);
+      pushHuman("stop", "abort");
+      await promise;
+    } finally {
+      for (const k of Object.keys(env)) delete process.env[k];
+    }
+    return queryOptions!.mcpServers as Record<string, unknown>;
+  };
+  expect((await run({}))["ukubi-realm"]).toBeUndefined();
+  expect(
+    (await run({ FLEET_DEFINITION: "dev-notes", FLEET_REALM_MCP: "1" }))[
+      "ukubi-realm"
+    ],
+  ).toBeUndefined();
+  expect((await run({ FLEET_REALM_MCP: "1" }))["ukubi-realm"]).toEqual({
+    type: "http",
+    url: "https://realm.bnei.dev/mcp",
+    headers: { "X-Ukubi-Agent": "console" },
+  });
+  expect(
+    (await run({ FLEET_DEFINITION: "role:dev", FLEET_REALM_MCP: "1" }))[
+      "ukubi-realm"
+    ],
+  ).toEqual({
+    type: "http",
+    url: "https://realm.bnei.dev/mcp",
+    headers: { "X-Ukubi-Agent": "dev" },
+  });
+});
+
+test("realm MCP: a role spec runs its tools outside plan only; a file definition never does", () => {
+  const role = { FLEET_DEFINITION: "role:dev", FLEET_REALM_MCP: "1" };
+  const tool = "mcp__ukubi-realm__tinker_look";
+  const decide = (env: Record<string, string>, mode: "auto" | "plan") => {
+    Object.assign(process.env, env);
+    try {
+      return fleetDecision(DEF_ALLOW, tool, {}, mode, WT).behavior;
+    } finally {
+      for (const k of Object.keys(env)) delete process.env[k];
+    }
+  };
+  expect(decide(role, "auto")).toBe("allow");
+  expect(decide(role, "plan")).toBe("deny");
+  expect(decide({ ...role, FLEET_DEFINITION: "dev-notes" }, "auto")).toBe(
+    "deny",
+  );
+  expect(decide({ FLEET_DEFINITION: "role:dev" }, "auto")).toBe("deny");
+  expect(realmMcpOn({ FLEET_REALM_MCP: "1" })).toBe(true);
+  expect(realmAgentName({ FLEET_DEFINITION: "role:Dev Ops" })).toBe("dev-ops");
 });
 
 test("tool wiring: default mode, no Write/Edit in allowedTools, canUseTool present, settingSources user+project", async () => {
