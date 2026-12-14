@@ -3,7 +3,7 @@
 - **Status:** Proposed (2026-11-15) for definitions, still waiting for a user. **Amended
   2026-12-14:** one fleet-wide server is built for repo and role sessions (below).
 - **Date:** 2026-11-15
-- **Built:** nothing.
+- **Built:** the realm server (amendment 2026-12-14); definitions nothing.
 - **Would amend:** [ADR-0062](0062-defined-agents.md) §7 (the tool ceiling), [ADR-0048](0048-one-session-one-pod-one-shared-home.md) §6 ("MCP is
   local, full stop"), [ADR-0065](0065-agent-vault-and-the-definition-egress-lock.md) §5
   ("any MCP server that needs the network" breaks in a definition pod, deliberately).
@@ -137,6 +137,8 @@ so nothing here touches the definitions loader, `serviceHosts` or any definition
 - **Deploy effect:** adding a host to the owner vaults is a widening. The first repo-session warm
   after the provisioner rolls out revokes every session token on those vaults and deletes the live
   worker Jobs. Merge when the fleet is idle.
+  Create `UKUBI_REALM_MCP_TOKEN_FLEET` in Infisical project `agent-vault`, folder `/agent-vault`,
+  before the provisioner rolls out: the key is required and every write-vault warm fails without it.
 - **Claude Code** must be >= 2.1.333/2.1.336 (HTTP MCP servers with no GET stream hanging, 25 s
   tool delay): the worker's SDK is 0.3.336 (Claude Code 2.1.336).
 - **Unverified:** that the bundled Claude Code's HTTP MCP transport honours `HTTPS_PROXY` and the
