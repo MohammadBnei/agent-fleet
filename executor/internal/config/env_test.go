@@ -49,8 +49,8 @@ var envReaders = map[string][]string{
 // control. The libraries' own reads are theirs: grpc's and net/http's
 // proxy variables.
 var envReadsAllowed = map[string][]string{
-	// The one reader of each binary: Executor's and Shim's FromProcess hand os.Getenv to Load.
-	"internal/config/config.go": {"os.Getenv", "os.Getenv", "os.Getenv"},
+	// The one reader of each binary: the FromProcess calls hand os.Getenv to Load.
+	"internal/config/config.go": {"os.Getenv", "os.Getenv"},
 	// kubectl is run with the process's whole environment, on purpose: PATH to
 	// find it, and the pod's own variables it reads (KUBECONFIG, the in-cluster
 	// service account). A child process, not config.

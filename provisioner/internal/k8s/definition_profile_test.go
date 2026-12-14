@@ -125,7 +125,6 @@ func TestDefinitionPod_NoRealSecret(t *testing.T) {
 		t.Setenv(k, v)
 	}
 	c := newTestClient()
-	c.ThotAuthToken = "sentinel-thot"
 	if err := c.CreateWorkerPod(context.Background(), definitionSpec()); err != nil {
 		t.Fatal(err)
 	}

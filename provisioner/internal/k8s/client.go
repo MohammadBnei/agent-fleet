@@ -55,14 +55,10 @@ type Client struct {
 	// separately-hardcoded default that can silently drift out of sync with
 	// wherever core's Service actually lives (e.g. prod's release-prefixed
 	// name vs kind-local's unprefixed one).
-	CoreGRPCAddr  string
-	ThotAuthToken string
+	CoreGRPCAddr string
 	// GatewayURL and GatewayKeys: the llm-gateway route (docs/adr/0088), see config.
 	GatewayURL  string
 	GatewayKeys map[string]string
-	// Where the cluster-access ingredient's kubectl shim sends argv
-	// (docs/adr/0037).
-	ExecutorAddr string
 	// PostgresImage/RedisImage/SharedInstancePVCSize back
 	// EnsureSharedInstance (docs/adr/0034) — see catalog.ServiceDef's own
 	// comment for why the image tag lives in config, not the catalog.
@@ -115,9 +111,7 @@ func newClient(core kubernetes.Interface, dyn dynamic.Interface, namespace strin
 		StandingStorageClass: cfg.StandingStorageClass,
 		SessionNodeSelector:  cfg.SessionNodeSelector,
 		LogLevel:             cfg.LogLevel, CoreGRPCAddr: cfg.CoreGRPCAddr,
-		ThotAuthToken: cfg.ThotAuthToken,
-		GatewayURL:    cfg.GatewayURL, GatewayKeys: cfg.GatewayKeys,
-		ExecutorAddr:  cfg.ExecutorAddr,
+		GatewayURL: cfg.GatewayURL, GatewayKeys: cfg.GatewayKeys,
 		PostgresImage: cfg.PostgresImage, RedisImage: cfg.RedisImage,
 		SharedInstancePVCSize: cfg.SharedInstancePVCSize,
 		GitURLRewrite:         cfg.GitURLRewrite,
@@ -141,10 +135,8 @@ type Images struct {
 	SessionNodeSelector   map[string]string
 	LogLevel              string
 	CoreGRPCAddr          string
-	ThotAuthToken         string
 	GatewayURL            string
 	GatewayKeys           map[string]string
-	ExecutorAddr          string
 	PostgresImage         string
 	RedisImage            string
 	SharedInstancePVCSize string

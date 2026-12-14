@@ -593,7 +593,7 @@ func (c *Client) CreateWorkerPod(ctx context.Context, spec WorkerPodSpec) error 
 		sidecarResources = guaranteedResources(sidecarGuaranteedCPU, sidecarGuaranteedMemory)
 	}
 
-	ingredientInitContainers, ingredientEnv, toolsVol, toolsMount, err := buildIngredients(toolKeys, serviceIngredients, ClusterAccess{ExecutorAddr: c.ExecutorAddr, AuthToken: c.ThotAuthToken})
+	ingredientInitContainers, ingredientEnv, toolsVol, toolsMount, err := buildIngredients(toolKeys, serviceIngredients)
 	if err != nil {
 		return fmt.Errorf("build ingredients: %w", err)
 	}
@@ -753,13 +753,6 @@ func (c *Client) CreateWorkerPod(ctx context.Context, spec WorkerPodSpec) error 
 					// core. There is no sandbox and no run_command; the
 					// sidecar's only outbound connection is the one to core
 					// it dials from CORE_GRPC_ADDR above.
-					// Deliberately no THOT_* here. ADR-0035's ask_thot is
-					// gone, and the executor token now belongs only to the
-					// worker container of a cluster-access task (see
-					// buildIngredients). Putting it back on every sidecar
-					// would hand the cluster credential to tasks that have
-					// no business holding it.
-					//
 					// Git's ownership guard (CVE-2022-24765) — the same one the
 					// clone init container disables for itself. This container
 					// has no $HOME to write a gitconfig into and runs as a
@@ -920,7 +913,7 @@ func (c *Client) CreateWorkerPod(ctx context.Context, spec WorkerPodSpec) error 
 
 	// docs/adr/0086 §6: the per-warm credentials go to the pod's Secret, and
 	// env carries their paths. The sidecar holds the lease and the vault
-	// token; the worker holds only the executor token, in a cluster-access pod.
+	// token; the worker holds none.
 	creds := map[string]string{credKeyLease: spec.LeaseID}
 	sidecarKeys := []string{credKeyLease}
 	var vaultProxy string
@@ -958,12 +951,6 @@ func (c *Client) CreateWorkerPod(ctx context.Context, spec WorkerPodSpec) error 
 		vol, mount := credVolume("cred-sidecar", CredSecretName(taskID), sidecarKeys...)
 		podSpec.Volumes = append(podSpec.Volumes, vol)
 		sc.VolumeMounts = append(sc.VolumeMounts, mount)
-	}
-	if slices.ContainsFunc(workerEnv, func(e corev1.EnvVar) bool { return e.Name == ThotAuthTokenFileEnv }) {
-		creds[credKeyThot] = c.ThotAuthToken
-		vol, mount := credVolume("cred-worker", CredSecretName(taskID), credKeyThot)
-		podSpec.Volumes = append(podSpec.Volumes, vol)
-		podSpec.Containers[0].VolumeMounts = append(podSpec.Containers[0].VolumeMounts, mount)
 	}
 
 	job := &batchv1.Job{

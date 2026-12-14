@@ -1578,7 +1578,6 @@ func (s *Server) warmStrict(ctx context.Context, sessionID string, answer bool) 
 	// re-fetch the same repo through a toolKeysFor helper — two reads of one
 	// row, which a concurrent "manage repos" edit could have straddled, so a
 	// pod could get one repo's privilege grant and another's image.
-	toolKeys := provisionerclient.ToolKeysFor(repoCfg.ClusterAccess)
 	// docs/adr/0088 amendment: a definition pod takes the shared key on a gateway model, or when its pinned spec
 	// grants run_code (llm_query, docs/adr/0090 §3). The model route is the worker's and does not change.
 	_, gwModel := models.Gateway(derefStr(t.Model))
@@ -1589,15 +1588,10 @@ func (s *Server) warmStrict(ctx context.Context, sessionID string, answer bool) 
 			return "", errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 		}
 	}
-	// A role session gets no tool key whatever its repo: on a cluster-access repo the key is the kubectl shim's
-	// (docs/adr/0091 §3), which a role never holds.
-	if role != "" {
-		toolKeys = nil
-	}
 	// docs/adr/0091 step 6b: a character row's pod gets that character's memory and resources, and is refused below
 	// unless the provisioner says it applied them (an older one drops the field and builds an ordinary role pod).
 	character = derefStr(t.Character)
-	pod, err := s.e2e.CreateWorkerPod(ctx, sessionID, t.Repo, repoCfg.URL, repoCfg.BaseBranch, leaseID, resumeAgentSessionID, resumeFromSeq, toolKeys, image, profile, genome, sharedKey, t.TrustSet, role, character, s.infraReadOnly(ctx))
+	pod, err := s.e2e.CreateWorkerPod(ctx, sessionID, t.Repo, repoCfg.URL, repoCfg.BaseBranch, leaseID, resumeAgentSessionID, resumeFromSeq, nil, image, profile, genome, sharedKey, t.TrustSet, role, character, s.infraReadOnly(ctx))
 	switch {
 	case err != nil && (profile != nil || character != ""):
 		// docs/adr/0064: an error can come after the Job exists (the call's

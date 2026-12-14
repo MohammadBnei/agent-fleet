@@ -9,35 +9,15 @@ import "testing"
 // against a constraint that no longer existed, and passed only because both
 // numbers happened to still be 5.
 //
-// What is worth guarding is the shape: every tool key has to be stageable, and
-// every service key has to name the env var its client library actually reads.
-var wantToolKeys = []string{"cluster-access"}
+// What is worth guarding is the shape: every service key has to name the env var its client library actually reads.
 var wantServiceKeys = []string{"postgres", "redis"}
-
-func TestTools_EveryKeyIsStageable(t *testing.T) {
-	if len(Tools) != len(wantToolKeys) {
-		t.Fatalf("catalog.Tools has %d entries, want %d (%v)", len(Tools), len(wantToolKeys), wantToolKeys)
-	}
-	for _, key := range wantToolKeys {
-		def, ok := Tools[key]
-		if !ok {
-			t.Errorf("tool_key %q has no catalog.Tools entry", key)
-		}
-		if def.CopyImage == "" {
-			t.Errorf("tool %q: CopyImage is empty", key)
-		}
-		if len(def.CopyCmd) == 0 {
-			t.Errorf("tool %q: CopyCmd is empty", key)
-		}
-	}
-}
 
 // TestTools_CarriesNoToolchain is the guard for docs/adr/0048 §6: a repo's
 // toolchain is repos.image, never an init container. Re-adding one here would
 // also re-add the PATH shadowing that made go-toolchain silently override the
 // worker image's own Go.
 func TestTools_CarriesNoToolchain(t *testing.T) {
-	for _, key := range []string{"go-toolchain", "bun-toolchain", "golangci-lint", "buf"} {
+	for _, key := range []string{"go-toolchain", "bun-toolchain", "golangci-lint", "buf", "cluster-access"} {
 		if _, ok := Tools[key]; ok {
 			t.Errorf("tool_key %q is back — a toolchain belongs in repos.image (docs/adr/0048 §6)", key)
 		}

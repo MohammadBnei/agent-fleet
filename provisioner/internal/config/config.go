@@ -104,14 +104,6 @@ type Config struct {
 	// shorter than grpcserver.MinTokenLen refuses to start: see
 	// grpcserver.NewGRPCServer.
 	CoreProvisionerToken string
-	// ThotAuthToken is passed through to each worker pod's sidecar so
-	// ask_thot registers (docs/adr/0035, THOT_AUTH_TOKEN). Empty leaves the
-	// tool unregistered — which is how the feature silently did nothing in
-	// production until this was wired.
-	ThotAuthToken string
-	// ExecutorAddr is where the cluster-access ingredient's kubectl shim
-	// sends argv (docs/adr/0037, EXECUTOR_ADDR).
-	ExecutorAddr string
 	// ReconcileInterval is the reconcile loop's tick (RECONCILE_INTERVAL_MS,
 	// a positive integer of milliseconds; 10s unset). Any other value warns
 	// and takes the 10s, so a Config Load returns always holds a positive
@@ -328,8 +320,6 @@ func Load(getenv func(string) string) (Config, error) {
 		CoreGRPCAddr:              env("CORE_GRPC_ADDR", DefaultCoreGRPCAddr),
 		CoreToken:                 getenv("FLEET_PROVISIONER_TOKEN"),
 		CoreProvisionerToken:      getenv("FLEET_CORE_PROVISIONER_TOKEN"),
-		ThotAuthToken:             env("THOT_AUTH_TOKEN", ""),
-		ExecutorAddr:              env("EXECUTOR_ADDR", "thot-executor.thot.svc.cluster.local:9090"),
 		ReconcileInterval:         millis("RECONCILE_INTERVAL_MS", 10*time.Second),
 		LogLevel:                  env("LOG_LEVEL", "info"),
 		Forge:                     env("FORGE", "github"),

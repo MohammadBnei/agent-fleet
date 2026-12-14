@@ -24,13 +24,11 @@ const (
 
 	credKeyLease      = "lease"
 	credKeyVaultProxy = "vault-proxy"
-	credKeyThot       = "thot-token"
 	credKeyGateway    = "GATEWAY_KEY"
 
 	// Path env the sidecar and the kubectl shim read (the value is a path).
-	LeaseIDFileEnv       = "LEASE_ID_FILE"
-	VaultProxyFileEnv    = "FLEET_VAULT_PROXY_FILE"
-	ThotAuthTokenFileEnv = "THOT_AUTH_TOKEN_FILE"
+	LeaseIDFileEnv    = "LEASE_ID_FILE"
+	VaultProxyFileEnv = "FLEET_VAULT_PROXY_FILE"
 )
 
 // CredSecretName is a session's credential Secret.

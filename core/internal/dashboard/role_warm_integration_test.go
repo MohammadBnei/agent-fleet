@@ -13,8 +13,7 @@ import (
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 )
 
-// docs/adr/0091 §3: a role session on a cluster-access repo gets no tool key (the kubectl shim's), where a console
-// session on the same repo still gets "cluster-access". The create carries the role for the provisioner.
+// docs/adr/0091 §3: no session gets a tool key (the cluster-access shim retired, step 11c). The create carries the role for the provisioner.
 func TestWarmIfIdle_RoleGetsNoToolKeys(t *testing.T) {
 	ctx := context.Background()
 	s, prov, _, store := newDefinitionsServer(t)
@@ -51,8 +50,8 @@ func TestWarmIfIdle_RoleGetsNoToolKeys(t *testing.T) {
 	if r := prov.creates[0]; r.GetTrustSet() != "AB" {
 		t.Errorf("role pod trust set %q, want AB", r.GetTrustSet())
 	}
-	if r := prov.creates[1]; !slices.Equal(r.GetToolKeys(), []string{"cluster-access"}) {
-		t.Errorf("console pod on a cluster-access repo: tool keys %v", r.GetToolKeys())
+	if r := prov.creates[1]; len(r.GetToolKeys()) != 0 {
+		t.Errorf("console pod: tool keys %v, want none", r.GetToolKeys())
 	}
 }
 

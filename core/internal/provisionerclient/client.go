@@ -242,26 +242,6 @@ func (c *Client) SyncRepoCache(ctx context.Context, repo, repoURL string) (*agen
 	return resp, nil
 }
 
-// ToolKeysFor is the whole of what survives docs/adr/0034's ingredient
-// resolution. The recipe used to answer three questions — how to start the
-// app, what toolchain it needs, what services it needs — and docs/adr/0048
-// found that the agent can read the first two off the repo it is sitting in.
-//
-// cluster-access is the one that could not move, because it is not a
-// toolchain: it stages a kubectl shim that RPCs to thot-executor, and whether
-// a repo's sessions may do that is a human's decision about privilege, not a
-// fact about the codebase (docs/adr/0037).
-//
-// The service ingredients have no producer left at all — they become the
-// request_service MCP tool, which stays fleet-side only because provisioning
-// a shared Postgres needs cluster RBAC the agent does not have.
-func ToolKeysFor(clusterAccess bool) []string {
-	if !clusterAccess {
-		return nil
-	}
-	return []string{"cluster-access"}
-}
-
 // CreateWorkerPod asks the provisioner to clone/fetch/worktree-add (its own
 // git-lifecycle ownership, docs/adr/0019 point 2) and spawn a two-container
 // worker pod for sessionID, returning once the pod is scheduled.
@@ -271,7 +251,7 @@ func ToolKeysFor(clusterAccess bool) []string {
 // dispatch loop any more: a message is the only thing that provisions, which
 // is what keeps a machine-initiated proposal from ever producing a pod.
 //
-// toolKeys carries only cluster-access now (see ToolKeysFor); `guidance` is
+// toolKeys is always empty now (cluster-access retired, docs/adr/0091 step 11c); `guidance` is
 // gone with the column (docs/adr/0048).
 //
 // image is `repos.image`, the column that replaced the four toolchain

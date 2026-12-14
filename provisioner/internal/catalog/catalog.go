@@ -31,35 +31,16 @@ type ToolDef struct {
 // buf) lived here until docs/adr/0048 §6 replaced them with `repos.image` —
 // "an init container copying a Go toolchain onto an emptyDir is an elaborate
 // way of saying this repo needs Go". They had already lost their producer at
-// that point: ToolKeysFor returns only cluster-access.
+// that point: only cluster-access was left, and it retired in step 11c.
 //
 // They are deleted rather than left harmless, because go-toolchain put
 // /opt/tools/go/bin FIRST on PATH — so any profile still naming it silently
 // shadowed the Go the worker image bakes, with a different patch version and
 // no error anywhere.
-var Tools = map[string]ToolDef{
-	// cluster-access is the odd one out: it stages a kubectl *shim* that
-	// forwards argv to thot-executor, the only process in the fleet
-	// holding cluster RBAC (docs/adr/0037).
-	//
-	// This is what lets a thot session be an ordinary worker pod — the pod
-	// itself has no Kubernetes credentials, so `kubectl` here is just an
-	// RPC client. The agent writes normal bash and canUseTool gates it
-	// like any other Bash call.
-	//
-	// Copied from the executor's own image so the shim and the service it
-	// talks to are always built from the same commit; a drifting pair
-	// would fail at runtime with a confusing proto error.
-	"cluster-access": {
-		// Floating :latest on purpose — see above. Zot's retention policy pins
-		// the `latest` tag explicitly for exactly this reason
-		// (infra-bootstrap gitops/platform/values/zot/values.yaml): a 5-tag
-		// retention that let `latest` age out would break every
-		// cluster-access session with no version bump to point at.
-		CopyImage: "registry.bnei.lan:5000/agent-fleet-executor:latest",
-		CopyCmd:   []string{"sh", "-c", "mkdir -p /opt/tools/bin && cp /usr/local/bin/kubectl-shim /opt/tools/bin/kubectl"},
-	},
-}
+// cluster-access (a kubectl shim that RPCed to thot-executor) retired with kubectl_read (docs/adr/0091 step 11c):
+// every session pod now runs the real kubectl as its own ServiceAccount. No tool ingredient is left, but the
+// staging machinery stays for the next one.
+var Tools = map[string]ToolDef{}
 
 // ServiceDef is a service-kind ingredient (postgres/redis) — see
 // docs/adr/0034 for the three scope modes (pod-scoped/task-scoped/

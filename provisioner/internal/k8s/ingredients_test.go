@@ -2,7 +2,6 @@ package k8s
 
 import (
 	"context"
-	"strings"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
@@ -12,48 +11,15 @@ import (
 )
 
 func TestBuildIngredients_UnknownToolKey(t *testing.T) {
-	if _, _, _, _, err := buildIngredients([]string{"not-a-real-tool"}, nil, ClusterAccess{}); err == nil {
+	if _, _, _, _, err := buildIngredients([]string{"not-a-real-tool"}, nil); err == nil {
 		t.Fatal("expected error for unknown tool key")
 	}
 }
 
 func TestBuildIngredients_UnknownServiceKey(t *testing.T) {
 	refs := []ServiceIngredientRef{{Key: "not-a-real-service", ScopeMode: ScopeModePodScoped}}
-	if _, _, _, _, err := buildIngredients(nil, refs, ClusterAccess{}); err == nil {
+	if _, _, _, _, err := buildIngredients(nil, refs); err == nil {
 		t.Fatal("expected error for unknown service key")
-	}
-}
-
-func TestBuildIngredients_ToolsProduceInitContainersAndPath(t *testing.T) {
-	initContainers, env, vol, mount, err := buildIngredients([]string{"cluster-access"}, nil, ClusterAccess{})
-	if err != nil {
-		t.Fatalf("buildIngredients: %v", err)
-	}
-	if len(initContainers) != 1 {
-		t.Fatalf("expected 1 init container, got %d", len(initContainers))
-	}
-	if vol == nil || mount == nil {
-		t.Fatal("expected a shared tools volume+mount when tool ingredients are present")
-	}
-	var path string
-	for _, e := range env {
-		switch e.Name {
-		case "PATH":
-			path = e.Value
-		case "GOROOT":
-			// GOROOT went with go-toolchain (docs/adr/0048 §6). Setting it
-			// would point the image's own Go at a directory nothing stages.
-			t.Error("GOROOT is back — the toolchain lives in repos.image now")
-		}
-	}
-	if path == "" {
-		t.Fatal("expected PATH env var")
-	}
-	if strings.Contains(path, "/opt/tools/go/bin") {
-		t.Errorf("PATH = %q still carries /opt/tools/go/bin — it shadowed the worker image's own Go", path)
-	}
-	if !strings.HasPrefix(path, toolsMountPath+"/bin:") {
-		t.Errorf("PATH = %q, want it to start with %s/bin:", path, toolsMountPath)
 	}
 }
 
@@ -68,7 +34,7 @@ func TestBuildIngredients_ToolInitContainersPinPullPolicy(t *testing.T) {
 	for key := range catalog.Tools {
 		keys = append(keys, key)
 	}
-	initContainers, _, _, _, err := buildIngredients(keys, nil, ClusterAccess{})
+	initContainers, _, _, _, err := buildIngredients(keys, nil)
 	if err != nil {
 		t.Fatalf("buildIngredients: %v", err)
 	}
@@ -84,7 +50,7 @@ func TestBuildIngredients_ToolInitContainersPinPullPolicy(t *testing.T) {
 }
 
 func TestBuildIngredients_NoToolsNoVolume(t *testing.T) {
-	_, _, vol, mount, err := buildIngredients(nil, nil, ClusterAccess{})
+	_, _, vol, mount, err := buildIngredients(nil, nil)
 	if err != nil {
 		t.Fatalf("buildIngredients: %v", err)
 	}
@@ -95,7 +61,7 @@ func TestBuildIngredients_NoToolsNoVolume(t *testing.T) {
 
 func TestBuildIngredients_PodScopedServiceProducesNativeSidecar(t *testing.T) {
 	refs := []ServiceIngredientRef{{Key: "postgres", ScopeMode: ScopeModePodScoped}}
-	initContainers, env, _, _, err := buildIngredients(nil, refs, ClusterAccess{})
+	initContainers, env, _, _, err := buildIngredients(nil, refs)
 	if err != nil {
 		t.Fatalf("buildIngredients: %v", err)
 	}
@@ -125,7 +91,7 @@ func TestBuildIngredients_TaskScopedServiceProducesNoInitContainer(t *testing.T)
 	// materialized here — buildIngredients must not add any container for
 	// them, only pod-scoped goes through this path.
 	refs := []ServiceIngredientRef{{Key: "postgres", ScopeMode: ScopeModeTaskScoped}}
-	initContainers, env, _, _, err := buildIngredients(nil, refs, ClusterAccess{})
+	initContainers, env, _, _, err := buildIngredients(nil, refs)
 	if err != nil {
 		t.Fatalf("buildIngredients: %v", err)
 	}
@@ -187,70 +153,5 @@ func TestCreateWorkerPod_WithExtraEnv(t *testing.T) {
 	}
 	if !found {
 		t.Error("expected already-minted DATABASE_URL to be passed through onto the worker container")
-	}
-}
-
-// TestBuildIngredients_ClusterAccessInjectsShimEnv guards the failure mode
-// that has already bitten this feature twice: the code ships, nothing sets
-// the env, and the result is a silently missing capability rather than an
-// error. The kubectl shim exits 2 with "EXECUTOR_ADDR unset" if this
-// regresses — better than silence, but still only visible mid-task.
-func TestBuildIngredients_ClusterAccessInjectsShimEnv(t *testing.T) {
-	cluster := ClusterAccess{ExecutorAddr: "thot-executor.thot.svc.cluster.local:9090", AuthToken: "tok"}
-	initContainers, env, _, _, err := buildIngredients([]string{"cluster-access"}, nil, cluster)
-	if err != nil {
-		t.Fatalf("buildIngredients: %v", err)
-	}
-	if len(initContainers) != 1 {
-		t.Fatalf("expected one init container staging the shim, got %d", len(initContainers))
-	}
-
-	got := map[string]string{}
-	for _, e := range env {
-		got[e.Name] = e.Value
-	}
-	if got["EXECUTOR_ADDR"] != cluster.ExecutorAddr {
-		t.Errorf("EXECUTOR_ADDR = %q, want %q — the shim cannot reach the executor without it", got["EXECUTOR_ADDR"], cluster.ExecutorAddr)
-	}
-	// ADR-0086 §6: a path, never the token.
-	if got["THOT_AUTH_TOKEN_FILE"] != "/run/fleet/cred/thot-token" {
-		t.Errorf("THOT_AUTH_TOKEN_FILE = %q — the executor will reject the call", got["THOT_AUTH_TOKEN_FILE"])
-	}
-	for k, v := range got {
-		if v == cluster.AuthToken {
-			t.Errorf("%s holds the executor token", k)
-		}
-	}
-}
-
-// Least privilege: a normal repo session must never carry the executor's
-// token. CreateWorkerPod passes ClusterAccess in unconditionally — it holds
-// the provisioner's own config, not a per-session decision — so the ONLY
-// thing keeping the token out of an ordinary pod is the cluster-access key
-// being absent. That is what this asserts.
-//
-// It used to pass other tool keys here; those are gone (docs/adr/0048 §6),
-// so the cases that remain are no ingredients at all and services-only.
-func TestBuildIngredients_WithoutClusterAccessGetsNoClusterCredentials(t *testing.T) {
-	cluster := ClusterAccess{ExecutorAddr: "should-not-appear:9090", AuthToken: "secret"}
-	for _, tc := range []struct {
-		name     string
-		toolKeys []string
-		services []ServiceIngredientRef
-	}{
-		{name: "no ingredients"},
-		{name: "services only", services: []ServiceIngredientRef{{Key: "redis", ScopeMode: ScopeModePodScoped}}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			_, env, _, _, err := buildIngredients(tc.toolKeys, tc.services, cluster)
-			if err != nil {
-				t.Fatalf("buildIngredients: %v", err)
-			}
-			for _, e := range env {
-				if e.Name == "EXECUTOR_ADDR" || e.Name == "THOT_AUTH_TOKEN" || e.Name == "THOT_AUTH_TOKEN_FILE" {
-					t.Errorf("%s leaked into a pod without cluster-access", e.Name)
-				}
-			}
-		})
 	}
 }
