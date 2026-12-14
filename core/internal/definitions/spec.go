@@ -65,7 +65,6 @@ type Spec struct {
 	Resources    *Resources    `yaml:"resources,omitempty"    json:"resources,omitempty"`
 	Limits       *Limits       `yaml:"limits,omitempty"       json:"limits,omitempty"`
 	Trust        *Trust        `yaml:"trust,omitempty"        json:"trust,omitempty"`
-	Cluster      *Cluster      `yaml:"cluster,omitempty"      json:"cluster,omitempty"`
 	// Spawns names the single-shot definitions a standing character may start (ADR-0084 §6). It replaces the
 	// `invokers` check for spawns.
 	Spawns *AllowList `yaml:"spawns,omitempty" json:"spawns,omitempty"`
@@ -87,14 +86,6 @@ type Persona struct {
 type Relation struct {
 	To   string `yaml:"to"   json:"to"`
 	Kind string `yaml:"kind" json:"kind"`
-}
-
-// Cluster is the definition's log reach (ADR-0084 §6); the cluster.read grant retired with kubectl_read (ADR-0091 step 11c).
-type Cluster struct {
-	// LogNamespaces are the namespaces view_logs may read for a character (ADR-0084 §6); empty means none.
-	LogNamespaces []string `yaml:"logNamespaces,omitempty" json:"logNamespaces,omitempty"`
-	// LogJobs are the off-cluster Loki job labels (no namespace: ADR-0090) view_logs may read, e.g. forgejo-actions.
-	LogJobs []string `yaml:"logJobs,omitempty" json:"logJobs,omitempty"`
 }
 
 // Trust is the definition's half of docs/adr/0086 §2. Untrusted names the one letter (B or C) a session keeps

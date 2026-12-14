@@ -375,9 +375,10 @@ func (s *Server) roleCILogs(ctx context.Context, t *sessions.Session, sha string
 	return b.String(), nil
 }
 
-// scopeLogs is ViewLogs' rule for a definition session (docs/adr/0084 §6): it needs the view_logs grant, and the
-// namespace must be named and on cluster.logNamespaces, or a job (no namespace) on cluster.logJobs (ADR-0087
-// amends §6). A repo session or the provisioner is unchanged.
+// scopeLogs is ViewLogs' rule for a definition or role session: it needs the view_logs grant, and the one thing it
+// reads is the CI log of a role session (job forgejo-actions, no namespace; ViewLogs still needs the task id). A
+// namespace's logs are read with kubectl and its RBAC (ADR-0091 ruling 8: cluster.logNamespaces and logJobs are
+// gone). A repo session or the provisioner is unchanged, except that a job is a role session's alone.
 func (s *Server) scopeLogs(ctx context.Context, namespace, job string) error {
 	sid := callerSession(ctx)
 	var t *sessions.Session
@@ -387,33 +388,19 @@ func (s *Server) scopeLogs(ctx context.Context, namespace, job string) error {
 			return status.Errorf(codes.NotFound, "session %s: %v", sid, err)
 		}
 	}
-	// An off-cluster job is a definition session's grant alone: a repo session or the provisioner has none.
-	if job != "" && (t == nil || !t.HasSpec()) {
-		return status.Error(codes.PermissionDenied, "only a definition session may read a log job")
-	}
 	if t == nil || !t.HasSpec() {
-		return nil
-	}
-	// A role session has no cluster.logNamespaces, so granted() below leaves it no namespace to read (ADR-0091 step 11).
-	spec, err := s.granted(ctx, sid, "view_logs")
-	if err != nil {
-		return err
-	}
-	// A role session carries no cluster list (ADR-0091 ruling 8: RBAC is the list), so the one job it reads is the
-	// CI log, by the same rules as a listed job: no namespace, and ViewLogs still needs the task id.
-	if job != "" && t.Role != nil && namespace == "" && job == roleLogJob {
-		return nil
-	}
-	if job != "" {
-		if namespace != "" || spec.Cluster == nil || !slices.Contains(spec.Cluster.LogJobs, job) {
-			return status.Errorf(codes.PermissionDenied, "job %q is not on this definition's cluster.logJobs (a job takes no namespace)", job)
+		if job != "" {
+			return status.Error(codes.PermissionDenied, "only a role session may read a log job")
 		}
 		return nil
 	}
-	if spec.Cluster == nil || !slices.Contains(spec.Cluster.LogNamespaces, namespace) {
-		return status.Errorf(codes.PermissionDenied, "namespace %q is not on this definition's cluster.logNamespaces", namespace)
+	if _, err := s.granted(ctx, sid, "view_logs"); err != nil {
+		return err
 	}
-	return nil
+	if t.Role != nil && namespace == "" && job == roleLogJob {
+		return nil
+	}
+	return status.Error(codes.PermissionDenied, "view_logs reads only the CI log (job forgejo-actions); use kubectl for a namespace")
 }
 
 // Speak is a character's line for the owner's browser (docs/adr/0084 §7), granted per definition through the speak

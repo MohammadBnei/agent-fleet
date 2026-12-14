@@ -70,7 +70,7 @@ func (f *fakeSpawner) SpawnResult(context.Context, string, string, time.Duration
 }
 
 const reachSpec = `{"sidecarTools":["spawn_worker","wait_for_result","open_issue","view_logs"],
-	"spawns":{"allow":["worker"]},"owns":{"repos":["MohammadBnei/notes"]},"cluster":{"logNamespaces":["agent-fleet"]},
+	"spawns":{"allow":["worker"]},"owns":{"repos":["MohammadBnei/notes"]},
 	"mode":{"default":"default","allow":["default"]}}`
 
 // docs/adr/0084 §6: SpawnWorker is granted per definition and only for spawns.allow, and core's own refusals
@@ -185,47 +185,46 @@ func TestOpenIssue_OwnedReposOnly(t *testing.T) {
 	}
 }
 
-// docs/adr/0084 §6: view_logs for a definition session needs the grant and a namespace on cluster.logNamespaces,
-// and says nothing about a repo session's or the provisioner's.
-func TestViewLogs_DefinitionNamespaceScope(t *testing.T) {
+// ADR-0091 ruling 8: cluster.logNamespaces and logJobs are gone, so a definition session's view_logs reads no
+// namespace and no job (a role session's CI log is covered in role_checks). A repo session and the provisioner keep the
+// unscoped namespace read; neither may read a job.
+func TestViewLogs_DefinitionReadsNothing(t *testing.T) {
 	s, id, repoID := reachCharacter(t, reachSpec)
-	var queried []string
+	var queried []lokiclient.QueryRequest
 	s.loki = &mockLokiClient{queryFunc: func(_ context.Context, r lokiclient.QueryRequest) ([]lokiclient.LogEntry, error) {
-		queried = append(queried, r.Namespace)
+		queried = append(queried, r)
 		return nil, nil
 	}}
 	as := func(session string) context.Context {
 		return metadata.NewIncomingContext(context.Background(), metadata.Pairs(mdSessionID, session))
 	}
-	view := func(ctx context.Context, ns string) error {
-		_, err := s.ViewLogs(ctx, &agentfleetv1.ViewLogsRequest{Component: "app", Namespace: ns})
+	view := func(ctx context.Context, r *agentfleetv1.ViewLogsRequest) error {
+		_, err := s.ViewLogs(ctx, r)
 		return err
 	}
-	if err := view(as(id), "agent-fleet"); err != nil {
-		t.Fatalf("a listed namespace: %v", err)
-	}
-	for _, ns := range []string{"kube-system", "", "agent-fleet-2"} {
-		if err := view(as(id), ns); code(err) != codes.PermissionDenied {
-			t.Errorf("namespace %q: %v, want PermissionDenied", ns, err)
+	for name, r := range map[string]*agentfleetv1.ViewLogsRequest{
+		"a namespace":   {Component: "app", Namespace: "agent-fleet"},
+		"no namespace":  {Component: "app"},
+		"a job":         {Job: "forgejo-actions", ActionsTask: "42"},
+		"a job with ns": {Job: "forgejo-actions", ActionsTask: "42", Namespace: "agent-fleet"},
+	} {
+		if err := view(as(id), r); code(err) != codes.PermissionDenied {
+			t.Errorf("%s: %v, want PermissionDenied", name, err)
 		}
 	}
-	if len(queried) != 1 {
-		t.Errorf("a refused read reached Loki: %v", queried)
+	if len(queried) != 0 {
+		t.Errorf("a refused read reached Loki: %+v", queried)
 	}
-	s2, id2, _ := reachCharacter(t, `{"sidecarTools":["send_message"],"cluster":{"logNamespaces":["agent-fleet"]}}`)
-	s2.loki = s.loki
-	if err := func() error {
-		_, err := s2.ViewLogs(metadata.NewIncomingContext(context.Background(), metadata.Pairs(mdSessionID, id2)), &agentfleetv1.ViewLogsRequest{Component: "app", Namespace: "agent-fleet"})
-		return err
-	}(); code(err) != codes.PermissionDenied {
-		t.Errorf("a namespace without the view_logs grant: %v", err)
-	}
-	// A repo session and the provisioner (no session) keep the unscoped read, default namespace included.
-	if err := view(as(repoID), "kube-system"); err != nil {
+	if err := view(as(repoID), &agentfleetv1.ViewLogsRequest{Component: "app", Namespace: "kube-system"}); err != nil {
 		t.Errorf("a repo session is unchanged: %v", err)
 	}
-	if err := view(context.Background(), ""); err != nil {
+	if err := view(context.Background(), &agentfleetv1.ViewLogsRequest{Component: "app"}); err != nil {
 		t.Errorf("the provisioner is unchanged: %v", err)
+	}
+	for _, ctx := range []context.Context{as(repoID), context.Background()} {
+		if err := view(ctx, &agentfleetv1.ViewLogsRequest{Job: "forgejo-actions"}); code(err) != codes.PermissionDenied {
+			t.Errorf("a job without a role session: %v", err)
+		}
 	}
 }
 
@@ -356,56 +355,6 @@ func TestQueryMetrics_GrantAndBounds(t *testing.T) {
 	s2.SetMetrics(&fakeMetrics{})
 	if _, err := s2.QueryMetrics(ctx, &agentfleetv1.CoreQueryMetricsRequest{SessionId: id2, Query: "up"}); code(err) != codes.PermissionDenied {
 		t.Errorf("no grant: %v", err)
-	}
-}
-
-// A definition's cluster.logJobs is the only way to read an off-cluster Loki job (no namespace): the job must be
-// listed, takes no namespace, and a repo session or the provisioner never gets one.
-func TestViewLogs_DefinitionJobScope(t *testing.T) {
-	s, id, repoID := reachCharacter(t, `{"sidecarTools":["view_logs"],"cluster":{"logJobs":["forgejo-actions"]}}`)
-	var queried []lokiclient.QueryRequest
-	s.loki = &mockLokiClient{queryFunc: func(_ context.Context, r lokiclient.QueryRequest) ([]lokiclient.LogEntry, error) {
-		queried = append(queried, r)
-		return nil, nil
-	}}
-	as := func(session string) context.Context {
-		return metadata.NewIncomingContext(context.Background(), metadata.Pairs(mdSessionID, session))
-	}
-	view := func(ctx context.Context, r *agentfleetv1.ViewLogsRequest) error {
-		_, err := s.ViewLogs(ctx, r)
-		return err
-	}
-	if err := view(as(id), &agentfleetv1.ViewLogsRequest{Job: "forgejo-actions", ActionsTask: "42"}); err != nil {
-		t.Fatalf("a listed job: %v", err)
-	}
-	for name, r := range map[string]*agentfleetv1.ViewLogsRequest{
-		"another job":   {Job: "kube-apiserver-audit"},
-		"a job with ns": {Job: "forgejo-actions", Namespace: "agent-fleet"},
-		"a namespace":   {Component: "app", Namespace: "agent-fleet"},
-	} {
-		if err := view(as(id), r); code(err) != codes.PermissionDenied {
-			t.Errorf("%s: %v, want PermissionDenied", name, err)
-		}
-	}
-	for name, r := range map[string]*agentfleetv1.ViewLogsRequest{
-		"no task":   {Job: "forgejo-actions"},
-		"a level":   {Job: "forgejo-actions", ActionsTask: "42", Level: "error"},
-		"component": {Job: "forgejo-actions", ActionsTask: "42", Component: "core"},
-	} {
-		if err := view(as(id), r); err == nil {
-			t.Errorf("%s: a job query reached Loki", name)
-		}
-	}
-	if err := view(as(id), &agentfleetv1.ViewLogsRequest{Job: "forgejo-actions", ActionsTask: `1"}`}); err == nil {
-		t.Error("a task id that is not digits reached Loki")
-	}
-	for _, ctx := range []context.Context{as(repoID), context.Background()} {
-		if err := view(ctx, &agentfleetv1.ViewLogsRequest{Job: "forgejo-actions"}); code(err) != codes.PermissionDenied {
-			t.Errorf("a job without a definition session: %v", err)
-		}
-	}
-	if len(queried) != 1 || queried[0].Job != "forgejo-actions" || queried[0].ActionsTask != "42" || queried[0].Namespace != "" {
-		t.Errorf("queries: %+v", queried)
 	}
 }
 

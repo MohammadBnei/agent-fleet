@@ -127,11 +127,11 @@ func TestRoleSessionChecks(t *testing.T) {
 	if _, err := s.granted(ctx, dev, "submit_review"); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("a dev is granted submit_review: %v", err)
 	}
-	if spec, err := s.granted(ctx, rev, "submit_review"); err != nil || spec.Cluster != nil || spec.Owns != nil || spec.Spawns != nil {
+	if spec, err := s.granted(ctx, rev, "submit_review"); err != nil || spec.Owns != nil || spec.Spawns != nil {
 		t.Fatalf("a reviewer's granted spec: %+v %v", spec, err)
 	}
 	// A role session is an agent session for the sidecar, so the repo session's old pass is gone: ViewLogs on a
-	// namespace needs cluster.logNamespaces, which a role lacks.
+	// namespace is refused for a role (only the CI log job is read).
 	repoOnly, _ := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "r"})
 	if _, err := s.granted(ctx, repoOnly, "view_logs"); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("a console session is neither: %v", err)

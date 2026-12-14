@@ -744,8 +744,7 @@ func validate(name string, s *Spec) error {
 	return errors.Join(errs...)
 }
 
-// validateReach is docs/adr/0084 §6: a character's reach tools and what each needs. spawns, limits.spawns and
-// cluster.logNamespaces belong to a standing definition.
+// validateReach is docs/adr/0084 §6: a character's reach tools and what each needs. spawns and limits.spawns belong to a standing definition.
 func validateReach(errs *[]error, s *Spec) {
 	bad := func(format string, a ...any) { *errs = append(*errs, fmt.Errorf(format, a...)) }
 	standing := s.Lifecycle != nil && slices.Contains(s.Lifecycle.Allow, "standing")
@@ -784,31 +783,6 @@ func validateReach(errs *[]error, s *Spec) {
 	}
 	if has("open_issue") && (s.Owns == nil || len(s.Owns.Repos) == 0) {
 		bad("sidecarTools: open_issue needs owns.repos")
-	}
-	if has("view_logs") && (s.Cluster == nil || len(s.Cluster.LogNamespaces)+len(s.Cluster.LogJobs) == 0) {
-		bad("sidecarTools: view_logs needs cluster.logNamespaces or cluster.logJobs")
-	}
-	if s.Cluster != nil && len(s.Cluster.LogJobs) > 0 {
-		if !readsOK {
-			bad("cluster.logJobs: only a standing definition or a first responder may read logs")
-		}
-		shapeList(errs, "cluster.logJobs", s.Cluster.LogJobs, "")
-		for _, j := range s.Cluster.LogJobs {
-			if !dns1123Label.MatchString(j) {
-				bad("cluster.logJobs: %q is not a plain job label", j)
-			}
-		}
-	}
-	if s.Cluster != nil && len(s.Cluster.LogNamespaces) > 0 {
-		if !readsOK {
-			bad("cluster.logNamespaces: only a standing definition or a first responder may read logs")
-		}
-		shapeList(errs, "cluster.logNamespaces", s.Cluster.LogNamespaces, "")
-		for _, n := range s.Cluster.LogNamespaces {
-			if !dns1123Label.MatchString(n) {
-				bad("cluster.logNamespaces: %q is not a namespace name", n)
-			}
-		}
 	}
 	if l := s.Limits; l != nil && l.TurnsPerDay != 0 {
 		if !standing {

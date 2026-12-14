@@ -23,8 +23,6 @@ func TestWidens(t *testing.T) {
 		{"deny added", func(s *Spec) { s.Tools.Deny = append(s.Tools.Deny, "Edit") }, false, false},
 		{"sidecar tool added", func(s *Spec) { s.SidecarTools = append(s.SidecarTools, "draft_card") }, true, false},
 		{"spawn target added", func(s *Spec) { s.Spawns = &AllowList{Allow: []string{"w"}} }, true, false},
-		{"log namespace added", func(s *Spec) { s.Cluster = &Cluster{LogNamespaces: []string{"agent-fleet"}} }, true, false},
-		{"log job added", func(s *Spec) { s.Cluster = &Cluster{LogJobs: []string{"forgejo-actions"}} }, true, false},
 		{"egress added", func(s *Spec) { s.Credentials.Egress = []string{"proxy.golang.org"} }, false, true},
 		{"forge-npm added", func(s *Spec) { s.Credentials.Egress = []string{"forge-npm"} }, false, true},
 		{"path added", func(s *Spec) { s.Credentials.Services[0].Paths = append(s.Credentials.Services[0].Paths, "/repos/c/d") }, false, true},

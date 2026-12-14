@@ -3,8 +3,8 @@ package definitions
 import "slices"
 
 // Widens reports whether next gives a pod more than old did (docs/adr/0084 §3), the test a re-pin in place must
-// pass. ceiling: a tool or sidecar tool old lacked, a deny removed, . vault: a service, path or
-// vault the old one did not name. spawns.allow and cluster.logNamespaces join the ceiling.
+// pass. ceiling: a tool or sidecar tool old lacked, or a deny removed. vault: a service, path or
+// vault the old one did not name. spawns.allow joins the ceiling.
 func Widens(old, next *Spec) (ceiling, vault bool) {
 	if old == nil || next == nil {
 		return true, true
@@ -17,8 +17,7 @@ func Widens(old, next *Spec) (ceiling, vault bool) {
 		newTools = *next.Tools
 	}
 	ceiling = !subset(newTools.Allow, oldTools.Allow) || !subset(oldTools.Deny, newTools.Deny) ||
-		!subset(next.SidecarTools, old.SidecarTools) || !subset(spawnList(next), spawnList(old)) ||
-		!subset(logList(next), logList(old)) || !subset(jobList(next), jobList(old))
+		!subset(next.SidecarTools, old.SidecarTools) || !subset(spawnList(next), spawnList(old))
 
 	vault = !vaultCovers(old.Credentials, next.Credentials)
 	return ceiling, vault
@@ -66,18 +65,4 @@ func spawnList(s *Spec) []string {
 		return nil
 	}
 	return s.Spawns.Allow
-}
-
-func logList(s *Spec) []string {
-	if s.Cluster == nil {
-		return nil
-	}
-	return s.Cluster.LogNamespaces
-}
-
-func jobList(s *Spec) []string {
-	if s.Cluster == nil {
-		return nil
-	}
-	return s.Cluster.LogJobs
 }
