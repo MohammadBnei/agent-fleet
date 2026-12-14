@@ -128,7 +128,7 @@ func TestCreateWorkerPod_RejectsAnIncompleteProfile(t *testing.T) {
 		"no name":       func(r *agentfleetv1.CreateWorkerPodRequest) { r.Definition.Name = "" },
 		"no author":     func(r *agentfleetv1.CreateWorkerPodRequest) { r.Definition.GitAuthorName = "" },
 		"no email":      func(r *agentfleetv1.CreateWorkerPodRequest) { r.Definition.GitAuthorEmail = "" },
-		"tool keys":     func(r *agentfleetv1.CreateWorkerPodRequest) { r.ToolKeys = []string{"cluster-access"} },
+		"tool keys":     func(r *agentfleetv1.CreateWorkerPodRequest) { r.ToolKeys = []string{"go-toolchain"} },
 		"image":         func(r *agentfleetv1.CreateWorkerPodRequest) { r.Image = "registry.bnei.lan:5000/old-worker:1" },
 	} {
 		req := &agentfleetv1.CreateWorkerPodRequest{SessionId: "s", Repo: "r", RepoUrl: "/nonexistent", Definition: ok()}

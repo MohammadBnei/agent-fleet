@@ -24,6 +24,15 @@ func TestTools_CarriesNoToolchain(t *testing.T) {
 	}
 }
 
+func TestLiveToolKeys_DropsRetiredClusterAccess(t *testing.T) {
+	if got := LiveToolKeys([]string{"cluster-access"}); len(got) != 0 {
+		t.Errorf("got %v, want none", got)
+	}
+	if got := LiveToolKeys([]string{"cluster-access", "x"}); len(got) != 1 || got[0] != "x" {
+		t.Errorf("got %v, want [x]", got)
+	}
+}
+
 func TestServices_EveryKeyIsResolvable(t *testing.T) {
 	if len(Services) != len(wantServiceKeys) {
 		t.Fatalf("catalog.Services has %d entries, want %d (%v)", len(Services), len(wantServiceKeys), wantServiceKeys)

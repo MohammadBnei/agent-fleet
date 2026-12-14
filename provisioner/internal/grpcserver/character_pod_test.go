@@ -81,7 +81,7 @@ func TestCreateWorkerPod_CharacterPod(t *testing.T) {
 	// A character pod never gets tool keys; and it answers character_applied.
 	{
 		req := repoRequest(t, "ch-keys")
-		req.RepoUrl, req.Role, req.Character, req.TrustSet, req.ToolKeys = url, "ops", "kai", "BC", []string{"cluster-access"}
+		req.RepoUrl, req.Role, req.Character, req.TrustSet, req.ToolKeys = url, "ops", "kai", "BC", []string{"go-toolchain"}
 		if _, err := s.CreateWorkerPod(ctx, req); err == nil {
 			t.Error("a character pod with tool keys was accepted")
 		}

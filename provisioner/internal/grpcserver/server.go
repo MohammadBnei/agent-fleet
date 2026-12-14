@@ -206,6 +206,8 @@ func (s *Server) CreateWorkerPod(ctx context.Context, req *agentfleetv1.CreateWo
 	if !sessionIDRe.MatchString(req.GetSessionId()) || strings.Contains(req.GetSessionId(), "-genome") {
 		return nil, status.Error(codes.InvalidArgument, "invalid session id")
 	}
+	// An older core still sends the retired "cluster-access" key; drop it so the warm does not fail mid-rollout.
+	toolKeys := catalog.LiveToolKeys(req.GetToolKeys())
 	// Every step below is a warm.* child span (and a line of the timings log),
 	// so a slow warm shows where it went, in Tempo and without it.
 	ctx = spans.WithRecorder(ctx)
@@ -228,7 +230,7 @@ func (s *Server) CreateWorkerPod(ctx context.Context, req *agentfleetv1.CreateWo
 		if d.GetName() == "" || d.GetGitAuthorName() == "" || d.GetGitAuthorEmail() == "" {
 			return nil, status.Error(codes.InvalidArgument, "definition profile needs a name and a git identity")
 		}
-		if len(req.GetToolKeys()) > 0 {
+		if len(toolKeys) > 0 {
 			return nil, status.Error(codes.InvalidArgument, "a definition session never gets tool keys")
 		}
 		// The definition's worker-side hardening (FLEET_DEFINITION) needs this
@@ -257,7 +259,7 @@ func (s *Server) CreateWorkerPod(ctx context.Context, req *agentfleetv1.CreateWo
 	// docs/adr/0091 step 6b: a role pod with a character gets that character's memory by the session's stored set.
 	// Checked here so a bad name or set refuses before a token is minted.
 	if req.GetRole() != "" && req.GetCharacter() != "" && definition == nil {
-		if len(req.GetToolKeys()) > 0 {
+		if len(toolKeys) > 0 {
 			return nil, status.Error(codes.InvalidArgument, "a character pod never gets tool keys")
 		}
 		memory = &k8s.MemoryProfile{Agent: req.GetCharacter(), Set: req.GetTrustSet()}
@@ -402,11 +404,6 @@ func (s *Server) CreateWorkerPod(ctx context.Context, req *agentfleetv1.CreateWo
 
 	s.reportEvent(ctx, req.GetSessionId(), agentfleetv1.SessionKind_SESSION_KIND_WORKER, agentfleetv1.PodPhase_POD_PHASE_PROVISIONING, "", "creating pod")
 	podCtx, endPod := spans.Start(ctx, "warm.k8s_create_worker_pod", sessAttr, repoAttr)
-	// docs/adr/0091 §5: a role pod gets no cluster-access shim, whatever the repo allows.
-	toolKeys := req.GetToolKeys()
-	if req.GetRole() != "" {
-		toolKeys = nil
-	}
 	err := s.k8sc.CreateWorkerPod(podCtx, k8s.WorkerPodSpec{
 		SessionID:     req.GetSessionId(),
 		Repo:          req.GetRepo(),

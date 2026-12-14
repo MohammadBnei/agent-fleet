@@ -42,6 +42,21 @@ type ToolDef struct {
 // staging machinery stays for the next one.
 var Tools = map[string]ToolDef{}
 
+// retiredTools are keys an older core still sends; they name nothing and are ignored.
+// ponytail: delete once core (docs/adr/0091 step 11c) is the only core running and no repo sends "cluster-access".
+var retiredTools = map[string]bool{"cluster-access": true}
+
+// LiveToolKeys returns keys minus retiredTools (nil when none are left).
+func LiveToolKeys(keys []string) []string {
+	var out []string
+	for _, k := range keys {
+		if !retiredTools[k] {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
 // ServiceDef is a service-kind ingredient (postgres/redis) — see
 // docs/adr/0034 for the three scope modes (pod-scoped/task-scoped/
 // repo-scoped) that control how it's materialized. Image is deliberately
