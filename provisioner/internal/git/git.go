@@ -276,6 +276,7 @@ func (m *Manager) ensureLocked(ctx context.Context, repo, repoURL string) (SyncR
 		// cache it had; on a ctx of its own, so a fetch killed by the warm's
 		// deadline still restores. Only forgeMoved re-points: any other
 		// mismatch fetches the cache's own origin, as before.
+		clearStaleLocks(path)
 		moved := ""
 		if origin, err := m.run(ctx, path, "config", "--get", "remote.origin.url"); err == nil && m.forgeMoved(origin, repoURL) {
 			if _, err := m.run(ctx, path, "remote", "set-url", "origin", repoURL); err != nil {
@@ -314,6 +315,45 @@ func (m *Manager) ensureLocked(ctx context.Context, repo, repoURL string) (SyncR
 		return SyncResult{}, err
 	}
 	return SyncResult{Cloned: true, Head: m.originHead(ctx, path)}, m.disableAutoGC(ctx, path)
+}
+
+// staleLockAge is how old a git lock file in a repo cache must be before it is
+// removed. It sits well above refreshTimeout (5m), the longest git run the
+// manager allows, so a live git (an old pod's fetch during a rollout) is never
+// broken; a killed git's lock (pod replaced mid-fetch) is older than this by
+// the next warm.
+const staleLockAge = 15 * time.Minute
+
+// clearStaleLocks removes git lock files older than staleLockAge from the
+// cache repo at path: refs/**/*.lock plus the top-level .git locks. The caller
+// holds the repo's lock and the provisioner is the cache's only writer, so a
+// lock that old is a killed git's, and it would fail every later fetch.
+// objects/ is never walked.
+func clearStaleLocks(path string) {
+	gitDir := filepath.Join(path, ".git")
+	var locks []string
+	for _, n := range []string{"index", "HEAD", "packed-refs", "config", "shallow", "FETCH_HEAD", "ORIG_HEAD"} {
+		locks = append(locks, filepath.Join(gitDir, n+".lock"))
+	}
+	_ = filepath.WalkDir(filepath.Join(gitDir, "refs"), func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasSuffix(p, ".lock") {
+			locks = append(locks, p)
+		}
+		return nil
+	})
+	for _, p := range locks {
+		fi, err := os.Lstat(p)
+		if err != nil || !fi.Mode().IsRegular() {
+			continue
+		}
+		age := time.Since(fi.ModTime())
+		if age < staleLockAge {
+			continue
+		}
+		if err := os.Remove(p); err == nil {
+			slog.Warn("git: removed a stale lock from the repo cache", "repo", filepath.Base(path), "path", p, "age", age.Round(time.Second))
+		}
+	}
 }
 
 // restoreTimeout bounds putting a cache's origin back after a failed
