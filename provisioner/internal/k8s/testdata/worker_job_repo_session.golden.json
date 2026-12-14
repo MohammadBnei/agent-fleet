@@ -396,6 +396,10 @@
                 "value": "/workspace"
               },
               {
+                "name": "FLEET_REALM_MCP",
+                "value": "1"
+              },
+              {
                 "name": "BUN_INSTALL_CACHE_DIR",
                 "value": "/cache/bun"
               },
