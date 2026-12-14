@@ -127,6 +127,35 @@ const FLEET_ASK_RULES = [
 // A rule in a list the SDK re-interprets is a request. This is the decision.
 const FLEET_OWN_TOOL = /^mcp__(agent-fleet-sidecar|playwright)__/;
 
+// The ukubi realm's MCP server (docs/adr/0083 amendment 2026-12-14). Registered
+// on a repo pod whose vault is the write one (the provisioner sets
+// FLEET_REALM_MCP there and nowhere else), role sessions included. The token is
+// never here: the vault injects it on realm.bnei.dev:443/mcp. Not a FLEET_OWN_TOOL:
+// it writes to a shared world, so `plan` must not run it.
+const REALM_TOOL = /^mcp__ukubi-realm__/;
+
+export function realmMcpOn(env: Record<string, string | undefined>): boolean {
+  const def = env.FLEET_DEFINITION;
+  return env.FLEET_REALM_MCP === "1" && (!def || def.startsWith("role:"));
+}
+
+// X-Ukubi-Agent: the realm prefixes `fleet-` from the token, so this names the
+// agent within it: the role, else `console`. Stable per role, never per session
+// (the world keeps one node per name and caps near 300).
+export function realmAgentName(
+  env: Record<string, string | undefined>,
+): string {
+  const role = env.FLEET_DEFINITION?.startsWith("role:")
+    ? env.FLEET_DEFINITION.slice(5)
+    : "";
+  return (
+    role
+      .toLowerCase()
+      .replace(/[^a-z0-9-]/g, "-")
+      .slice(0, 24) || "console"
+  );
+}
+
 // …with one carve-out, and only in `plan`. The rationale above is "reaching a
 // human must not need a human", which covers the sidecar's talking, journal and
 // file-reading tools. These act outside this session — another session's
@@ -607,8 +636,12 @@ export function fleetDecision(
   worktree: string,
   grants: string[] = [],
 ): DefinitionDecision {
-  if (spec)
+  if (spec) {
+    // A role session's spec bounds built-ins, not the realm server it is given.
+    if (REALM_TOOL.test(toolName) && mode !== "plan" && realmMcpOn(process.env))
+      return { behavior: "allow" };
     return definitionDecision(spec, toolName, input, mode, worktree, grants);
+  }
   if (
     mode === "auto" &&
     toolName !== "ExitPlanMode" &&
@@ -2207,6 +2240,15 @@ export async function runSession(): Promise<SessionResult> {
           // more than a session that silently has no browser tools at all. The
           // latter is exactly docs/adr/0044's failure mode.
           playwright: playwrightMcpServer(),
+          ...(realmMcpOn(process.env)
+            ? {
+                "ukubi-realm": {
+                  type: "http" as const,
+                  url: "https://realm.bnei.dev/mcp",
+                  headers: { "X-Ukubi-Agent": realmAgentName(process.env) },
+                },
+              }
+            : {}),
         },
         // "user": CLAUDE_CONFIG_DIR (provisioner/internal/k8s/pod.go) points
         // at the shared PVC, provisioner-synced by git.Manager.SyncFleetShared
