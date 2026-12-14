@@ -1,7 +1,7 @@
 # ADR-0083 — A definition may name remote MCP servers (proposed, waiting for a user)
 
-- **Status:** Proposed (2026-11-15). Waiting for a named user: no definition asks for a
-  remote MCP server today.
+- **Status:** Proposed (2026-11-15) for definitions, still waiting for a user. **Amended
+  2026-12-14:** one fleet-wide server is built for repo and role sessions (below).
 - **Date:** 2026-11-15
 - **Built:** nothing.
 - **Would amend:** [ADR-0062](0062-defined-agents.md) §7 (the tool ceiling), [ADR-0048](0048-one-session-one-pod-one-shared-home.md) §6 ("MCP is
@@ -107,3 +107,38 @@ narrow as it is today. Revisit if a user needs tool discovery, which kagent repo
 
 A definition needs a tool that only a remote MCP server provides, and the owner names it.
 That definition and server are then this ADR's first slice.
+
+## Amendment 2026-12-14: one remote server for repo and role sessions
+
+The named user arrived, but not a definition. The ukubi realm (`https://realm.bnei.dev/mcp`,
+ukubi-game plan/34 slice 5) is a world agents press and place in. ADR-0091 deletes definitions,
+so nothing here touches the definitions loader, `serviceHosts` or any definition YAML.
+
+- **Who:** every repo pod, role sessions included (FLEET_DEFINITION unset or `role:*`), and only
+  when its vault is the **write** owner vault (§4 of ADR-0091 holds: an untrusted wake gets no
+  write). The provisioner sets `FLEET_REALM_MCP=1` on exactly those pods; the worker registers
+  `ukubi-realm` (`type: http`) on it. A file definition never gets it.
+- **Credential (§3 above, as built):** `provisioner/internal/vault` adds `realm.bnei.dev` to
+  `OwnerHosts()` (the router sends it to the vault) and a bearer service
+  `realm.bnei.dev:443/mcp` with `UKUBI_REALM_MCP_TOKEN_FLEET` to the write owner vault only. The
+  read twin passes the host through bare, so the realm answers 401. The key is **required**
+  like `CLAUDE_CODE_OAUTH_TOKEN`: an optional key that vanishes and returns would narrow then
+  widen the vault and end every session twice. The worker holds no token.
+- **Naming:** the realm derives the `fleet-` prefix from the token; the worker's `X-Ukubi-Agent`
+  header (the role, else `console`) only names within it, so the fleet cannot call itself
+  `mac`. The header is stable per role, never per session.
+- **Gate (§4):** a role spec's call to `mcp__ukubi-realm__*` is allowed by `fleetDecision` outside
+  `plan`; a plain repo session already runs it in `auto`. It is not in `allowedTools`, so
+  `canUseTool` stays the gate.
+- **Amends ADR-0048 §6:** MCP is local, except this one server. **Exception to infra-bootstrap
+  ADR-0093 D5** (per-caller service tokens are deleted; the realm is named a receiver): the realm
+  takes a static bearer per caller class (fleet, Mac) because TokenReview needs realm code, RBAC
+  and an API-server egress rule. Revisit when ADR-0093 is built.
+- **Deploy effect:** adding a host to the owner vaults is a widening. The first repo-session warm
+  after the provisioner rolls out revokes every session token on those vaults and deletes the live
+  worker Jobs. Merge when the fleet is idle.
+- **Claude Code** must be >= 2.1.333/2.1.336 (HTTP MCP servers with no GET stream hanging, 25 s
+  tool delay): the worker's SDK is 0.3.336 (Claude Code 2.1.336).
+- **Unverified:** that the bundled Claude Code's HTTP MCP transport honours `HTTPS_PROXY` and the
+  vault CA under bun in the worker image. If it bypasses the proxy the realm gets no token and
+  answers 401: nothing leaks, the feature is just dead.

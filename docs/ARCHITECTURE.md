@@ -213,7 +213,7 @@ an embedded tool-list snapshot. That deletes the entire class of failure
 registration racing a pod that is still starting, and no hop to swallow an
 error into an empty result.
 
-**MCP is local, full stop** (`docs/adr/0048` §6, superseding `adr/0045` and
+**MCP is local** (one exception: the realm server, `docs/adr/0083` amendment 2026-12-14) (`docs/adr/0048` §6, superseding `adr/0045` and
 restoring `adr/0020` point 6 unqualified). The agent reaches only its own
 pod's sidecar over `localhost`, and there is nothing else to reach: the
 sandbox the sidecar used to dial is merged into the worker pod. gRPC remains
