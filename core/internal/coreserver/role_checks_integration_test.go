@@ -123,10 +123,7 @@ func TestRoleSessionChecks(t *testing.T) {
 		t.Fatalf("dev@wird has its own budget: %v", err)
 	}
 
-	// No cluster read, no log namespace, no owned repo for a role.
-	if _, err := s.AuthorizeKubeRead(ctx, &agentfleetv1.AuthorizeKubeReadRequest{SessionId: dev}); status.Code(err) != codes.PermissionDenied {
-		t.Fatalf("a role reads the cluster: %v", err)
-	}
+	// No owned repo for a role.
 	if _, err := s.granted(ctx, dev, "submit_review"); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("a dev is granted submit_review: %v", err)
 	}

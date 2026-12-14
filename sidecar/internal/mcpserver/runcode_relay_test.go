@@ -82,7 +82,7 @@ func TestRunCodeEffectCap(t *testing.T) {
 
 // Every registered tool is tagged read or effect, or named as never in a script.
 func TestScriptToolsTagEveryTool(t *testing.T) {
-	s := newMCPServer(nil, &fakeMem{}, &KubeRead{})
+	s := newMCPServer(nil, &fakeMem{})
 	for n := range s.ListTools() {
 		if _, ok := scriptTools[n]; !ok && !notInScript[n] {
 			t.Errorf("%s: tag it in scriptTools (read or effect) or add it to notInScript", n)

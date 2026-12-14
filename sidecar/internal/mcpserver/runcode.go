@@ -25,7 +25,7 @@ import (
 var scriptTools = map[string]bool{
 	"journal_search": false, "list_shared_files": false, "list_sessions": false,
 	"forge_list": false, "forge_read": false, "forge_ci": false,
-	"query_metrics": false, "view_logs": false, "kubectl_read": false, "wait_for_result": false,
+	"query_metrics": false, "view_logs": false, "wait_for_result": false,
 	"wait_for_messages": false, "wait_for_agent": false, "get_shared_file_download_url": false,
 	"send_message": true, "get_shared_file_upload_url": true, "journal_write": true, "memory_write": true,
 	"set_session_meta": true, "draft_card": true, "submit_review": true,

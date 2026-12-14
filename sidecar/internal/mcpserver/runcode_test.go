@@ -87,7 +87,7 @@ func TestRunCodeNotGrantedIsNotListed(t *testing.T) {
 }
 
 func TestRunCodeRegisteredForRepoSession(t *testing.T) {
-	if _, ok := newMCPServer(nil, nil, nil).ListTools()["run_code"]; !ok {
+	if _, ok := newMCPServer(nil, nil).ListTools()["run_code"]; !ok {
 		t.Fatal("run_code not registered")
 	}
 }

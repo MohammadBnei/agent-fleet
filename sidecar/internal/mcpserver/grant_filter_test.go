@@ -11,7 +11,7 @@ import (
 
 func allTools() []mcp.Tool {
 	var out []mcp.Tool
-	for _, st := range newMCPServer(nil, nil, nil).ListTools() {
+	for _, st := range newMCPServer(nil, nil).ListTools() {
 		out = append(out, st.Tool)
 	}
 	return out

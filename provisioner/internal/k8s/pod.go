@@ -284,12 +284,6 @@ type DefinitionProfile struct {
 	CPU, Memory string
 	// Guaranteed is set for standing definitions only.
 	Guaranteed bool
-	// ClusterRead is the definition's cluster.read grant (ADR-0084 §6): the pod runs as ReadServiceAccount.
-	ClusterRead bool
-	// ClusterLogNamespaces are the namespaces kubectl_read may read logs in; TrustSet is the session's stored set,
-	// which the sidecar checks for B before it serves kubectl_read. Both only matter with ClusterRead.
-	ClusterLogNamespaces []string
-	TrustSet             string
 }
 
 // guaranteedResources is requests == limits, which is what Guaranteed QoS needs.
@@ -975,9 +969,6 @@ func (c *Client) CreateWorkerPod(ctx context.Context, spec WorkerPodSpec) error 
 		if err := applyMemory(&job.Spec.Template.Spec, *m); err != nil {
 			return err
 		}
-	}
-	if d := spec.Definition; d != nil && d.ClusterRead {
-		applyClusterRead(&job.Spec.Template, d.ClusterLogNamespaces, d.TrustSet)
 	}
 	if spec.Definition == nil {
 		applyWorkerRead(&job.Spec.Template.Spec, spec.ClusterWrite)

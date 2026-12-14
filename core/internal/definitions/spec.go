@@ -89,9 +89,8 @@ type Relation struct {
 	Kind string `yaml:"kind" json:"kind"`
 }
 
-// Cluster is the definition's cluster grant (ADR-0084 §6): Read names the read ServiceAccount for its pod.
+// Cluster is the definition's log reach (ADR-0084 §6); the cluster.read grant retired with kubectl_read (ADR-0091 step 11c).
 type Cluster struct {
-	Read bool `yaml:"read,omitempty" json:"read,omitempty"`
 	// LogNamespaces are the namespaces view_logs may read for a character (ADR-0084 §6); empty means none.
 	LogNamespaces []string `yaml:"logNamespaces,omitempty" json:"logNamespaces,omitempty"`
 	// LogJobs are the off-cluster Loki job labels (no namespace: ADR-0090) view_logs may read, e.g. forgejo-actions.

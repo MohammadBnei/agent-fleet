@@ -326,7 +326,7 @@ func isStanding(s *definitions.Spec) bool {
 
 // repinStanding moves each started character to its definition's new version (docs/adr/0084 §3).
 //   - Revoked (no valid version, or no longer standing): the pod goes at once.
-//   - A change that widens the ceiling, the vault or cluster.read is refused: the owner must Stop and Start. A
+//   - A change that widens the ceiling, or the vault is refused: the owner must Stop and Start. A
 //     vault widening also takes the pod down at once.
 //   - A narrowing takes the pod down at once and re-pins.
 //   - Anything else drains: intake stops on every thread, the running turn gets its deadline, then the Job goes,
@@ -386,7 +386,7 @@ func (l *Loop) repinStanding(ctx context.Context) {
 					l.tearDown(ctx, r.ID)
 				}
 				l.refused[r.ID] = true
-				l.alertOnce(ctx, r.ID, "widens:"+head.SHA, "its definition widened the ceiling, vault or cluster read; Stop and Start it to take the change")
+				l.alertOnce(ctx, r.ID, "widens:"+head.SHA, "its definition widened the ceiling or vault; Stop and Start it to take the change")
 				continue
 			}
 			narrows, narrowsVault = definitions.Widens(head.Effective, old)

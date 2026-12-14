@@ -15,7 +15,7 @@ var methodTags = map[string]string{
 	"/agentfleet.v1.CoreService/ForgeList": "B",
 	"/agentfleet.v1.CoreService/ForgeRead": "B",
 	"/agentfleet.v1.CoreService/ForgeCI":   "B",
-	// ADR-0086 §2: the sidecar's kubectl_read asks core before it runs kubectl.
+	// Unimplemented since kubectl_read retired (ADR-0091 step 11c); the proto keeps the RPC until its next TS regen.
 	"/agentfleet.v1.CoreService/AuthorizeKubeRead": "B",
 
 	// C: effects core runs: memory writes, exposure, peer prompts, events, GitHub reviews.

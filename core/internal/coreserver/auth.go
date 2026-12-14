@@ -196,7 +196,7 @@ var unboundMethods = map[string]bool{
 // ponytail: a fixed table. P4 derives it from the definition's sidecarTools
 // (tool -> method); until then every definition gets the same set.
 var definitionMethods = map[string]bool{
-	// kubectl_read asks core first (docs/adr/0086 §2); the handler checks the definition's cluster.read.
+	// The RPC outlived kubectl_read (retired, ADR-0091 step 11c): core serves no handler, so it answers Unimplemented.
 	"/agentfleet.v1.CoreService/AuthorizeKubeRead": true,
 	// A long-lived agent's memory_write asks core first (docs/adr/0086 §5).
 	"/agentfleet.v1.CoreService/AuthorizeMemoryWrite": true,

@@ -1826,13 +1826,6 @@ func (s *Server) definitionWarmable(ctx context.Context, t *sessions.Session, re
 	// Memory is for the standing session itself, not any session of the definition: ADR-0084 §8's single writer.
 	profile.Standing = t.Lifecycle != nil && *t.Lifecycle == "standing" &&
 		eff.Lifecycle != nil && slices.Contains(eff.Lifecycle.Allow, "standing")
-	// Cluster reads are B (ADR-0086 §2): a set without B never gets the credential mounted; empty means AB (no C), never BC.
-	set := cmp.Or(t.TrustSet, sessions.TrustSetFor(sessions.TierUntrusted))
-	profile.ClusterRead = eff.Cluster != nil && eff.Cluster.Read && sessions.HoldsTrust(set, "B")
-	if profile.ClusterRead {
-		profile.ClusterLogNamespaces = eff.Cluster.LogNamespaces
-		profile.TrustSet = set // the sidecar's kubectl_read gate must agree with the grant above
-	}
 	if r := eff.Resources; r != nil {
 		profile.Cpu, profile.Memory = r.CPU, r.Memory
 		// Guaranteed QoS is for standing definitions only (ADR-0084 §9).

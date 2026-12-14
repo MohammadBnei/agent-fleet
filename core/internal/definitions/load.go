@@ -785,9 +785,6 @@ func validateReach(errs *[]error, s *Spec) {
 	if has("open_issue") && (s.Owns == nil || len(s.Owns.Repos) == 0) {
 		bad("sidecarTools: open_issue needs owns.repos")
 	}
-	if has("kubectl_read") && (s.Cluster == nil || !s.Cluster.Read) {
-		bad("sidecarTools: kubectl_read needs cluster.read")
-	}
 	if has("view_logs") && (s.Cluster == nil || len(s.Cluster.LogNamespaces)+len(s.Cluster.LogJobs) == 0) {
 		bad("sidecarTools: view_logs needs cluster.logNamespaces or cluster.logJobs")
 	}

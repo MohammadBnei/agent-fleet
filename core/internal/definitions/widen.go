@@ -3,7 +3,7 @@ package definitions
 import "slices"
 
 // Widens reports whether next gives a pod more than old did (docs/adr/0084 §3), the test a re-pin in place must
-// pass. ceiling: a tool or sidecar tool old lacked, a deny removed, or cluster.read newly on. vault: a service, path or
+// pass. ceiling: a tool or sidecar tool old lacked, a deny removed, . vault: a service, path or
 // vault the old one did not name. spawns.allow and cluster.logNamespaces join the ceiling.
 func Widens(old, next *Spec) (ceiling, vault bool) {
 	if old == nil || next == nil {
@@ -18,8 +18,8 @@ func Widens(old, next *Spec) (ceiling, vault bool) {
 	}
 	ceiling = !subset(newTools.Allow, oldTools.Allow) || !subset(oldTools.Deny, newTools.Deny) ||
 		!subset(next.SidecarTools, old.SidecarTools) || !subset(spawnList(next), spawnList(old)) ||
-		!subset(logList(next), logList(old)) || !subset(jobList(next), jobList(old)) ||
-		(next.Cluster != nil && next.Cluster.Read && (old.Cluster == nil || !old.Cluster.Read))
+		!subset(logList(next), logList(old)) || !subset(jobList(next), jobList(old))
+
 	vault = !vaultCovers(old.Credentials, next.Credentials)
 	return ceiling, vault
 }

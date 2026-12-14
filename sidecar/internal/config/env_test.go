@@ -56,8 +56,6 @@ var envReadsAllowed = map[string][]string{
 	"internal/telemetry/loop.go": {"import os/exec", "os.Environ"},
 	// git for the memory repo (docs/adr/0086 §5) inherits the process's environment: a child process, not config.
 	"internal/memory/memory.go": {"import os/exec"},
-	// kubectl_read runs kubectl with an environment it builds itself, nothing inherited: a child process, not config.
-	"internal/mcpserver/kuberead.go": {"import os/exec"},
 	// run_code re-executes the sidecar as its child with a three-variable environment it builds itself, nothing inherited (ADR-0090).
 	"internal/coderun/coderun.go": {"import os/exec"},
 }
