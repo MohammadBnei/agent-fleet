@@ -28,6 +28,7 @@ kubectl -n "$NS" create secret generic provisioner-agent-vault \
   --from-file=CLAUDE_CODE_OAUTH_TOKEN="$MODEL_TOKEN_FILE" \
   --from-literal=GH_GAME_UKUBI_GAME=local-placeholder \
   --from-literal=GH_OWNER_MOHAMMADBNEI=local-placeholder \
+  --from-literal=UKUBI_REALM_MCP_TOKEN_FLEET=local-placeholder \
   --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 echo "vault-bootstrap: provisioner-agent-vault written"
 # The rotation revoked the old token at once; a running provisioner reads the

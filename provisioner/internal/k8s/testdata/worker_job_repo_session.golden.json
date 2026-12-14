@@ -209,7 +209,7 @@
               },
               {
                 "name": "FLEET_VAULT_HOSTS",
-                "value": "api.anthropic.com,github.com,api.github.com"
+                "value": "api.anthropic.com,github.com,api.github.com,realm.bnei.dev"
               },
               {
                 "name": "EGRESS_PORT",

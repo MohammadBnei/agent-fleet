@@ -46,7 +46,7 @@ func notesSpec() vault.Spec {
 	}}
 }
 
-var notesSecrets = map[string]string{"GH_DEV_NOTES": "ghp-sentinel-value", "CLAUDE_CODE_OAUTH_TOKEN": "oauth-sentinel-value"}
+var notesSecrets = map[string]string{"GH_DEV_NOTES": "ghp-sentinel-value", "CLAUDE_CODE_OAUTH_TOKEN": "oauth-sentinel-value", "UKUBI_REALM_MCP_TOKEN_FLEET": "realm-sentinel-value"}
 
 type svc struct {
 	Name string `json:"name"`
@@ -301,7 +301,7 @@ func TestPrune_EmptiesAbsentKeepsExecutor(t *testing.T) {
 	if err := c.Prune(ctx, map[string]bool{"keep-me": true}); err != nil {
 		t.Fatal(err)
 	}
-	for n, want := range map[string]int{"keep-me": 1, "drop-me": 0, "executor-x": 1, "owner-mohammadbnei": 3} {
+	for n, want := range map[string]int{"keep-me": 1, "drop-me": 0, "executor-x": 1, "owner-mohammadbnei": 4} {
 		if got := len(services(t, f, n)); got != want {
 			t.Errorf("%s: %d services, want %d", n, got, want)
 		}
@@ -647,9 +647,10 @@ func TestReconcileOwner_PassthroughWholeHosts(t *testing.T) {
 		hosts[s.Host] = s.Auth.Type + ":" + s.Auth.Token + s.Auth.Password
 	}
 	want := map[string]string{
-		"github.com:443":        "basic:GH_OWNER_MOHAMMADBNEI",
-		"api.github.com:443":    "bearer:GH_OWNER_MOHAMMADBNEI",
-		"api.anthropic.com:443": "bearer:CLAUDE_CODE_OAUTH_TOKEN",
+		"github.com:443":         "basic:GH_OWNER_MOHAMMADBNEI",
+		"api.github.com:443":     "bearer:GH_OWNER_MOHAMMADBNEI",
+		"api.anthropic.com:443":  "bearer:CLAUDE_CODE_OAUTH_TOKEN",
+		"realm.bnei.dev:443/mcp": "bearer:UKUBI_REALM_MCP_TOKEN_FLEET",
 	}
 	if len(hosts) != len(want) {
 		t.Fatalf("services %v", hosts)
@@ -687,6 +688,27 @@ func TestReconcileOwner_MissingValueWritesNothing(t *testing.T) {
 	}
 	if w := append(f.Writes(), f2.Writes()...); len(w) != 0 {
 		t.Errorf("writes %v", w)
+	}
+}
+
+// The realm token is required in the write vault only: without it nothing is
+// written (a vanishing key would narrow then widen the vault), and the read twin
+// carries no realm service (an untrusted wake gets no write, ADR-0091 §4).
+func TestReconcileOwner_RealmKeyWriteVaultOnly(t *testing.T) {
+	c, f, _ := setup(t, map[string]string{"GH_DEV_NOTES": "x", "CLAUDE_CODE_OAUTH_TOKEN": "oauth"})
+	if _, err := c.ReconcileOwner(context.Background(), "MohammadBnei", "ghs", false); err == nil || !strings.Contains(err.Error(), "UKUBI_REALM_MCP_TOKEN_FLEET") {
+		t.Fatalf("err %v", err)
+	}
+	if w := f.Writes(); len(w) != 0 {
+		t.Errorf("writes %v", w)
+	}
+	if _, err := c.ReconcileOwner(context.Background(), "MohammadBnei", "ghs", true); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range services(t, f, "ownerread-mohammadbnei") {
+		if strings.HasPrefix(s.Host, "realm.") {
+			t.Errorf("read vault has %s", s.Host)
+		}
 	}
 }
 
@@ -761,7 +783,7 @@ func TestReconcile_ForgejoHosts(t *testing.T) {
 		}
 	}
 
-	if !reflect.DeepEqual(fj.OwnerHosts(), []string{"api.anthropic.com", host}) {
+	if !reflect.DeepEqual(fj.OwnerHosts(), []string{"api.anthropic.com", host, "realm.bnei.dev"}) {
 		t.Errorf("owner hosts %v", fj.OwnerHosts())
 	}
 	if _, err := c.ReconcileOwner(context.Background(), "MohammadBnei", "fj-write", false); err != nil {
@@ -774,6 +796,7 @@ func TestReconcile_ForgejoHosts(t *testing.T) {
 	const b = "basic/GH_OWNER_MOHAMMADBNEI"
 	if want := map[string]string{
 		"api.anthropic.com:443":      "bearer/",
+		"realm.bnei.dev:443/mcp":     "bearer/",
 		host + ":443/MohammadBnei/*": b, host + ":443/api/v1/repos/MohammadBnei/*": b,
 		host + ":443/mohammadbnei/*": b, host + ":443/api/v1/repos/mohammadbnei/*": b,
 	}; !reflect.DeepEqual(got, want) {
