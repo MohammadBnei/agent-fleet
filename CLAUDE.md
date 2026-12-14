@@ -38,7 +38,7 @@ is stale → check code.**
 | Auth | **authentik OIDC terminated inside `core`** (`adr/0056`) — `go-oidc`/`oauth2`, state+nonce+PKCE, `__Host-` signed cookie, `platform-admins` required for the console, audience groups admitted to `AgentService` only (`adr/0066` §2), fail-closed startup. NOT Traefik forwardAuth: that gates ingress, can't see pod-network caller → `#200`. `CoreService` (9090) authenticates separately via session's `lease_id` (`adr/0057`). e2e previews DO use forwardAuth — no fleet code in their path |
 | Discord | `discordgo` (Go, `core/`) — **outbound only**. Posts when session needs human, links dashboard. Slash commands/threads/replies gone (`adr/0048`): Discord has no authz model → anyone in channel could approve a Bash |
 | Coordination | Postgres `transcript` (was `planning_transcript`). Pull/cursor via `core` gRPC `CoreService`. Idempotency-keyed dedup, not pub/sub (`adr/0013`/`0020`) |
-| MCP | `mark3labs/mcp-go` HTTP (Go, `sidecar/`) — one per worker pod, agent dials `localhost`. Local only: sandbox merged into worker pod (`adr/0048` §6) → no MCP crosses pod boundary |
+| MCP | `mark3labs/mcp-go` HTTP (Go, `sidecar/`) — one per worker pod, agent dials `localhost`. Local only, bar `ukubi-realm` (`adr/0083` amendment): sandbox merged into worker pod (`adr/0048` §6) → no other MCP crosses pod boundary |
 | gRPC/proto | `buf`-managed `proto/`. Only inter-process protocol: `CoreService` (core serves on 9090; sidecar+provisioner call), `ProvisionerService` (provisioner serves; only core calls), `DashboardService` ConnectRPC (`core` ↔ `dashboard/`, `connect-go`/`connect-web`, `adr/0015`), `AgentService` ConnectRPC (core serves: members on 8080, registered clients on 9091; `adr/0066`, `core/internal/agentsvc`), `ExecutorService` (thot-executor serves, read-only; only the `kubectl` shim in cluster-access pods calls, `adr/0037`, `adr/0086` §3) |
 | k8s client | `client-go` (`provisioner/` — only component with cluster RBAC; a `cluster.read` definition pod's sidecar and every non-definition pod's worker hold the read-only `fleet-read` token (a session holding C gets `fleet-agent`: the same plus edit in `fleet-sandbox`), ADR-0084 §6, ADR-0091 steps 11a/11b) |
 | DB | `jackc/pgx/v5` (`core/` only — **sole** `AGENTFLEET_DB_*` holder, `adr/0020` pt1). worker/sidecar/provisioner hold zero DB creds |
@@ -94,9 +94,10 @@ Condensed. Full detail + rationale in `agent-fleet/docs/DECISIONS.md` + `docs/ad
   Nothing to claim: queue is gone.
 - **Hub-and-spoke for lifecycle: nothing commands provisioner except `core`.**
   Pod create/teardown routes agent → sidecar → core → provisioner (`adr/0020` pt4).
-- **MCP is local, full stop** (`adr/0048` §6). Sandbox merged into worker pod → no
-  MCP crosses a pod boundary; provisioner speaks no MCP. gRPC remains the only
-  inter-component protocol.
+- **MCP is local** (`adr/0048` §6), with one exception: `ukubi-realm` (`https://realm.bnei.dev/mcp`),
+  on write-vault repo and role pods, token injected by the vault (`adr/0083` amendment 2026-12-14).
+  Sandbox merged into worker pod → no MCP crosses a pod boundary otherwise; provisioner speaks no MCP.
+  gRPC remains the only inter-component protocol.
 - **No prospective Write/Edit gate — `canUseTool` reproduces the SDK's own live prompt**
   (`adr/0029`, superseding `adr/0021`). Sessions start `"auto"` (`adr/0061`; worker fallback stays `"default"`); the SDK's
   `permissionMode` decides when `canUseTool` fires; it asks a human and waits `DECISION_WAIT_MS`

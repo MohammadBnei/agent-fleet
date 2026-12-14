@@ -30,7 +30,8 @@ stays online.
   `https://github.com/...`; the provisioner's own git and every worker's
   rewrite it to the forge (`FLEET_GIT_URL_REWRITE`, ConfigMap `local-forge`),
   the worker with its session id as the push user. With no App, owner vaults
-  take a placeholder GitHub token from the mounted `GH_OWNER_<OWNER>` file.
+  take a placeholder GitHub token from the mounted `GH_OWNER_<OWNER>` file. The write owner vault
+  also requires `UKUBI_REALM_MCP_TOKEN_FLEET` (a placeholder in `vault-bootstrap.sh`), or no repo session warms.
 - **`FLEET_ADMIN_ORIGINS` is `http://127.0.0.1:8152`** in `30-core.yaml` (docs/adr/0084 A9): the game's dev server is a
   surface for the character API. Edit it there to use another port; it is never in `k8s/core.yaml`.
 - **Definitions come from a read-only mirror**: `mirror.sh` writes a bare repo
