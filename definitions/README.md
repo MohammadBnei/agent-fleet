@@ -28,11 +28,10 @@ shape (single-shot, `git.mode: none`); a client's own `Invoke` of such a definit
 
 `lifecycle: { allow: [standing] }` makes a definition a long-lived character: an admin Starts it from the console,
 core keeps its one pod up (Guaranteed QoS from `resources`) until Stop, and it receives only the owner's messages
-and trusted hand-offs (set B·C). `ops-lead.yaml` was the first (now a character row on the ops role, Settings → Characters, ADR-0091 6b): memory (`memory_write`), reach (`view_logs` over
-`cluster.logNamespaces`, `query_metrics`, `open_issue` on `owns.repos`, each `<owner>/<repo>`) and `spawn_worker` for the
+and trusted hand-offs (set B·C). `ops-lead.yaml` was the first (now a character row on the ops role, Settings → Characters, ADR-0091 6b): memory (`memory_write`), reach (`query_metrics`, `open_issue` on `owns.repos`, each `<owner>/<repo>`) and `spawn_worker` for the
 definitions its `spawns.allow` names (a spawn target must be single-shot only and not a first responder; its target,
 `ops-worker.yaml`, went with it in ADR-0091 6d). No client lists a character or its spawn target: Start is the admin's, and `spawns.allow` replaces
-`invokers`. `cluster.read` mounts the fleet-read token (infra-bootstrap #462) in the sidecar.
+`invokers`. A definition pod holds no kube identity: `cluster.read`, `logNamespaces` and `logJobs` retired with `kubectl_read` (ADR-0091 step 11c).
 
 ## Model (`docs/adr/0077`)
 

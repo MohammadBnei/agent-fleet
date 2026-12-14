@@ -56,7 +56,7 @@ here written in the present tense about any of them is a bug in this file.
 | `db/migrations/` | Shared Postgres schema (`agentfleetdb`, Pigsty-managed) — sole source of truth, applied via golang-migrate by the dedicated `migration` image on a `PreSync` hook ([`adr/0030`](adr/0030-single-source-schema-via-golang-migrate.md)). The files are the schema; §6 lists the tables. |
 | `dashboard/` | React + Vite + TypeScript + Tailwind/DaisyUI SPA — the fleet's **primary** surface, rewritten as a console in [`adr/0042`](adr/0042-console-rewrite.md). Five full-width nav views (**sessions**, **schedules** — `?view=audits` still resolves —, **files**, **observability**, **settings**: repos' `active` toggle, context packs, definition grants), plus the session detail that replaces the list rather than sitting beside it — the 320px sidebar is gone. The list *is* the fleet overview: a live census, and a blocked session's pending decision rendered **and answerable inline** (an `Edit` as a real diff with allow/deny) off the same per-active-session transcript fetch the todo bars already used — no extra RPC. URL state is `?view=`/`?session=`; the pre-rename `?task=` is still read so links shared before v3.0.0 keep resolving. The detail view is feed · **decision dock** · composer, beside a fixed 266px panel column ([`adr/0043`](adr/0043-one-decision-surface.md) deleted the decision-spine rail: a pending decision now renders in the pinned dock and *only* there, on both form factors, via the shared `DecisionDock`); the feed ranks the twelve entry kinds into five visually distinct tiers (`SessionFeed`), gated by one three-way DENSITY control whose third mode deliberately differs between desktop and mobile (`feedVisibility`). **Mobile is designed, not ported** (`Agent Fleet Console Mobile.dc.html`): persistent top bar + bottom tab bar, bucket filter chips, ~44px targets, the blocking decision **docked above the composer**, and the panels as a bottom sheet — sharing `SessionFeed`/`SessionPanels`/`DecisionInline`/`DecisionDock`, plus the `bucketSessions` partition and the `sessionLabel` fallback, with desktop so the two can't drift. Two themes (`herd` dark default, `herd-light`) from the design tokens, applied pre-paint from `index.html`. **Session creation** (`NewSessionDialog.tsx`): repo alone is enough, title and first message are both optional, and an optional message is sent as a real `PostMessage` after `CreateSession` returns — which is what boots the pod (§4 below). Live transcript via a Connect server-streaming RPC; Warm/Interrupt/Kill/**Archive**, a mode picker showing `default`/`plan`/`acceptEdits`/`auto` with the real active mode highlighted, `AskUserQuestion`/`PermissionCard`/`PlanCard` answer forms (`adr/0018`/`0029`), a Loki log drawer, and the **proposals** gate on the schedules view — `ListProposals`/`OpenFromProposal`/`DismissProposal`, the human approval in front of every machine-initiated run. **observability** ([`adr/0047`](adr/0047-metrics-scoped-to-the-hubs.md)) is a live fleet topology plus a PromQL explorer: cells are the two hubs and one per live worker pod, coloured by status, and clicking one opens that session — the thing Grafana can't do, which is why the view is deliberately thin next to it and links to it. Hand-laid-out inline SVG, no `d3`/`cytoscape`: two fixed hubs and at most `MAX_IN_FLIGHT_TASKS` cells is a bounded shape whose positions are a loop. Talks to `core` via a generated `@connectrpc/connect-web` client. Built into and served by `core`'s binary — not deployed on its own. |
 | `k8s/` | This repo's own deploy manifests: `core.yaml` (Helm values for `common-app-chart`, zero RBAC) and `provisioner/` (a standalone plain-manifest directory — `Deployment`/`Service`/`ServiceAccount`/`Role`/`InfisicalSecret`/`NetworkPolicy` ([`adr/0069`](adr/0069-component-auth-and-network-fences.md) §3)/`PersistentVolumeClaim`, plus the definition pods' egress `CiliumNetworkPolicy` (`definition-egress.yaml`, `adr/0065`) — since it needs RBAC `common-app-chart` can't express). Both referenced from `infra-bootstrap`'s `gitops/` (see §9). |
-| `executor/` | Go — the only process in the fleet holding cluster RBAC ([`adr/0037`](adr/0037-thot-is-a-worker-task.md)). One RPC, `Exec(argv)`, run on behalf of pods that hold no credentials at all. Deployed from infra-bootstrap's `gitops/platform/thot/` as `thot-executor`, with the ClusterRole `adr/0032` reviewed. Reads are validated against a verb allowlist (nothing else checks them); mutations are a dumb pipe, because a human already approved that exact argv through `canUseTool`. |
+| `executor/` | Go — the only process in the fleet holding cluster RBAC ([`adr/0037`](adr/0037-thot-is-a-worker-task.md)). One RPC, `Exec(argv)`, run on behalf of pods that hold no credentials at all. Deployed from infra-bootstrap's `gitops/platform/thot/` as `thot-executor`, with the ClusterRole `adr/0032` reviewed. Reads are validated against a verb allowlist (nothing else checks them); mutations are a dumb pipe, because a human already approved that exact argv through `canUseTool`. Its `ExecutorService` has had no caller since the `kubectl` shim retired (`adr/0091` step 11c). |
 
 ## 2. End-to-end flow
 
@@ -241,7 +241,7 @@ closed.
 | `CoreService` | 9090 | a session's sidecar | that session's `lease_id`, verified against the `sessions` table |
 | `CoreService` | 9090 | the provisioner | `FLEET_PROVISIONER_TOKEN` (it holds no lease — it exists before any pod does) |
 | `ProvisionerService` | 9090 (provisioner) | core | `authorization: Bearer $FLEET_CORE_PROVISIONER_TOKEN`; the provisioner refuses to start without it (`adr/0069`) |
-| `ExecutorService` | 9090 (`thot-executor`) | a `cluster_access` session's kubectl shim | `authorization: Bearer $THOT_AUTH_TOKEN`; the executor refuses to start without it (`adr/0069`) |
+| `ExecutorService` | 9090 (`thot-executor`) | no caller (the kubectl shim retired, `adr/0091` step 11c) | `authorization: Bearer $THOT_AUTH_TOKEN`; the executor refuses to start without it (`adr/0069`) |
 | `<id>-e2e.bnei.dev` previews | — | a human in a browser | authentik **forwardAuth** at Traefik |
 
 **Why the console does not use forwardAuth**, which is the obvious answer and
@@ -856,7 +856,7 @@ fix the cause, run `migrate force <n-1>` for the failed file `n`, and run the ho
 ## 7. Environment variables
 
 Each Go binary reads its environment once, in its `internal/config` package
-(`FromProcess`; the executor's are `ExecutorFromProcess` and `ShimFromProcess`),
+(`FromProcess`; the executor's is `ExecutorFromProcess`),
 and an AST test (`TestEnvBan`) fails on any other read, apart from the
 child-process pass-throughs and library reads each test names (git and kubectl
 run with the process's environment; the provisioner's genome staging directory
@@ -1019,12 +1019,11 @@ the MCP and local-api listeners (not health) and exports there; unset, nothing
 is traced; malformed, the sidecar refuses to start. The provisioner does not
 pass it into pods yet, so in practice the sidecar runs untraced.
 
-### `executor/` (thot-executor and the `kubectl` shim, `adr/0037`)
+### `executor/` (thot-executor, `adr/0037`)
 
-`executor/internal/config/config.go`: `Executor` for thot-executor, `Shim` for
-the `kubectl` shim in a cluster-access pod. `THOT_AUTH_TOKEN` is the bearer both
-share; the executor refuses to start on one that is empty, blank or shorter than 32
-bytes (`newGRPCServer`), the shim exits 2 without `EXECUTOR_ADDR`.
+`executor/internal/config/config.go`: `Executor` for thot-executor. `THOT_AUTH_TOKEN` is the bearer it
+requires; it refuses to start on one that is empty, blank or shorter than 32
+bytes (`newGRPCServer`). The `kubectl` shim and its `EXECUTOR_ADDR` retired with `adr/0091` step 11c: session pods run the real `kubectl`.
 `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` (read raw, `adr/0081`), set, gives
 `ExecutorService` one span per call, exported there; unset, nothing is traced;
 malformed, the executor refuses to start, after the token's refusal.
