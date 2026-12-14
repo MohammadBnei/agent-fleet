@@ -149,7 +149,7 @@ func HostsFor(forge, host string) Hosts {
 // pods send only these to the vault; the rest goes direct (sidecar/internal/
 // egress).
 func (h Hosts) OwnerHosts() []string {
-	return slices.Compact([]string{"api.anthropic.com", h.Git, h.API})
+	return slices.Compact([]string{"api.anthropic.com", h.Git, h.API, RealmHost})
 }
 
 // repoOf is the <owner>/<repo> an exact repo glob on host names, and whether
@@ -206,6 +206,14 @@ func reservedPrefix(name string) bool {
 // oauthKey is the model token every owner vault injects: the same mounted key
 // the definitions name.
 const oauthKey = "CLAUDE_CODE_OAUTH_TOKEN"
+
+// RealmHost is the ukubi realm's public host; the write owner vault injects
+// realmKey on its /mcp path (docs/adr/0083 amendment 2026-12-14). The read
+// vault lists no service for it: it passes through bare and the realm answers 401.
+const (
+	RealmHost = "realm.bnei.dev"
+	realmKey  = "UKUBI_REALM_MCP_TOKEN_FLEET"
+)
 
 // EgressHosts are the hosts a definition may open with no credential (core's credentials.egress, docs/adr/0065
 // amendment 2026-12-08): a service with no secret and no paths renders as a passthrough one.
@@ -496,6 +504,20 @@ func (c *Client) ReconcileOwner(ctx context.Context, owner, ghToken string, read
 		return false, missingErr(name, []string{oauthKey})
 	}
 	desired := []service{{Name: "anthropic", Host: "api.anthropic.com:443", Auth: auth{Type: "bearer", Token: oauthKey}}}
+	values := map[string]string{oauthKey: oauth}
+	if !readOnly {
+		// Required, like the model token: an optional key that vanishes and
+		// returns would narrow then widen the vault and end every session twice.
+		realm, rerr := c.readSecret(realmKey)
+		if rerr != nil {
+			return false, fmt.Errorf("vault %s: %w", name, rerr)
+		}
+		if realm == "" || referenceRe.MatchString(realm) {
+			return false, missingErr(name, []string{realmKey})
+		}
+		desired = append(desired, service{Name: "realm", Host: RealmHost + ":443/mcp", Auth: auth{Type: "bearer", Token: realmKey}})
+		values[realmKey] = realm
+	}
 	if h := c.Hosts; h == GitHub {
 		// The whole of both hosts: the token is the owner's installation's.
 		desired = append(desired,
@@ -516,7 +538,7 @@ func (c *Client) ReconcileOwner(ctx context.Context, owner, ghToken string, read
 				service{Name: fmt.Sprintf("forge-api-%d", i), Host: h.API + ":443" + h.APIPrefix + "/repos/" + o + "/*", Auth: gitAuth(gh)})
 		}
 	}
-	values := map[string]string{gitUsernameKey: "x-access-token", gh: ghToken, oauthKey: oauth}
+	values[gitUsernameKey], values[gh] = "x-access-token", ghToken
 	err = c.apply(ctx, name, desired, values, "passthrough", readOnly, &widened)
 	return widened, err
 }

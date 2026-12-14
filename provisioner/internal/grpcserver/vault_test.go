@@ -36,6 +36,9 @@ func withVault(t *testing.T, s *Server, secrets map[string]string) *vaulttest.Se
 	f := vaulttest.New(t)
 	dir := t.TempDir()
 	secrets["AGENT_VAULT_TOKEN"] = vaulttest.Token
+	if _, ok := secrets["UKUBI_REALM_MCP_TOKEN_FLEET"]; !ok {
+		secrets["UKUBI_REALM_MCP_TOKEN_FLEET"] = "realm"
+	}
 	for k, v := range secrets {
 		if err := os.WriteFile(filepath.Join(dir, k), []byte(v), 0o600); err != nil {
 			t.Fatal(err)
@@ -554,7 +557,7 @@ func TestCreateWorkerPod_RepoSessionUsesItsOwnerVault(t *testing.T) {
 		t.Errorf("secret %+v, %v", sec, err)
 	}
 	if sidecar["FLEET_VAULT_PROXY_FILE"] != "/run/fleet/cred/vault-proxy" || sidecar["FLEET_VAULT_PROXY"] != "" ||
-		sidecar["FLEET_VAULT_HOSTS"] != "api.anthropic.com,github.com,api.github.com" || sidecar["EGRESS_PORT"] != "9093" {
+		sidecar["FLEET_VAULT_HOSTS"] != "api.anthropic.com,github.com,api.github.com,realm.bnei.dev" || sidecar["EGRESS_PORT"] != "9093" {
 		t.Errorf("sidecar env %v", sidecar)
 	}
 	for k, want := range map[string]string{
