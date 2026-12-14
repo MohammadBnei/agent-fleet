@@ -318,10 +318,11 @@ func (m *Manager) ensureLocked(ctx context.Context, repo, repoURL string) (SyncR
 }
 
 // staleLockAge is how old a git lock file in a repo cache must be before it is
-// removed. It sits well above refreshTimeout (5m), the longest git run the
-// manager allows, so a live git (an old pod's fetch during a rollout) is never
-// broken; a killed git's lock (pod replaced mid-fetch) is older than this by
-// the next warm.
+// removed. It sits above the longest git run on the cache: core's SyncRepoCache
+// deadline (repoSyncTimeout, 10m, core/internal/provisionerclient), which
+// outlasts refreshTimeout (5m). Never lower it below that, or a live git (an
+// old pod's fetch during a rollout) could lose its lock; a killed git's lock
+// (pod replaced mid-fetch) is older than this by the next warm.
 const staleLockAge = 15 * time.Minute
 
 // clearStaleLocks removes git lock files older than staleLockAge from the
