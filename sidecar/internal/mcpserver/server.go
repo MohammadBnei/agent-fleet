@@ -278,8 +278,9 @@ func newMCPServer(core *coreclient.Client, mem MemoryWriter, optFns ...Option) *
 	// docs/adr/0084 §6, a standing character's reach. Registered in every sidecar like submit_review; core refuses
 	// each unless the session's definition grants it.
 	s.AddTool(mcp.NewTool("spawn_worker",
-		mcp.WithDescription("Start one single-shot run of a definition on your spawns.allow list, with `input` as its task. Returns its thread id at once: the run's end arrives later as a new message, or call wait_for_result. The run counts against your concurrent, hourly and daily spawn limits; past them core refuses. Only for definitions that grant it."),
-		mcp.WithString("definition", mcp.Required(), mcp.Description("A definition name from your spawns.allow")),
+		mcp.WithDescription("Start one single-shot run of a role on a repo, with `input` as its task. Returns its thread id at once: the run's end arrives later as a new message, or call wait_for_result. Never the foreman role. Core refuses a call that names a definition. Only for sessions that grant it."),
+		mcp.WithString("role", mcp.Required(), mcp.Description("A role name, for example dev or reviewer")),
+		mcp.WithString("repo", mcp.Required(), mcp.Description("The fleet repo the run works on")),
 		mcp.WithString("input", mcp.Required(), mcp.Description("The run's task, complete in itself: it sees nothing of this conversation")),
 	), spawnWorkerHandler(core))
 	s.AddTool(mcp.NewTool("wait_for_result",
@@ -631,7 +632,7 @@ func submitReviewHandler(core Reviewer) server.ToolHandlerFunc {
 
 // Reach is spawn_worker, wait_for_result, open_issue, speak and query_metrics' slice of *coreclient.Client.
 type Reach interface {
-	SpawnWorker(ctx context.Context, definition, input, key string) (*agentfleetv1.SpawnWorkerResponse, error)
+	SpawnWorker(ctx context.Context, role, repo, input, key string) (*agentfleetv1.SpawnWorkerResponse, error)
 	WaitForResult(ctx context.Context, threadID string, waitSeconds int32) (*agentfleetv1.WaitForResultResponse, error)
 	OpenIssue(ctx context.Context, repo, title, body, key string) (*agentfleetv1.OpenIssueResponse, error)
 	ForgeList(ctx context.Context, repo, kind, state string) (*agentfleetv1.ListForgeItemsResponse, error)
@@ -644,16 +645,16 @@ type Reach interface {
 
 func spawnWorkerHandler(core Reach) server.ToolHandlerFunc {
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		def, input := req.GetString("definition", ""), req.GetString("input", "")
-		if def == "" || input == "" {
-			return mcp.NewToolResultError("definition and input are required"), nil
+		role, repo, input := req.GetString("role", ""), req.GetString("repo", ""), req.GetString("input", "")
+		if role == "" || repo == "" || input == "" {
+			return mcp.NewToolResultError("role, repo and input are required"), nil
 		}
-		res, err := core.SpawnWorker(ctx, def, input, "")
+		res, err := core.SpawnWorker(ctx, role, repo, input, "")
 		if err != nil {
-			slog.Error("mcp spawn_worker", "definition", def, "error", err)
+			slog.Error("mcp spawn_worker", "role", role, "repo", repo, "error", err)
 			return mcp.NewToolResultError(err.Error()), nil
 		}
-		slog.Info("mcp spawn_worker", "definition", def, "thread", res.GetThreadId())
+		slog.Info("mcp spawn_worker", "role", role, "repo", repo, "thread", res.GetThreadId())
 		b, _ := json.Marshal(map[string]string{"threadId": res.GetThreadId()})
 		return mcp.NewToolResultText(string(b)), nil
 	}

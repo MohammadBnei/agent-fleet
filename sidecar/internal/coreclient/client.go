@@ -595,15 +595,15 @@ func (c *Client) SubmitReview(ctx context.Context, req *agentfleetv1.SubmitRevie
 	return res, nil
 }
 
-// SpawnWorker starts one run of a definition on this character's spawns.allow (docs/adr/0084 §6). The key is the
+// SpawnWorker starts one run of a role on a repo (docs/adr/0084 §6, docs/adr/0091 step 12). The key is the
 // effect key inside a standing turn, so a replayed turn starts nothing twice.
-func (c *Client) SpawnWorker(ctx context.Context, definition, input, key string) (*agentfleetv1.SpawnWorkerResponse, error) {
+func (c *Client) SpawnWorker(ctx context.Context, role, repo, input, key string) (*agentfleetv1.SpawnWorkerResponse, error) {
 	ek, err := c.effectKey(key)
 	if err != nil {
 		return nil, fmt.Errorf("SpawnWorker: %w", err)
 	}
 	res, err := c.rpc.SpawnWorker(ctx, &agentfleetv1.SpawnWorkerRequest{
-		SessionId: c.taskID, Definition: definition, Input: input, IdempotencyKey: ek,
+		SessionId: c.taskID, Role: role, Repo: repo, Input: input, IdempotencyKey: ek,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("SpawnWorker: %w", err)

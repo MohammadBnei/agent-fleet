@@ -19,8 +19,8 @@ type fakeReach struct {
 	err                                   error
 }
 
-func (f *fakeReach) SpawnWorker(_ context.Context, def, input, _ string) (*agentfleetv1.SpawnWorkerResponse, error) {
-	f.def, f.input = def, input
+func (f *fakeReach) SpawnWorker(_ context.Context, role, repo, input, _ string) (*agentfleetv1.SpawnWorkerResponse, error) {
+	f.def, f.repo, f.input = role, repo, input
 	return &agentfleetv1.SpawnWorkerResponse{ThreadId: "t1"}, f.err
 }
 
@@ -88,7 +88,7 @@ func TestReachTools(t *testing.T) {
 		}
 	}
 	f := &fakeReach{}
-	if txt, isErr := callTool(t, spawnWorkerHandler(f), map[string]any{"definition": "w", "input": "go"}); isErr || !strings.Contains(txt, `"threadId":"t1"`) || f.def != "w" || f.input != "go" {
+	if txt, isErr := callTool(t, spawnWorkerHandler(f), map[string]any{"role": "dev", "repo": "o/r", "input": "go"}); isErr || !strings.Contains(txt, `"threadId":"t1"`) || f.def != "dev" || f.repo != "o/r" || f.input != "go" {
 		t.Errorf("spawn: %q %v %+v", txt, isErr, f)
 	}
 	if txt, isErr := callTool(t, waitForResultHandler(f), map[string]any{"threadId": "t1", "waitSeconds": 30}); isErr || !strings.Contains(txt, `"state":"done"`) || !strings.Contains(txt, "all green") || f.thread != "t1" || f.wait != 30 {
@@ -134,7 +134,7 @@ func TestReachTools(t *testing.T) {
 	for name, h := range map[string]func(context.Context, mcp.CallToolRequest) (*mcp.CallToolResult, error){
 		"spawn": spawnWorkerHandler(f), "wait": waitForResultHandler(f), "issue": openIssueHandler(f), "metrics": queryMetricsHandler(f), "speak": speakHandler(f),
 	} {
-		if txt, isErr := callTool(t, h, map[string]any{"definition": "w", "input": "x", "threadId": "t", "repo": "o/r", "title": "T", "text": "hi", "query": "up"}); !isErr || !strings.Contains(txt, "core refused") {
+		if txt, isErr := callTool(t, h, map[string]any{"role": "dev", "input": "x", "threadId": "t", "repo": "o/r", "title": "T", "text": "hi", "query": "up"}); !isErr || !strings.Contains(txt, "core refused") {
 			t.Errorf("%s: core's refusal must reach the agent, got %q", name, txt)
 		}
 	}

@@ -116,7 +116,7 @@ func TestReach_SessionAndEffectKey(t *testing.T) {
 	f := &reachRPC{}
 	c := &Client{rpc: f, taskID: "s1"}
 	ctx := context.Background()
-	if _, err := c.SpawnWorker(ctx, "w", "go", "mine"); err != nil || f.spawn.GetSessionId() != "s1" || f.spawn.GetDefinition() != "w" || f.spawn.GetInput() != "go" || f.spawn.GetIdempotencyKey() != "mine" {
+	if _, err := c.SpawnWorker(ctx, "dev", "o/r", "go", "mine"); err != nil || f.spawn.GetSessionId() != "s1" || f.spawn.GetRole() != "dev" || f.spawn.GetRepo() != "o/r" || f.spawn.GetInput() != "go" || f.spawn.GetIdempotencyKey() != "mine" {
 		t.Fatalf("spawn: %v %v", err, f.spawn)
 	}
 	if _, err := c.WaitForResult(ctx, "t1", 20); err != nil || f.wait.GetSessionId() != "s1" || f.wait.GetThreadId() != "t1" || f.wait.GetWaitSeconds() != 20 {
@@ -148,7 +148,7 @@ func TestReach_SessionAndEffectKey(t *testing.T) {
 	if _, err := c.Speak(ctx, "hi", "", "mine"); err != nil || !strings.HasPrefix(f.speak.GetIdempotencyKey(), "eff:s1:a:7:") {
 		t.Errorf("a line in a standing turn: %q %v", f.speak.GetIdempotencyKey(), err)
 	}
-	if _, err := c.SpawnWorker(ctx, "w", "go", "mine"); err != nil || !strings.HasPrefix(f.spawn.GetIdempotencyKey(), "eff:s1:a:7:") {
+	if _, err := c.SpawnWorker(ctx, "dev", "o/r", "go", "mine"); err != nil || !strings.HasPrefix(f.spawn.GetIdempotencyKey(), "eff:s1:a:7:") {
 		t.Errorf("a spawn in a standing turn: %q %v", f.spawn.GetIdempotencyKey(), err)
 	}
 	if _, err := c.OpenIssue(ctx, "o/r", "T", "B", "mine"); err != nil || !strings.HasPrefix(f.issue.GetIdempotencyKey(), "eff:s1:a:7:") {
