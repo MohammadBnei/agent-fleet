@@ -461,7 +461,12 @@ func (s *Server) stillRegistered(p Principal, t *sessions.Session) bool {
 	if p.Client == "" {
 		return true
 	}
-	_, ok := s.definitions.MayOpen(p.Client, deref(t.DefinitionName, ""))
+	if t.DefinitionName == nil {
+		// A role thread has no definition to list the client: the interceptor already admitted a registered one
+		// (docs/adr/0091 step 12 emptied every client's definitions).
+		return true
+	}
+	_, ok := s.definitions.MayOpen(p.Client, *t.DefinitionName)
 	return ok
 }
 
