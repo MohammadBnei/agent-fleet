@@ -116,37 +116,11 @@ func mayUse(p Principal, spec *definitions.Spec) bool {
 	return p.Member != nil && spec.Audience != nil && p.Member.InGroup(spec.Audience.Group)
 }
 
-// ListDefinitions lists the valid heads the caller may use. Clients get none
-// until the client principal lands (docs/adr/0066 §3).
+// ListDefinitions answers empty: definitions are retired (docs/adr/0091 step 12). Empty, not Unimplemented, so an
+// old client that still polls keeps working.
 func (s *Server) ListDefinitions(ctx context.Context, _ *connect.Request[agentfleetv1.AgentServiceListDefinitionsRequest]) (*connect.Response[agentfleetv1.AgentServiceListDefinitionsResponse], error) {
-	p, err := principal(ctx)
-	if err != nil {
+	if _, err := principal(ctx); err != nil {
 		return nil, err
 	}
-	out := &agentfleetv1.AgentServiceListDefinitionsResponse{}
-	if s.definitions == nil {
-		return connect.NewResponse(out), nil
-	}
-	listed, _ := s.definitions.List()
-	for _, l := range listed {
-		// Resolve, not the listed head: it fails closed before the first
-		// sync and once the last good one is stale, as creating does.
-		h, ok := s.usable(p, l.Name)
-		if !ok {
-			continue
-		}
-		e := h.Effective
-		d := &agentfleetv1.AgentDefinitionInfo{Name: h.Name}
-		if e.Model != nil {
-			d.ModelAllow = slices.Clone(e.Model.Allow)
-		}
-		if e.Mode != nil {
-			d.ModeAllow = slices.Clone(e.Mode.Allow)
-		}
-		if e.Lifecycle != nil {
-			d.LifecycleAllow = slices.Clone(e.Lifecycle.Allow)
-		}
-		out.Definitions = append(out.Definitions, d)
-	}
-	return connect.NewResponse(out), nil
+	return connect.NewResponse(&agentfleetv1.AgentServiceListDefinitionsResponse{}), nil
 }

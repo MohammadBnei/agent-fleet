@@ -224,8 +224,8 @@ func loadAll(files map[string][]byte, clients []Client) (results []Result, fileE
 				res.Own = b
 			}
 		}
-		// Two-sided agreement, the definition's half: every invoker is a
-		// loaded client that lists this definition back.
+		// Every invoker is a loaded client. No client lists a definition since ADR-0091 step 12, so the
+		// listing-back half of the old two-sided agreement is gone.
 		if res.Err == nil {
 			var errs []error
 			for _, inv := range res.Effective.Invokers {
@@ -233,8 +233,6 @@ func loadAll(files map[string][]byte, clients []Client) (results []Result, fileE
 				switch {
 				case i < 0:
 					errs = append(errs, fmt.Errorf("invokers: unknown client %q", inv))
-				case !slices.Contains(clients[i].Spec.Definitions, n):
-					errs = append(errs, fmt.Errorf("invokers: client %q does not list it in its definitions", inv))
 				}
 			}
 			if len(errs) > 0 {

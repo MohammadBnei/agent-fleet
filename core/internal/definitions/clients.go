@@ -21,44 +21,22 @@ var registered = []Client{
 	{Name: "foreman", Spec: ClientSpec{
 		TokenRef: "FLEET_CLIENT_TOKEN_FOREMAN", Answers: AnswersNone,
 		Actors: AllowList{Allow: []string{"MohammadBnei"}}, MaxParked: ptr(5),
-		Definitions: []string{"worker-ukubi-game"},
 	}},
 	// The owner's Mac Claude Code session driving workers directly.
 	{Name: "mac", Spec: ClientSpec{
 		TokenRef: "FLEET_CLIENT_TOKEN_MAC", Answers: AnswersNone,
 		Actors: AllowList{Allow: []string{"MohammadBnei"}}, MaxParked: ptr(3),
-		Definitions: []string{"worker-ukubi-game", "worker-ukubi-ui"},
 	}},
 	// ukubi-game: its residents. The list empties, and goes with the game-* definitions, once ukubi-game stops
 	// calling ListDefinitions (ADR-0091 step 8).
 	{Name: "ukubi-game", Spec: ClientSpec{
 		TokenRef: "FLEET_CLIENT_TOKEN_UKUBI_GAME",
 		Actors:   AllowList{Allow: []string{"MohammadBnei"}},
-		Definitions: []string{
-			"game-agent-fleet",
-			"game-dream-analyst",
-			"game-drop",
-			"game-editable-blog",
-			"game-has-journal",
-			"game-hq",
-			"game-infra-bootstrap",
-			"game-mountain",
-			"game-pi-lab",
-			"game-ukubi-bridge",
-			"game-ukubi-game",
-			"game-ukubi-go",
-			"game-ukubi-kit",
-			"game-ukubi-meet",
-			"game-ukubi-stt",
-			"game-vos-monolith",
-			"game-wird",
-		},
 	}},
 	// The game on the local kind stack (docs/adr/0080 §3); its token is set only there, so it is disabled elsewhere.
 	{Name: "game", Spec: ClientSpec{
 		TokenRef: "FLEET_CLIENT_TOKEN_GAME", AnnounceSessions: true,
-		Actors:      AllowList{Allow: []string{"MohammadBnei"}},
-		Definitions: []string{"game-ukubi-game"},
+		Actors: AllowList{Allow: []string{"MohammadBnei"}},
 	}},
 }
 

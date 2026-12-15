@@ -87,7 +87,7 @@ func (f fakeHeads) Resolve(name string) (definitions.Head, error) {
 
 // The member listener over a real Connect handler: no identity or no sub is
 // Unauthenticated, a client-only method is PermissionDenied, and
-// ListDefinitions shows only the definitions whose audience the member is in.
+// ListDefinitions answers empty for everyone: definitions are retired (ADR-0091 step 12).
 func TestMemberListener(t *testing.T) {
 	spec := func(group string) *definitions.Spec {
 		return &definitions.Spec{Audience: &definitions.Audience{Group: group}, Mode: &definitions.Mode{Allow: []string{"auto", "default"}}}
@@ -134,11 +134,11 @@ func TestMemberListener(t *testing.T) {
 		t.Errorf("empty sub: %v", err)
 	}
 	id = &auth.Identity{Sub: "m1", Groups: []string{"shared-notes"}}
-	if got, err := list(); err != nil || len(got) != 1 || got[0] != "notes" {
+	if got, err := list(); err != nil || len(got) != 0 {
 		t.Errorf("member: %v, %v", got, err)
 	}
 	id = &auth.Identity{Sub: "a1", Groups: []string{auth.RequiredGroup}}
-	if got, err := list(); err != nil || len(got) != 2 {
+	if got, err := list(); err != nil || len(got) != 0 {
 		t.Errorf("admin: %v, %v", got, err)
 	}
 	if _, err := c.Open(ctx, connect.NewRequest(&agentfleetv1.OpenRequest{})); connect.CodeOf(err) != connect.CodePermissionDenied {
@@ -184,7 +184,7 @@ func TestOriginFence(t *testing.T) {
 		return names, nil
 	}
 	id = auth.Identity{Sub: "m", Groups: []string{"shared-notes"}}
-	if got, _ := list(""); len(got) != 1 {
+	if got, err := list(""); err != nil || len(got) != 0 {
 		t.Errorf("member, console: %v", got)
 	}
 	for _, o := range []string{"https://opus.bnei.dev", "https://evil.example", "null"} {
@@ -193,7 +193,7 @@ func TestOriginFence(t *testing.T) {
 		}
 	}
 	id = auth.Identity{Sub: "a", Groups: []string{auth.RequiredGroup}}
-	if got, _ := list("https://fleet.bnei.dev"); len(got) != 2 {
+	if got, err := list("https://fleet.bnei.dev"); err != nil || len(got) != 0 {
 		t.Errorf("admin, console: %v", got)
 	}
 }
@@ -225,8 +225,8 @@ func TestDevIdentityAndOrigins(t *testing.T) {
 		return len(r.Msg.GetDefinitions()), nil
 	}
 	for _, o := range []string{"", "http://127.0.0.1:7410"} {
-		if n, err := list(o); err != nil || n != 2 {
-			t.Errorf("dev identity, origin %q: %d definitions, %v; want both, as admin", o, n, err)
+		if n, err := list(o); err != nil || n != 0 {
+			t.Errorf("dev identity, origin %q: %d definitions, %v; want none (retired)", o, n, err)
 		}
 	}
 	for _, o := range []string{"http://127.0.0.1:7411", "http://localhost:7410", "null"} {

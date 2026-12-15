@@ -404,7 +404,6 @@ func TestLoad_ClientAgreement(t *testing.T) {
 	}{
 		{"agreement", listing, invoked, ""},
 		{"empty stub", stub, childYAML("cee", nil), ""},
-		{"client does not list it back", stub, invoked, `client "bridge" does not list it`},
 		{"unknown client", stub, childYAML("cee", map[string]string{"invokers": "[ci]"}), `unknown client "ci"`},
 	}
 	for _, tc := range cases {

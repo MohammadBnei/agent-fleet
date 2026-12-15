@@ -84,14 +84,11 @@ func invalid(err error) error {
 // the ceiling, and a gateway model unless the client is the Mac's. trustSet and lifecycle are the call's own.
 func (s *Server) resolveTarget(ctx context.Context, p Principal, definition, role, repo, model, trustSet, lifecycle string, startable bool) (target, error) {
 	switch {
-	case (definition == "") == (role == ""):
-		return target{}, invalid(errors.New("exactly one of definition and role must be set"))
 	case definition != "":
-		head, ok := s.usable(p, definition)
-		if !ok {
-			return target{}, errkeys.Connect(connect.CodeNotFound, errkeys.KeyDefinitionUnavailable, definitions.ErrUnknown)
-		}
-		return target{name: definition, head: head}, nil
+		// ADR-0091 step 12: the field is parsed, never honoured.
+		return target{}, invalid(fmt.Errorf("definition %q is retired: pass role and repo instead", definition))
+	case role == "":
+		return target{}, invalid(errors.New("role is required (with repo): definitions are retired"))
 	case p.Client == "":
 		return target{}, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("only clients may name a role"))
 	case repo == "" || strings.ContainsRune(role+repo+model, 0):
