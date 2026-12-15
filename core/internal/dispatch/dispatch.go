@@ -336,7 +336,7 @@ func (d *Dispatcher) Handle(ctx context.Context, e *bridgev1.CloudEvent) error {
 	}
 	targets = append(targets, rts...)
 	if len(targets) == 0 {
-		slog.Debug("dispatch: no definition owns or subscribes to this event", "type", e.GetType(), "subject", e.GetSubject())
+		slog.Debug("dispatch: no role session or definition wants this event", "type", e.GetType(), "subject", e.GetSubject())
 		return errors.Join(errs...)
 	}
 	for _, t := range targets {
