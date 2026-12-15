@@ -15,13 +15,12 @@ import (
 	"github.com/MohammadBnei/agent-fleet/core/internal/dashboard"
 	"github.com/MohammadBnei/agent-fleet/core/internal/dbtest"
 	"github.com/MohammadBnei/agent-fleet/core/internal/decisions"
-	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/repos"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/transcript"
 )
 
-// docs/adr/0084 §6 over real Postgres: a character spawns only what spawns.allow lists, as T1 under its own
+// docs/adr/0084 §6 over real Postgres: a character spawns a role on a repo, never a definition, as T1 under its own
 // principal; a retry of a key starts nothing new, the hourly cap meets new runs only, WaitForResult answers only
 // the character's own runs, and a run's end appends one turn-starting entry to the character.
 func TestSpawnWorker(t *testing.T) {
@@ -44,17 +43,9 @@ func TestSpawnWorker(t *testing.T) {
 		eff([]string{"worker"}, 2), eff(nil, 0), eff([]string{"worker"}, 3)); err != nil {
 		t.Fatal(err)
 	}
-	single := func() *definitions.Spec {
-		return &definitions.Spec{
-			Workspace: &definitions.Workspace{Kind: "repo", Repo: "notes"},
-			Model:     &definitions.Model{Default: "claude-opus-5", Allow: []string{"claude-opus-5"}},
-			Mode:      &definitions.Mode{Default: "auto", Allow: []string{"auto"}},
-			Lifecycle: &definitions.AllowList{Allow: []string{"single-shot"}},
-		}
-	}
 	dash := &noWarm{store: store, Server: dashboard.NewServer(store, nil, transcr, nil, repos.NewStore(pool), nil, nil, nil, sessions.Caps{MaxLive: 5}, nil, nil, nil, "test", "")}
-	s := &Server{definitions: fakeHeads{{Name: "worker", SHA: "sha1", Effective: single()}, {Name: "other", SHA: "sha1", Effective: single()}},
-		dash: dash, sessions: store, transcr: transcr, hub: dashboard.NewHub(), decisions: decisions.NewStore(pool)}
+	dash.Server.SetGatewayModels(true)
+	s := &Server{definitions: fakeHeads{}, dash: dash, opener: dash, sessions: store, transcr: transcr, hub: dashboard.NewHub(), decisions: decisions.NewStore(pool)}
 
 	start := func(name, sha string, set ...string) string {
 		trust := "BC"
@@ -74,52 +65,49 @@ func TestSpawnWorker(t *testing.T) {
 	ops, lone, par := start("ops", "sha1"), start("lone", "sha1"), start("par", "sha1")
 	code := connect.CodeOf
 
-	id, err := s.SpawnWorker(ctx, ops, "worker", "", "", "", "do it", "k1")
+	id, err := s.SpawnWorker(ctx, ops, "", "dev", "notes", "", "do it", "k1")
 	if err != nil {
 		t.Fatalf("spawn: %v", err)
 	}
 	run, err := store.Get(ctx, id)
 	if err != nil || run.Invoker == nil || *run.Invoker != "standing:ops" || run.Owner == nil || *run.Owner != "client:standing:ops" ||
-		deref(run.Lifecycle, "") != singleShot || run.TrustSet != "BC" || deref(run.DefinitionName, "") != "worker" {
+		deref(run.Lifecycle, "") != singleShot || run.TrustSet != "BC" || deref(run.Role, "") != "dev" {
 		t.Fatalf("the run is the character's, single-shot, T1: %+v %v", run, err)
 	}
 	// F7: a run takes its character's stored set, not a fixed BC.
-	abID, err := s.SpawnWorker(ctx, start("abchar", "sha1", "AB"), "worker", "", "", "", "go", "kab")
+	abID, err := s.SpawnWorker(ctx, start("abchar", "sha1", "AB"), "", "dev", "notes", "", "go", "kab")
 	if ab, gerr := store.Get(ctx, abID); err != nil || gerr != nil || ab.TrustSet != "AB" {
 		t.Fatalf("an AB character's run: %v %v %+v", err, gerr, ab)
 	}
-	if again, err := s.SpawnWorker(ctx, ops, "worker", "", "", "", "do it", "k1"); err != nil || again != id {
+	if again, err := s.SpawnWorker(ctx, ops, "", "dev", "notes", "", "do it", "k1"); err != nil || again != id {
 		t.Fatalf("a retry of the key: %v %v, want %s", again, err, id)
 	}
 	if n, _ := store.SpawnsSince(ctx, "standing:ops", 3600e9); n != 1 {
 		t.Fatalf("one run counted, got %d", n)
 	}
-	if _, err := s.SpawnWorker(ctx, ops, "other", "", "", "", "x", "k2"); code(err) != connect.CodePermissionDenied {
-		t.Errorf("a definition off spawns.allow: %v", err)
+	if _, err := s.SpawnWorker(ctx, ops, "worker", "", "", "", "x", "k2"); code(err) != connect.CodeInvalidArgument {
+		t.Errorf("a definition is refused: %v", err)
 	}
-	if _, err := s.SpawnWorker(ctx, lone, "worker", "", "", "", "x", "k3"); code(err) != connect.CodePermissionDenied {
-		t.Errorf("a character with no spawns.allow: %v", err)
-	}
-	id2, err := s.SpawnWorker(ctx, ops, "worker", "", "", "", "second", "k4")
+	id2, err := s.SpawnWorker(ctx, ops, "", "dev", "notes", "", "second", "k4")
 	if err != nil || id2 == id {
 		t.Fatalf("second run: %v %v", id2, err)
 	}
 	// perHour 2: a third NEW run is refused, a retry of an old key is not.
-	if _, err := s.SpawnWorker(ctx, ops, "worker", "", "", "", "third", "k5"); code(err) != connect.CodeResourceExhausted || !strings.Contains(err.Error(), "limits.spawns") {
+	if _, err := s.SpawnWorker(ctx, ops, "", "dev", "notes", "", "third", "k5"); code(err) != connect.CodeResourceExhausted || !strings.Contains(err.Error(), "limits.spawns") {
 		t.Errorf("the hourly cap: %v", err)
 	}
-	if again, err := s.SpawnWorker(ctx, ops, "worker", "", "", "", "do it", "k1"); err != nil || again != id {
+	if again, err := s.SpawnWorker(ctx, ops, "", "dev", "notes", "", "do it", "k1"); err != nil || again != id {
 		t.Errorf("a retry at the cap: %v %v", again, err)
 	}
 
 	// Spawn's input and key are bounded like Invoke's, and an empty key is named as one.
-	if _, err := s.SpawnWorker(ctx, ops, "worker", "", "", "", strings.Repeat("x", maxText+1), "kbig"); code(err) != connect.CodeInvalidArgument {
+	if _, err := s.SpawnWorker(ctx, ops, "", "dev", "notes", "", strings.Repeat("x", maxText+1), "kbig"); code(err) != connect.CodeInvalidArgument {
 		t.Errorf("an input over maxText: %v", err)
 	}
-	if _, err := s.SpawnWorker(ctx, ops, "worker", "", "", "", "x", strings.Repeat("k", maxKey+1)); code(err) != connect.CodeInvalidArgument {
+	if _, err := s.SpawnWorker(ctx, ops, "", "dev", "notes", "", "x", strings.Repeat("k", maxKey+1)); code(err) != connect.CodeInvalidArgument {
 		t.Errorf("a key over maxKey: %v", err)
 	}
-	if _, err := s.SpawnWorker(ctx, ops, "worker", "", "", "", "x", ""); code(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), "idempotency_key") {
+	if _, err := s.SpawnWorker(ctx, ops, "", "dev", "notes", "", "x", ""); code(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), "idempotency_key") {
 		t.Errorf("an empty key: %v", err)
 	}
 	// Parallel spawns (parallel tool calls in one turn) cannot all pass the hourly count: perHour 3, 8 at once.
@@ -129,7 +117,7 @@ func TestSpawnWorker(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if _, err := s.SpawnWorker(ctx, par, "worker", "", "", "", "p", fmt.Sprintf("par%d", i)); err == nil {
+			if _, err := s.SpawnWorker(ctx, par, "", "dev", "notes", "", "p", fmt.Sprintf("par%d", i)); err == nil {
 				okN.Add(1)
 			}
 		}()
@@ -207,7 +195,7 @@ func TestSpawnWorker(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM sessions WHERE id = $1 AND spawn_reported_at IS NOT NULL`, id2).Scan(&n); err != nil || n != 1 {
 		t.Errorf("the run is marked reported anyway: %d %v", n, err)
 	}
-	if _, err := s.SpawnWorker(ctx, ops, "worker", "", "", "", "x", "k9"); code(err) != connect.CodePermissionDenied {
+	if _, err := s.SpawnWorker(ctx, ops, "", "dev", "notes", "", "x", "k9"); code(err) != connect.CodePermissionDenied {
 		t.Errorf("a stopped character spawns nothing: %v", err)
 	}
 }

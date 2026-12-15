@@ -78,7 +78,7 @@ func TestCharacterRows_APIAndSpawns(t *testing.T) {
 	if got, err := store.StandingByName(ctx, "ops-lead"); err != nil || got.ID != id {
 		t.Fatalf("StandingByName: %v %v", got, err)
 	}
-	if _, err := s.SpawnWorker(ctx, id, "d", "", "", "", "x", "k0"); connect.CodeOf(err) != connect.CodePermissionDenied {
+	if _, err := s.SpawnWorker(ctx, id, "d", "", "", "", "x", "k0"); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Errorf("a row spawning a definition: %v", err)
 	}
 	if _, err := s.SpawnWorker(ctx, id, "", "foreman", "wird", "", "x", "k1"); connect.CodeOf(err) != connect.CodeInvalidArgument {

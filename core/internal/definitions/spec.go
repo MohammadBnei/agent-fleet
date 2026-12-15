@@ -4,8 +4,6 @@
 // (after `extends`) against a ceiling the fleet owns.
 package definitions
 
-import "slices"
-
 // apiVersion is the only apiVersion a definition or client file may carry.
 const apiVersion = "fleet.bnei.dev/v1alpha1"
 
@@ -260,11 +258,6 @@ func (s *Spec) SpawnCaps() (concurrent, perHour, perDay int) {
 		perDay = l.PerDay
 	}
 	return
-}
-
-// MaySpawn reports whether s lists definition on its spawns.allow.
-func (s *Spec) MaySpawn(definition string) bool {
-	return s != nil && s.Spawns != nil && slices.Contains(s.Spawns.Allow, definition)
 }
 
 // SpawnSubPool is the character's share of the definition pool: its limits.spawns.concurrent when it can spawn at

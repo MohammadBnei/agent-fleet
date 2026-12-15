@@ -4,6 +4,8 @@ package agentsvc
 
 import (
 	"context"
+	"github.com/MohammadBnei/agent-fleet/core/internal/roles"
+	"google.golang.org/protobuf/encoding/protojson"
 	"strings"
 	"testing"
 
@@ -42,11 +44,12 @@ func TestInvoke_Actor(t *testing.T) {
 	testClients = []definitions.Client{{Name: "bot", Spec: definitions.ClientSpec{Actors: definitions.AllowList{Allow: []string{"MohammadBnei"}}, Definitions: []string{"d"}}}}
 	t.Cleanup(func() { testClients = nil })
 	dash := &noWarm{store: store, Server: dashboard.NewServer(store, nil, transcr, nil, repos.NewStore(pool), nil, nil, nil, sessions.Caps{MaxLive: 5}, nil, nil, nil, "test", "")}
-	s := &Server{definitions: fakeHeads{{Name: "d", SHA: "sha1", Effective: spec}}, dash: dash, sessions: store, transcr: transcr, hub: dashboard.NewHub()}
+	dash.Server.SetGatewayModels(true)
+	s := &Server{definitions: fakeHeads{{Name: "d", SHA: "sha1", Effective: spec}}, dash: dash, opener: dash, sessions: store, transcr: transcr, hub: dashboard.NewHub()}
 	bot := withPrincipal(ctx, Principal{Client: "bot"})
 
 	invoke := func(key, actor string) (string, error) {
-		r, err := s.Invoke(bot, connect.NewRequest(&agentfleetv1.InvokeRequest{Definition: "d", Input: "go", IdempotencyKey: key, Actor: actor}))
+		r, err := s.Invoke(bot, connect.NewRequest(&agentfleetv1.InvokeRequest{Role: "dev", Repo: "notes", Input: "go", IdempotencyKey: key, Actor: actor}))
 		if err != nil {
 			return "", err
 		}
@@ -88,13 +91,21 @@ func TestInvoke_Actor(t *testing.T) {
 	if _, err := invoke("k-nul", "a\x00b"); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("NUL actor: %v", err)
 	}
-	if _, err := s.Invoke(bot, connect.NewRequest(&agentfleetv1.InvokeRequest{Definition: "d", Input: "g\x00o", IdempotencyKey: "k-nul2", Actor: "MohammadBnei"})); connect.CodeOf(err) != connect.CodeInvalidArgument {
+	if _, err := s.Invoke(bot, connect.NewRequest(&agentfleetv1.InvokeRequest{Role: "dev", Repo: "notes", Input: "g\x00o", IdempotencyKey: "k-nul2", Actor: "MohammadBnei"})); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("NUL input: %v", err)
 	}
 
 	// F4: a pending claim pointing at a BC thread is not reused by an AB run of the same request.
-	m := &agentfleetv1.InvokeRequest{Definition: "d", Input: "go", IdempotencyKey: "k-reuse", Actor: "stranger"}
-	bc, err := store.Create(ctx, sessions.CreateParams{Repo: "notes", DefinitionName: "d", DefinitionSHA: "sha1", Owner: "client:bot",
+	m := &agentfleetv1.InvokeRequest{Role: "dev", Repo: "notes", Input: "go", IdempotencyKey: "k-reuse", Actor: "stranger"}
+	rspec, rsha, err := roles.Spec("dev", "notes", "", "BC", "single-shot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := protojson.Marshal(rspec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bc, err := store.Create(ctx, sessions.CreateParams{Repo: "notes", Role: "dev", AgentSpec: raw, AgentSpecSHA: rsha, Owner: "client:bot",
 		Visibility: "private", Lifecycle: "single-shot", Invoker: "bot", TrustSet: "BC"})
 	if err != nil {
 		t.Fatal(err)

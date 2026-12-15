@@ -58,12 +58,13 @@ func TestInvoke(t *testing.T) {
 	t.Cleanup(func() { testClients = nil })
 	tokens := map[string]string{"BOT": strings.Repeat("b", 32), "OTHER": strings.Repeat("o", 32)}
 	dash := &noWarm{store: store, Server: dashboard.NewServer(store, nil, transcr, nil, repos.NewStore(pool), nil, nil, nil, sessions.Caps{MaxLive: 5}, nil, nil, nil, "test", "")}
+	dash.Server.SetGatewayModels(true)
 	hub := dashboard.NewHub()
 	pollCtx, stop := context.WithCancel(ctx)
 	t.Cleanup(stop)
 	go hub.PollLoop(pollCtx, transcr, 20*time.Millisecond)
 	s := &Server{definitions: fakeHeads{{Name: "d", SHA: "sha1", Effective: spec("resident", "single-shot")}, {Name: "r", SHA: "sha1", Effective: spec("resident")}, {Name: "resp", SHA: "sha1", Effective: responderSpec(spec)}},
-		dash: dash, sessions: store, transcr: transcr, hub: hub, decisions: decisions.NewStore(pool)}
+		dash: dash, opener: dash, sessions: store, transcr: transcr, hub: hub, decisions: decisions.NewStore(pool)}
 
 	serve := func(ics ...connect.Interceptor) agentfleetv1connect.AgentServiceClient {
 		path, h := agentfleetv1connect.NewAgentServiceHandler(s, connect.WithInterceptors(ics...))
@@ -86,7 +87,7 @@ func TestInvoke(t *testing.T) {
 	}
 	bot, other := bearer(tokens["BOT"]), bearer(tokens["OTHER"])
 	invoke := func(as func(connect.AnyRequest), def, input, key string) (string, error) {
-		r := connect.NewRequest(&agentfleetv1.InvokeRequest{Definition: def, Input: input, IdempotencyKey: key})
+		r := connect.NewRequest(&agentfleetv1.InvokeRequest{Role: "dev", Repo: "notes", Input: input, IdempotencyKey: key})
 		as(r)
 		res, err := clients.Invoke(ctx, r)
 		if err != nil {
@@ -112,16 +113,8 @@ func TestInvoke(t *testing.T) {
 	}
 	code := connect.CodeOf
 
-	if _, err := invoke(bot, "r", "x", "k0"); code(err) != connect.CodeFailedPrecondition {
-		t.Fatalf("a definition without single-shot: %v", err)
-	}
-	// A definition shaped as a first responder is never started by a client's own Invoke (docs/adr/0091 6e: no alert
-	// starts a session either).
-	if _, err := invoke(bot, "resp", "x", "kr"); code(err) != connect.CodePermissionDenied {
-		t.Fatalf("a client's Invoke of a responder: %v", err)
-	}
 	dash.warms = nil // the checks below count their own, and so do the caps
-	if _, err := s.Open(withPrincipal(ctx, Principal{Client: "bot"}), connect.NewRequest(&agentfleetv1.OpenRequest{Definition: "d", ThreadKey: "t", Message: "x", Wake: true,
+	if _, err := s.Open(withPrincipal(ctx, Principal{Client: "bot"}), connect.NewRequest(&agentfleetv1.OpenRequest{Role: "dev", Repo: "notes", ThreadKey: "t", Message: "x", Wake: true,
 		Lifecycle: "single-shot", Visibility: "private", IdempotencyKey: "o1"})); code(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("Open with single-shot: %v", err)
 	}
@@ -356,7 +349,7 @@ func TestInvoke(t *testing.T) {
 	if _, err := members.WaitForResult(ctx, connect.NewRequest(&agentfleetv1.WaitForResultRequest{ThreadId: id})); code(err) != connect.CodePermissionDenied {
 		t.Errorf("a member waits: %v", err)
 	}
-	if _, err := members.Invoke(ctx, connect.NewRequest(&agentfleetv1.InvokeRequest{Definition: "d", Input: "x", IdempotencyKey: "m1"})); code(err) != connect.CodePermissionDenied {
+	if _, err := members.Invoke(ctx, connect.NewRequest(&agentfleetv1.InvokeRequest{Role: "dev", Repo: "notes", Input: "x", IdempotencyKey: "m1"})); code(err) != connect.CodePermissionDenied {
 		t.Errorf("a member invokes: %v", err)
 	}
 	if _, err := wait(bot, id, 61); code(err) != connect.CodeInvalidArgument {
@@ -439,16 +432,17 @@ func TestInvoke_ParkedLimit(t *testing.T) {
 	}
 	t.Cleanup(func() { testClients = nil })
 	dash := &noWarm{store: store, Server: dashboard.NewServer(store, nil, transcr, nil, repos.NewStore(pool), nil, nil, nil, sessions.Caps{MaxLive: 5}, nil, nil, nil, "test", "")}
+	dash.Server.SetGatewayModels(true)
 	s := &Server{definitions: fakeHeads{{Name: "d", SHA: "sha1", Effective: &definitions.Spec{
 		Invokers:  []string{"bot", "small"},
 		Workspace: &definitions.Workspace{Kind: "repo", Repo: "notes"},
 		Model:     &definitions.Model{Default: "claude-opus-5", Allow: []string{"claude-opus-5"}},
 		Mode:      &definitions.Mode{Default: "auto", Allow: []string{"auto"}},
 		Lifecycle: &definitions.AllowList{Allow: []string{"resident", "single-shot"}},
-	}}}, dash: dash, sessions: store, transcr: transcr, hub: dashboard.NewHub(), decisions: decisions.NewStore(pool)}
+	}}}, dash: dash, opener: dash, sessions: store, transcr: transcr, hub: dashboard.NewHub(), decisions: decisions.NewStore(pool)}
 
 	invoke := func(client, key string) (string, error) {
-		res, err := s.Invoke(withPrincipal(ctx, Principal{Client: client}), connect.NewRequest(&agentfleetv1.InvokeRequest{Definition: "d", Input: "go", IdempotencyKey: key}))
+		res, err := s.Invoke(withPrincipal(ctx, Principal{Client: client}), connect.NewRequest(&agentfleetv1.InvokeRequest{Role: "dev", Repo: "notes", Input: "go", IdempotencyKey: key}))
 		if err != nil {
 			return "", err
 		}

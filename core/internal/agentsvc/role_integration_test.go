@@ -205,12 +205,9 @@ func TestRole_OpenAndInvoke(t *testing.T) {
 	if _, err := open(bot, "bot-gw", &agentfleetv1.OpenRequest{Role: "dev", Repo: "wird", Model: "kimi-k2-7-code", ThreadKey: "gw"}); err != nil {
 		t.Errorf("bot with a gateway model: %v", err)
 	}
-	// A definition-only caller still works, and a role call never needs the definition's invokers.
-	if _, err := open(bot, "def-ok", &agentfleetv1.OpenRequest{Definition: "d"}); err != nil {
+	// A definition-only caller is refused (ADR-0091 step 12), and a role call never needs a client's definitions.
+	if _, err := open(bot, "def-no", &agentfleetv1.OpenRequest{Definition: "d"}); code(err) != connect.CodeInvalidArgument {
 		t.Errorf("a definition-only open: %v", err)
-	}
-	if _, err := open(other, "def-no", &agentfleetv1.OpenRequest{Definition: "d"}); code(err) != connect.CodeNotFound {
-		t.Errorf("a client that may not open d: %v", err)
 	}
 	if _, err := open(other, "other-role", &agentfleetv1.OpenRequest{Role: "dev", Repo: "wird"}); err != nil {
 		t.Errorf("any client may name a role: %v", err)

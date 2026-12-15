@@ -44,11 +44,11 @@ func (s *Server) character(ctx context.Context, id string) (*sessions.Session, *
 	return t, &spec, nil
 }
 
-// SpawnWorker starts one single-shot run of a definition on the character's spawns.allow (docs/adr/0084 §6): an
+// SpawnWorker starts one single-shot run of a role on a repo (docs/adr/0084 §6): an
 // in-process Invoke whose invoker is the character's own principal, T1, counted in the definition pool, MaxLive and
 // the character's sub-pool (sessions.ReserveSlot), and capped per hour and per day here, on a NEW run only. Depth is
 // 1: a spawned run is a single-shot definition, and none holds a reach tool (the loader refuses it).
-// A spawn names a definition on spawns.allow, or a role (never foreman) on a repo; the run keeps the character's set
+// A spawn names a role (never foreman) on a repo; a definition is refused. The run keeps the character's set
 // and the caps below stay (docs/adr/0091 §4).
 func (s *Server) SpawnWorker(ctx context.Context, characterID, definition, role, repo, model, input, key string) (string, error) {
 	if err := checkInvokeBounds(key, input); err != nil {
@@ -58,20 +58,9 @@ func (s *Server) SpawnWorker(ctx context.Context, characterID, definition, role,
 	if err != nil {
 		return "", err
 	}
-	var tg target
-	if spec == nil && role == "" {
-		return "", errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("this character spawns roles, not definitions"))
-	}
-	if role == "" {
-		if !spec.MaySpawn(definition) {
-			return "", errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, fmt.Errorf("%s is not on this character's spawns.allow", definition))
-		}
-		head, err := s.definitions.Resolve(definition)
-		if err != nil || head.Effective == nil || head.SHA == "" {
-			return "", errkeys.Connect(connect.CodeNotFound, errkeys.KeyDefinitionUnavailable, definitions.ErrUnknown)
-		}
-		tg = target{name: definition, head: head}
-	} else if tg, err = s.resolveTarget(ctx, Principal{Client: *t.Invoker}, definition, role, repo, model, t.TrustSet, singleShot, true); err != nil {
+	// resolveTarget refuses a definition name (docs/adr/0091 step 12).
+	tg, err := s.resolveTarget(ctx, Principal{Client: *t.Invoker}, definition, role, repo, model, t.TrustSet, singleShot, true)
+	if err != nil {
 		return "", err
 	}
 	invoker := *t.Invoker

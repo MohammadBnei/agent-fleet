@@ -844,11 +844,11 @@ func TestLoad_Reach(t *testing.T) {
 
 func TestSpawnCaps(t *testing.T) {
 	var none *Spec
-	if c, h, d := none.SpawnCaps(); c != 1 || h != DefaultSpawnsPerHour || d != DefaultSpawnsPerDay || none.SpawnSubPool() != 0 || none.MaySpawn("x") {
+	if c, h, d := none.SpawnCaps(); c != 1 || h != DefaultSpawnsPerHour || d != DefaultSpawnsPerDay || none.SpawnSubPool() != 0 {
 		t.Fatal("a nil spec has the defaults, no sub-pool and spawns nothing")
 	}
 	s := &Spec{Spawns: &AllowList{Allow: []string{"w"}}, Limits: &Limits{Spawns: &SpawnLimits{Concurrent: 3, PerHour: 2}}}
-	if c, h, d := s.SpawnCaps(); c != 3 || h != 2 || d != DefaultSpawnsPerDay || s.SpawnSubPool() != 3 || !s.MaySpawn("w") || s.MaySpawn("x") {
+	if c, h, d := s.SpawnCaps(); c != 3 || h != 2 || d != DefaultSpawnsPerDay || s.SpawnSubPool() != 3 {
 		t.Fatal("caps, sub-pool or allow list wrong")
 	}
 	if (&Spec{Limits: &Limits{Spawns: &SpawnLimits{Concurrent: 3}}}).SpawnSubPool() != 0 {

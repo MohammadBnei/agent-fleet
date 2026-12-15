@@ -5,6 +5,8 @@ package agentsvc
 import (
 	"context"
 	"errors"
+	"github.com/MohammadBnei/agent-fleet/core/internal/roles"
+	"google.golang.org/protobuf/encoding/protojson"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -13,7 +15,6 @@ import (
 	"github.com/MohammadBnei/agent-fleet/core/internal/dbtest"
 	"github.com/MohammadBnei/agent-fleet/core/internal/decisions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
-	"github.com/MohammadBnei/agent-fleet/core/internal/errkeys"
 	"github.com/MohammadBnei/agent-fleet/core/internal/repos"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/transcript"
@@ -77,13 +78,14 @@ func TestOpen(t *testing.T) {
 	}
 	t.Cleanup(func() { testClients = nil })
 	dash := &noWarm{store: store, Server: dashboard.NewServer(store, nil, transcr, nil, repos.NewStore(pool), nil, nil, nil, sessions.Caps{MaxLive: 5}, nil, nil, nil, "test", "")}
-	s := &Server{definitions: fakeHeads{{Name: "d", SHA: "sha1", Effective: spec}}, dash: dash, sessions: store, transcr: transcr, hub: dashboard.NewHub()}
+	dash.Server.SetGatewayModels(true)
+	s := &Server{definitions: fakeHeads{{Name: "d", SHA: "sha1", Effective: spec}}, dash: dash, opener: dash, sessions: store, transcr: transcr, hub: dashboard.NewHub()}
 	bot := withPrincipal(ctx, Principal{Client: "bot"})
 	other := withPrincipal(ctx, Principal{Client: "other"})
 
 	open := func(c context.Context, key, msg string, wake bool, actor string) (*agentfleetv1.OpenResponse, error) {
 		r, err := s.Open(c, connect.NewRequest(&agentfleetv1.OpenRequest{
-			Definition: "d", ThreadKey: "pr-1", Message: msg, Wake: wake,
+			Role: "dev", Repo: "notes", ThreadKey: "pr-1", Message: msg, Wake: wake,
 			Lifecycle: "resident", Visibility: "private", IdempotencyKey: key, Actor: actor,
 		}))
 		if err != nil {
@@ -97,7 +99,7 @@ func TestOpen(t *testing.T) {
 		t.Fatalf("no thread and no wake: %v", err)
 	}
 	// ADR-0091 step 5a: an actor outside actors.allow opens a new thread AB, never an error.
-	guest, err := s.Open(bot, connect.NewRequest(&agentfleetv1.OpenRequest{Definition: "d", ThreadKey: "pr-guest", Message: "hi", Wake: true,
+	guest, err := s.Open(bot, connect.NewRequest(&agentfleetv1.OpenRequest{Role: "dev", Repo: "notes", ThreadKey: "pr-guest", Message: "hi", Wake: true,
 		Lifecycle: "resident", Visibility: "private", IdempotencyKey: "k0b", Actor: "stranger"}))
 	if err != nil {
 		t.Fatalf("actor outside actors.allow: %v", err)
@@ -106,7 +108,7 @@ func TestOpen(t *testing.T) {
 		t.Fatalf("guest thread: %+v %v", th, err)
 	}
 	// ADR-0091 step 5c: a wake with no actor opens AB too (an empty actor never claims).
-	noActor, err := s.Open(bot, connect.NewRequest(&agentfleetv1.OpenRequest{Definition: "d", ThreadKey: "pr-noactor", Message: "hi", Wake: true,
+	noActor, err := s.Open(bot, connect.NewRequest(&agentfleetv1.OpenRequest{Role: "dev", Repo: "notes", ThreadKey: "pr-noactor", Message: "hi", Wake: true,
 		Lifecycle: "resident", Visibility: "private", IdempotencyKey: "k0n"}))
 	if err != nil {
 		t.Fatalf("wake with no actor: %v", err)
@@ -115,9 +117,6 @@ func TestOpen(t *testing.T) {
 		t.Fatalf("no-actor thread: %+v %v", th, err)
 	}
 	dash.warms = nil
-	if _, err := open(other, "k0c", "hi", true, "MohammadBnei"); code(err) != connect.CodeNotFound || errkeys.Of(err) != errkeys.KeyDefinitionUnavailable {
-		t.Fatalf("client that may not open d: %v", err)
-	}
 	first, err := open(bot, "k1", "review this", true, "MohammadBnei")
 	if err != nil {
 		t.Fatalf("first open: %v", err)
@@ -132,7 +131,7 @@ func TestOpen(t *testing.T) {
 	}
 	// interaction is ignored (docs/adr/0070 §2): a retry that sends one is
 	// the same request.
-	legacy, err := s.Open(bot, connect.NewRequest(&agentfleetv1.OpenRequest{Definition: "d", ThreadKey: "pr-1", Message: "review this", Wake: true,
+	legacy, err := s.Open(bot, connect.NewRequest(&agentfleetv1.OpenRequest{Role: "dev", Repo: "notes", ThreadKey: "pr-1", Message: "review this", Wake: true,
 		Interaction: "deny", //nolint:staticcheck // the deprecated field, sent on purpose
 		Lifecycle:   "resident", Visibility: "private", IdempotencyKey: "k1", Actor: "MohammadBnei"}))
 	if err != nil || legacy.Msg.GetThreadId() != first.GetThreadId() || len(dash.warms) != 1 {
@@ -160,12 +159,20 @@ func TestOpen(t *testing.T) {
 		t.Fatalf("the refused wake left an entry: %d -> %d", len(before), len(after))
 	}
 	// An unclaimable wake is allowed on an AB thread (a new thread opens AB too).
-	ab, err := store.Create(ctx, sessions.CreateParams{Repo: "notes", DefinitionName: "d", DefinitionSHA: "sha1", Owner: "client:bot",
+	rspec, rsha, err := roles.Spec("dev", "notes", "", "AB", "resident")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := protojson.Marshal(rspec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ab, err := store.Create(ctx, sessions.CreateParams{Repo: "notes", Role: "dev", AgentSpec: raw, AgentSpecSHA: rsha, Owner: "client:bot",
 		Visibility: "private", Lifecycle: "resident", Invoker: "bot", ThreadKey: "pr-ab", TrustSet: "AB"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r, err := s.Open(bot, connect.NewRequest(&agentfleetv1.OpenRequest{Definition: "d", ThreadKey: "pr-ab", Message: "hi", Wake: true,
+	if r, err := s.Open(bot, connect.NewRequest(&agentfleetv1.OpenRequest{Role: "dev", Repo: "notes", ThreadKey: "pr-ab", Message: "hi", Wake: true,
 		Lifecycle: "resident", Visibility: "private", IdempotencyKey: "kab", Actor: "stranger"})); err != nil || r.Msg.GetThreadId() != ab {
 		t.Fatalf("an unclaimable wake on an AB thread: %v %v", r, err)
 	}
@@ -173,40 +180,19 @@ func TestOpen(t *testing.T) {
 	if len(entries) != 3 || entries[0].ContextOnly || !entries[1].ContextOnly || entries[2].ContextOnly || entries[0].AuthorName != "client:bot" {
 		t.Fatalf("entries: %+v", entries)
 	}
-	// A claim stored before taint went, with the old flag set, still matches
-	// its redelivery (docs/adr/0082 §3).
-	old := requestSHA("d", "pr-1", "a stranger's comment", "false", "true", "", "", "private", "ask", "resident")
-	if _, err := pool.Exec(ctx, `INSERT INTO client_requests (invoker, idempotency_key, request_sha) VALUES ('client:bot', 'k2t', $1)`, old); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := open(bot, "k2t", "a stranger's comment", false, ""); err != nil {
-		t.Fatalf("pre-deploy tainted claim: %v", err)
-	}
 	// The thread is the client's, and only its.
 	if _, err := s.GetTranscript(other, connect.NewRequest(&agentfleetv1.AgentServiceGetTranscriptRequest{ThreadId: first.GetThreadId()})); code(err) != connect.CodeNotFound {
 		t.Errorf("another client reads it: %v", err)
 	}
 	// A different visibility on resume is refused.
-	if _, err := s.Open(bot, connect.NewRequest(&agentfleetv1.OpenRequest{Definition: "d", ThreadKey: "pr-1", Message: "x", Wake: true,
+	if _, err := s.Open(bot, connect.NewRequest(&agentfleetv1.OpenRequest{Role: "dev", Repo: "notes", ThreadKey: "pr-1", Message: "x", Wake: true,
 		Lifecycle: "resident", Visibility: "shared", IdempotencyKey: "k4", Actor: "MohammadBnei"})); code(err) != connect.CodeFailedPrecondition {
 		t.Errorf("visibility change on resume: %v", err)
 	}
-	// The definition moved on: a waking Open replaces the thread.
-	s.definitions = fakeHeads{{Name: "d", SHA: "sha2", Effective: spec}}
-	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES ('d', 'sha2', '{}', '{}', true)`); err != nil {
-		t.Fatal(err)
-	}
-	next, err := open(bot, "k5", "new push", true, "MohammadBnei")
-	if err != nil || next.GetThreadId() == first.GetThreadId() {
-		t.Fatalf("replace: %v %v", next, err)
-	}
-	if old, _ := store.Get(ctx, first.GetThreadId()); old.ArchivedAt == nil {
-		t.Error("the replaced thread is still open")
-	}
-	if _, err := s.CloseThread(bot, connect.NewRequest(&agentfleetv1.CloseThreadRequest{Definition: "d", ThreadKey: "pr-1"})); err != nil {
+	if _, err := s.CloseThread(bot, connect.NewRequest(&agentfleetv1.CloseThreadRequest{Role: "dev", Repo: "notes", ThreadKey: "pr-1"})); err != nil {
 		t.Fatalf("CloseThread: %v", err)
 	}
-	if _, err := s.CloseThread(bot, connect.NewRequest(&agentfleetv1.CloseThreadRequest{Definition: "d", ThreadKey: "pr-1"})); code(err) != connect.CodeNotFound {
+	if _, err := s.CloseThread(bot, connect.NewRequest(&agentfleetv1.CloseThreadRequest{Role: "dev", Repo: "notes", ThreadKey: "pr-1"})); code(err) != connect.CodeNotFound {
 		t.Errorf("CloseThread twice: %v", err)
 	}
 	// A done claim whose session was deleted answers from the claim and
@@ -229,47 +215,6 @@ func TestOpen(t *testing.T) {
 }
 
 // docs/adr/0066 §5: a client acts on its threads only while it and the
-// definition still list each other; reading stays open.
-func TestOpen_DelistedClient(t *testing.T) {
-	ctx := context.Background()
-	pool := dbtest.NewPool(t)
-	store := sessions.NewStore(pool)
-	transcr := transcript.NewPostgresStore(pool, decisions.OnAppend)
-	if _, err := pool.Exec(ctx, `INSERT INTO repos (name, url) VALUES ('notes', 'https://example.invalid/notes.git')`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES ('d', 'sha1', '{}', '{}', true)`); err != nil {
-		t.Fatal(err)
-	}
-	spec := &definitions.Spec{
-		Invokers: []string{"bot"}, Workspace: &definitions.Workspace{Kind: "repo", Repo: "notes"},
-		Model: &definitions.Model{Default: "claude-opus-5", Allow: []string{"claude-opus-5"}},
-		Mode:  &definitions.Mode{Default: "auto", Allow: []string{"auto"}},
-	}
-	testClients = []definitions.Client{{Name: "bot", Spec: definitions.ClientSpec{Actors: definitions.AllowList{Allow: []string{"MohammadBnei"}}, Definitions: []string{"d"}}}}
-	t.Cleanup(func() { testClients = nil })
-	dash := &noWarm{store: store, Server: dashboard.NewServer(store, nil, transcr, nil, repos.NewStore(pool), nil, nil, nil, sessions.Caps{MaxLive: 5}, nil, nil, nil, "test", "")}
-	s := &Server{definitions: fakeHeads{{Name: "d", SHA: "sha1", Effective: spec}}, dash: dash, sessions: store, transcr: transcr, hub: dashboard.NewHub()}
-	bot := withPrincipal(ctx, Principal{Client: "bot"})
-	r, err := s.Open(bot, connect.NewRequest(&agentfleetv1.OpenRequest{Definition: "d", ThreadKey: "t", Message: "x", Wake: true,
-		Lifecycle: "resident", Visibility: "private", IdempotencyKey: "k", Actor: "MohammadBnei"}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	id := r.Msg.GetThreadId()
-	req, err := transcr.Append(ctx, id, "agent", `{"tool":"Bash","input":{"command":"ls"}}`, "permission_request", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	testClients = nil // de-listed on the next sync
-	if _, err := s.RespondToPermission(bot, connect.NewRequest(&agentfleetv1.AgentServiceRespondToPermissionRequest{ThreadId: id, Seq: req, Behavior: "allow"})); connect.CodeOf(err) != connect.CodePermissionDenied {
-		t.Errorf("de-listed client answers: %v", err)
-	}
-	if _, err := s.GetTranscript(bot, connect.NewRequest(&agentfleetv1.AgentServiceGetTranscriptRequest{ThreadId: id})); err != nil {
-		t.Errorf("de-listed client reads: %v", err)
-	}
-}
-
 // docs/adr/0078 §5: the paths the bridge's dispatcher relies on.
 func TestOpen_DispatcherPaths(t *testing.T) {
 	ctx := context.Background()
@@ -294,7 +239,8 @@ func TestOpen_DispatcherPaths(t *testing.T) {
 	}
 	t.Cleanup(func() { testClients = nil })
 	dash := &noWarm{store: store, Server: dashboard.NewServer(store, nil, transcr, nil, repos.NewStore(pool), nil, nil, nil, sessions.Caps{MaxLive: 5}, nil, nil, nil, "test", "")}
-	s := &Server{definitions: fakeHeads{{Name: "d", SHA: "sha1", Effective: spec}}, dash: dash, sessions: store, transcr: transcr, hub: dashboard.NewHub()}
+	dash.Server.SetGatewayModels(true)
+	s := &Server{definitions: fakeHeads{{Name: "d", SHA: "sha1", Effective: spec}}, dash: dash, opener: dash, sessions: store, transcr: transcr, hub: dashboard.NewHub()}
 
 	if _, err := s.AsClient(ctx, "net"); err == nil {
 		t.Fatal("AsClient took a client reachable over :9091")
@@ -307,7 +253,7 @@ func TestOpen_DispatcherPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := func(key string, wake bool) *agentfleetv1.OpenRequest {
-		return &agentfleetv1.OpenRequest{Definition: "d", ThreadKey: "forge/o/notes/pr/1", Message: "event", Wake: wake,
+		return &agentfleetv1.OpenRequest{Role: "dev", Repo: "notes", ThreadKey: "forge/o/notes/pr/1", Message: "event", Wake: wake,
 			Lifecycle: "resident", Visibility: "shared", IdempotencyKey: key, Actor: "MohammadBnei"}
 	}
 
@@ -328,7 +274,7 @@ func TestOpen_DispatcherPaths(t *testing.T) {
 	if _, err := s.Open(bridge, connect.NewRequest(req("e1", true))); connect.CodeOf(err) != connect.CodeResourceExhausted {
 		t.Fatalf("over capacity: %v", err)
 	}
-	if open, _ := store.OpenThread(ctx, "bridge", "d", "forge/o/notes/pr/1"); open != nil {
+	if open, _ := store.OpenRoleThread(ctx, "bridge", "dev", "notes", "forge/o/notes/pr/1"); open != nil {
 		t.Fatal("an over-capacity Open left an empty thread holding the key")
 	}
 
@@ -353,7 +299,7 @@ func TestOpen_DispatcherPaths(t *testing.T) {
 	if _, err := s.Open(bridge, connect.NewRequest(req("e2", true))); connect.CodeOf(err) != connect.CodeResourceExhausted {
 		t.Fatalf("over capacity on an open thread: %v", err)
 	}
-	if open, _ := store.OpenThread(ctx, "bridge", "d", "forge/o/notes/pr/1"); open == nil || open.ID != res.GetThreadId() {
+	if open, _ := store.OpenRoleThread(ctx, "bridge", "dev", "notes", "forge/o/notes/pr/1"); open == nil || open.ID != res.GetThreadId() {
 		t.Fatal("an over-capacity follow-up archived the existing thread")
 	}
 	if _, err := s.OpenAsAdmin(ctx, "net", "admin-sub", "BC", req("proposal:p2", true)); err == nil {
@@ -381,7 +327,7 @@ func TestOpen_DispatcherPaths(t *testing.T) {
 	if _, err := s.Open(bridge, connect.NewRequest(other)); connect.CodeOf(err) != connect.CodeUnavailable {
 		t.Fatalf("warm failure: %v", err)
 	}
-	if open, _ := store.OpenThread(ctx, "bridge", "d", "forge/o/notes/pr/2"); open != nil {
+	if open, _ := store.OpenRoleThread(ctx, "bridge", "dev", "notes", "forge/o/notes/pr/2"); open != nil {
 		t.Fatal("a fresh thread whose warm failed stayed open")
 	}
 }
