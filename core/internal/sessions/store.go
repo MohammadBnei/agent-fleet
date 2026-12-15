@@ -180,7 +180,7 @@ type Caps struct {
 	// MaxLive is the fleet's live-pod cap (MAX_IN_FLIGHT_TASKS).
 	MaxLive int
 	// MaxDefinition is the definition pool INSIDE MaxLive
-	// (MAX_DEFINITION_SESSIONS, docs/adr/0062). Repo sessions never count
+	// (MAX_AGENT_SESSIONS, docs/adr/0062; was MAX_DEFINITION_SESSIONS). Repo sessions never count
 	// against it, so a full pool still leaves MaxLive-MaxDefinition slots.
 	MaxDefinition int
 	// MaxExternal is the pool INSIDE MaxDefinition for sessions a member or
@@ -976,7 +976,7 @@ func (s *Store) ReserveSlot(ctx context.Context, id string, caps Caps) (leaseID 
 			return "", fmt.Errorf("%w: definition %q at its concurrency limit (%d)", ErrAtCapacity, *defName, *concurrency)
 		}
 		// A character's spawned run draws from the definition pool and its own sub-pool (docs/adr/0084 §6), never
-		// from the clients' MaxExternal: the config check (a sync that would overfill MAX_DEFINITION_SESSIONS is refused) sizes the pool for the sub-pools, so
+		// from the clients' MaxExternal: the config check (a sync that would overfill MAX_AGENT_SESSIONS is refused) sizes the pool for the sub-pools, so
 		// the clients' share must not eat it; client runs can still fill MaxDefinition, and then a spawn waits at the pool check.
 		spawn := invoker != nil && strings.HasPrefix(*invoker, StandingPrefix)
 		if spawn {

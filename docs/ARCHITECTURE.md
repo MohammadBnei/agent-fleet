@@ -556,7 +556,7 @@ is the reason.
   `definitions/*.yaml`, validated by `core/internal/definitions` (CI:
   `repo_test.go`), read by the provisioner at its release tag, synced into
   `agent_definitions`, pinned per session by `(name, sha)`, run in a narrower
-  pod. Pool: `MAX_DEFINITION_SESSIONS` inside the global cap.
+  pod. Pool: `MAX_AGENT_SESSIONS` inside the global cap.
 - **AgentService** ([`adr/0066`](adr/0066-agent-service.md),
   [`0067`](adr/0067-shared-and-private-sessions.md), `core/internal/agentsvc`):
   members on `:8080` and registered clients on `:9091` drive definition
@@ -864,7 +864,7 @@ cannot say.
 ### `core/`
 
 `core/internal/config/config.go`. `AGENTFLEET_DB_*` exist only here. Caps:
-`MAX_IN_FLIGHT_TASKS` (live pods) ⊃ `MAX_DEFINITION_SESSIONS` ⊃
+`MAX_IN_FLIGHT_TASKS` (live pods) ⊃ `MAX_AGENT_SESSIONS` ⊃
 `MAX_EXTERNAL_SESSIONS` (members and clients); each pool must be smaller than
 the one around it (0 turns an inner pool off). A set of counts that breaks that
 logs a warning and falls back to all four defaults (5, 0, 0, 1), which turns the
@@ -923,8 +923,9 @@ the proxy variables) are theirs and not listed.
 | `AGENTFLEET_DB_USER` | `dbuser_agentfleet` | any | role |
 | `AGENTFLEET_DB_PASSWORD` | none | any | secret |
 | `MAX_IN_FLIGHT_TASKS` | `5` | whole number; the pools' rule below | live pods, fleet-wide |
-| `MAX_DEFINITION_SESSIONS` | `0` | whole number, `0` to below `MAX_IN_FLIGHT_TASKS` | defined-agent pool inside the cap (`adr/0062`) |
-| `MAX_EXTERNAL_SESSIONS` | `0` | whole number, `0` to below `MAX_DEFINITION_SESSIONS` | member and client pool inside that (`adr/0066` §8) |
+| `MAX_AGENT_SESSIONS` | `0` | whole number, `0` to below `MAX_IN_FLIGHT_TASKS` | agent pool inside the cap: the sessions an agent runs as, not the owner's console ones (`adr/0062`; was `MAX_DEFINITION_SESSIONS`) |
+| `MAX_DEFINITION_SESSIONS` | none | as `MAX_AGENT_SESSIONS` | deprecated name of `MAX_AGENT_SESSIONS`, read for one release when it is unset; core warns |
+| `MAX_EXTERNAL_SESSIONS` | `0` | whole number, `0` to below `MAX_AGENT_SESSIONS` | member and client pool inside that (`adr/0066` §8) |
 | `MAX_SESSIONS_PER_MEMBER` | `1` | whole number, at least 1 when `MAX_EXTERNAL_SESSIONS` is above 0 | one member's share of it |
 | `MAX_STANDING_SESSIONS` | `2` | whole number, `0` or more | standing characters' pool, outside `MAX_IN_FLIGHT_TASKS` (`adr/0084` §9) |
 | `STOP_GRACE_MS` | `30000` | whole milliseconds, above 0 | how long a Stop waits before a forced teardown |

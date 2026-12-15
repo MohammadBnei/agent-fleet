@@ -176,11 +176,12 @@ env:
   # above, so a full pool still leaves admins 2 slots. Must be < the cap, or
   # core warns and falls back to the defaults (inner pools off). Unset = 0 = no
   # definition session can warm.
-  - name: MAX_DEFINITION_SESSIONS
+  # Renamed from MAX_DEFINITION_SESSIONS (ADR-0091 step 12); core still reads the old name for one release.
+  - name: MAX_AGENT_SESSIONS
     value: "10"
   # docs/adr/0066 §8: sessions members and clients own draw from a pool
   # INSIDE the definition pool above, so they never take an admin's
-  # definition slot. Must be < MAX_DEFINITION_SESSIONS. Unset = 0 = no member
+  # definition slot. Must be < MAX_AGENT_SESSIONS. Unset = 0 = no member
   # or client session can warm. MAX_SESSIONS_PER_MEMBER defaults to 1.
   # 8 (owner 2026-12-09) so several Claude sessions can hand issues to fleet workers at once (the mac client, the
   # foreman, the game, the bridge's reviewer); at 2 the pool was full with one session's two workers.

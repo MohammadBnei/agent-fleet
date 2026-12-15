@@ -122,7 +122,7 @@ Definitions are reviewed config, not code (`docs/adr/0062`, pod profile
    fails the warm closed, naming it.
 5. It goes live at the next **release tag**, not on merge: the provisioner
    reads `definitions/` at its own version (`FLEET_DEFINITIONS_REF`
-   overrides). No definition warms while `MAX_DEFINITION_SESSIONS` is 0, and
+   overrides). No definition warms while `MAX_AGENT_SESSIONS` is 0, and
    no member or client session while `MAX_EXTERNAL_SESSIONS` is 0
    (`core/internal/config/config.go`).
 

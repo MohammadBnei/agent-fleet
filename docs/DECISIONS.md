@@ -256,7 +256,7 @@ Any doc, code, comment, or memory that contradicts this file or an
   versions: a core never revokes a stored row it cannot decode). A session pins `(name, sha)` and
   warms only while that is the version at the synced commit (an invalid HEAD
   fails closed, never falls back). Definition sessions draw
-  from `MAX_DEFINITION_SESSIONS`, a pool **inside** the global cap. The gate
+  from `MAX_AGENT_SESSIONS`, a pool **inside** the global cap. The gate
   becomes: the provisioning message comes from an audience member, a registered
   client, or an allowlisted actor's event via a registered client (P1:
   platform-admins only). ADR 0062 lists which fields are enforced vs inert in P1.
