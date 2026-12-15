@@ -68,8 +68,6 @@ type Registry struct {
 	// heads are then last-known-good, and List says so.
 	lastErr  error
 	lastGood time.Time
-	// onFiles sees every good listing (docs/adr/0063: packs/ rides along).
-	onFiles func(ctx context.Context, files map[string][]byte, sha string)
 	// check judges the heads a sync would publish as a whole; a refusal fails the sync (ErrCheck), so the last good
 	// heads stay.
 	check func(heads []Head) error
@@ -80,12 +78,6 @@ var ErrCheck = errors.New("definitions: refused by the config check")
 
 // SetCheck installs a whole-set check run on every sync's heads before they are stored.
 func (r *Registry) SetCheck(f func(heads []Head) error) { r.check = f }
-
-// SetOnFiles hands every listing whose definitions were stored to f, with its
-// own time budget.
-func (r *Registry) SetOnFiles(f func(ctx context.Context, files map[string][]byte, sha string)) {
-	r.onFiles = f
-}
 
 func NewRegistry(pool *pgxpool.Pool, lister Lister) *Registry {
 	return &Registry{pool: pool, lister: lister}
@@ -240,11 +232,6 @@ func (r *Registry) sync(ctx context.Context) error {
 	r.mu.Lock()
 	r.synced, r.heads, r.syncErrs, r.lastGood = true, heads, syncErrs, time.Now()
 	r.mu.Unlock()
-	if r.onFiles != nil {
-		hookCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), syncTimeout)
-		defer cancel()
-		r.onFiles(hookCtx, files, sha)
-	}
 	return nil
 }
 

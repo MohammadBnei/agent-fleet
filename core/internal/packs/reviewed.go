@@ -142,9 +142,25 @@ func (s *Store) SyncReviewed(ctx context.Context, files map[string][]byte, sha s
 	return bad
 }
 
-// OnDefinitionFiles is the definitions registry's hook. Errors are logged
+// Lister is the provisioner's ListDefinitionFiles: definitions/ and packs/ at its release tag, one listing.
+type Lister interface {
+	ListDefinitionFiles(ctx context.Context) (map[string][]byte, string, error)
+}
+
+// Sync reads the reviewed packs from the provisioner and stores them (docs/adr/0063), on its own: it no longer rides
+// the definitions sync, so packs keep flowing while definitions go away (ADR-0091 step 12).
+func (s *Store) Sync(ctx context.Context, l Lister) error {
+	files, sha, err := l.ListDefinitionFiles(ctx)
+	if err != nil {
+		return err
+	}
+	s.storeListing(ctx, files, sha)
+	return nil
+}
+
+// storeListing stores one listing's packs. Errors are logged
 // when they change, like the registry's own file errors, never every tick.
-func (s *Store) OnDefinitionFiles(ctx context.Context, files map[string][]byte, sha string) {
+func (s *Store) storeListing(ctx context.Context, files map[string][]byte, sha string) {
 	bad := s.SyncReviewed(ctx, files, sha)
 	keys := make([]string, 0, len(bad))
 	for name, why := range bad {

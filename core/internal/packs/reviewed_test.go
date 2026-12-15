@@ -1,6 +1,8 @@
 package packs
 
 import (
+	"context"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -72,5 +74,30 @@ func TestRepoPacksParse(t *testing.T) {
 	}
 	if text, skills := composedSize([]Version{r}); text > maxReviewedText || skills > maxReviewedSkills {
 		t.Fatalf("repo pack %d text / %d skill bytes, max %d / %d", text, skills, maxReviewedText, maxReviewedSkills)
+	}
+}
+
+type fakeLister struct {
+	files map[string][]byte
+	err   error
+	calls int
+}
+
+func (f *fakeLister) ListDefinitionFiles(context.Context) (map[string][]byte, string, error) {
+	f.calls++
+	return f.files, "sha", f.err
+}
+
+// Sync is the packs' own sync: it reads the listing itself, returns the lister's failure, and without the
+// provisioner's packs/.listed.md marker (an older provisioner) stores nothing, so it never touches the pool.
+func TestSync(t *testing.T) {
+	s := &Store{}
+	boom := errors.New("provisioner down")
+	if err := s.Sync(context.Background(), &fakeLister{err: boom}); !errors.Is(err, boom) {
+		t.Fatalf("lister error: %v", err)
+	}
+	l := &fakeLister{files: map[string][]byte{"packs/fleet/PACK.md": []byte("x")}}
+	if err := s.Sync(context.Background(), l); err != nil || l.calls != 1 {
+		t.Fatalf("no marker: %v, %d calls", err, l.calls)
 	}
 }

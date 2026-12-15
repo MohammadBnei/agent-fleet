@@ -186,7 +186,8 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 	var vaultErrs string
 	var vaultBusy atomic.Bool
 	repoOverrides := &repos.Overrides{Path: cfg.RepoOverridesPath}
-	var repoSyncBusy, refCacheBusy atomic.Bool
+	var repoSyncBusy, refCacheBusy, packsBusy atomic.Bool
+	packStore := packs.NewStore(pool)
 	decisionStore := decisions.NewStore(pool)
 	// A parked run pinned to a version that is no longer current ends
 	// (docs/adr/0070 §6); a registry that cannot tell ends nothing.
@@ -220,6 +221,18 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 				syncReferenceCaches(ctx, provisioner, repoStore)
 			}()
 		}
+		// The reviewed packs have their own sync and guard (docs/adr/0063, ADR-0091 step 12): same listing, same
+		// cadence, but a failing definitions sync no longer holds them up, nor they it.
+		if packsBusy.CompareAndSwap(false, true) {
+			go func() {
+				defer packsBusy.Store(false)
+				packCtx, cancelPacks := context.WithTimeout(ctx, 30*time.Second)
+				defer cancelPacks()
+				if err := packStore.Sync(packCtx, provisioner); err != nil {
+					slog.Warn("packs: sync failed", "error", err)
+				}
+			}()
+		}
 		if err := defs.Sync(ctx); err != nil {
 			slog.Error("definitions: sync failed", "error", err)
 			return
@@ -236,6 +249,11 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 	// docs/adr/0084 §6: the characters' spawn sub-pools must fit the definition pool. The registry refuses a sync
 	// that breaks it (ErrCheck), so such a push never goes live; a bad pair at startup refuses to start. Until a
 	// first sync works nothing resolves, so nothing spawns.
+	packCtx, cancelPacks := context.WithTimeout(ctx, 30*time.Second)
+	if err := packStore.Sync(packCtx, provisioner); err != nil {
+		slog.Warn("packs: first sync failed, the loop retries", "error", err)
+	}
+	cancelPacks()
 	syncCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	err = defs.Sync(syncCtx)
 	cancel()
@@ -361,8 +379,6 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
 	dashboardSvc := dashboard.NewServer(sessionStore, proposalStore, activityStore, journalStore, repoStore, provisioner, files, hub, sessions.Caps{MaxLive: cfg.MaxInFlight, MaxDefinition: cfg.MaxDefinitionSessions, MaxExternal: cfg.MaxExternalSessions, MaxPerMember: cfg.MaxSessionsPerMember, MaxStanding: cfg.MaxStandingSessions}, loki, prom, scheduleStore, version, cfg.ClaudeModel)
 	dashboardSvc.SetDefinitions(defs)
-	packStore := packs.NewStore(pool)
-	defs.SetOnFiles(packStore.OnDefinitionFiles)
 	dashboardSvc.SetPacks(packStore)
 	grantStore := grants.NewStore(pool)
 	dashboardSvc.SetGrants(grantStore)
