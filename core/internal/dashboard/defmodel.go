@@ -15,6 +15,7 @@ import (
 	"github.com/MohammadBnei/agent-fleet/core/internal/defmodels"
 	"github.com/MohammadBnei/agent-fleet/core/internal/errkeys"
 	"github.com/MohammadBnei/agent-fleet/core/internal/models"
+	"github.com/MohammadBnei/agent-fleet/core/internal/roles"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
 )
@@ -173,7 +174,7 @@ func (s *Server) fillDefinitionModel(ctx context.Context, d *agentfleetv1.AgentD
 			d.Model = o.Model
 		}
 	}
-	for _, m := range definitions.ModelCeiling {
+	for _, m := range roles.ModelCeiling {
 		why, _ := modelProblem(h.Name, h.Effective, m, s.gatewayModels, keys, keysErr)
 		d.Choices = append(d.Choices, &agentfleetv1.ModelChoice{Model: m, UnavailableReason: why})
 	}
