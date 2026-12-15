@@ -79,7 +79,7 @@ func TestInvoke(t *testing.T) {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 			return next(auth.WithIdentity(ctx, admin), req)
 		}
-	}), MemberInterceptor("https://fleet.bnei.dev", nil, nil))
+	}), MemberInterceptor("https://fleet.bnei.dev", nil))
 
 	bearer := func(tok string) func(connect.AnyRequest) {
 		return func(r connect.AnyRequest) { r.Header().Set("Authorization", "Bearer "+tok) }

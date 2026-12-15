@@ -5,15 +5,14 @@
 # dispatch, a re-run of a released commit.
 #
 # A lane runs when its own files changed, or something it reads did:
-#   proto/          fans out to every Go module, buf, the dashboard (its
-#                   src/gen) and islands (imports dashboard/src/gen).
+#   proto/          fans out to every Go module, buf and the dashboard (its
+#                   src/gen).
 #   core            also reads db/migrations (dbtest), definitions/ and
 #                   packs/ (repo_test, packs), fleet-shared/ (buildguard),
 #                   (repo_test), k8s/ and local/kind (config manifests,
 #                   buildguard), every Dockerfile, workflow and logguard copy
 #                   (buildguard), provisioner's go.mod and grpcserver.
 #   provisioner     also reads k8s/.
-#   islands         also builds dashboard/src.
 # go.work, ci.yml and these scripts change every lane's build: all on.
 # docs (all of buildguard, the packs and config guards) is on unless core
 # runs (core's full test run includes them), so any Go change runs buildguard.
@@ -31,7 +30,7 @@ if [ "${1:-}" = --selftest ]; then
     [ "$got" = "$want" ] || { echo "ci-lanes selftest: $1 -> [$got], want [$want]"; rc=1; }
   }
   expect core/internal/sessions/store.go        'core'
-  expect proto/agentfleet/v1/agent.proto        'proto core provisioner sidecar executor dashboard islands'
+  expect proto/agentfleet/v1/agent.proto        'proto core provisioner sidecar executor dashboard'
   expect docs/ARCHITECTURE.md                   'docs'
   expect packs/repo/PACK.md                     'core'
   expect fleet-shared/skills/change-loop/SKILL.md 'core'
@@ -43,7 +42,7 @@ if [ "${1:-}" = --selftest ]; then
   exit $rc
 fi
 
-lanes=(proto core provisioner sidecar executor worker dashboard islands biome foreman dockerfiles docs)
+lanes=(proto core provisioner sidecar executor worker dashboard biome foreman dockerfiles docs)
 
 files=''
 [ "${1:-}" = --all ] || files=$(cat)
@@ -67,8 +66,7 @@ lane sidecar     '^sidecar/'                                                    
 lane executor    '^executor/'                                                         proto
 lane worker      '^worker/'
 lane dashboard   '^dashboard/'                                                        proto
-lane islands     '^(islands/|dashboard/)'                                             proto
-lane biome       '^(dashboard/|islands/|worker/|biome\.jsonc$|package\.json$|bun\.lock$)'
+lane biome       '^(dashboard/|worker/|biome\.jsonc$|package\.json$|bun\.lock$)'
 lane foreman     '^(foreman/|foremen/)'
 lane dockerfiles '(^|/)[^/]*Dockerfile$'
 # shellcheck disable=SC2154,SC2034 # set by printf -v in lane(), read by name below

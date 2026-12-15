@@ -127,7 +127,7 @@ jobs:
           cache: false
 
       - name: Setup Bun
-        if: ${{ !cancelled() && (steps.lanes.outputs.biome == 'true' || steps.lanes.outputs.worker == 'true' || steps.lanes.outputs.dashboard == 'true' || steps.lanes.outputs.islands == 'true' || steps.lanes.outputs.proto == 'true') }}
+        if: ${{ !cancelled() && (steps.lanes.outputs.biome == 'true' || steps.lanes.outputs.worker == 'true' || steps.lanes.outputs.dashboard == 'true' || steps.lanes.outputs.proto == 'true') }}
         uses: oven-sh/setup-bun@v2
         with:
           no-cache: true
@@ -191,12 +191,6 @@ jobs:
         run: |
           bun install --frozen-lockfile
           [ "$RUN_TESTS" != true ] || { bun test && bun run build; }
-
-      # --- islands (docs/adr/0068): the <fleet-agent> island, compiled into core's image.
-      - name: islands
-        if: ${{ !cancelled() && steps.lanes.outputs.islands == 'true' }}
-        working-directory: islands
-        run: bun install --frozen-lockfile && bun test src && bun run build
 
       # --- buf: lint, breaking (pull request only) and generated-code drift. A pinned release, checked by
       # sha256 (BUF_VERSION and this sha move together). Not buf-setup-action: it looks the release up through

@@ -107,7 +107,7 @@ func TestMemberListener(t *testing.T) {
 			return next(ctx, req)
 		}
 	})
-	path, h := agentfleetv1connect.NewAgentServiceHandler(srv, connect.WithInterceptors(setID, MemberInterceptor("https://fleet.bnei.dev", func() []string { return []string{"https://opus.bnei.dev"} }, nil)))
+	path, h := agentfleetv1connect.NewAgentServiceHandler(srv, connect.WithInterceptors(setID, MemberInterceptor("https://fleet.bnei.dev", nil)))
 	mux := http.NewServeMux()
 	mux.Handle(path, h)
 	hs := httptest.NewServer(mux)
@@ -146,20 +146,14 @@ func TestMemberListener(t *testing.T) {
 	}
 }
 
-// docs/adr/0068: an island's call is a member's, inside the definitions that
-// embed its origin; an origin nobody lists is refused; an admin's cookie from
-// an island grants nothing extra.
+// Only the console's own origin reaches AgentService as a member: an origin nobody lists is refused (the islands
+// that once embedded one are gone, ADR-0091 step 12).
 func TestOriginFence(t *testing.T) {
-	spec := func(group string, origins ...string) *definitions.Spec {
-		s := &definitions.Spec{Audience: &definitions.Audience{Group: group}}
-		if len(origins) > 0 {
-			s.Embed = &definitions.Embed{Origins: origins}
-		}
-		return s
+	spec := func(group string) *definitions.Spec {
+		return &definitions.Spec{Audience: &definitions.Audience{Group: group}}
 	}
 	srv := &Server{definitions: fakeHeads{
-		{Name: "notes", SHA: "a", Effective: spec("shared-notes", "https://opus.bnei.dev")},
-		{Name: "other", SHA: "b", Effective: spec("shared-notes")},
+		{Name: "notes", SHA: "a", Effective: spec("shared-notes")},
 		{Name: "ops", SHA: "c", Effective: spec("platform-admins")},
 	}}
 	var id auth.Identity
@@ -168,8 +162,7 @@ func TestOriginFence(t *testing.T) {
 			return next(auth.WithIdentity(ctx, id), req)
 		}
 	})
-	path, h := agentfleetv1connect.NewAgentServiceHandler(srv, connect.WithInterceptors(setID,
-		MemberInterceptor("https://fleet.bnei.dev", func() []string { return []string{"https://opus.bnei.dev"} }, nil)))
+	path, h := agentfleetv1connect.NewAgentServiceHandler(srv, connect.WithInterceptors(setID, MemberInterceptor("https://fleet.bnei.dev", nil)))
 	mux := http.NewServeMux()
 	mux.Handle(path, h)
 	hs := httptest.NewServer(mux)
@@ -191,24 +184,17 @@ func TestOriginFence(t *testing.T) {
 		return names, nil
 	}
 	id = auth.Identity{Sub: "m", Groups: []string{"shared-notes"}}
-	if got, _ := list(""); len(got) != 2 {
+	if got, _ := list(""); len(got) != 1 {
 		t.Errorf("member, console: %v", got)
 	}
-	if got, err := list("https://opus.bnei.dev"); err != nil || len(got) != 1 || got[0] != "notes" {
-		t.Errorf("member, island: %v, %v", got, err)
-	}
-	for _, o := range []string{"https://evil.example", "null", "https://opus.bnei.dev.evil.example"} {
+	for _, o := range []string{"https://opus.bnei.dev", "https://evil.example", "null"} {
 		if _, err := list(o); connect.CodeOf(err) != connect.CodePermissionDenied {
 			t.Errorf("origin %q: %v", o, err)
 		}
 	}
 	id = auth.Identity{Sub: "a", Groups: []string{auth.RequiredGroup}}
-	if got, _ := list("https://fleet.bnei.dev"); len(got) != 3 {
+	if got, _ := list("https://fleet.bnei.dev"); len(got) != 2 {
 		t.Errorf("admin, console: %v", got)
-	}
-	// Not in shared-notes, so the island shows nothing, admin or not.
-	if got, err := list("https://opus.bnei.dev"); err != nil || len(got) != 0 {
-		t.Errorf("admin, island: %v, %v", got, err)
 	}
 }
 
@@ -221,7 +207,7 @@ func TestDevIdentityAndOrigins(t *testing.T) {
 	}}
 	dev := auth.DevInterceptor(auth.Identity{Sub: "dev", Email: "dev@localhost", Groups: []string{auth.RequiredGroup}})
 	path, h := agentfleetv1connect.NewAgentServiceHandler(srv, connect.WithInterceptors(dev,
-		MemberInterceptor("", nil, nil, "http://127.0.0.1:7410")))
+		MemberInterceptor("", nil, "http://127.0.0.1:7410")))
 	mux := http.NewServeMux()
 	mux.Handle(path, h)
 	hs := httptest.NewServer(mux)
@@ -265,7 +251,7 @@ func TestAllowed_Surface(t *testing.T) {
 // principal keeps the Origin.
 func TestMemberInterceptor_Surface(t *testing.T) {
 	game := "https://game.bnei.dev"
-	m := MemberInterceptor("https://fleet.bnei.dev", func() []string { return []string{game} }, []string{game}).(memberAuth)
+	m := MemberInterceptor("https://fleet.bnei.dev", []string{game}).(memberAuth)
 	ctx := auth.WithIdentity(context.Background(), auth.Identity{Sub: "a"})
 	h := http.Header{"Origin": {game}}
 	ctx, err := m.principal(ctx, agentfleetv1connect.AgentServiceListDecisionsProcedure, h)

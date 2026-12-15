@@ -171,7 +171,7 @@ func TestSafeReturnTo(t *testing.T) {
 // The gate is an allowlist, and a route that nobody exempted must fail closed.
 // Gating one handler instead would make every future route public by default.
 func TestGate_ExemptsOnlyWhatIsListed(t *testing.T) {
-	exemptCases := []string{"/healthz", "/auth/login", "/auth/callback", "/auth/logout", "/auth/me", "/auth/done", "/islands/fleet-agent.js"}
+	exemptCases := []string{"/healthz", "/auth/login", "/auth/callback", "/auth/logout", "/auth/me"}
 	for _, p := range exemptCases {
 		if !exempt(p) {
 			t.Errorf("%s must be reachable without a session", p)
@@ -185,8 +185,8 @@ func TestGate_ExemptsOnlyWhatIsListed(t *testing.T) {
 	gatedCases := []string{"/", "/metrics", "/sessions/abc", "/agentfleet.v1.DashboardService/ListSessions", "/authsomething", "/some/new/route",
 		// Prefix matching once let these through to the SPA fallback's 200 shell.
 		"/healthzX", "/healthz/x", "/webhook/alertmanager", "/auth/", "/auth/nonexistent",
-		// Only the /islands/ prefix, with its slash, and only escaped as the mux sees it.
-		"/islands", "/islandsX", "/x/islands/a.js", "/auth/doneX"}
+		// The island bundles and the sign-in landing page are gone.
+		"/islands/fleet-agent.js", "/auth/done"}
 	for _, p := range gatedCases {
 		if exempt(p) {
 			t.Errorf("%s is exempt from the session gate but should not be", p)

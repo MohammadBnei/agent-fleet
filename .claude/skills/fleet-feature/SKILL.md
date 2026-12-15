@@ -1,6 +1,6 @@
 ---
 name: fleet-feature
-description: Checklist for adding functionality to agent-fleet itself (core/, provisioner/, sidecar/, worker/, islands/, definitions/) — new CoreService method or MCP tool, new AgentService method, new transcript entry type, new defined agent, or a change to the worker's session behavior. Use when the user wants to extend the fleet's own code, not a target repo it manages.
+description: Checklist for adding functionality to agent-fleet itself (core/, provisioner/, sidecar/, worker/, definitions/) — new CoreService method or MCP tool, new AgentService method, new transcript entry type, new defined agent, or a change to the worker's session behavior. Use when the user wants to extend the fleet's own code, not a target repo it manages.
 user-invocable: true
 allowed-tools:
   - Read
@@ -68,11 +68,11 @@ the sidecar's local HTTP/JSON API, `sidecar/internal/localapi/server.go`
 ## Adding a new AgentService method
 
 `AgentService` (`proto/agentfleet/v1/agent.proto`, `docs/adr/0066`) is the API
-members (console and islands, `:8080`) and registered clients (`:9091`) drive
+members (the console, `:8080`) and registered clients (`:9091`) drive
 definition sessions through. Handlers live in `core/internal/agentsvc/`.
 
 1. Add the RPC to `agent.proto`, `buf generate`, commit the Go and
-   `dashboard/src/gen` output (islands import the same generated client).
+   `dashboard/src/gen` output.
 2. Add its row to `table` in `core/internal/agentsvc/authz.go`: which
    principals may call it at all (`member`, `client`). A method with no row
    is refused, and `TestAuthzTable_CoversEveryMethod` (which walks the
@@ -84,10 +84,8 @@ definition sessions through. Handlers live in `core/internal/agentsvc/`.
    the thread through `s.thread` (visibility, `NotFound` for what the caller
    may not see) and the definition through `s.usable`; owner-only actions
    check `ownsOrAdmin` (`docs/adr/0067`).
-4. A member call from an island carries `Principal.Origin`: member rights
-   only, within the definitions whose `embed.origins` list it
-   (`docs/adr/0068`). Never let an island reach `DashboardService`
-   (`islands/src/imports.test.ts` guards the imports).
+4. A member call from another origin (a surface in `FLEET_ADMIN_ORIGINS`) carries
+   `Principal.Origin` and `Surface`: only the `surfaceCalls`. The islands are gone (ADR-0091 step 12).
 
 ## Adding a new transcript entry type
 

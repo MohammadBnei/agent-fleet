@@ -261,9 +261,8 @@ unless the in-app gate refuses it:
 | Path | Gated? |
 |---|---|
 | `/` (SPA), `/agentfleet.v1.DashboardService/*` | yes, `platform-admins` |
-| `/agentfleet.v1.AgentService/*` | yes, any audience group; CORS only for `embed.origins` |
-| `/healthz`, `/auth/{login,callback,logout,me,done}` (exact) | no — inert |
-| `/islands/*` | no — static bundles, no data (`adr/0068`) |
+| `/agentfleet.v1.AgentService/*` | yes, any audience group; CORS only for the admin and dev origins |
+| `/healthz`, `/auth/{login,callback,logout,me}` (exact) | no — inert |
 
 **A new exempt path is a new public endpoint.** The gate wraps the whole mux
 with an explicit exempt list precisely so a forgotten route fails closed rather
@@ -564,9 +563,7 @@ is the reason.
   sessions as threads — shared or private, with recorded authorship
   (no taint: [`adr/0082`](adr/0082-decision-cards.md) §3). `Invoke`/`WaitForResult` are in the proto but not built
   ([`adr/0070`](adr/0070-headless-invoke.md)). Pool: `MAX_EXTERNAL_SESSIONS`.
-- **Islands** ([`adr/0068`](adr/0068-islands.md), `islands/`,
-  `core/internal/islands`): `<fleet-agent>`, a Svelte custom element served
-  at `/islands/`, puts a definition's threads on other `bnei.dev` pages.
+- **Islands** ([`adr/0068`](adr/0068-islands.md)): deleted (ADR-0091 step 12); `embed.origins` in a definition is parsed and inert.
 - **Grants** ([`adr/0076`](adr/0076-definition-sessions-run-in-auto.md) §3,
   `core/internal/grants`): a permission answer on a definition session can
   remember its rule for the session or, by an admin, the definition.

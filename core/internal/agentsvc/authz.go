@@ -22,9 +22,8 @@ import (
 type Principal struct {
 	Member *auth.Identity
 	Client string
-	// Origin is set when a member calls from an island on another site
-	// (docs/adr/0068): that page's scripts can send the cookie, so the call
-	// gets member rights only, within the definitions listing Origin.
+	// Origin is set when a member calls from another site: a surface (FLEET_ADMIN_ORIGINS) or a dev origin. Such a
+	// call is never the console's Admin().
 	Origin string
 	// Surface is set when Origin is one of FLEET_ADMIN_ORIGINS, our own app
 	// (docs/adr/0082 §7): an admin there reads and answers cards, nothing
@@ -138,21 +137,18 @@ func allowed(procedure string, p Principal) bool {
 // stable sub is refused so the widget logs in again (docs/adr/0066 §2).
 // It must run after that interceptor.
 //
-// The request's Origin (docs/adr/0068): absent or fleetOrigin is the
-// console; one of embedOrigins() is an island, member rights only; anything
-// else, "null" included, is refused. One of adminOrigins is a surface
-// (docs/adr/0082 §7), never an island, even when a definition lists it. The CORS layer refuses those first;
-// this is the second layer.
+// The request's Origin: absent or fleetOrigin is the console; one of adminOrigins is a surface
+// (docs/adr/0082 §7); anything else, "null" included, is refused (islands are gone, ADR-0091 step 12). The CORS
+// layer refuses those first; this is the second layer.
 //
 // devOrigins pass as the fleet's own (admin rights for an admin). Only set with the gate off (config refuses
 // FLEET_DEV_ORIGINS otherwise), where the caller is the dev identity anyway.
-func MemberInterceptor(fleetOrigin string, embedOrigins func() []string, adminOrigins []string, devOrigins ...string) connect.Interceptor {
-	return memberAuth{fleet: fleetOrigin, embed: embedOrigins, admin: adminOrigins, dev: devOrigins}
+func MemberInterceptor(fleetOrigin string, adminOrigins []string, devOrigins ...string) connect.Interceptor {
+	return memberAuth{fleet: fleetOrigin, admin: adminOrigins, dev: devOrigins}
 }
 
 type memberAuth struct {
 	fleet string
-	embed func() []string
 	admin []string
 	dev   []string
 }
@@ -168,7 +164,7 @@ func (m memberAuth) principal(ctx context.Context, procedure string, h http.Head
 	if o := h.Get("Origin"); o != "" && o != m.fleet && !slices.Contains(m.dev, o) {
 		if slices.Contains(m.admin, o) {
 			p.Surface = true
-		} else if m.embed == nil || !slices.Contains(m.embed(), o) {
+		} else {
 			slog.WarnContext(ctx, "agentsvc: refused origin", "email", id.Email, "origin", o, "procedure", procedure)
 			return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errOrigin)
 		}

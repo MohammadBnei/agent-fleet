@@ -74,7 +74,7 @@ func TestCharacterCalls_Origin(t *testing.T) {
 	id := admin
 	srv := &Server{definitions: fakeHeads{}} // no character: the calls reach no store
 	path, h := agentfleetv1connect.NewAgentServiceHandler(srv, connect.WithInterceptors(asIdentity{&id},
-		MemberInterceptor("https://fleet.bnei.dev", func() []string { return []string{island} }, []string{game})))
+		MemberInterceptor("https://fleet.bnei.dev", []string{game})))
 	mux := http.NewServeMux()
 	mux.Handle(path, h)
 	hs := httptest.NewServer(mux)
@@ -223,7 +223,7 @@ func TestCharacterLifecycleCalls_Origin(t *testing.T) {
 	id := admin
 	srv := &Server{definitions: fakeHeads{}}
 	path, h := agentfleetv1connect.NewAgentServiceHandler(srv, connect.WithInterceptors(asIdentity{&id},
-		MemberInterceptor("https://fleet.bnei.dev", func() []string { return []string{island} }, []string{game})))
+		MemberInterceptor("https://fleet.bnei.dev", []string{game})))
 	mux := http.NewServeMux()
 	mux.Handle(path, h)
 	hs := httptest.NewServer(mux)

@@ -36,19 +36,12 @@ func TestDevInterceptors(t *testing.T) {
 	})(context.Background(), nil)
 }
 
-func TestWithDev(t *testing.T) {
-	embed := func() []string { return []string{"https://opus.bnei.dev"} }
-	if got := withDev(embed, nil)(); !slices.Equal(got, []string{"https://opus.bnei.dev"}) {
-		t.Errorf("no dev: %q", got)
+func TestAllowedOrigins(t *testing.T) {
+	if allowedOrigins(nil) != nil {
+		t.Error("no origins: want nil (none accepted)")
 	}
-	if withDev(nil, nil) != nil {
-		t.Error("no embed, no dev: want nil (no island accepted)")
-	}
-	if got := withDev(nil, []string{"http://127.0.0.1:7410"})(); !slices.Equal(got, []string{"http://127.0.0.1:7410"}) {
-		t.Errorf("dev only: %q", got)
-	}
-	if got := withDev(embed, []string{"http://127.0.0.1:7410"})(); !slices.Equal(got, []string{"http://127.0.0.1:7410", "https://opus.bnei.dev"}) {
-		t.Errorf("both: %q", got)
+	if got := allowedOrigins([]string{"http://127.0.0.1:7410"})(); !slices.Equal(got, []string{"http://127.0.0.1:7410"}) {
+		t.Errorf("origins: %q", got)
 	}
 }
 

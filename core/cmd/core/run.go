@@ -47,7 +47,6 @@ import (
 	"github.com/MohammadBnei/agent-fleet/core/internal/filediff"
 	"github.com/MohammadBnei/agent-fleet/core/internal/filestore"
 	"github.com/MohammadBnei/agent-fleet/core/internal/grants"
-	"github.com/MohammadBnei/agent-fleet/core/internal/islands"
 	"github.com/MohammadBnei/agent-fleet/core/internal/journal"
 	"github.com/MohammadBnei/agent-fleet/core/internal/lokiclient"
 	"github.com/MohammadBnei/agent-fleet/core/internal/metrics"
@@ -477,8 +476,6 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 		// the gate is on, so with FLEET_AUTH_DISABLED=1 it 404s and the SPA
 		// simply shows nothing — which is honest: there is no identity to show.
 		mux.HandleFunc("/auth/me", oidcAuth.Me)
-		// Where the island's sign-in popup lands and closes (docs/adr/0068).
-		mux.HandleFunc("/auth/done", auth.Done)
 		// One value for both layers today. A service with a wider audience
 		// widens the Gate's policy to the union and passes its own here.
 		policy := auth.AdminOnly
@@ -521,7 +518,7 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 	mux.Handle(dashboardPath, dashboardHandler)
 	// With FLEET_AUTH_DISABLED=1 the identity is devIdentity (above).
 	memberInterceptors = connectInterceptors(tr, true,
-		append(memberInterceptors, agentsvc.MemberInterceptor(originOf(cfg.DashboardPublicURL), embedOrigins(defs), cfg.AdminOrigins, cfg.DevOrigins...))...)
+		append(memberInterceptors, agentsvc.MemberInterceptor(originOf(cfg.DashboardPublicURL), cfg.AdminOrigins, cfg.DevOrigins...))...)
 	agentSvc := agentsvc.NewServer(defs, dashboardSvc, sessionStore, activityStore, hub, decisionStore)
 	// A standing character's reach (docs/adr/0084 §6): spawns, issues and the responders' cards, each granted per
 	// definition. The sweep tells a character when a run it spawned ends.
@@ -577,7 +574,6 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 		}
 	}()
 	defer func() { _ = clientServer.Close() }()
-	mux.Handle("/islands/", islands.Handler("/islands/"))
 	mux.Handle("/", webui.Handler())
 	// The gate wraps the WHOLE mux, with an explicit exempt list inside it,
 	// rather than wrapping webui.Handler() alone.
@@ -588,7 +584,7 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 	// closed. It also has to sit outside the SPA handler specifically, because
 	// that one serves index.html with a 200 for any unknown path, so a gate
 	// underneath it would return the app shell to an unauthenticated request.
-	cors := auth.CORS(agentPath, originOf(cfg.DashboardPublicURL), withDev(embedOrigins(defs), slices.Concat(cfg.DevOrigins, cfg.AdminOrigins)))
+	cors := auth.CORS(agentPath, originOf(cfg.DashboardPublicURL), allowedOrigins(slices.Concat(cfg.DevOrigins, cfg.AdminOrigins)))
 	httpServer := &http.Server{Addr: net.JoinHostPort(cfg.HTTPHost, cfg.Port), Handler: httpHandler(mux, gate, cors), ErrorLog: slog.NewLogLogger(slog.Default().Handler(), slog.LevelError)}
 
 	go func() {
@@ -650,17 +646,13 @@ func devInterceptors(authDisabled bool) []connect.Interceptor {
 	return []connect.Interceptor{auth.DevInterceptor(devIdentity)}
 }
 
-// withDev adds the dev origins (set only with the gate off) and the admin origins to the origins CORS answers.
-func withDev(embed func() []string, dev []string) func() []string {
-	if len(dev) == 0 {
-		return embed
+// allowedOrigins is the origins CORS answers: the dev origins (set only with the gate off) and the admin origins.
+// nil when there are none.
+func allowedOrigins(origins []string) func() []string {
+	if len(origins) == 0 {
+		return nil
 	}
-	return func() []string {
-		if embed == nil {
-			return dev
-		}
-		return append(slices.Clone(dev), embed()...)
-	}
+	return func() []string { return origins }
 }
 
 // deriveKey is a key for one purpose from the session signing key in use (the first of SessionKeys), so a value
@@ -672,19 +664,11 @@ func deriveKey(sessionKeys, purpose string) []byte {
 	return m.Sum(nil)
 }
 
-// embedOrigins is nil without a registry: no island is accepted.
-func embedOrigins(defs *definitions.Registry) func() []string {
-	if defs == nil {
-		return nil
-	}
-	return defs.EmbedOrigins
-}
-
 // httpHandler is the outermost composition core serves. FrameDeny sits outside
 // the gate so the gate's own 302/401/403 carry it, and applies with
 // FLEET_AUTH_DISABLED=1 (identity gate) too (docs/adr/0069). CORS sits
-// between them for the same reason: the gate's 401/403 to an island must carry
-// its headers, and a preflight is answered before the gate (docs/adr/0068).
+// between them for the same reason: the gate's 401/403 to a surface must carry
+// its headers, and a preflight is answered before the gate.
 func httpHandler(mux http.Handler, gate, cors func(http.Handler) http.Handler) http.Handler {
 	return auth.FrameDeny(cors(gate(mux)))
 }
