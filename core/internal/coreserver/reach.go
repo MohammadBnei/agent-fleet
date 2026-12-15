@@ -108,22 +108,22 @@ func grpcErr(err error) error {
 	return err
 }
 
-// SpawnWorker starts a run of a definition on the character's spawns.allow.
+// SpawnWorker starts a run of a role on a repo. The definition field is parsed for one release and refused
+// (docs/adr/0091 step 12): no definition spawns now.
 func (s *Server) SpawnWorker(ctx context.Context, req *agentfleetv1.SpawnWorkerRequest) (*agentfleetv1.SpawnWorkerResponse, error) {
 	if s.spawner == nil {
 		return nil, status.Error(codes.Unavailable, "spawning is not wired")
 	}
-	spec, err := s.granted(ctx, req.GetSessionId(), "spawn_worker")
-	if err != nil {
+	if _, err := s.granted(ctx, req.GetSessionId(), "spawn_worker"); err != nil {
 		return nil, err
 	}
 	switch {
-	case (req.GetDefinition() == "") == (req.GetRole() == ""):
-		return nil, status.Error(codes.InvalidArgument, "exactly one of definition and role is required")
-	case req.GetRole() != "" && req.GetRepo() == "":
+	case req.GetDefinition() != "":
+		return nil, status.Errorf(codes.InvalidArgument, "spawn_worker no longer takes a definition (%q): pass a role and a repo", req.GetDefinition())
+	case req.GetRole() == "":
+		return nil, status.Error(codes.InvalidArgument, "role is required")
+	case req.GetRepo() == "":
 		return nil, status.Error(codes.InvalidArgument, "a role spawn names its repo")
-	case req.GetRole() == "" && !spec.MaySpawn(req.GetDefinition()):
-		return nil, status.Errorf(codes.PermissionDenied, "%s is not on this definition's spawns.allow", req.GetDefinition())
 	}
 	if req.GetInput() == "" {
 		return nil, status.Error(codes.InvalidArgument, "input is required")

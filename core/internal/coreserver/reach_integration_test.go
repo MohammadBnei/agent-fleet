@@ -73,42 +73,45 @@ const reachSpec = `{"sidecarTools":["spawn_worker","wait_for_result","open_issue
 	"spawns":{"allow":["worker"]},"owns":{"repos":["MohammadBnei/notes"]},
 	"mode":{"default":"default","allow":["default"]}}`
 
-// docs/adr/0084 §6: SpawnWorker is granted per definition and only for spawns.allow, and core's own refusals
-// (the sub-pool, the hourly cap) reach the character as their gRPC code.
-func TestSpawnWorker_GrantAndAllowList(t *testing.T) {
+// docs/adr/0091 step 12: SpawnWorker is granted by sidecarTools, takes a role and a repo, refuses a definition name,
+// and core's own refusals (the sub-pool, the hourly cap) reach the character as their gRPC code.
+func TestSpawnWorker_GrantAndRole(t *testing.T) {
 	ctx := context.Background()
 	s, id, _ := reachCharacter(t, reachSpec)
 	sp := &fakeSpawner{}
 	s.SetSpawner(sp)
-	req := func(def string) *agentfleetv1.SpawnWorkerRequest {
-		return &agentfleetv1.SpawnWorkerRequest{SessionId: id, Definition: def, Input: "go", IdempotencyKey: "k"}
-	}
-	res, err := s.SpawnWorker(ctx, req("worker"))
-	if err != nil || res.GetThreadId() != "thread-1" || sp.def != "worker" || sp.input != "go" || sp.key != "k" {
+	req := &agentfleetv1.SpawnWorkerRequest{SessionId: id, Role: "dev", Repo: "ukubi-game", Input: "go", IdempotencyKey: "k"}
+	res, err := s.SpawnWorker(ctx, req)
+	if err != nil || res.GetThreadId() != "thread-1" || sp.role != "dev" || sp.repo != "ukubi-game" || sp.def != "" || sp.input != "go" || sp.key != "k" {
 		t.Fatalf("spawn: %v %v %+v", res, err, sp)
 	}
-	sp.def = ""
-	if _, err := s.SpawnWorker(ctx, req("other")); code(err) != codes.PermissionDenied || sp.def != "" {
-		t.Errorf("a definition off spawns.allow: %v (spawner called: %q)", err, sp.def)
-	}
-	if _, err := s.SpawnWorker(ctx, &agentfleetv1.SpawnWorkerRequest{SessionId: id, Definition: "worker", IdempotencyKey: "k"}); code(err) != codes.InvalidArgument {
-		t.Errorf("no input: %v", err)
+	sp.role = ""
+	for name, r := range map[string]*agentfleetv1.SpawnWorkerRequest{
+		"a definition name":       {SessionId: id, Definition: "worker", Input: "go", IdempotencyKey: "k"},
+		"a definition and a role": {SessionId: id, Definition: "worker", Role: "dev", Repo: "r", Input: "go", IdempotencyKey: "k"},
+		"no role":                 {SessionId: id, Repo: "r", Input: "go", IdempotencyKey: "k"},
+		"no repo":                 {SessionId: id, Role: "dev", Input: "go", IdempotencyKey: "k"},
+		"no input":                {SessionId: id, Role: "dev", Repo: "r", IdempotencyKey: "k"},
+	} {
+		if _, err := s.SpawnWorker(ctx, r); code(err) != codes.InvalidArgument || sp.role != "" {
+			t.Errorf("%s: %v (spawner called: %q)", name, err, sp.role)
+		}
 	}
 	sp.err = errors.New("plain")
-	if _, err := s.SpawnWorker(ctx, req("worker")); err == nil {
+	if _, err := s.SpawnWorker(ctx, req); err == nil {
 		t.Error("a spawner failure must reach the caller")
 	}
 	// Without the grant in sidecarTools the pod gets nothing, whatever spawns.allow says.
 	s2, id2, repo2 := reachCharacter(t, `{"sidecarTools":["send_message"],"spawns":{"allow":["worker"]}}`)
 	s2.SetSpawner(&fakeSpawner{})
-	if _, err := s2.SpawnWorker(ctx, &agentfleetv1.SpawnWorkerRequest{SessionId: id2, Definition: "worker", Input: "x", IdempotencyKey: "k"}); code(err) != codes.PermissionDenied {
+	if _, err := s2.SpawnWorker(ctx, &agentfleetv1.SpawnWorkerRequest{SessionId: id2, Role: "dev", Repo: "r", Input: "x", IdempotencyKey: "k"}); code(err) != codes.PermissionDenied {
 		t.Errorf("no spawn_worker grant: %v", err)
 	}
 	if _, err := s2.WaitForSpawn(ctx, &agentfleetv1.WaitForSpawnRequest{SessionId: id2, ThreadId: "t"}); code(err) != codes.PermissionDenied {
 		t.Errorf("no wait_for_result grant: %v", err)
 	}
 	// A repo session is no definition session.
-	if _, err := s2.SpawnWorker(ctx, &agentfleetv1.SpawnWorkerRequest{SessionId: repo2, Definition: "worker", Input: "x", IdempotencyKey: "k"}); code(err) != codes.PermissionDenied {
+	if _, err := s2.SpawnWorker(ctx, &agentfleetv1.SpawnWorkerRequest{SessionId: repo2, Role: "dev", Repo: "r", Input: "x", IdempotencyKey: "k"}); code(err) != codes.PermissionDenied {
 		t.Errorf("a repo session: %v", err)
 	}
 	sp.err = nil
