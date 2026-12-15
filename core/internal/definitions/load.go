@@ -122,12 +122,12 @@ type parsed struct {
 // every error with no definition row to live on (a bad path, an abstract
 // definition's own error, a client error), so none of them is log-only.
 func Load(files map[string][]byte) (results []Result, fileErrs []error) {
-	results, _, fileErrs = LoadAll(files)
-	return results, fileErrs
+	return loadAll(files, registered)
 }
 
-// LoadAll is Load plus the valid client registrations.
-func LoadAll(files map[string][]byte) (results []Result, valid []Client, fileErrs []error) {
+// loadAll judges the definitions against clients, the registered table: a definition's invokers must name a
+// client that lists it back.
+func loadAll(files map[string][]byte, clients []Client) (results []Result, fileErrs []error) {
 	paths := make([]string, 0, len(files))
 	for p := range files {
 		paths = append(paths, p)
@@ -135,9 +135,6 @@ func LoadAll(files map[string][]byte) (results []Result, valid []Client, fileErr
 	sort.Strings(paths)
 
 	defs := map[string]*parsed{}
-	clients := map[string]string{} // name → path
-	clientFiles := map[string]clientFile{}
-	clientErrs := map[string]error{}
 	for _, p := range paths {
 		// packs/ rides along in the same listing (docs/adr/0063).
 		if strings.HasSuffix(p, ".md") || strings.HasPrefix(p, "packs/") {
@@ -154,16 +151,8 @@ func LoadAll(files map[string][]byte) (results []Result, valid []Client, fileErr
 		switch {
 		case isYAML && dir == "definitions/":
 			defs[stem] = parseDefinition(p, stem, files[p])
-		case isYAML && dir == "definitions/clients/" && strings.HasPrefix(stem, standingPrincipal):
-			// docs/adr/0084 §2: standing:<name> is a character's own principal, never a client's.
-			fileErrs = append(fileErrs, fmt.Errorf("%s: the %q prefix is reserved for standing characters", p, standingPrincipal))
 		case isYAML && dir == "definitions/clients/":
-			var cf clientFile
-			err := decodeStrict(files[p], &cf)
-			if err == nil {
-				err = checkHeader(cf.File, kindClient, stem)
-			}
-			clients[stem], clientFiles[stem], clientErrs[stem] = p, cf, err
+			// Clients are Go (clients.go). An older release tag still lists these files; they are not read.
 		default:
 			fileErrs = append(fileErrs, fmt.Errorf("%s: not a definition path (want definitions/<name>.yaml or definitions/clients/<name>.yaml; *.md is ignored)", p))
 		}
@@ -240,11 +229,11 @@ func LoadAll(files map[string][]byte) (results []Result, valid []Client, fileErr
 		if res.Err == nil {
 			var errs []error
 			for _, inv := range res.Effective.Invokers {
-				cf, ok := clientFiles[inv]
+				i := slices.IndexFunc(clients, func(c Client) bool { return c.Name == inv })
 				switch {
-				case !ok || clientErrs[inv] != nil:
+				case i < 0:
 					errs = append(errs, fmt.Errorf("invokers: unknown client %q", inv))
-				case !slices.Contains(cf.Spec.Definitions, n):
+				case !slices.Contains(clients[i].Spec.Definitions, n):
 					errs = append(errs, fmt.Errorf("invokers: client %q does not list it in its definitions", inv))
 				}
 			}
@@ -263,33 +252,7 @@ func LoadAll(files map[string][]byte) (results []Result, valid []Client, fileErr
 	spawnTargets(results)
 	islandWorkspaces(results)
 
-	clientNames := make([]string, 0, len(clients))
-	for n := range clients {
-		clientNames = append(clientNames, n)
-	}
-	sort.Strings(clientNames)
-	tokenOwner := map[string]string{}
-	for _, n := range clientNames {
-		// One token, one client: a shared tokenRef would authenticate as
-		// whichever name sorts first.
-		if ref := clientFiles[n].Spec.TokenRef; ref != "" && clientErrs[n] == nil {
-			if other, dup := tokenOwner[ref]; dup {
-				fileErrs = append(fileErrs, fmt.Errorf("%s: tokenRef %s is already client %q's", clients[n], ref, other))
-				continue
-			}
-			tokenOwner[ref] = n
-		}
-		if err := clientErrs[n]; err != nil {
-			fileErrs = append(fileErrs, fmt.Errorf("%s: %w", clients[n], err))
-			continue
-		}
-		if err := validateClient(n, clientFiles[n].Spec, defs, results); err != nil {
-			fileErrs = append(fileErrs, fmt.Errorf("%s: %w", clients[n], err))
-			continue
-		}
-		valid = append(valid, Client{Name: n, Spec: clientFiles[n].Spec})
-	}
-	return results, valid, fileErrs
+	return results, fileErrs
 }
 
 func parseDefinition(p, stem string, b []byte) *parsed {
@@ -402,54 +365,6 @@ func toSpec(merged map[string]any) (*Spec, error) {
 		return nil, err
 	}
 	return &s, nil
-}
-
-func validateClient(name string, s ClientSpec, defs map[string]*parsed, results []Result) error {
-	var errs []error
-	if s.TokenRef != "" && (!envKeyRe.MatchString(s.TokenRef) || !strings.HasPrefix(s.TokenRef, "FLEET_CLIENT_TOKEN_")) {
-		// Never echo it: this check exists to catch a pasted value.
-		errs = append(errs, fmt.Errorf("tokenRef must be a secret KEY name FLEET_CLIENT_TOKEN_* matching %s, never a value (value not shown)", envKeyRe))
-	}
-	if s.Answers != "" && s.Answers != AnswersNone {
-		errs = append(errs, fmt.Errorf("answers must be %q or unset, got %q", AnswersNone, s.Answers))
-	}
-	if s.MaxParked != nil && *s.MaxParked < 1 {
-		errs = append(errs, fmt.Errorf("maxParked must be a positive integer, got %d", *s.MaxParked))
-	}
-	if len(s.Actors.Allow) == 0 {
-		errs = append(errs, errors.New("actors.allow must not be empty"))
-	}
-	for _, a := range s.Actors.Allow {
-		// agent:<definition> is a hand-off's publisher (docs/adr/0082 slice 5); agent:<role>@<repo> a role session's
-		// (docs/adr/0091 step 6a). A core without the second form rejects the whole client, so this ships before a
-		// client file uses it.
-		if n, ok := strings.CutPrefix(a, "agent:"); ok && (nameRe.MatchString(n) || roleActor(n)) {
-			continue
-		}
-		if !loginRe.MatchString(a) {
-			errs = append(errs, fmt.Errorf("actors.allow: %q is not a forge login, agent:<definition> or agent:<role>@<repo>", a))
-		}
-	}
-	for _, d := range s.Definitions {
-		i := slices.IndexFunc(results, func(r Result) bool { return r.Name == d })
-		if i < 0 {
-			errs = append(errs, fmt.Errorf("definitions: unknown definition %q", d))
-			continue
-		}
-		r := results[i]
-		if r.Abstract {
-			errs = append(errs, fmt.Errorf("definitions: %q is abstract", d))
-			continue
-		}
-		invokers := defs[d].spec.Invokers
-		if r.Effective != nil {
-			invokers = r.Effective.Invokers
-		}
-		if !slices.Contains(invokers, name) {
-			errs = append(errs, fmt.Errorf("definitions: definition %q does not list client %q in invokers", d, name))
-		}
-	}
-	return errors.Join(errs...)
 }
 
 // validate checks one spec against the fleet ceiling. The registry re-runs it

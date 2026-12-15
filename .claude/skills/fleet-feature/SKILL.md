@@ -113,8 +113,7 @@ Definitions are reviewed config, not code (`docs/adr/0062`, pod profile
    parent's; nothing deep-merges. The ceiling is in
    `core/internal/definitions/load.go` (modes `auto`/`default`/`plan`, the
    tool and sidecar-tool ceilings, models, audience groups, resources).
-2. A client that may open it: `definitions/clients/<name>.yaml`
-   (`kind: AgentClient`), and the definition must name the client too
+2. A client that may open it: a row in `core/internal/definitions/clients.go`, and the definition must name the client too
    (two-sided agreement).
 3. `go test ./internal/definitions/` in `core/` runs
    `TestRepoDefinitions` (`repo_test.go`), the same validator core runs at

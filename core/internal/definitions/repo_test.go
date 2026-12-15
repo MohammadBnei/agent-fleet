@@ -186,14 +186,14 @@ func definitionTree(t *testing.T, dir string) map[string][]byte {
 // The owner's Mac drives worker-ukubi-game (docs/adr/0066 §3): a client with no gate answers, and the worker takes both
 // the foreman's Invoke (single-shot) and the Mac's Open (resident).
 func TestMacClientDrivesWorkerUkubiGame(t *testing.T) {
-	results, clients, fileErrs := LoadAll(definitionTree(t, "definitions"))
+	results, fileErrs := Load(definitionTree(t, "definitions"))
 	for _, e := range fileErrs {
 		t.Errorf("file error: %v", e)
 	}
 	var mac *Client
-	for i := range clients {
-		if clients[i].Name == "mac" {
-			mac = &clients[i]
+	for i := range registered {
+		if registered[i].Name == "mac" {
+			mac = &registered[i]
 		}
 	}
 	if mac == nil || mac.Spec.TokenRef != "FLEET_CLIENT_TOKEN_MAC" || mac.Spec.Answers != "none" || !slices.Equal(mac.Spec.Definitions, []string{"worker-ukubi-game", "worker-ukubi-ui"}) {

@@ -43,7 +43,7 @@ import (
 
 const (
 	// Client is the AgentClient the dispatcher opens threads as
-	// (definitions/clients/bridge.yaml): in-process, no tokenRef.
+	// (definitions/clients.go): in-process, no tokenRef.
 	Client = "bridge"
 	// Subscription is core's subscription name on the bridge.
 	Subscription = "bridge-core/dispatch"

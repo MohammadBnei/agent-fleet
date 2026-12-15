@@ -2,6 +2,7 @@ package definitions
 
 import (
 	"encoding/json"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -376,78 +377,103 @@ func TestLoad_Paths(t *testing.T) {
 	}
 }
 
-const clientYAML = `apiVersion: fleet.bnei.dev/v1alpha1
-kind: AgentClient
-metadata: { name: bridge }
-spec:
-  tokenRef: FLEET_CLIENT_TOKEN_BRIDGE
-  actors: { allow: [MohammadBnei] }
-  definitions: [%s]
-`
-
-func clientWith(defs, tokenRef, actors string) string {
-	s := strings.Replace(clientYAML, "%s", defs, 1)
-	if tokenRef != "" {
-		s = strings.Replace(s, "FLEET_CLIENT_TOKEN_BRIDGE", tokenRef, 1)
+// loadWith judges files against the given client table.
+func loadWith(t *testing.T, files map[string]string, clients []Client) (map[string]Result, []error) {
+	t.Helper()
+	in := map[string][]byte{}
+	for p, c := range files {
+		in[p] = []byte(c)
 	}
-	if actors != "" {
-		s = strings.Replace(s, "[MohammadBnei]", actors, 1)
+	results, fileErrs := loadAll(in, clients)
+	out := map[string]Result{}
+	for _, r := range results {
+		out[r.Name] = r
 	}
-	return s
+	return out, fileErrs
 }
 
-func TestLoad_Clients(t *testing.T) {
+func TestLoad_ClientAgreement(t *testing.T) {
 	invoked := childYAML("cee", map[string]string{"invokers": "[bridge]"})
+	listing := []Client{{Name: "bridge", Spec: ClientSpec{Definitions: []string{"cee"}}}}
+	stub := []Client{{Name: "bridge"}}
 	cases := []struct {
 		name         string
-		client, def  string
-		wantFile     string // substring in fileErrs
-		wantDefError string // substring in c's error
+		clients      []Client
+		def          string
+		wantDefError string // substring in cee's error
 	}{
-		{"agreement", clientWith("cee", "", ""), invoked, "", ""},
-		{"empty stub", clientWith("", "", ""), childYAML("cee", nil), "", ""},
-		{"invoker missing", clientWith("cee", "", ""), childYAML("cee", nil), `does not list client "bridge" in invokers`, ""},
-		{"client does not list it back", clientWith("", "", ""), invoked, "", `client "bridge" does not list it`},
-		{"unknown client", clientWith("", "", ""), childYAML("cee", map[string]string{"invokers": "[ci]"}), "", `unknown client "ci"`},
-		{"unknown definition", clientWith("cee, ghost", "", ""), invoked, `unknown definition "ghost"`, ""},
-		{"bad tokenRef", clientWith("cee", "secret-value", ""), invoked, "tokenRef", ""},
-		{"empty actors", clientWith("cee", "", "[]"), invoked, "actors.allow", ""},
-		{"bad actor", clientWith("cee", "", "[not a login]"), invoked, "actors.allow", ""},
-		{"agent actor", clientWith("cee", "", "[moha, agent:agent-reviewer-x]"), invoked, "", ""},
-		{"role actor", clientWith("cee", "", "[moha, agent:reviewer@agent-fleet, agent:dev@ukubi-game, agent:ops@infra-bootstrap]"), invoked, "", ""},
-		{"PR 2's bridge.yaml: no definition, the role's actor", clientWith("", "", "[MohammadBnei, agent:reviewer@agent-fleet]"), childYAML("cee", nil), "", ""},
-		{"role actor, foreman is no role", clientWith("cee", "", "[agent:foreman@agent-fleet]"), invoked, "actors.allow", ""},
-		{"role actor, empty repo", clientWith("cee", "", "[agent:dev@]"), invoked, "actors.allow", ""},
-		{"role actor, bad repo", clientWith("cee", "", "[\"agent:dev@a b\"]"), invoked, "actors.allow", ""},
-		{"agent actor bad name", clientWith("cee", "", "[agent:Bad_Name]"), invoked, "actors.allow", ""},
-		{"agent actor empty name", clientWith("cee", "", "[\"agent:\"]"), invoked, "actors.allow", ""},
+		{"agreement", listing, invoked, ""},
+		{"empty stub", stub, childYAML("cee", nil), ""},
+		{"client does not list it back", stub, invoked, `client "bridge" does not list it`},
+		{"unknown client", stub, childYAML("cee", map[string]string{"invokers": "[ci]"}), `unknown client "ci"`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, fileErrs := load(t, map[string]string{
-				"definitions/base.yaml":           baseYAML,
-				"definitions/cee.yaml":            tc.def,
-				"definitions/clients/bridge.yaml": tc.client,
-			})
-			var fe []string
-			for _, e := range fileErrs {
-				fe = append(fe, e.Error())
-			}
-			joined := strings.Join(fe, "\n")
-			if tc.wantFile == "" && joined != "" {
-				t.Fatalf("unexpected file errors: %s", joined)
-			}
-			if !strings.Contains(joined, tc.wantFile) {
-				t.Fatalf("want %q in file errors %q", tc.wantFile, joined)
+			got, fileErrs := loadWith(t, map[string]string{"definitions/base.yaml": baseYAML, "definitions/cee.yaml": tc.def}, tc.clients)
+			if len(fileErrs) != 0 {
+				t.Fatalf("unexpected file errors: %v", fileErrs)
 			}
 			msg := errText(got["cee"].Err)
-			if tc.wantDefError == "" && msg != "" {
-				t.Fatalf("unexpected definition error: %s", msg)
-			}
-			if !strings.Contains(msg, tc.wantDefError) {
+			if (tc.wantDefError == "") != (msg == "") || !strings.Contains(msg, tc.wantDefError) {
 				t.Fatalf("want %q in %q", tc.wantDefError, msg)
 			}
 		})
+	}
+}
+
+// Client files are not read: an older release tag still lists them, and they must neither error nor register.
+func TestLoad_ClientFilesAreIgnored(t *testing.T) {
+	got, fileErrs := load(t, map[string]string{
+		"definitions/base.yaml":          baseYAML,
+		"definitions/cee.yaml":           childYAML("cee", map[string]string{"invokers": "[ghost]"}),
+		"definitions/clients/ghost.yaml": "kind: AgentClient\nmetadata: { name: ghost }\nspec: { definitions: [cee] }\n",
+	})
+	if len(fileErrs) != 0 || !strings.Contains(errText(got["cee"].Err), `unknown client "ghost"`) {
+		t.Fatalf("file errors %v, cee %v", fileErrs, got["cee"].Err)
+	}
+}
+
+// The registered table: every row passes checkClient, one token per client, the four registered names present.
+func TestRegisteredClients(t *testing.T) {
+	seen := map[string]string{}
+	for _, c := range registered {
+		if err := checkClient(c); err != nil {
+			t.Errorf("%s: %v", c.Name, err)
+		}
+		if ref := c.Spec.TokenRef; ref != "" {
+			if other, dup := seen[ref]; dup {
+				t.Errorf("tokenRef %s is shared by %s and %s", ref, other, c.Name)
+			}
+			seen[ref] = c.Name
+		}
+	}
+	for _, n := range []string{"bridge", "foreman", "mac", "ukubi-game"} {
+		if !slices.ContainsFunc(registered, func(c Client) bool { return c.Name == n }) {
+			t.Errorf("client %s is not registered", n)
+		}
+	}
+}
+
+func TestCheckClient(t *testing.T) {
+	one := 0
+	for name, c := range map[string]Client{
+		"bad tokenRef":   {Name: "x", Spec: ClientSpec{TokenRef: "secret-value", Actors: AllowList{Allow: []string{"moha"}}}},
+		"prefix":         {Name: "x", Spec: ClientSpec{TokenRef: "AGENTFLEET_DB_PASSWORD", Actors: AllowList{Allow: []string{"moha"}}}},
+		"empty actors":   {Name: "x"},
+		"bad actor":      {Name: "x", Spec: ClientSpec{Actors: AllowList{Allow: []string{"not a login"}}}},
+		"foreman role":   {Name: "x", Spec: ClientSpec{Actors: AllowList{Allow: []string{"agent:foreman@agent-fleet"}}}},
+		"empty repo":     {Name: "x", Spec: ClientSpec{Actors: AllowList{Allow: []string{"agent:dev@"}}}},
+		"bad answers":    {Name: "x", Spec: ClientSpec{Answers: "all", Actors: AllowList{Allow: []string{"moha"}}}},
+		"zero maxParked": {Name: "x", Spec: ClientSpec{MaxParked: &one, Actors: AllowList{Allow: []string{"moha"}}}},
+		"standing name":  {Name: "standing:x", Spec: ClientSpec{Actors: AllowList{Allow: []string{"moha"}}}},
+	} {
+		if checkClient(c) == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	ok := Client{Name: "x", Spec: ClientSpec{Actors: AllowList{Allow: []string{"moha", "agent:agent-reviewer-x", "agent:reviewer@agent-fleet", "agent:ops@infra-bootstrap"}}}}
+	if err := checkClient(ok); err != nil {
+		t.Errorf("valid row: %v", err)
 	}
 }
 
@@ -534,14 +560,13 @@ func TestLoad_SecretValuesNeverEchoed(t *testing.T) {
 		"definitions/cee.yaml": childYAML("cee", map[string]string{
 			"credentials": "{ vault: cee, services: [{ host: api.anthropic.com, secret: " + leaked + " }] }",
 		}),
-		"definitions/clients/bridge.yaml": clientWith("", leaked, ""),
 	})
 	all := errText(got["cee"].Err)
 	for _, e := range fileErrs {
 		all += "\n" + e.Error()
 	}
-	if !strings.Contains(all, "tokenRef") || !strings.Contains(all, "credentials.services") {
-		t.Fatalf("want both KEY-name errors, got %q", all)
+	if !strings.Contains(all, "credentials.services") {
+		t.Fatalf("want the KEY-name error, got %q", all)
 	}
 	if strings.Contains(all, leaked) {
 		t.Fatalf("a secret value was echoed: %q", all)
@@ -601,84 +626,6 @@ func TestLoad_IslandWorkspaceIsNotShared(t *testing.T) {
 	}
 	if err := got["plain"].Err; err == nil || !strings.Contains(err.Error(), "island host") || got["plain"].Effective != nil {
 		t.Fatalf("plain shares the island's repo without embed: %v", err)
-	}
-}
-
-// docs/adr/0066 §3: a tokenRef is a FLEET_CLIENT_TOKEN_* name, owned by one
-// client; none is an in-process client.
-func TestLoad_ClientTokenRefs(t *testing.T) {
-	other := strings.ReplaceAll(clientWith("", "", ""), "name: bridge", "name: other")
-	_, valid, fileErrs := LoadAll(map[string][]byte{
-		"definitions/base.yaml":           []byte(baseYAML),
-		"definitions/clients/bridge.yaml": []byte(clientWith("", "", "")),
-		"definitions/clients/other.yaml":  []byte(other),
-	})
-	if len(valid) != 1 || len(fileErrs) != 1 || !strings.Contains(fileErrs[0].Error(), "already client") {
-		t.Fatalf("shared tokenRef: valid %v, errs %v", valid, fileErrs)
-	}
-	_, _, fileErrs = LoadAll(map[string][]byte{
-		"definitions/base.yaml":           []byte(baseYAML),
-		"definitions/clients/bridge.yaml": []byte(clientWith("", "AGENTFLEET_DB_PASSWORD", "")),
-	})
-	if len(fileErrs) != 1 || !strings.Contains(fileErrs[0].Error(), "FLEET_CLIENT_TOKEN_") {
-		t.Fatalf("tokenRef outside the prefix: %v", fileErrs)
-	}
-	announce := strings.Replace(clientWith("", "", ""), "  tokenRef: FLEET_CLIENT_TOKEN_BRIDGE\n", "  tokenRef: FLEET_CLIENT_TOKEN_BRIDGE\n  announceSessions: true\n", 1)
-	if _, valid, fileErrs = LoadAll(map[string][]byte{"definitions/base.yaml": []byte(baseYAML), "definitions/clients/bridge.yaml": []byte(announce)}); len(fileErrs) != 0 || len(valid) != 1 || !valid[0].Spec.AnnounceSessions {
-		t.Fatalf("announceSessions: %v %v", valid, fileErrs)
-	}
-	noRef := strings.Replace(clientWith("", "", ""), "  tokenRef: FLEET_CLIENT_TOKEN_BRIDGE\n", "", 1)
-	_, valid, fileErrs = LoadAll(map[string][]byte{"definitions/base.yaml": []byte(baseYAML), "definitions/clients/bridge.yaml": []byte(noRef)})
-	if len(fileErrs) != 0 || len(valid) != 1 || valid[0].Spec.TokenRef != "" {
-		t.Fatalf("in-process client: %v %v", valid, fileErrs)
-	}
-}
-
-// docs/adr/0070 §1: maxParked is a positive int, 20 when unset.
-func TestLoad_ClientMaxParked(t *testing.T) {
-	for _, tc := range []struct {
-		line string
-		want int    // ParkedCap of the valid client
-		err  string // substring in fileErrs
-	}{
-		{"", DefaultMaxParked, ""},
-		{"  maxParked: 5\n", 5, ""},
-		{"  maxParked: 0\n", 0, "maxParked must be a positive integer"},
-		{"  maxParked: -3\n", 0, "maxParked must be a positive integer"},
-		{"  maxParked: lots\n", 0, "cannot unmarshal"},
-	} {
-		y := strings.Replace(clientWith("", "", ""), "  tokenRef:", tc.line+"  tokenRef:", 1)
-		_, valid, fileErrs := LoadAll(map[string][]byte{"definitions/base.yaml": []byte(baseYAML), "definitions/clients/bridge.yaml": []byte(y)})
-		if tc.err != "" {
-			if len(valid) != 0 || len(fileErrs) != 1 || !strings.Contains(fileErrs[0].Error(), tc.err) {
-				t.Errorf("%q: valid %v, errs %v", tc.line, valid, fileErrs)
-			}
-			continue
-		}
-		if len(fileErrs) != 0 || len(valid) != 1 || valid[0].Spec.ParkedCap() != tc.want {
-			t.Errorf("%q: valid %v, errs %v", tc.line, valid, fileErrs)
-		}
-	}
-}
-
-// docs/adr/0089 §2: answers is "none" or unset.
-func TestLoad_ClientAnswers(t *testing.T) {
-	for _, tc := range []struct{ line, want, err string }{
-		{"", "", ""},
-		{"  answers: none\n", AnswersNone, ""},
-		{"  answers: all\n", "", `answers must be "none" or unset`},
-	} {
-		y := strings.Replace(clientWith("", "", ""), "  tokenRef:", tc.line+"  tokenRef:", 1)
-		_, valid, fileErrs := LoadAll(map[string][]byte{"definitions/base.yaml": []byte(baseYAML), "definitions/clients/bridge.yaml": []byte(y)})
-		if tc.err != "" {
-			if len(valid) != 0 || len(fileErrs) != 1 || !strings.Contains(fileErrs[0].Error(), tc.err) {
-				t.Errorf("%q: valid %v, errs %v", tc.line, valid, fileErrs)
-			}
-			continue
-		}
-		if len(fileErrs) != 0 || len(valid) != 1 || valid[0].Spec.Answers != tc.want {
-			t.Errorf("%q: valid %v, errs %v", tc.line, valid, fileErrs)
-		}
 	}
 }
 
@@ -802,16 +749,6 @@ func TestLoad_Standing(t *testing.T) {
 				t.Fatalf("want error containing %q, got %q", tc.want, errText(err))
 			}
 		})
-	}
-}
-
-// docs/adr/0084 §2: the standing: prefix is a character's principal, never a client's.
-func TestLoad_StandingPrefixReservedInClientFiles(t *testing.T) {
-	_, errs := load(t, map[string]string{
-		"definitions/clients/standing:ops.yaml": "apiVersion: fleet.bnei.dev/v1alpha1\nkind: AgentClient\nmetadata: { name: \"standing:ops\" }\nspec:\n  actors: { allow: [MohammadBnei] }\n",
-	})
-	if len(errs) != 1 || !strings.Contains(errs[0].Error(), "reserved for standing characters") {
-		t.Fatalf("want the reserved-prefix error, got %v", errs)
 	}
 }
 

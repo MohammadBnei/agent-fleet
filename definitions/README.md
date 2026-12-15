@@ -1,7 +1,7 @@
 # definitions/
 
-Defined agents (`docs/adr/0062`). `<name>.yaml` is an `AgentDefinition`,
-`clients/<name>.yaml` an `AgentClient`. Any other file here except `*.md` fails
+Defined agents (`docs/adr/0062`). `<name>.yaml` is an `AgentDefinition`. Clients (who may call `AgentService`) are Go, not files:
+`core/internal/definitions/clients.go`. Any other file here except `*.md` fails
 CI. The schema and the fleet ceiling live in `core/internal/definitions`; CI runs
 that validator over this directory (`repo_test.go`).
 

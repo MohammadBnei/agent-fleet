@@ -237,7 +237,7 @@ closed.
 |---|---|---|---|
 | SPA + `DashboardService` | 8080 | a human in a browser | authentik OIDC → `__Host-fleet_session` cookie, signed by core; `platform-admins` only |
 | `AgentService` (members) | 8080 | a definition's audience member, from the console or an island (`adr/0068`) | the same cookie; any group in `KnownGroups` (`core/internal/definitions/load.go`) may log in, and reaches `AgentService` only |
-| `AgentService` (clients) | 9091 | a registered client (`definitions/clients/`) | a bearer per registration, compared in constant time; in-process clients (the bridge) have none |
+| `AgentService` (clients) | 9091 | a registered client (`core/internal/definitions/clients.go`) | a bearer per registration, compared in constant time; in-process clients (the bridge) have none |
 | `CoreService` | 9090 | a session's sidecar | that session's `lease_id`, verified against the `sessions` table |
 | `CoreService` | 9090 | the provisioner | `FLEET_PROVISIONER_TOKEN` (it holds no lease — it exists before any pod does) |
 | `ProvisionerService` | 9090 (provisioner) | core | `authorization: Bearer $FLEET_CORE_PROVISIONER_TOKEN`; the provisioner refuses to start without it (`adr/0069`) |
@@ -523,7 +523,7 @@ is the reason.
   `publish_event` hands work on through `CoreService.PublishEvent`
   (`dispatch/publish.go`; depth, per-session budget and per-thread wake
   caps). `core/internal/announce` publishes `session.waiting`/`resumed`
-  for clients with `announceSessions`. `definitions/clients/bridge.yaml`
+  for clients with `announceSessions`. the `bridge` row of `clients.go`
   lists no definition: an owner's `@dev`/`@reviewer`/`@ops` wakes that role
   on the repo (`adr/0091` §1), and it allows `agent:reviewer@agent-fleet`
   so a reviewer role session's hand-offs may wake.

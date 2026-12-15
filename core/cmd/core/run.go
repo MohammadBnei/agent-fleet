@@ -565,15 +565,9 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 	// :9091, clients (docs/adr/0066 §3): the same handlers, a bearer for the
 	// principal, AgentService and nothing else on the socket. No CSRF check:
 	// no browser and no cookie reach this port.
-	var clientList func() []definitions.Client
-	if defs != nil {
-		clientList = defs.Clients
-	} else {
-		clientList = func() []definitions.Client { return nil }
-	}
 	clientMux := http.NewServeMux()
 	_, clientHandler := agentfleetv1connect.NewAgentServiceHandler(agentSvc, errkeys.WithInterceptors(
-		connectInterceptors(tr, false, agentsvc.ClientInterceptor(clientList, cfg.TokenEnv))...), connect.WithReadMaxBytes(1<<20))
+		connectInterceptors(tr, false, agentsvc.ClientInterceptor(definitions.Registered, cfg.TokenEnv))...), connect.WithReadMaxBytes(1<<20))
 	clientMux.Handle(agentPath, clientHandler)
 	clientServer := &http.Server{Addr: ":" + cfg.ClientPort, Handler: clientMux, ErrorLog: slog.NewLogLogger(slog.Default().Handler(), slog.LevelError), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	go func() {

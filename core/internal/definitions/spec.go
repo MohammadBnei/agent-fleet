@@ -11,7 +11,6 @@ const apiVersion = "fleet.bnei.dev/v1alpha1"
 
 const (
 	kindDefinition = "AgentDefinition"
-	kindClient     = "AgentClient"
 )
 
 // File is the header every definitions/ file shares.
@@ -28,11 +27,6 @@ type Metadata struct {
 type definitionFile struct {
 	File `yaml:",inline"`
 	Spec Spec `yaml:"spec"`
-}
-
-type clientFile struct {
-	File `yaml:",inline"`
-	Spec ClientSpec `yaml:"spec"`
 }
 
 // Spec is one definition's spec. yaml and json tags are identical: the
@@ -323,7 +317,7 @@ func (s ClientSpec) ParkedCap() int {
 	return *s.MaxParked
 }
 
-// Client is a valid client registration after a sync.
+// Client is one row of the registered table.
 type Client struct {
 	Name string
 	Spec ClientSpec
