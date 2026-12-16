@@ -418,3 +418,36 @@ func TestRegistry_CheckRefusesASync(t *testing.T) {
 		t.Fatalf("the last good head must stay: %+v %v", h, err)
 	}
 }
+
+// ADR-0091 step 12: the repo's definitions/ holds only its README. The empty set syncs without error, List is empty with
+// no sync error, Vaults is empty (so ReconcileVaults prunes every definition vault), and rows already stored are kept
+// (sessions pin them) and judged under the ceiling.
+func TestRegistry_EmptySet(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.NewPool(t)
+	lister := &fakeLister{}
+	r := NewRegistry(pool, lister)
+	lister.set("sha1", map[string]string{"definitions/base.yaml": baseYAML, "definitions/good.yaml": childYAML("good", nil)})
+	if err := r.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Vaults()) == 0 {
+		t.Fatal("setup: want a vault")
+	}
+	lister.set("sha2", map[string]string{"definitions/README.md": "retired"})
+	if err := r.Sync(ctx); err != nil {
+		t.Fatalf("an empty set must sync: %v", err)
+	}
+	if heads, syncErrs := r.List(); len(heads) != 0 || len(syncErrs) != 0 {
+		t.Errorf("List = %v, %v; want empty and no errors", heads, syncErrs)
+	}
+	if v := r.Vaults(); v == nil || len(v) != 0 {
+		t.Errorf("Vaults = %v; want an empty, non-nil set", v)
+	}
+	if _, err := r.Resolve("good"); err == nil {
+		t.Error("a retired definition must not resolve")
+	}
+	if n := rowCount(t, r, "good"); n != 1 {
+		t.Errorf("the stored row is kept for pinned sessions: %d rows", n)
+	}
+}

@@ -101,10 +101,10 @@ func (p *definitionsProvisioner) createCount() int {
 	return len(p.creates)
 }
 
-// The repo's own definitions/ plus one invalid fixture.
+// The fixtures in testdata/definitions (the real files were retired with ADR-0091 step 12) plus one invalid one.
 func repoDefinitionFiles(t *testing.T) map[string][]byte {
 	t.Helper()
-	root := os.DirFS("../../..")
+	root := os.DirFS("testdata")
 	files := map[string][]byte{}
 	if err := fs.WalkDir(root, "definitions", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {

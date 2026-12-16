@@ -38,11 +38,6 @@ stays online.
   the committed branch under test with `definitions/` replaced by
   `definitions/` here (the game's agents, sim-only).
 
-## Standing-character run
-
-The step-by-step run of `dev-speaker` (start, post, `WatchSpeech`, `docker stats` peak memory, tear down) is
-section 7b of `.claude/skills/kind-local/SKILL.md`. It needs `MODEL_TOKEN_FILE` and is not yet run.
-
 ## Why hostPath instead of the prod RWX PVC
 
 Prod's `agent-fleet-workspace` PVC (`k8s/provisioner/pvc.yaml`) is
@@ -127,7 +122,6 @@ reload fails loudly (`ErrImageNeverPull`) rather than silently.
 | `40-provisioner.yaml` | local variant of `k8s/provisioner/deployment.yaml` (local images, local vault, mirror, forge rewrite) |
 | `vault-bootstrap.sh` | the local vault's bootstrap: owner, invite-only, the provisioner's token and files |
 | `mirror.sh` | the read-only definitions mirror (`game` branch) |
-| `definitions/` | the game's sim-only agents, and `dev-speaker`, a standing character with the Speak grant for the game's UI (docs/adr/0084 A9); checked by `core/internal/definitions/repo_test.go`, which also proves production never loads it |
 
 `serviceaccount.yaml`/`role.yaml`/`service.yaml`/`definition-egress.yaml` for
 the provisioner are applied straight from `k8s/provisioner/` — RBAC/Service shape is identical
