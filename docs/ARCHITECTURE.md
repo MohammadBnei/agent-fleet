@@ -553,7 +553,7 @@ is the reason.
 - **Defined agents** ([`adr/0062`](adr/0062-defined-agents.md),
   [`0064`](adr/0064-definition-pod-profile.md), [`0065`](adr/0065-agent-vault-and-the-definition-egress-lock.md),
   [`0076`](adr/0076-definition-sessions-run-in-auto.md)): reviewed
-  `definitions/*.yaml`, validated by `core/internal/definitions` (CI:
+  `definitions/*.yaml` (all deleted in ADR-0091 step 12; `definitions/` keeps only its README until slice 7), validated by `core/internal/definitions` (CI:
   `repo_test.go`), read by the provisioner at its release tag, synced into
   `agent_definitions`, pinned per session by `(name, sha)`, run in a narrower
   pod. Pool: `MAX_AGENT_SESSIONS` inside the global cap.
