@@ -45,3 +45,17 @@ func TestMayAnswer_RefusesAboveAB(t *testing.T) {
 		}
 	}
 }
+
+// A role thread has no definition, and its client owns it (docs/adr/0091 step 12): the owning client answers, another
+// registered client is refused (canAnswer: not the owner, not a member).
+func TestMayAnswer_RoleThreadIsTheOwningClients(t *testing.T) {
+	s := &Server{}
+	owner := "client:bot"
+	thread := &sessions.Session{Owner: &owner, TrustSet: "AB"}
+	if err := s.mayAnswer(Principal{Client: "bot"}, thread); err != nil {
+		t.Errorf("the owning client: %v", err)
+	}
+	if err := s.mayAnswer(Principal{Client: "other"}, thread); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("another client: %v, want permission denied", err)
+	}
+}
