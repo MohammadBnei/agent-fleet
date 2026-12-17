@@ -1,9 +1,7 @@
 package grpcserver
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -11,13 +9,11 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
@@ -45,23 +41,6 @@ func withVault(t *testing.T, s *Server, secrets map[string]string) *vaulttest.Se
 	return f
 }
 
-func profile(name string) *agentfleetv1.DefinitionPodProfile {
-	return &agentfleetv1.DefinitionPodProfile{
-		Name: name, GitAuthorName: "a", GitAuthorEmail: "a@bnei.dev", TimeoutSeconds: 1800,
-		Vault: &agentfleetv1.VaultSpec{Name: name, Services: []*agentfleetv1.VaultService{{Host: "api.anthropic.com", Secret: "CLAUDE_CODE_OAUTH_TOKEN"}}},
-	}
-}
-
-func notesProfile() *agentfleetv1.DefinitionPodProfile {
-	p := profile("dev-notes")
-	p.Vault.Services = append(p.Vault.Services, &agentfleetv1.VaultService{Host: "github.com", Paths: []string{"/MohammadBnei/notes/*"}, Secret: "GH_DEV_NOTES"})
-	return p
-}
-
-func defRequest(t *testing.T, id string, p *agentfleetv1.DefinitionPodProfile) *agentfleetv1.CreateWorkerPodRequest {
-	return &agentfleetv1.CreateWorkerPodRequest{SessionId: id, Repo: id, RepoUrl: newTestOriginRepo(t), BaseBranch: "main", Definition: p}
-}
-
 func jobCount(t *testing.T, k8sc *k8s.Client) int {
 	t.Helper()
 	jobs, err := k8sc.Core.BatchV1().Jobs("agent-fleet").List(context.Background(), metav1.ListOptions{})
@@ -71,168 +50,12 @@ func jobCount(t *testing.T, k8sc *k8s.Client) int {
 	return len(jobs.Items)
 }
 
-// docs/adr/0088 §3: only a create that asks for it gives a keyless definition pod the shared gateway key.
-func TestCreateWorkerPod_SharedGatewayKeyOnRequest(t *testing.T) {
-	s, k8sc, _ := newTestServer(t)
-	withVault(t, s, map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": "oauth", "GH_DEV_NOTES": "pat"})
-	k8sc.GatewayURL, k8sc.GatewayKeys = "http://gw.test:8080", map[string]string{"CONSOLE": "console", "DEFINITIONS": "shared"}
-	for id, want := range map[string]string{"def-1": "", "def-2": "shared"} {
-		req := defRequest(t, id, notesProfile())
-		req.DefinitionSharedGatewayKey = want != ""
-		if _, err := s.CreateWorkerPod(context.Background(), req); err != nil {
-			t.Fatal(err)
-		}
-		sec, err := k8sc.Core.CoreV1().Secrets("agent-fleet").Get(context.Background(), k8s.CredSecretName(id), metav1.GetOptions{})
-		if err != nil || sec.StringData["GATEWAY_KEY"] != want {
-			t.Errorf("%s: GATEWAY_KEY %q (%v), want %q", id, sec.StringData["GATEWAY_KEY"], err, want)
-		}
-	}
-}
-
-// docs/adr/0065: a warm mints one token, after the vault matches the spec, and
-// says so; the pod's deadline is the fixed 12h cap whatever limits.timeout
-// says, and the token outlives it by 60s.
-func TestCreateWorkerPod_DefinitionMintsVaultToken(t *testing.T) {
-	s, k8sc, _ := newTestServer(t)
-	f := withVault(t, s, map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": "oauth", "GH_DEV_NOTES": "pat"})
-	resp, err := s.CreateWorkerPod(context.Background(), defRequest(t, "def-1", notesProfile()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !resp.GetVaultTokenApplied() || !resp.GetDefinitionProfileApplied() {
-		t.Fatalf("response %v", resp)
-	}
-	v, ok := f.Get("dev-notes")
-	if !ok || v.Policy != "deny" || len(v.Sessions) != 1 {
-		t.Fatalf("vault %+v", v)
-	}
-	sess := v.Sessions[0]
-	if sess.TTL != 43260 || !strings.HasPrefix(sess.Label, "def-1.") {
-		t.Errorf("session %+v, want ttl 43260 and label def-1.<ms>", sess)
-	}
-	job, err := k8sc.Core.BatchV1().Jobs("agent-fleet").Get(context.Background(), k8s.WorkerResourceName("def-1"), metav1.GetOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	// ADR-0086 §6: the worker proxies through the sidecar; the token is in the
-	// pod's Secret, owned by the Job, and in no env.
-	sec, err := k8sc.Core.CoreV1().Secrets("agent-fleet").Get(context.Background(), k8s.CredSecretName("def-1"), metav1.GetOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := sec.StringData["vault-proxy"]; got != "http://"+sess.Token+":dev-notes@agent-vault.agent-vault.svc.cluster.local:14322" {
-		t.Errorf("secret vault-proxy %q does not carry the minted token", got)
-	}
-	if len(sec.OwnerReferences) != 1 || sec.OwnerReferences[0].Kind != "Job" || sec.OwnerReferences[0].Name != job.Name {
-		t.Errorf("secret owner %v, want the Job", sec.OwnerReferences)
-	}
-	sidecarEnv := map[string]string{}
-	for _, c := range job.Spec.Template.Spec.InitContainers {
-		if c.Name == "sidecar" {
-			for _, e := range c.Env {
-				sidecarEnv[e.Name] = e.Value
-			}
-		}
-	}
-	for k, want := range map[string]string{
-		"FLEET_VAULT_HOSTS": "api.anthropic.com,github.com", "FLEET_VAULT_PROXY_FILE": "/run/fleet/cred/vault-proxy", "EGRESS_PORT": "9093",
-	} {
-		if sidecarEnv[k] != want {
-			t.Errorf("sidecar %s = %q, want %q", k, sidecarEnv[k], want)
-		}
-	}
-	// ADR-0086 §6: the token and lease are in no part of the Job (env, args,
-	// annotations, mounts), only in its Secret.
-	whole, _ := json.Marshal(job)
-	for _, secret := range []string{sess.Token, sec.StringData["lease"]} {
-		if secret != "" && bytes.Contains(whole, []byte(secret)) {
-			t.Errorf("the definition Job carries %q", secret)
-		}
-	}
-	for _, c := range append(job.Spec.Template.Spec.InitContainers, job.Spec.Template.Spec.Containers...) {
-		for _, e := range c.Env {
-			if strings.Contains(e.Value, sess.Token) {
-				t.Errorf("%s env %s holds the vault token", c.Name, e.Name)
-			}
-		}
-	}
-	if d := job.Spec.ActiveDeadlineSeconds; d == nil || *d != 43200 {
-		t.Errorf("deadline %v, want the 12h cap, not limits.timeout (1800)", d)
-	}
-	if cm, err := k8sc.Core.CoreV1().ConfigMaps("agent-fleet").Get(context.Background(), k8s.VaultCAConfigMap, metav1.GetOptions{}); err != nil || cm.Data["ca.pem"] != vaulttest.CA {
-		t.Errorf("CA configmap: %v", err)
-	}
-
-	// limits.timeout no longer reaches the pod: a 60s one gets the same cap.
-	p := profile("dev-short")
-	p.TimeoutSeconds = 60
-	if _, err := s.CreateWorkerPod(context.Background(), defRequest(t, "def-2", p)); err != nil {
-		t.Fatal(err)
-	}
-	if v, _ := f.Get("dev-short"); v.Sessions[0].TTL != 43260 {
-		t.Errorf("ttl %d, want 12h+60", v.Sessions[0].TTL)
-	}
-}
-
-// A missing secret refuses the warm with the key's name, before any pod or
-// token exists.
-func TestCreateWorkerPod_DefinitionMissingSecretRefused(t *testing.T) {
-	s, k8sc, reporter := newTestServer(t)
-	f := withVault(t, s, map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": "oauth"})
-	_, err := s.CreateWorkerPod(context.Background(), defRequest(t, "def-1", notesProfile()))
-	if status.Code(err) != codes.FailedPrecondition || !strings.Contains(err.Error(), "GH_DEV_NOTES") {
-		t.Fatalf("got %v", err)
-	}
-	if n := jobCount(t, k8sc); n != 0 {
-		t.Errorf("%d jobs", n)
-	}
-	if v, _ := f.Get("dev-notes"); len(v.Sessions) != 0 {
-		t.Error("a token was minted for a refused warm")
-	}
-	last := reporter.events[len(reporter.events)-1]
-	if last.GetPhase() != agentfleetv1.PodPhase_POD_PHASE_CRASHED || !strings.Contains(last.GetMessage(), "GH_DEV_NOTES") {
-		t.Errorf("last event %v", last)
-	}
-}
-
-func TestCreateWorkerPod_DefinitionRevokesWhenJobCreateFails(t *testing.T) {
-	s, k8sc, _ := newTestServer(t)
-	f := withVault(t, s, map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": "oauth"})
-	k8sc.Core.(*fake.Clientset).PrependReactor("create", "jobs", func(k8stesting.Action) (bool, runtime.Object, error) {
-		return true, nil, errors.New("admission said no")
-	})
-	if _, err := s.CreateWorkerPod(context.Background(), defRequest(t, "def-1", profile("dev-x"))); err == nil {
-		t.Fatal("create succeeded")
-	}
-	if v, _ := f.Get("dev-x"); len(v.Sessions) != 0 {
-		t.Errorf("the minted token survived a failed Job create: %+v", v.Sessions)
-	}
-}
-
 // Teardown revokes exactly the pod's own token (its label is on the Job)
 // BEFORE the Job delete, a repo session's on its owner vault (docs/adr/0075).
 func TestTearDownSession_RevokesBeforeDelete(t *testing.T) {
-	s, k8sc, _ := newTestServer(t)
+	s, _, _ := newTestServer(t)
 	f := withVault(t, s, map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": "oauth"})
 	ctx := context.Background()
-	if _, err := s.CreateWorkerPod(ctx, defRequest(t, "def-1", profile("dev-x"))); err != nil {
-		t.Fatal(err)
-	}
-	f.AddSession("dev-x", "other.1")
-	f.AddSession("dev-x", "def-1.1") // same session, another warm's label: not this pod's
-	liveAtDelete := -1
-	k8sc.Core.(*fake.Clientset).PrependReactor("delete", "jobs", func(k8stesting.Action) (bool, runtime.Object, error) {
-		v, _ := f.Get("dev-x")
-		liveAtDelete = len(v.Sessions)
-		return false, nil, nil
-	})
-	if _, err := s.TearDownSession(ctx, &agentfleetv1.TearDownSessionRequest{SessionId: "def-1"}); err != nil {
-		t.Fatal(err)
-	}
-	if liveAtDelete != 2 {
-		t.Errorf("%d sessions live at the Job delete, want the two unminted-here ones", liveAtDelete)
-	}
-
 	if _, err := s.CreateWorkerPod(ctx, &agentfleetv1.CreateWorkerPodRequest{SessionId: "repo-1", Repo: "repo-1", RepoUrl: newTestOriginRepo(t), BaseBranch: "main", TrustSet: "BC"}); err != nil {
 		t.Fatal(err)
 	}
@@ -260,32 +83,30 @@ func failJob(t *testing.T, k8sc *k8s.Client, id string) {
 	}
 }
 
-// A crashed session's Job is kept for its TTL under the session's own Job
-// name, so a re-warm used to die on AlreadyExists. Now a terminal Job is
-// replaced: its token revoked before its delete, then the new pod created. A
-// live Job is still refused.
+// A crashed session's Job is kept for its TTL under the session's own Job name. A terminal Job is replaced: its
+// token revoked before its delete, then the new pod created. A live Job is still refused.
 func TestCreateWorkerPod_RewarmReplacesTerminalJob(t *testing.T) {
 	s, k8sc, _ := newTestServer(t)
 	f := withVault(t, s, map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": "oauth"})
 	ctx := context.Background()
-	req := defRequest(t, "def-1", profile("dev-x"))
+	req := repoRequest(t, "repo-1")
 	if _, err := s.CreateWorkerPod(ctx, req); err != nil {
 		t.Fatal(err)
 	}
-	old, _, _ := k8sc.GetWorkerJob(ctx, "def-1")
+	old, _, _ := k8sc.GetWorkerJob(ctx, "repo-1")
 
 	// Live: refused, the running pod and its token untouched.
 	if _, err := s.CreateWorkerPod(ctx, req); err == nil {
 		t.Fatal("a re-warm over a live Job succeeded")
 	}
-	if v, _ := f.Get("dev-x"); len(v.Sessions) != 1 || v.Sessions[0].Label != old.VaultLabel {
+	if v, _ := f.Get("owner-mohammadbnei"); len(v.Sessions) != 1 || v.Sessions[0].Label != old.VaultLabel {
 		t.Fatalf("live pod's token not kept alone: %+v", v.Sessions)
 	}
 
-	failJob(t, k8sc, "def-1")
+	failJob(t, k8sc, "repo-1")
 	oldLiveAtDelete := true
 	k8sc.Core.(*fake.Clientset).PrependReactor("delete", "jobs", func(k8stesting.Action) (bool, runtime.Object, error) {
-		v, _ := f.Get("dev-x")
+		v, _ := f.Get("owner-mohammadbnei")
 		oldLiveAtDelete = slices.ContainsFunc(v.Sessions, func(s vaulttest.Session) bool { return s.Label == old.VaultLabel })
 		return false, nil, nil
 	})
@@ -295,198 +116,33 @@ func TestCreateWorkerPod_RewarmReplacesTerminalJob(t *testing.T) {
 	if oldLiveAtDelete {
 		t.Error("the kept Job's token was still live at its delete")
 	}
-	if j, exists, _ := k8sc.GetWorkerJob(ctx, "def-1"); !exists || j.Terminal() || j.VaultLabel == old.VaultLabel {
-		t.Errorf("new Job %+v exists=%v, want a fresh live one", j, exists)
+	j, exists, _ := k8sc.GetWorkerJob(ctx, "repo-1")
+	if !exists || j.Terminal() || j.VaultLabel == old.VaultLabel || old.VaultOwner != "owner-mohammadbnei" {
+		t.Errorf("new Job %+v exists=%v (old %+v), want a fresh live one on the owner vault", j, exists, old)
 	}
-
-	// A repo session's kept Job is replaced the same way, on its owner vault.
-	repo := &agentfleetv1.CreateWorkerPodRequest{SessionId: "repo-1", Repo: "repo-1", RepoUrl: newTestOriginRepo(t), BaseBranch: "main", TrustSet: "BC"}
-	if _, err := s.CreateWorkerPod(ctx, repo); err != nil {
-		t.Fatal(err)
-	}
-	oldRepo, _, _ := k8sc.GetWorkerJob(ctx, "repo-1")
-	failJob(t, k8sc, "repo-1")
-	if _, err := s.CreateWorkerPod(ctx, repo); err != nil {
-		t.Fatalf("repo re-warm after a crash: %v", err)
-	}
-	v, _ := f.Get("owner-mohammadbnei")
-	if len(v.Sessions) != 1 || v.Sessions[0].Label == oldRepo.VaultLabel || oldRepo.VaultOwner != "owner-mohammadbnei" {
-		t.Errorf("owner vault sessions %+v, want only the re-warm's (old %q)", v.Sessions, oldRepo.VaultLabel)
+	if v, _ := f.Get("owner-mohammadbnei"); len(v.Sessions) != 1 || v.Sessions[0].Label != j.VaultLabel {
+		t.Errorf("owner vault sessions %+v, want only the re-warm's", v.Sessions)
 	}
 }
 
-func TestReconcileVaults_ResultsAndPrune(t *testing.T) {
+// Core sends an empty vault set: ReconcileVaults empties every vault left over from definitions and keeps the owner
+// vaults (reserved prefix).
+func TestReconcileVaults_PrunesLeftoverDefinitionVaults(t *testing.T) {
 	s, _, _ := newTestServer(t)
 	f := withVault(t, s, map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": "oauth"})
 	ctx := context.Background()
-	if _, err := s.ReconcileVaults(ctx, &agentfleetv1.ReconcileVaultsRequest{Vaults: []*agentfleetv1.VaultSpec{profile("old-one").Vault}}); err != nil {
+	if _, err := s.vault.Reconcile(ctx, vault.Spec{Name: "old-one", Services: []vault.Service{{Host: "api.anthropic.com", Secret: "CLAUDE_CODE_OAUTH_TOKEN"}}}); err != nil {
 		t.Fatal(err)
 	}
-	resp, err := s.ReconcileVaults(ctx, &agentfleetv1.ReconcileVaultsRequest{Vaults: []*agentfleetv1.VaultSpec{profile("dev-x").Vault, notesProfile().Vault}})
-	if err != nil {
-		t.Fatal(err)
+	if v, _ := f.Get("old-one"); len(v.Creds) == 0 {
+		t.Fatalf("fixture: old-one holds no credential: %+v", v)
 	}
-	got := map[string]string{}
-	for _, r := range resp.GetResults() {
-		got[r.GetName()] = r.GetError()
-	}
-	if got["dev-x"] != "" || !strings.Contains(got["dev-notes"], "GH_DEV_NOTES") || len(got) != 2 {
-		t.Errorf("results %v", got)
-	}
-	if resp.GetPruneError() != "" {
-		t.Errorf("prune error %q", resp.GetPruneError())
+	resp, err := s.ReconcileVaults(ctx, &agentfleetv1.ReconcileVaultsRequest{})
+	if err != nil || resp.GetPruneError() != "" {
+		t.Fatalf("err %v, prune error %q", err, resp.GetPruneError())
 	}
 	if v, _ := f.Get("old-one"); len(v.Creds) != 0 || string(v.Services) != "[]" {
-		t.Errorf("a vault absent from the full set was not emptied: %+v", v)
-	}
-	if !slices.Contains(f.Names(), "dev-x") {
-		t.Error("dev-x not created")
-	}
-}
-
-// docs/adr/0065 §3: a widening revokes every token on the vault, so the
-// definition's live pods are ended (core re-warms them at the new spec); another
-// definition's pod is untouched.
-func TestReconcileVaults_WideningEndsLivePods(t *testing.T) {
-	s, k8sc, _ := newTestServer(t)
-	withVault(t, s, map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": "oauth", "GH_DEV_NOTES": "pat"})
-	ctx := context.Background()
-	for id, p := range map[string]*agentfleetv1.DefinitionPodProfile{"def-1": profile("dev-notes"), "def-2": profile("dev-x")} {
-		if _, err := s.CreateWorkerPod(ctx, defRequest(t, id, p)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	resp, err := s.ReconcileVaults(ctx, &agentfleetv1.ReconcileVaultsRequest{Vaults: []*agentfleetv1.VaultSpec{notesProfile().Vault, profile("dev-x").Vault}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, r := range resp.GetResults() {
-		if r.GetError() != "" {
-			t.Errorf("%s: %s", r.GetName(), r.GetError())
-		}
-	}
-	for id, want := range map[string]bool{"def-1": false, "def-2": true} {
-		if _, exists, err := k8sc.GetWorkerJob(ctx, id); err != nil || exists != want {
-			t.Errorf("%s: exists=%v err=%v, want exists=%v", id, exists, err, want)
-		}
-	}
-}
-
-// lockHeld reports whether someone holds vault name's lock: a Lock attempt
-// that does not get it within 100ms. The attempt then waits it out.
-func lockHeld(s *Server, name string) bool {
-	got := make(chan struct{})
-	go func() {
-		s.vault.Lock(name)()
-		close(got)
-	}()
-	select {
-	case <-got:
-		return false
-	case <-time.After(100 * time.Millisecond):
-		return true
-	}
-}
-
-// docs/adr/0065 §3: a warm holds the vault's lock through its Job create and a
-// widening holds it through ending the definition's Jobs, so a widening can
-// neither land between a warm's reconcile and its mint (a pod on an old pin
-// with a wider token) nor list Jobs before a revoked warm's pod exists.
-func TestVaultLock_SpansWarmAndWidening(t *testing.T) {
-	s, k8sc, _ := newTestServer(t)
-	withVault(t, s, map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": "oauth", "GH_DEV_NOTES": "pat"})
-	ctx := context.Background()
-	var atCreate, atDelete bool
-	k8sc.Core.(*fake.Clientset).PrependReactor("create", "jobs", func(k8stesting.Action) (bool, runtime.Object, error) {
-		atCreate = lockHeld(s, "dev-notes")
-		return false, nil, nil
-	})
-	k8sc.Core.(*fake.Clientset).PrependReactor("delete", "jobs", func(k8stesting.Action) (bool, runtime.Object, error) {
-		atDelete = lockHeld(s, "dev-notes")
-		return false, nil, nil
-	})
-	if _, err := s.CreateWorkerPod(ctx, defRequest(t, "def-1", profile("dev-notes"))); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.ReconcileVaults(ctx, &agentfleetv1.ReconcileVaultsRequest{Vaults: []*agentfleetv1.VaultSpec{notesProfile().Vault}}); err != nil {
-		t.Fatal(err)
-	}
-	if !atCreate || !atDelete {
-		t.Errorf("vault lock held at Job create=%v, at widening's Job delete=%v; want both", atCreate, atDelete)
-	}
-}
-
-// docs/adr/0065 §5: no egress lock, no token and no pod.
-func TestCreateWorkerPod_DefinitionRefusedWithoutEgressLock(t *testing.T) {
-	s, k8sc, _ := newTestServer(t)
-	f := withVault(t, s, map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": "oauth"})
-	if err := k8sc.Dynamic.Resource(k8s.CNPGVR).Namespace("agent-fleet").Delete(context.Background(), k8s.EgressLockName, metav1.DeleteOptions{}); err != nil {
-		t.Fatal(err)
-	}
-	_, err := s.CreateWorkerPod(context.Background(), defRequest(t, "def-1", profile("dev-x")))
-	if status.Code(err) != codes.FailedPrecondition || !strings.Contains(err.Error(), k8s.EgressLockName) {
-		t.Fatalf("got %v", err)
-	}
-	if n := jobCount(t, k8sc); n != 0 {
-		t.Errorf("%d jobs", n)
-	}
-	if v, _ := f.Get("dev-x"); len(v.Sessions) != 0 {
-		t.Error("a token was minted without an egress lock")
-	}
-}
-
-type rotatingForge struct{ token string }
-
-func (f *rotatingForge) Token(context.Context, string, string, bool) (string, error) {
-	return f.token, nil
-}
-
-// docs/adr/0075 §5: the provisioner pushes re-minted tokens on its own, so a
-// stalled core never lets a vault's GitHub token expire.
-func TestRefreshVaults_PushesTheReMintedTokenWithoutCore(t *testing.T) {
-	s, _, _ := newTestServer(t)
-	f := withVault(t, s, map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": "oauth"})
-	forge := &rotatingForge{token: "ghs-1"}
-	s.vault.Forge = forge
-	ctx := context.Background()
-	if _, err := s.ReconcileVaults(ctx, &agentfleetv1.ReconcileVaultsRequest{Vaults: []*agentfleetv1.VaultSpec{notesProfile().Vault}}); err != nil {
-		t.Fatal(err)
-	}
-	forge.token = "ghs-2"
-	s.RefreshVaults(ctx)
-	if v, _ := f.Get("dev-notes"); v.Creds["GH_DEV_NOTES"] != "ghs-2" {
-		t.Errorf("GH_DEV_NOTES = %q after refresh, want ghs-2", v.Creds["GH_DEV_NOTES"])
-	}
-}
-
-func TestRefreshVaults_NothingBeforeCoreSentASet(t *testing.T) {
-	s, _, _ := newTestServer(t)
-	f := withVault(t, s, map[string]string{})
-	s.RefreshVaults(context.Background())
-	if calls := f.Calls(); len(calls) != 0 {
-		t.Errorf("refreshed with no known specs: %v", calls)
-	}
-}
-
-// A refresh that waited on the vault lock must use core's newest set: a vault
-// core dropped meanwhile is not brought back.
-func TestRefreshVault_UsesTheNewestSpecNotItsSnapshot(t *testing.T) {
-	s, _, _ := newTestServer(t)
-	f := withVault(t, s, map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": "oauth"})
-	s.vault.Forge = &rotatingForge{token: "ghs-1"}
-	ctx := context.Background()
-	if _, err := s.ReconcileVaults(ctx, &agentfleetv1.ReconcileVaultsRequest{Vaults: []*agentfleetv1.VaultSpec{notesProfile().Vault}}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.ReconcileVaults(ctx, &agentfleetv1.ReconcileVaultsRequest{}); err != nil { // core drops dev-notes, Prune empties it
-		t.Fatal(err)
-	}
-	f.ResetLog()
-	if err := s.refreshVault(ctx, "dev-notes"); err != nil {
-		t.Fatal(err)
-	}
-	if w := f.Writes(); len(w) != 0 {
-		t.Errorf("a stale refresh rewrote a pruned vault: %v", w)
+		t.Errorf("a leftover vault was not emptied: %+v", v)
 	}
 }
 
@@ -642,92 +298,6 @@ func TestRepoOwner(t *testing.T) {
 		if got != want || (want == "") != (err != nil) {
 			t.Errorf("repoOwner(%q) = %q, %v; want %q", url, got, err, want)
 		}
-	}
-}
-
-func workerJob(t *testing.T, s *Server, k8sc *k8s.Client, id string, p *agentfleetv1.DefinitionPodProfile) []corev1.Container {
-	t.Helper()
-	ctx := context.Background()
-	if _, err := s.CreateWorkerPod(ctx, defRequest(t, id, p)); err != nil {
-		t.Fatal(err)
-	}
-	job, err := k8sc.Core.BatchV1().Jobs(k8sc.Namespace).Get(ctx, k8s.WorkerResourceName(id), metav1.GetOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	spec := job.Spec.Template.Spec // the sidecar is a restartable init container
-	return append(append([]corev1.Container{}, spec.InitContainers...), spec.Containers...)
-}
-
-// ADR-0084 §9: a guaranteed profile's cpu/memory reach the worker, and the
-// sidecar is sized requests == limits too.
-func TestCreateWorkerPod_GuaranteedResources(t *testing.T) {
-	s, k8sc, _ := newTestServer(t)
-	withVault(t, s, map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": "oauth"})
-	p := profile("dev-x")
-	p.Cpu, p.Memory, p.Guaranteed = "500m", "1536Mi", true
-	seen := map[string]bool{}
-	for _, c := range workerJob(t, s, k8sc, "def-res", p) {
-		if c.Name != "worker" && c.Name != "sidecar" {
-			continue
-		}
-		seen[c.Name] = true
-		wantCPU, wantMem := "500m", "1536Mi"
-		if c.Name == "sidecar" {
-			wantCPU, wantMem = "100m", "256Mi"
-		}
-		for kind, l := range map[string]corev1.ResourceList{"requests": c.Resources.Requests, "limits": c.Resources.Limits} {
-			if got := l.Cpu(); got.Cmp(resource.MustParse(wantCPU)) != 0 {
-				t.Errorf("%s cpu %s = %s, want %s", c.Name, kind, got.String(), wantCPU)
-			}
-			if got := l.Memory(); got.Cmp(resource.MustParse(wantMem)) != 0 {
-				t.Errorf("%s memory %s = %s, want %s", c.Name, kind, got.String(), wantMem)
-			}
-		}
-	}
-	if !seen["worker"] || !seen["sidecar"] {
-		t.Fatalf("containers seen: %v", seen)
-	}
-}
-
-// A definition that is not standing keeps the ordinary sizing even when it
-// carries resources.
-func TestCreateWorkerPod_NonStandingKeepsOrdinarySizing(t *testing.T) {
-	s, k8sc, _ := newTestServer(t)
-	withVault(t, s, map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": "oauth"})
-	p := profile("dev-x")
-	p.Cpu, p.Memory = "1", "2Gi"
-	for _, c := range workerJob(t, s, k8sc, "def-ord", p) {
-		if c.Name == "worker" {
-			if m := c.Resources.Limits.Memory(); m.Cmp(resource.MustParse("4Gi")) != 0 {
-				t.Errorf("worker memory limit = %s, want 4Gi", m.String())
-			}
-			if m := c.Resources.Requests.Memory(); m.Cmp(resource.MustParse("1Gi")) != 0 {
-				t.Errorf("worker memory request = %s, want 1Gi", m.String())
-			}
-			return
-		}
-	}
-	t.Fatal("no worker container")
-}
-
-// The wire is a trust boundary: a bad quantity is InvalidArgument, never a panic.
-func TestCreateWorkerPod_GuaranteedRejectsBadResources(t *testing.T) {
-	s, k8sc, _ := newTestServer(t)
-	withVault(t, s, map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": "oauth"})
-	for _, c := range []struct{ name, cpu, mem string }{
-		{"unparseable", "lots", "1Gi"}, {"cpu only", "500m", ""}, {"memory only", "", "1Gi"},
-		{"cpu over max", "4001m", "1Gi"}, {"memory over max", "500m", "5Gi"},
-	} {
-		p := profile("dev-x")
-		p.Cpu, p.Memory, p.Guaranteed = c.cpu, c.mem, true
-		_, err := s.CreateWorkerPod(context.Background(), defRequest(t, "def-bad", p))
-		if status.Code(err) != codes.InvalidArgument {
-			t.Errorf("%s: got %v, want InvalidArgument", c.name, err)
-		}
-	}
-	if n := jobCount(t, k8sc); n != 0 {
-		t.Errorf("%d jobs created for refused profiles", n)
 	}
 }
 

@@ -35,9 +35,6 @@ const (
 	// belongs to from the pod itself — it holds no DB credentials to look it
 	// up any other way (docs/adr/0020 point 1), so Kubernetes has to carry it.
 	RepoLabel = "agent-fleet.dev/repo"
-	// DefinitionLabel marks a definition session's pod with its definition's
-	// name (docs/adr/0064). P3's vault ingress policy selects on it.
-	DefinitionLabel = "fleet.bnei.dev/definition"
 	// VersionLabel is the release of the provisioner that built the pod
 	// (FLEET_VERSION). Images are tagged src-<input hash> since #300, so the
 	// image ref alone no longer says which release a pod came from.

@@ -183,7 +183,6 @@ const (
 
 func int32Ptr(i int32) *int32 { return &i }
 func int64Ptr(i int64) *int64 { return &i }
-func strPtr(s string) *string { return &s }
 func boolPtr(b bool) *bool    { return &b }
 
 // CreatePod and its e2e-preview machinery used to fill most of this file:
@@ -224,26 +223,20 @@ type WorkerPodSpec struct {
 	Image       string
 	ServiceRefs []ServiceIngredientRef
 	ExtraEnv    []corev1.EnvVar
-	// Definition switches the pod to the definition profile (docs/adr/0064).
-	Definition *DefinitionProfile
 	// RepoVault puts a repo session's pod behind its owner's vault
 	// (docs/adr/0075 §7). The provisioner always sets it; nil (tests only)
 	// leaves the pod with no credential at all.
 	RepoVault *RepoVault
 	// Memory gives a long-lived agent's pod its memory repos (docs/adr/0086 §5).
 	Memory *MemoryProfile
-	// SharedGatewayKey lets a definition pod with no key of its own take the shared
-	// definitions key (docs/adr/0088 amendment). Core sets it only for a gateway model.
-	SharedGatewayKey bool
-	// Role is a repo session's role (docs/adr/0091 §5). Set, the pod is a role pod: FLEET_DEFINITION
-	// is role:<role> (the worker's definition hardening), and it takes the shared definitions gateway key.
+	// Role is a repo session's role (docs/adr/0091 §5). Set, FLEET_DEFINITION is role:<role> (the worker's
+	// hardening switch), and the pod takes the shared gateway key.
 	Role string
-	// ClusterWrite runs a no-definition pod as WriteServiceAccount (ADR-0091 step 11b); false is the read-only default.
+	// ClusterWrite runs the pod as WriteServiceAccount (ADR-0091 step 11b); false is the read-only default.
 	ClusterWrite bool
 }
 
-// RepoVault is the vault half of the definition profile, for a repo session:
-// its owner's vault, open egress, the commit identity from config.
+// RepoVault is a repo session's vault half: its owner's vault, open egress, the commit identity from config.
 type RepoVault struct {
 	Vault           string // vault.OwnerVault(owner)
 	ProxyURL        string
@@ -257,35 +250,6 @@ type RepoVault struct {
 // vault's NetworkPolicy admits pods carrying the key (infra-bootstrap #358).
 const VaultOwnerLabel = "fleet.bnei.dev/vault-owner"
 
-// DefinitionProfile is what a definition session's pod needs beyond the
-// ordinary spec, built by core from the pinned definition version.
-type DefinitionProfile struct {
-	Name           string
-	GitAuthorName  string
-	GitAuthorEmail string
-	// ProxyURL carries this pod's vault session token: the only credential in
-	// the pod, and one that reaches only its vault's rules (docs/adr/0065).
-	// It goes to the pod's Secret for the sidecar's egress router, never to
-	// env (docs/adr/0086 §6). Empty refuses the pod.
-	ProxyURL string
-	// VaultHosts are the hosts of the definition's vault services: the
-	// router's host list.
-	VaultHosts []string
-	// DeadlineSeconds is the Job's activeDeadlineSeconds: the fixed lifetime
-	// cap (grpcserver's podLifetime). The token outlives it by 60s.
-	DeadlineSeconds int64
-	// VaultLabel is the token's vault session label, kept on the Job
-	// (VaultLabelAnnotation) so every revoke path deletes exactly this
-	// pod's token. Not a secret.
-	VaultLabel string
-	// CPU/Memory are the definition's validated `resources` (ADR-0084 §9).
-	// Both set makes the pod Guaranteed QoS: worker, sidecar and clone all
-	// carry requests == limits. Empty keeps the ordinary burstable sizing.
-	CPU, Memory string
-	// Guaranteed is set for standing definitions only.
-	Guaranteed bool
-}
-
 // guaranteedResources is requests == limits, which is what Guaranteed QoS needs.
 func guaranteedResources(cpu, memory string) corev1.ResourceRequirements {
 	l := corev1.ResourceList{
@@ -295,20 +259,15 @@ func guaranteedResources(cpu, memory string) corev1.ResourceRequirements {
 	return corev1.ResourceRequirements{Requests: l, Limits: l.DeepCopy()}
 }
 
-// characterCPU/characterMemory size a character's role pod (docs/adr/0091 step 6b): the same as the ops-lead
-// definition's resources, until a character carries its own.
+// characterCPU/characterMemory size a character's role pod (docs/adr/0091 step 6b), until a character carries its own.
 const (
 	characterCPU    = "500m"
 	characterMemory = "1536Mi"
 )
 
 // Character pods also take STANDING_STORAGE_CLASS for the session PVC (spec.Memory != nil above), on purpose.
-// guaranteedSize reports whether spec asks for Guaranteed QoS, and the worker's size: a standing definition's
-// own resources, or a character's role pod's fixed size.
+// guaranteedSize reports whether spec asks for Guaranteed QoS, and the worker's size: a character's role pod's fixed size.
 func (spec WorkerPodSpec) guaranteedSize() (cpu, memory string, ok bool) {
-	if d := spec.Definition; d != nil {
-		return d.CPU, d.Memory, d.Guaranteed && d.CPU != "" && d.Memory != ""
-	}
 	if spec.Memory != nil && spec.Role != "" {
 		return characterCPU, characterMemory, true
 	}
@@ -320,11 +279,11 @@ func (spec WorkerPodSpec) guaranteed() bool {
 	return ok
 }
 
-// VaultLabelAnnotation carries DefinitionProfile.VaultLabel on the Job.
+// VaultLabelAnnotation carries RepoVault.VaultLabel on the Job.
 const VaultLabelAnnotation = "fleet.bnei.dev/vault-label"
 
 // VaultPlaceholder stands in for every model and GitHub credential in a
-// definition pod: the vault overwrites the whole Authorization header.
+// session pod: the vault overwrites the whole Authorization header.
 const VaultPlaceholder = "fleet-vault-placeholder"
 
 // VaultCAConfigMap holds the vault's MITM root (key ca.pem) and, for repo
@@ -334,45 +293,9 @@ const VaultCAConfigMap = "agent-vault-ca"
 
 const vaultCADir = "/etc/agent-vault"
 
-// repoCacheMount is the read-only clone-cache mount every container gets. A
-// definition pod sees only its own repo, at the same absolute path, so the
-// --shared clone's alternates (/repo-cache/<repo>/.git/objects) still resolve.
-func repoCacheMount(spec WorkerPodSpec) corev1.VolumeMount {
-	if spec.Definition != nil {
-		return corev1.VolumeMount{Name: "shared", MountPath: "/repo-cache/" + spec.Repo, SubPath: "repos/" + spec.Repo, ReadOnly: true}
-	}
+// repoCacheMount is the read-only clone-cache mount every container gets.
+func repoCacheMount() corev1.VolumeMount {
 	return corev1.VolumeMount{Name: "shared", MountPath: "/repo-cache", SubPath: "repos", ReadOnly: true}
-}
-
-// definitionWorkerEnv narrows the worker's env for a definition pod
-// (docs/adr/0064, docs/adr/0065). No LEASE_ID: the sidecar holds the lease and
-// is the only thing that talks to core. No real credential:
-// CLAUDE_CODE_OAUTH_TOKEN and GH_TOKEN are placeholders the vault overwrites
-// on the wire. The identity comes from the reviewed definition file, and the
-// worker skips its gh auth setup (`gh api user`, gh auth setup-git and the
-// safe.directory line) because FLEET_DEFINITION is set, NOT because GH_TOKEN is
-// empty: it is not, and a `gh api user` with the placeholder matches no vault
-// rule, so every definition session would fail at start. safe.directory=
-// /workspace comes through GIT_CONFIG_* instead (the sidecar's mechanism, not
-// its '*' value). FLEET_DEFINITION also closes Claude Code's own cross-session
-// channel (docs/adr/0060), which never touches core and so is not bounded by
-// the definition allowlist.
-//
-// The proxy (the sidecar's egress router on loopback, which alone holds the
-// vault token, in its credential file), its CA and NO_PROXY (loopback and core;
-// the vault is reached only through the router) are set here: both cases of HTTPS_PROXY (curl prefers lowercase),
-// NODE_USE_ENV_PROXY (Node's own fetch ignores the proxy vars without it), and
-// the CA in every variable a client in the worker image reads. No HTTP_PROXY:
-// the vault's plain http:// path injects too, so a plain-http request goes
-// direct and the egress lock drops it. No .cluster.local in NO_PROXY: such a
-// request goes to the proxy, which denies private ranges, and the egress lock
-// would drop it direct anyway (docs/adr/0065 §4, both departures recorded).
-func definitionWorkerEnv(env []corev1.EnvVar, d DefinitionProfile, coreHost string) []corev1.EnvVar {
-	noProxy := []string{"127.0.0.1", "localhost"}
-	if coreHost != "" {
-		noProxy = append(noProxy, coreHost)
-	}
-	return vaultWorkerEnv(env, fmt.Sprintf("http://127.0.0.1:%d", SidecarEgressPort), noProxy, vaultCADir+"/ca.pem", d.Name, d.GitAuthorName, d.GitAuthorEmail)
 }
 
 // withGitURLRewrite appends `url.<rewrite>.insteadOf = https://<forgeHost>/` to
@@ -417,7 +340,7 @@ func (c *Client) forgeHosts() vault.Hosts { return cmp.Or(c.ForgeHosts, vault.Gi
 // cluster's (services 10.233.0.0/18, pods 10.233.64.0/18).
 var repoNoProxy = []string{".cluster.local", ".svc", ".bnei.lan", "10.233.0.0/18", "10.233.64.0/18", "192.168.1.0/24"}
 
-// repoWorkerEnv is definitionWorkerEnv for a repo pod (docs/adr/0075 §7).
+// repoWorkerEnv is the worker env of a repo pod (docs/adr/0075 §7).
 // Its HTTPS_PROXY is the sidecar's egress router, which holds the vault
 // token and sends only the forge's Hosts.OwnerHosts to the vault: the
 // worker's env holds no token at all. Egress is open, so direct TLS needs the system roots too:
@@ -446,8 +369,7 @@ func roleDefinition(role string) string {
 	return "role:" + role
 }
 
-// vaultWorkerEnv is the env both vault profiles share. definition is
-// FLEET_DEFINITION, set for a definition pod only.
+// vaultWorkerEnv is a repo pod's vault env. definition is FLEET_DEFINITION, set for a role pod only.
 func vaultWorkerEnv(env []corev1.EnvVar, proxyURL string, noProxy []string, caFile, definition, gitName, gitEmail string) []corev1.EnvVar {
 	out := make([]corev1.EnvVar, 0, len(env)+24)
 	for _, e := range env {
@@ -470,7 +392,7 @@ func vaultWorkerEnv(env []corev1.EnvVar, proxyURL string, noProxy []string, caFi
 		corev1.EnvVar{Name: "CLAUDE_CODE_OAUTH_TOKEN", Value: VaultPlaceholder},
 		corev1.EnvVar{Name: "GH_TOKEN", Value: VaultPlaceholder},
 		corev1.EnvVar{Name: "GIT_TERMINAL_PROMPT", Value: "0"},
-		// Telemetry and update checks: a definition vault denies them, and a
+		// Telemetry and update checks: the vault denies them, and a
 		// repo pod would send them through its vault for nothing.
 		corev1.EnvVar{Name: "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", Value: "1"},
 	)
@@ -525,14 +447,8 @@ func (c *Client) CreateWorkerPod(ctx context.Context, spec WorkerPodSpec) error 
 	if c.Version != "" && len(validation.IsValidLabelValue(c.Version)) == 0 {
 		labels[VersionLabel] = c.Version
 	}
-	if spec.Definition != nil {
-		if spec.Definition.ProxyURL == "" || spec.Definition.DeadlineSeconds <= 0 {
-			return fmt.Errorf("definition pod %s: no vault token or deadline (docs/adr/0065)", taskID)
-		}
-		labels[DefinitionLabel] = spec.Definition.Name
-	}
 	if r := spec.RepoVault; r != nil {
-		if spec.Definition != nil || r.ProxyURL == "" || r.DeadlineSeconds <= 0 || r.Vault == "" {
+		if r.ProxyURL == "" || r.DeadlineSeconds <= 0 || r.Vault == "" {
 			return fmt.Errorf("repo pod %s: no vault token or deadline (docs/adr/0075)", taskID)
 		}
 		labels[VaultOwnerLabel] = r.Vault
@@ -627,10 +543,7 @@ func (c *Client) CreateWorkerPod(ctx context.Context, spec WorkerPodSpec) error 
 		{Name: "CLAUDE_CODE_CONTAINER_ID", Value: taskID},
 	}
 	coreHost, _, _ := net.SplitHostPort(c.CoreGRPCAddr)
-	switch {
-	case spec.Definition != nil:
-		workerEnv = definitionWorkerEnv(workerEnv, *spec.Definition, coreHost)
-	case spec.RepoVault != nil:
+	if spec.RepoVault != nil {
 		workerEnv = repoWorkerEnv(workerEnv, *spec.RepoVault, coreHost, spec.Role)
 	}
 	if c.GitURLRewrite != "" {
@@ -658,7 +571,7 @@ func (c *Client) CreateWorkerPod(ctx context.Context, spec WorkerPodSpec) error 
 		// volume's latency does not matter — and read-only is a real boundary
 		// for the first time: a session cannot corrupt the cache every other
 		// session clones from.
-		repoCacheMount(spec),
+		repoCacheMount(),
 		// SDK resume state. On replicated storage because losing it loses the
 		// ability to resume the conversation at all, which is the one thing
 		// here that git is not already a backup of.
@@ -784,7 +697,7 @@ func (c *Client) CreateWorkerPod(ctx context.Context, spec WorkerPodSpec) error 
 					// read the HEAD tree and the telemetry loop reports
 					// nothing for every session. Seeing the files is not the
 					// same as being able to run git on them.
-					repoCacheMount(spec),
+					repoCacheMount(),
 				},
 				Resources: sidecarResources,
 				// HTTP on /readyz, not a bare TCP check: a TCP probe only
@@ -912,10 +825,7 @@ func (c *Client) CreateWorkerPod(ctx context.Context, spec WorkerPodSpec) error 
 	sidecarKeys := []string{credKeyLease}
 	var vaultProxy string
 	var vaultHosts []string
-	switch {
-	case spec.Definition != nil:
-		vaultProxy, vaultHosts = spec.Definition.ProxyURL, spec.Definition.VaultHosts
-	case spec.RepoVault != nil:
+	if spec.RepoVault != nil {
 		vaultProxy, vaultHosts = spec.RepoVault.ProxyURL, c.forgeHosts().OwnerHosts()
 	}
 	gatewayKey := c.gatewayKey(spec)
@@ -959,7 +869,7 @@ func (c *Client) CreateWorkerPod(ctx context.Context, spec WorkerPodSpec) error 
 		},
 	}
 	if r := spec.RepoVault; r != nil {
-		// docs/adr/0075 §7: the definition's lifetime cap and CA mount. Open
+		// docs/adr/0075 §7: the pod's lifetime cap and CA mount. Open
 		// egress, the API-server token and Service env vars stay as they were.
 		job.Spec.ActiveDeadlineSeconds = int64Ptr(r.DeadlineSeconds)
 		job.Annotations = map[string]string{VaultLabelAnnotation: r.VaultLabel}
@@ -970,32 +880,7 @@ func (c *Client) CreateWorkerPod(ctx context.Context, spec WorkerPodSpec) error 
 			return err
 		}
 	}
-	if spec.Definition == nil {
-		applyWorkerRead(&job.Spec.Template.Spec, spec.ClusterWrite)
-	}
-	if d := spec.Definition; d != nil {
-		// docs/adr/0065: a fixed lifetime cap, and its token's TTL is longer,
-		// so the pod never runs on a dead token.
-		job.Spec.ActiveDeadlineSeconds = int64Ptr(d.DeadlineSeconds)
-		job.Annotations = map[string]string{VaultLabelAnnotation: d.VaultLabel}
-		ps := &job.Spec.Template.Spec
-		// No Service env vars (the API-server token is off for every pod).
-		ps.EnableServiceLinks = boolPtr(false)
-		// REFUSED from the egress lock's DNS allowlist + musl's search
-		// expansion under ndots:5 stops resolution (spike 1 (b)).
-		ps.DNSConfig = &corev1.PodDNSConfig{Options: []corev1.PodDNSConfigOption{{Name: "ndots", Value: strPtr("1")}}}
-		mountVaultCA(ps)
-		// docs/adr/0063 + 0067 §4: a definition pod runs settingSources
-		// ["user"], under which skills load only from the user scope, never
-		// from additionalDirectories. So the genome's skills are mounted,
-		// read-only, over /claude-home/skills, nested inside the read-write
-		// claude-home mount (the runtime orders nested mounts by path depth,
-		// not by list order). The rules stay on /genome through
-		// additionalDirectories.
-		ps.Containers[0].VolumeMounts = append(ps.Containers[0].VolumeMounts, corev1.VolumeMount{
-			Name: "shared", MountPath: claudeConfigDir + "/skills", SubPath: "claude-home/" + spec.SessionID + "-genome/.claude/skills", ReadOnly: true,
-		})
-	}
+	applyWorkerRead(&job.Spec.Template.Spec, spec.ClusterWrite)
 
 	if err := c.createCredSecret(ctx, taskID, creds); err != nil {
 		return fmt.Errorf("create credential secret: %w", err)
@@ -1094,20 +979,6 @@ func ignoreAlreadyExists(err error) error {
 	return err
 }
 
-// EgressLockName is k8s/provisioner/definition-egress.yaml's CNP.
-const EgressLockName = "definition-egress-lock"
-
-// EgressLockPresent refuses a definition warm while the egress lock is absent
-// (a failed sync, a delete before selfHeal, a cluster without Cilium): the
-// pod would otherwise get its token with open egress. Presence only: that
-// Cilium enforces it was verified live (spike 1), not here.
-func (c *Client) EgressLockPresent(ctx context.Context) error {
-	if _, err := c.Dynamic.Resource(CNPGVR).Namespace(c.Namespace).Get(ctx, EgressLockName, metav1.GetOptions{}); err != nil {
-		return fmt.Errorf("egress lock %s/%s: %w", c.Namespace, EgressLockName, err)
-	}
-	return nil
-}
-
 // systemRoots are where a CA bundle lives: debian's ca-certificates (the
 // provisioner image), then macOS (a laptop's go test). The first is the base
 // of bundle.pem.
@@ -1159,23 +1030,4 @@ func (c *Client) ensureVaultCA(ctx context.Context, data map[string]string) erro
 	cm.Data = data
 	_, err = cms.Update(ctx, cm, metav1.UpdateOptions{})
 	return err
-}
-
-// ValidateGuaranteed checks a guaranteed profile's cpu and memory at the wire
-// boundary: both set, parseable, and within limitRange.max (a pod over it is
-// rejected at admission and never appears).
-func ValidateGuaranteed(cpu, memory string) error {
-	if cpu == "" || memory == "" {
-		return errors.New("guaranteed definition profile needs both cpu and memory")
-	}
-	for _, q := range []struct{ name, v, max string }{{"cpu", cpu, workerMaxCPU}, {"memory", memory, workerMaxMemory}} {
-		got, err := resource.ParseQuantity(q.v)
-		if err != nil {
-			return fmt.Errorf("definition profile %s %q: %w", q.name, q.v, err)
-		}
-		if got.Cmp(resource.MustParse(q.max)) > 0 {
-			return fmt.Errorf("definition profile %s %q is over %s", q.name, q.v, q.max)
-		}
-	}
-	return nil
 }

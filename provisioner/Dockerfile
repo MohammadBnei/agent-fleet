@@ -38,9 +38,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends git curl ca-cer
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /out/provisioner /provisioner
 # The release this image is (ukubi-ci images.yml version-arg: X.Y.Z on a release tag). It is also the ref the
-# provisioner reads definitions/ and packs/ at (docs/adr/0062), so a new release reads its own definitions with no
+# provisioner reads packs/ at (docs/adr/0062), so a new release reads its own packs with no
 # hand bump. A build outside a release gets X.Y.Z+sha12 or a -dev version, which is no tag: such a build needs
-# FLEET_DEFINITIONS_REF.
+# FLEET_PACKS_REF.
 ARG VERSION=
 ENV FLEET_VERSION=$VERSION
 ENTRYPOINT ["/provisioner"]

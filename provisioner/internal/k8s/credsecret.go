@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"sort"
-	"strings"
 	"time"
 
 	batchv1 "k8s.io/api/batch/v1"
@@ -111,28 +110,16 @@ func (c *Client) DeleteCredSecret(ctx context.Context, taskID string) {
 	}
 }
 
-// SharedDefinitionsKey is the suffix of the key shared by definitions that have none of their own.
+// SharedDefinitionsKey is the suffix of the key role pods share (LLM_GATEWAY_KEY_FLEET_DEFINITIONS; the name is kept so no secret moves).
 const SharedDefinitionsKey = "DEFINITIONS"
 
-// gatewayKey is the llm-gateway key for this pod (docs/adr/0088): a definition's
-// own, else (only when core said the session's model is a gateway id, so a pod
-// that never uses the gateway never holds a budget) the shared definitions key;
-// a repo session's shared console key; "" when none was provisioned. A
-// definition never gets the console key.
+// gatewayKey is the llm-gateway key for this pod (docs/adr/0088): a role pod's is the shared key; any other
+// repo session's is the console key; "" when none was provisioned.
 func (c *Client) gatewayKey(spec WorkerPodSpec) string {
-	if spec.Definition == nil {
-		if spec.Role != "" { // docs/adr/0091 §5: a role pod is never on the owner's console key
-			return c.GatewayKeys[SharedDefinitionsKey]
-		}
-		return c.GatewayKeys["CONSOLE"]
-	}
-	if k := c.GatewayKeys[strings.ToUpper(strings.ReplaceAll(spec.Definition.Name, "-", "_"))]; k != "" {
-		return k
-	}
-	if spec.SharedGatewayKey {
+	if spec.Role != "" { // docs/adr/0091 §5: a role pod is never on the owner's console key
 		return c.GatewayKeys[SharedDefinitionsKey]
 	}
-	return ""
+	return c.GatewayKeys["CONSOLE"]
 }
 
 // GatewayKeyNames is the suffixes of the keys this process holds, sorted. Never the values.

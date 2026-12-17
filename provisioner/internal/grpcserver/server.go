@@ -14,10 +14,8 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -55,11 +53,11 @@ type Server struct {
 	fleetSharedBranch  string
 	// version is the release this provisioner runs as, FLEET_VERSION (see
 	// config.Config.Version). Reported by GetVersion, and the default ref
-	// ListDefinitionFiles reads definitions at.
+	// ListDefinitionFiles reads packs at.
 	version string
-	// definitionsRef is FLEET_DEFINITIONS_REF: overrides version as the ref
-	// definitions are read at (kind and dev point it at a branch).
-	definitionsRef string
+	// packsRef is FLEET_PACKS_REF: overrides version as the ref packs are
+	// read at (kind and dev point it at a branch).
+	packsRef string
 	// vault is the Agent Vault client (docs/adr/0065); it fails closed on its
 	// own without an agent token.
 	vault *vault.Client
@@ -70,10 +68,6 @@ type Server struct {
 	forgeHost string
 	// gitName/gitEmail author a repo session's commits (docs/adr/0075 §8).
 	gitName, gitEmail string
-	// specs is core's last full vault set, kept so RefreshVaults can push
-	// re-minted tokens while core is down (docs/adr/0075 §5).
-	specsMu sync.Mutex
-	specs   []*agentfleetv1.VaultSpec
 }
 
 // SetForge wires the forge (docs/adr/0074, 0075) and its host (FORGE_URL's).
@@ -83,9 +77,9 @@ func (s *Server) SetForge(f forge.Forge, host string) { s.gh, s.forgeHost = f, h
 // SetGitIdentity sets the author of repo sessions' commits (docs/adr/0075 §8).
 func (s *Server) SetGitIdentity(name, email string) { s.gitName, s.gitEmail = name, email }
 
-// SetDefinitionsRef sets FLEET_DEFINITIONS_REF (docs/adr/0062). A setter
+// SetPacksRef sets FLEET_PACKS_REF (docs/adr/0062). A setter
 // rather than an eighth positional string on New, which already takes six.
-func (s *Server) SetDefinitionsRef(ref string) { s.definitionsRef = ref }
+func (s *Server) SetPacksRef(ref string) { s.packsRef = ref }
 
 // claudeHomeDir is no longer a parameter: fleet-shared is seeded into each
 // session's OWN claude-home (git.Manager.ClaudeHomePath), not into one shared
@@ -222,43 +216,15 @@ func (s *Server) CreateWorkerPod(ctx context.Context, req *agentfleetv1.CreateWo
 	if err := git.CheckGenome(genome); err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
-	// docs/adr/0064: a profile switches the pod to the definition profile.
-	// Checked before anything is reported or touched.
-	var definition *k8s.DefinitionProfile
-	var memory *k8s.MemoryProfile
-	if d := req.GetDefinition(); d != nil {
-		if d.GetName() == "" || d.GetGitAuthorName() == "" || d.GetGitAuthorEmail() == "" {
-			return nil, status.Error(codes.InvalidArgument, "definition profile needs a name and a git identity")
-		}
-		if len(toolKeys) > 0 {
-			return nil, status.Error(codes.InvalidArgument, "a definition session never gets tool keys")
-		}
-		// The definition's worker-side hardening (FLEET_DEFINITION) needs this
-		// release's worker, so only the provisioner's default image runs one.
-		if req.GetImage() != "" {
-			return nil, status.Error(codes.InvalidArgument, "a definition session runs the default worker image only")
-		}
-		// docs/adr/0065: an older core sends no vault, and its warm fails here.
-		// timeout_seconds is no longer read: limits.timeout is core's idle
-		// timeout, and the pod's lifetime is podLifetime.
-		if d.GetVault() == nil || d.GetVault().GetName() != d.GetName() {
-			return nil, status.Error(codes.InvalidArgument, "definition profile needs its own vault (docs/adr/0065)")
-		}
-		if d.GetGuaranteed() {
-			if err := k8s.ValidateGuaranteed(d.GetCpu(), d.GetMemory()); err != nil {
-				return nil, status.Error(codes.InvalidArgument, err.Error())
-			}
-		}
-		definition = &k8s.DefinitionProfile{Name: d.GetName(), GitAuthorName: d.GetGitAuthorName(), GitAuthorEmail: d.GetGitAuthorEmail(), CPU: d.GetCpu(), Memory: d.GetMemory(), Guaranteed: d.GetGuaranteed()}
-		// docs/adr/0086 §5: a long-lived agent's pod gets its memory repos by the session's stored set. A bad or
-		// missing set refuses the pod in applyMemory.
-		if d.GetStanding() {
-			memory = &k8s.MemoryProfile{Agent: d.GetName(), Set: d.GetTrustSet()}
-		}
+	// Definition sessions are retired (docs/adr/0091 step 12): core sends no profile, and a request that carries one is
+	// refused before anything is reported or touched.
+	if req.GetDefinition() != nil {
+		return nil, status.Error(codes.InvalidArgument, "definition sessions are retired (docs/adr/0091 step 12)")
 	}
+	var memory *k8s.MemoryProfile
 	// docs/adr/0091 step 6b: a role pod with a character gets that character's memory by the session's stored set.
 	// Checked here so a bad name or set refuses before a token is minted.
-	if req.GetRole() != "" && req.GetCharacter() != "" && definition == nil {
+	if req.GetRole() != "" && req.GetCharacter() != "" {
 		if len(toolKeys) > 0 {
 			return nil, status.Error(codes.InvalidArgument, "a character pod never gets tool keys")
 		}
@@ -269,12 +235,9 @@ func (s *Server) CreateWorkerPod(ctx context.Context, req *agentfleetv1.CreateWo
 	}
 	// docs/adr/0075 §7: every repo pod uses its owner's vault. Checked before
 	// anything is reported or touched, like the profile above.
-	var owner string
-	if definition == nil {
-		var err error
-		if owner, err = repoOwner(req.GetRepoUrl(), s.forgeHost); err != nil {
-			return nil, status.Error(codes.InvalidArgument, err.Error())
-		}
+	owner, err := repoOwner(req.GetRepoUrl(), s.forgeHost)
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
 	// A live Job refuses the create before anything is reported: PROVISIONING/CREATED written for a create that then
 	// refuses would put a live phase over the row of a session whose pod is the old one (or about to be gone).
@@ -310,7 +273,7 @@ func (s *Server) CreateWorkerPod(ctx context.Context, req *agentfleetv1.CreateWo
 	// of the session's disk.
 	fetched := make(chan error, 1)
 	go func() { fetched <- s.git.EnsureRepoFetched(ctx, req.GetRepo(), req.GetRepoUrl()) }() // spans itself
-	homeMsg, homeErr := s.prepareClaudeHome(ctx, req.GetSessionId(), definition != nil)
+	homeMsg, homeErr := s.prepareClaudeHome(ctx, req.GetSessionId())
 	if err := <-fetched; err != nil {
 		s.reportEvent(ctx, req.GetSessionId(), agentfleetv1.SessionKind_SESSION_KIND_WORKER, agentfleetv1.PodPhase_POD_PHASE_CRASHED, "", "clone/fetch failed: "+err.Error())
 		return nil, fmt.Errorf("ensure repo cloned: %w", err)
@@ -356,55 +319,30 @@ func (s *Server) CreateWorkerPod(ctx context.Context, req *agentfleetv1.CreateWo
 		return nil, fmt.Errorf("write genome: %w", err)
 	}
 
-	// docs/adr/0065: the vault matches the pinned spec, the CA is published,
-	// and this pod's token is minted, all before the pod exists. Any failure
-	// (a missing secret, no vault, no agent token, no egress lock) refuses the
-	// warm here. The vault's lock is held through the Job create, so a
-	// widening runs wholly before this warm (whose reconcile then sees it) or
-	// wholly after (its revoke-all and Job delete then reach this pod).
-	if definition != nil {
-		defer s.lockVault(ctx, definition.Name)()
-		s.reportEvent(ctx, req.GetSessionId(), agentfleetv1.SessionKind_SESSION_KIND_WORKER, agentfleetv1.PodPhase_POD_PHASE_PROVISIONING, "", "minting vault token")
-		mctx, end := spans.Start(ctx, "warm.mint_definition_token", sessAttr)
-		token, l, deadline, err := s.mintDefinitionToken(mctx, req.GetSessionId(), req.GetDefinition())
-		end(err)
-		if err != nil {
-			s.reportEvent(ctx, req.GetSessionId(), agentfleetv1.SessionKind_SESSION_KIND_WORKER, agentfleetv1.PodPhase_POD_PHASE_CRASHED, "", status.Convert(err).Message())
-			return nil, err
-		}
-		definition.ProxyURL, definition.DeadlineSeconds, definition.VaultLabel = s.vault.ProxyURL(token, definition.Name), deadline, l
-		// The sidecar's egress router sends exactly the vault's service hosts to it.
-		for _, svc := range req.GetDefinition().GetVault().GetServices() {
-			if h := svc.GetHost(); !slices.Contains(definition.VaultHosts, h) {
-				definition.VaultHosts = append(definition.VaultHosts, h)
-			}
-		}
+	// docs/adr/0065, 0075 §7: the owner's vault matches its spec, the CA is published, and this pod's token is minted,
+	// all before the pod exists, under the vault's lock. Any failure (a missing secret, no vault, no agent token)
+	// refuses the warm here. The lock is held through the Job create, so a widening (the owner vault's first
+	// creation) runs wholly before this warm (whose reconcile then sees it) or wholly after (its revoke-all and Job
+	// delete then reach only pods minted before this one).
+	readOnly := repoReadOnly(req.GetRole(), req.GetTrustSet(), req.GetRepo(), req.GetInfraReadOnly())
+	vaultName := ownerVaultFor(owner, readOnly)
+	defer s.lockVault(ctx, vaultName)()
+	s.reportEvent(ctx, req.GetSessionId(), agentfleetv1.SessionKind_SESSION_KIND_WORKER, agentfleetv1.PodPhase_POD_PHASE_PROVISIONING, "", "minting vault token")
+	mctx, end := spans.Start(ctx, "warm.mint_repo_token", sessAttr, attribute.String("owner", owner), attribute.Bool("read_only", readOnly))
+	token, label, deadline, err := s.mintRepoToken(mctx, req.GetSessionId(), owner, readOnly)
+	end(err)
+	if err != nil {
+		s.reportEvent(ctx, req.GetSessionId(), agentfleetv1.SessionKind_SESSION_KIND_WORKER, agentfleetv1.PodPhase_POD_PHASE_CRASHED, "", status.Convert(err).Message())
+		return nil, err
 	}
-	// docs/adr/0075 §7: the same, on the owner's vault, under its lock: a
-	// widening (the owner vault's first creation) then revokes and ends only
-	// pods minted before this one.
-	var repoVault *k8s.RepoVault
-	if definition == nil {
-		readOnly := repoReadOnly(req.GetRole(), req.GetTrustSet(), req.GetRepo(), req.GetInfraReadOnly())
-		name := ownerVaultFor(owner, readOnly)
-		defer s.lockVault(ctx, name)()
-		s.reportEvent(ctx, req.GetSessionId(), agentfleetv1.SessionKind_SESSION_KIND_WORKER, agentfleetv1.PodPhase_POD_PHASE_PROVISIONING, "", "minting vault token")
-		mctx, end := spans.Start(ctx, "warm.mint_repo_token", sessAttr, attribute.String("owner", owner), attribute.Bool("read_only", readOnly))
-		token, l, deadline, err := s.mintRepoToken(mctx, req.GetSessionId(), owner, readOnly)
-		end(err)
-		if err != nil {
-			s.reportEvent(ctx, req.GetSessionId(), agentfleetv1.SessionKind_SESSION_KIND_WORKER, agentfleetv1.PodPhase_POD_PHASE_CRASHED, "", status.Convert(err).Message())
-			return nil, err
-		}
-		repoVault = &k8s.RepoVault{
-			Vault: name, ProxyURL: s.vault.ProxyURL(token, name), DeadlineSeconds: deadline, VaultLabel: l,
-			GitAuthorName: s.gitName, GitAuthorEmail: s.gitEmail,
-		}
+	repoVault := &k8s.RepoVault{
+		Vault: vaultName, ProxyURL: s.vault.ProxyURL(token, vaultName), DeadlineSeconds: deadline, VaultLabel: label,
+		GitAuthorName: s.gitName, GitAuthorEmail: s.gitEmail,
 	}
 
 	s.reportEvent(ctx, req.GetSessionId(), agentfleetv1.SessionKind_SESSION_KIND_WORKER, agentfleetv1.PodPhase_POD_PHASE_PROVISIONING, "", "creating pod")
 	podCtx, endPod := spans.Start(ctx, "warm.k8s_create_worker_pod", sessAttr, repoAttr)
-	err := s.k8sc.CreateWorkerPod(podCtx, k8s.WorkerPodSpec{
+	err = s.k8sc.CreateWorkerPod(podCtx, k8s.WorkerPodSpec{
 		SessionID:     req.GetSessionId(),
 		Repo:          req.GetRepo(),
 		RepoURL:       req.GetRepoUrl(),
@@ -416,23 +354,14 @@ func (s *Server) CreateWorkerPod(ctx context.Context, req *agentfleetv1.CreateWo
 		Image:         req.GetImage(),
 		ServiceRefs:   nil,
 		ExtraEnv:      nil,
-		Definition:    definition,
 		RepoVault:     repoVault,
 		Memory:        memory,
-		// Only a definition pod reads it (k8s gatewayKey).
-		SharedGatewayKey: req.GetDefinitionSharedGatewayKey(),
-		Role:             req.GetRole(),
-		ClusterWrite:     holdsWrite(req.GetRole(), req.GetTrustSet()),
+		Role:          req.GetRole(),
+		ClusterWrite:  holdsWrite(req.GetRole(), req.GetTrustSet()),
 	})
 	endPod(err)
 	if err != nil {
-		v, label := "", ""
-		if definition != nil {
-			v, label = definition.Name, definition.VaultLabel
-		} else {
-			v, label = repoVault.Vault, repoVault.VaultLabel
-		}
-		if rerr := s.vault.Revoke(ctx, v, label); rerr != nil {
+		if rerr := s.vault.Revoke(ctx, repoVault.Vault, repoVault.VaultLabel); rerr != nil {
 			slog.Warn("grpcserver CreateWorkerPod: revoking the token of a pod never created (its TTL bounds it)", "sessionId", req.GetSessionId(), "error", rerr)
 		}
 		s.reportEvent(ctx, req.GetSessionId(), agentfleetv1.SessionKind_SESSION_KIND_WORKER, agentfleetv1.PodPhase_POD_PHASE_CRASHED, "", "pod create failed: "+err.Error())
@@ -447,21 +376,20 @@ func (s *Server) CreateWorkerPod(ctx context.Context, req *agentfleetv1.CreateWo
 	slog.Info("grpcserver CreateWorkerPod", "sessionId", req.GetSessionId(), "repo", req.GetRepo(), "podName", podName,
 		"workerImage", workerImage, "sidecarImage", sidecarImage)
 	return &agentfleetv1.CreateWorkerPodResponse{
-		PodName:                  podName,
-		WorkerImage:              workerImage,
-		SidecarImage:             sidecarImage,
-		DefinitionProfileApplied: definition != nil,
-		CharacterApplied:         memory != nil && definition == nil,
-		VaultTokenApplied:        true,
-		GenomeApplied:            true,
-		FleetVersion:             s.version,
+		PodName:           podName,
+		WorkerImage:       workerImage,
+		SidecarImage:      sidecarImage,
+		CharacterApplied:  memory != nil,
+		VaultTokenApplied: true,
+		GenomeApplied:     true,
+		FleetVersion:      s.version,
 	}, nil
 }
 
 // prepareClaudeHome makes a session's claude-home and lays fleet-shared into
-// it (or, for a definition pod, removes it). On failure it returns the CRASHED
+// it. On failure it returns the CRASHED
 // message prefix, reported by the caller once the repo fetch has joined.
-func (s *Server) prepareClaudeHome(ctx context.Context, sessionID string, definition bool) (string, error) {
+func (s *Server) prepareClaudeHome(ctx context.Context, sessionID string) (string, error) {
 	sessAttr := attribute.String("session_id", sessionID)
 	// Fatal, and deliberately outside the fleet-shared block below: the pod
 	// cannot start at all without a writable claude-home (see
@@ -489,18 +417,7 @@ func (s *Server) prepareClaudeHome(ctx context.Context, sessionID string, defini
 	// (git.Manager.RefreshFleetShared), so this is the rsyncs alone once the
 	// provisioner has refreshed it once.
 	//
-	// Never for a definition pod (docs/adr/0064): fleet-shared's settings.json
-	// pre-approves arbitrary-exec Bash (`go run`, `bun x`, ...) that would never
-	// reach canUseTool. It gets the image's baked plugins until P2's genome.
-	// Fatal, not best-effort: a copy an older replica left behind is removed,
-	// or no pod is built.
-	if definition {
-		if err := spans.Do(ctx, "warm.remove_fleet_shared", func(context.Context) error {
-			return s.git.RemoveFleetShared(sessionID)
-		}, sessAttr); err != nil {
-			return "claude-home setup failed: ", fmt.Errorf("remove fleet-shared: %w", err)
-		}
-	} else if s.fleetSharedRepoURL != "" {
+	if s.fleetSharedRepoURL != "" {
 		s.reportEvent(ctx, sessionID, agentfleetv1.SessionKind_SESSION_KIND_WORKER, agentfleetv1.PodPhase_POD_PHASE_PROVISIONING, "", "syncing fleet-shared skills")
 		if err := s.git.SyncFleetShared(ctx, s.fleetSharedRepoURL, s.fleetSharedBranch, s.git.ClaudeHomePath(sessionID)); err != nil {
 			slog.Warn("grpcserver: fleet-shared sync failed, continuing with a possibly-stale copy", "sessionId", sessionID, "error", err)
@@ -514,18 +431,6 @@ func (s *Server) prepareClaudeHome(ctx context.Context, sessionID string, defini
 // core's idle timeout for the session: a pod in active use lives until this
 // cap, then the next message re-warms with a fresh token.
 const podLifetime = 12 * time.Hour
-
-// mintDefinitionToken reconciles the definition's vault, then mints this
-// pod's token. The caller holds the vault's lock.
-func (s *Server) mintDefinitionToken(ctx context.Context, sessionID string, d *agentfleetv1.DefinitionPodProfile) (token, label string, deadline int64, err error) {
-	if err := s.k8sc.EgressLockPresent(ctx); err != nil {
-		return "", "", 0, status.Error(codes.FailedPrecondition, err.Error())
-	}
-	if err := s.reconcileVaultLocked(ctx, d.GetVault()); err != nil {
-		return "", "", 0, status.Error(codes.FailedPrecondition, "vault: "+err.Error())
-	}
-	return s.mintSessionToken(ctx, sessionID, d.GetName())
-}
 
 // mintRepoToken reconciles owner's vault, then mints this pod's token on it.
 // No egress lock: a repo pod's egress is open (docs/adr/0075 §7). The caller
@@ -590,23 +495,6 @@ func (s *Server) mintSessionToken(ctx context.Context, sessionID, v string) (tok
 	return token, label, deadline, nil
 }
 
-// reconcileVault reconciles one vault. After a widening has revoked every
-// session on it, the definition's live Jobs are deleted: their pods would
-// otherwise sit on a dead token (407) until their lifetime cap, and core's
-// WarmIfIdle never re-warms a live phase. Gone, core's pod-phase reconcile
-// marks them TERMINATED (<=60s) and the next message re-warms at the new spec.
-// All under the vault's lock, which a warm holds through its Job create, so
-// the listing sees every pod minted before the revoke and none after.
-func (s *Server) reconcileVault(ctx context.Context, v *agentfleetv1.VaultSpec) error {
-	defer s.vault.Lock(v.GetName())()
-	return s.reconcileVaultLocked(ctx, v)
-}
-
-func (s *Server) reconcileVaultLocked(ctx context.Context, v *agentfleetv1.VaultSpec) error {
-	widened, err := s.vault.Reconcile(ctx, vaultSpec(v))
-	return s.endWidened(ctx, v.GetName(), widened, err)
-}
-
 // reconcileOwnerLocked reconciles owner's vault with a fresh-enough owner
 // token (docs/adr/0075 §7). A mint failure writes nothing. The caller holds
 // the vault's lock.
@@ -659,92 +547,37 @@ func (s *Server) endWidened(ctx context.Context, name string, widened bool, err 
 	return err
 }
 
-func vaultSpec(v *agentfleetv1.VaultSpec) vault.Spec {
-	out := vault.Spec{Name: v.GetName(), ReadOnly: v.GetReadOnly()}
-	for _, svc := range v.GetServices() {
-		out.Services = append(out.Services, vault.Service{Host: svc.GetHost(), Paths: svc.GetPaths(), Secret: svc.GetSecret()})
-	}
-	return out
-}
-
-// ReconcileVaults makes every listed vault match its spec and empties every
-// other vault this provisioner administers (docs/adr/0065 §2): the request is
-// core's full desired set. Errors are per vault, never a value.
-func (s *Server) ReconcileVaults(ctx context.Context, req *agentfleetv1.ReconcileVaultsRequest) (*agentfleetv1.ReconcileVaultsResponse, error) {
-	s.specsMu.Lock()
-	s.specs = req.GetVaults()
-	s.specsMu.Unlock()
+// ReconcileVaults empties every vault this provisioner administers except the owner vaults (docs/adr/0065 §2). Core
+// sends an empty set since definitions retired (docs/adr/0091 step 12), so this prunes the definition vaults left over;
+// a vault named in the request is no longer reconciled (an older core's definition set), and is pruned too. The error
+// is never a value.
+func (s *Server) ReconcileVaults(ctx context.Context, _ *agentfleetv1.ReconcileVaultsRequest) (*agentfleetv1.ReconcileVaultsResponse, error) {
 	out := &agentfleetv1.ReconcileVaultsResponse{}
-	keep := map[string]bool{}
-	for _, v := range req.GetVaults() {
-		keep[v.GetName()] = true
-		res := &agentfleetv1.VaultResult{Name: v.GetName()}
-		if err := s.reconcileVault(ctx, v); err != nil {
-			res.Error = err.Error()
-		}
-		out.Results = append(out.Results, res)
-	}
-	if err := s.vault.Prune(ctx, keep); err != nil {
+	if err := s.vault.Prune(ctx, map[string]bool{}); err != nil {
 		out.PruneError = err.Error()
 	}
 	return out, nil
 }
 
-// RefreshVaults re-reconciles every owner vault and core's last vault set, so
-// each gets its re-minted GitHub token even while core's tick is stalled
-// (docs/adr/0075 §5). Unchanged values cost reads only. Owner vaults need no
-// core. Before core's first set (just after a restart) no definition vault is
-// refreshed; tokens already pushed last up to 1h.
-//
-// ponytail: specs live in memory; a provisioner restart while core is down
-// refreshes no definition vault until core returns.
+// RefreshVaults re-reconciles every owner vault so each gets its re-minted forge token even while core's tick is
+// stalled (docs/adr/0075 §5). Unchanged values cost reads only. Owner vaults need no core.
 func (s *Server) RefreshVaults(ctx context.Context) {
-	if s.gh != nil {
-		owners, err := s.gh.Owners(ctx)
-		if err != nil {
-			slog.Error("grpcserver: owner vault refresh", "error", err)
-		}
-		for _, o := range owners {
-			for _, readOnly := range []bool{false, true} {
-				unlock := s.vault.Lock(ownerVaultFor(o, readOnly))
-				if err := s.reconcileOwnerLocked(ctx, o, readOnly); err != nil {
-					slog.Error("grpcserver: owner vault refresh", "owner", o, "readOnly", readOnly, "error", err)
-				}
-				unlock()
+	if s.gh == nil {
+		return
+	}
+	owners, err := s.gh.Owners(ctx)
+	if err != nil {
+		slog.Error("grpcserver: owner vault refresh", "error", err)
+	}
+	for _, o := range owners {
+		for _, readOnly := range []bool{false, true} {
+			unlock := s.vault.Lock(ownerVaultFor(o, readOnly))
+			if err := s.reconcileOwnerLocked(ctx, o, readOnly); err != nil {
+				slog.Error("grpcserver: owner vault refresh", "owner", o, "readOnly", readOnly, "error", err)
 			}
+			unlock()
 		}
 	}
-	s.specsMu.Lock()
-	names := make([]string, 0, len(s.specs))
-	for _, v := range s.specs {
-		names = append(names, v.GetName())
-	}
-	s.specsMu.Unlock()
-	for _, name := range names {
-		if err := s.refreshVault(ctx, name); err != nil {
-			slog.Error("grpcserver: vault refresh", "vault", name, "error", err)
-		}
-	}
-}
-
-// refreshVault re-reads the spec under the vault's lock. ReconcileVaults
-// publishes its set before taking any vault lock, so a refresh that waited
-// on the lock sees core's newest spec, never a stale snapshot that would
-// narrow the vault, re-widen it, or bring back a pruned one.
-func (s *Server) refreshVault(ctx context.Context, name string) error {
-	defer s.vault.Lock(name)()
-	s.specsMu.Lock()
-	var cur *agentfleetv1.VaultSpec
-	for _, v := range s.specs {
-		if v.GetName() == name {
-			cur = v
-		}
-	}
-	s.specsMu.Unlock()
-	if cur == nil {
-		return nil // core dropped it meanwhile
-	}
-	return s.reconcileVaultLocked(ctx, cur)
 }
 
 // TearDownSession is opportunistic by design (docs/adr/0020's Consequences
@@ -761,7 +594,7 @@ func (s *Server) TearDownSession(ctx context.Context, req *agentfleetv1.TearDown
 
 // replaceTerminalWorkerJob deletes the session's finished Job, and waits for
 // its name to free, so a warm can reuse it. A live Job is left alone (the
-// create then refuses it). docs/adr/0065: a definition Job's token is revoked
+// create then refuses it). docs/adr/0065: a Job's token is revoked
 // first and must land, since the kept pod's env holds it; before this warm's
 // mint, so a same-millisecond label can never be the new token's.
 func (s *Server) replaceTerminalWorkerJob(ctx context.Context, taskID string) error {
@@ -874,22 +707,22 @@ func (s *Server) GetVersion(_ context.Context, _ *agentfleetv1.GetVersionRequest
 	}, nil
 }
 
-// ListDefinitionFiles is core's definitions sync source (docs/adr/0062). The
-// ref defaults to this provisioner's own release tag, so definitions ship with
-// the core release that judges them instead of going live on merge to main.
-// Fails closed: no source, no ref or any read error is an error.
+// ListDefinitionFiles is core's reviewed-packs source (docs/adr/0062, 0063; the RPC keeps its name, the proto is
+// untouched). The ref defaults to this provisioner's own release tag, so packs ship with the core release that
+// judges them. Fails closed: no source, no ref or any read error is an error. It lists packs/ only: definitions are
+// retired (docs/adr/0091 step 12).
 func (s *Server) ListDefinitionFiles(ctx context.Context, _ *agentfleetv1.ListDefinitionFilesRequest) (*agentfleetv1.ListDefinitionFilesResponse, error) {
 	if s.fleetSharedRepoURL == "" {
-		return nil, status.Error(codes.FailedPrecondition, "FLEET_SHARED_REPO_URL is unset: no definitions source")
+		return nil, status.Error(codes.FailedPrecondition, "FLEET_SHARED_REPO_URL is unset: no packs source")
 	}
-	ref := s.definitionsRef
+	ref := s.packsRef
 	if ref == "" {
 		var ok bool
 		if ref, ok = releaseRef(s.version); !ok {
-			return nil, status.Error(codes.FailedPrecondition, "a dev build has no release tag to read definitions at: set FLEET_DEFINITIONS_REF")
+			return nil, status.Error(codes.FailedPrecondition, "a dev build has no release tag to read packs at: set FLEET_PACKS_REF")
 		}
 	}
-	files, sha, err := s.git.ReadDefinitions(ctx, s.fleetSharedRepoURL, ref)
+	files, sha, err := s.git.ReadPacks(ctx, s.fleetSharedRepoURL, ref)
 	if err != nil {
 		// git.Manager.run puts git's own stderr in here: the whole diagnostic.
 		return nil, status.Error(codes.Unavailable, err.Error())

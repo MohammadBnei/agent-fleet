@@ -2,7 +2,7 @@ package grpcserver
 
 import "testing"
 
-// The baked FLEET_VERSION (provisioner/Dockerfile) names the definitions ref only for a release or a
+// The baked FLEET_VERSION (provisioner/Dockerfile) names the packs ref only for a release or a
 // default-branch build after one.
 func TestReleaseRef(t *testing.T) {
 	for _, tc := range []struct {
