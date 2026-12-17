@@ -484,7 +484,7 @@ func (c *Client) ViewLogs(ctx context.Context, component, appName, namespace, le
 // it was never reachable over this gRPC connection at all, let alone by a
 // non-browser caller.
 //
-// The whole response, not just the row: a definition session's AgentSpec and
+// The whole response, not just the row: a role session's AgentSpec and
 // its sha ride beside it (docs/adr/0067 §4).
 func (c *Client) GetTask(ctx context.Context) (*agentfleetv1.GetSessionResponse, error) {
 	resp, err := c.rpc.GetSession(ctx, &agentfleetv1.GetSessionRequest{Id: c.taskID})
