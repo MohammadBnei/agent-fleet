@@ -65,7 +65,7 @@ type Session struct {
 	// workspace is shared, so a torn-down pod still finishing its shutdown
 	// must not be able to overwrite the resume identity of the pod that
 	// replaced it. See SaveAgentSessionID. lease_id only: a definition
-	// session's lease (profile_lease_id, docs/adr/0064) is never read back.
+	// session's lease is never read back.
 	LeaseID string `json:"-"`
 
 	// AgentSessionID is the Agent SDK's own session id, for `resume:`. Named
@@ -1180,12 +1180,12 @@ func (s *Store) SaveAgentSessionID(ctx context.Context, id, agentSessionID, mode
 	}
 	tag, err := s.pool.Exec(ctx, `
 		UPDATE sessions
-		SET agent_session_id = $4,
+		SET agent_session_id = $3,
 		    -- A definition session's model is fixed at create or standing
 		    -- restart (docs/adr/0088 §7): what the pod reports never widens it.
-		    model = CASE WHEN definition_name IS NULL THEN COALESCE($5, model) ELSE model END,
+		    model = CASE WHEN definition_name IS NULL THEN COALESCE($4, model) ELSE model END,
 		    updated_at = now()
-		WHERE id = $1 AND `+leaseMatch, id, leaseID, livePhases, agentSessionID, modelPtr)
+		WHERE id = $1 AND `+leaseMatch, id, leaseID, agentSessionID, modelPtr)
 	if err != nil {
 		slog.Error("sessions SaveAgentSessionID", "sessionId", id, "error", err)
 		return false, fmt.Errorf("save agent session id: %w", err)
@@ -1218,20 +1218,13 @@ func (s *Store) SaveAgentSessionID(ctx context.Context, id, agentSessionID, mode
 //
 // trustSet is the session's stored Rule of Two letters, read in the same lookup (docs/adr/0086 §2).
 //
-// A definition lease (profile_lease_id) counts only while the row says a pod
-// is live. An older core (image rollback, rollout overlap) tears a definition
-// pod down with a ClearLease that nulls lease_id alone, so profile_lease_id
-// outlives the pod; the phase that core writes still revokes it. A repo lease
-// keeps 0057's rule: valid until cleared or rotated.
-//
-// leaseMatch is that rule, shared with SaveAgentSessionID so the two cannot
-// drift: $2 is the lease, $3 livePhases.
-const leaseMatch = `(lease_id::text = $2 OR (profile_lease_id::text = $2 AND pod_phase = ANY($3)))`
+// leaseMatch is the lease rule, shared with SaveAgentSessionID so the two cannot drift: $2 is the lease.
+const leaseMatch = `lease_id::text = $2`
 
 func (s *Store) VerifyLease(ctx context.Context, id, leaseID string) (ok bool, definition, trustSet string, err error) {
 	err = s.pool.QueryRow(ctx, `
 		SELECT COALESCE(definition_name, ''), trust_set FROM sessions
-		WHERE id = $1 AND `+leaseMatch, id, leaseID, livePhases).Scan(&definition, &trustSet)
+		WHERE id = $1 AND `+leaseMatch, id, leaseID).Scan(&definition, &trustSet)
 	if err == pgx.ErrNoRows {
 		return false, "", "", nil
 	}
@@ -1249,7 +1242,7 @@ func (s *Store) VerifyLease(ctx context.Context, id, leaseID string) (ok bool, d
 // idle — which is most of the time. Clearing here is what makes the lease a
 // revocable credential rather than merely a rotating one.
 func (s *Store) ClearLease(ctx context.Context, id string) error {
-	_, err := s.pool.Exec(ctx, `UPDATE sessions SET lease_id = NULL, profile_lease_id = NULL WHERE id = $1`, id)
+	_, err := s.pool.Exec(ctx, `UPDATE sessions SET lease_id = NULL WHERE id = $1`, id)
 	if err != nil {
 		slog.Error("sessions ClearLease", "sessionId", id, "error", err)
 		return fmt.Errorf("clear lease: %w", err)

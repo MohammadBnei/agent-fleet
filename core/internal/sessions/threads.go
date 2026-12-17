@@ -109,9 +109,9 @@ func (s *Store) RunningHeads(ctx context.Context, id string) (map[string]int64, 
 // SaveThreadSessionID is SaveAgentSessionID for a thread other than main, under the same lease rule. An
 // empty id clears it. False for a stale lease, or a thread that is unknown or closed.
 func (s *Store) SaveThreadSessionID(ctx context.Context, id, key, agentSessionID, leaseID string) (bool, error) {
-	tag, err := s.pool.Exec(ctx, `UPDATE session_threads SET agent_session_id = NULLIF($4, '')
-		WHERE session_id = $1 AND thread_key = $5 AND closed_at IS NULL
-		AND EXISTS (SELECT 1 FROM sessions WHERE id = $1 AND `+leaseMatch+`)`, id, leaseID, livePhases, agentSessionID, key)
+	tag, err := s.pool.Exec(ctx, `UPDATE session_threads SET agent_session_id = NULLIF($3, '')
+		WHERE session_id = $1 AND thread_key = $4 AND closed_at IS NULL
+		AND EXISTS (SELECT 1 FROM sessions WHERE id = $1 AND `+leaseMatch+`)`, id, leaseID, agentSessionID, key)
 	if err != nil {
 		return false, fmt.Errorf("save thread session id: %w", err)
 	}

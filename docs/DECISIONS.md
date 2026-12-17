@@ -282,10 +282,9 @@ Any doc, code, comment, or memory that contradicts this file or an
   `CoreService` allowlist, nobody may `PromptSession` into a definition session,
   and every lease caller authors `SendMessage` as `agent`/`worker` only. Core
   tears a definition warm down if the create does not confirm
-  `definition_profile_applied`. A definition lease lives in `profile_lease_id`,
-  never in `lease_id`, so an older core can neither mint (000008's
-  `sessions_definition_no_lease`) nor verify one; it counts only while
-  `pod_phase` is live, because an older core's teardown cannot clear it.
+  `definition_profile_applied`. Core now verifies leases on `lease_id` only (ADR-0091 step 12);
+  the `sessions.profile_lease_id` column stays, unread, until the next release's
+  migration drops it.
 
 ### Since 0065 (pointers; the ADR is the decision)
 
