@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file agentfleet/v1/provisioner.proto.
  */
 export const file_agentfleet_v1_provisioner: GenFile = /*@__PURE__*/
-  fileDesc("Ch9hZ2VudGZsZWV0L3YxL3Byb3Zpc2lvbmVyLnByb3RvEg1hZ2VudGZsZWV0LnYxIuUDChZDcmVhdGVXb3JrZXJQb2RSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDAoEcmVwbxgCIAEoCRIQCghyZXBvX3VybBgDIAEoCRITCgtiYXNlX2JyYW5jaBgEIAEoCRIXCgtkZXNjcmlwdGlvbhgFIAEoCUICGAESEAoIbGVhc2VfaWQYBiABKAkSGQoRcmVzdW1lX3Nlc3Npb25faWQYByABKAkSFwoPcmVzdW1lX2Zyb21fc2VxGAggASgDEhEKCXRvb2xfa2V5cxgKIAMoCRINCgVpbWFnZRgMIAEoCRI3CgpkZWZpbml0aW9uGA0gASgLMiMuYWdlbnRmbGVldC52MS5EZWZpbml0aW9uUG9kUHJvZmlsZRIpCgZnZW5vbWUYDiADKAsyGS5hZ2VudGZsZWV0LnYxLkdlbm9tZUZpbGUSJQodZGVmaW5pdGlvbl9zaGFyZWRfZ2F0ZXdheV9rZXkYDyABKAgSEQoJdHJ1c3Rfc2V0GBAgASgJEgwKBHJvbGUYESABKAkSFwoPaW5mcmFfcmVhZF9vbmx5GBIgASgIEhEKCWNoYXJhY3RlchgTIAEoCUoECAkQCkoECAsQDFIIZ3VpZGFuY2VSE3NlcnZpY2VfaW5ncmVkaWVudHMiKAoKR2Vub21lRmlsZRIMCgRwYXRoGAEgASgJEgwKBGJvZHkYAiABKAkipQIKFERlZmluaXRpb25Qb2RQcm9maWxlEgwKBG5hbWUYASABKAkSFwoPZ2l0X2F1dGhvcl9uYW1lGAIgASgJEhgKEGdpdF9hdXRob3JfZW1haWwYAyABKAkSJwoFdmF1bHQYBCABKAsyGC5hZ2VudGZsZWV0LnYxLlZhdWx0U3BlYxIXCg90aW1lb3V0X3NlY29uZHMYBSABKAMSCwoDY3B1GAYgASgJEg4KBm1lbW9yeRgHIAEoCRISCgpndWFyYW50ZWVkGAggASgIEhEKCXRydXN0X3NldBgJIAEoCRIQCghzdGFuZGluZxgKIAEoCBIUCgxjbHVzdGVyX3JlYWQYCyABKAgSHgoWY2x1c3Rlcl9sb2dfbmFtZXNwYWNlcxgMIAMoCSJbCglWYXVsdFNwZWMSDAoEbmFtZRgBIAEoCRItCghzZXJ2aWNlcxgCIAMoCzIbLmFnZW50ZmxlZXQudjEuVmF1bHRTZXJ2aWNlEhEKCXJlYWRfb25seRgDIAEoCCI7CgxWYXVsdFNlcnZpY2USDAoEaG9zdBgBIAEoCRINCgVwYXRocxgCIAMoCRIOCgZzZWNyZXQYAyABKAki4wEKF0NyZWF0ZVdvcmtlclBvZFJlc3BvbnNlEhAKCHBvZF9uYW1lGAEgASgJEhQKDHdvcmtlcl9pbWFnZRgCIAEoCRIVCg1zaWRlY2FyX2ltYWdlGAMgASgJEiIKGmRlZmluaXRpb25fcHJvZmlsZV9hcHBsaWVkGAQgASgIEhsKE3ZhdWx0X3Rva2VuX2FwcGxpZWQYBSABKAgSFgoOZ2Vub21lX2FwcGxpZWQYBiABKAgSFQoNZmxlZXRfdmVyc2lvbhgHIAEoCRIZChFjaGFyYWN0ZXJfYXBwbGllZBgIIAEoCCJCChZSZWNvbmNpbGVWYXVsdHNSZXF1ZXN0EigKBnZhdWx0cxgBIAMoCzIYLmFnZW50ZmxlZXQudjEuVmF1bHRTcGVjIlsKF1JlY29uY2lsZVZhdWx0c1Jlc3BvbnNlEisKB3Jlc3VsdHMYASADKAsyGi5hZ2VudGZsZWV0LnYxLlZhdWx0UmVzdWx0EhMKC3BydW5lX2Vycm9yGAIgASgJIioKC1ZhdWx0UmVzdWx0EgwKBG5hbWUYASABKAkSDQoFZXJyb3IYAiABKAkiEwoRR2V0VmVyc2lvblJlcXVlc3QibQoSR2V0VmVyc2lvblJlc3BvbnNlEg8KB3ZlcnNpb24YASABKAkSFAoMd29ya2VyX2ltYWdlGAIgASgJEhUKDXNpZGVjYXJfaW1hZ2UYAyABKAkSGQoRZ2F0ZXdheV9rZXlfbmFtZXMYBCADKAkiHAoaTGlzdERlZmluaXRpb25GaWxlc1JlcXVlc3QiLwoORGVmaW5pdGlvbkZpbGUSDAoEcGF0aBgBIAEoCRIPCgdjb250ZW50GAIgASgMIlgKG0xpc3REZWZpbml0aW9uRmlsZXNSZXNwb25zZRIsCgVmaWxlcxgBIAMoCzIdLmFnZW50ZmxlZXQudjEuRGVmaW5pdGlvbkZpbGUSCwoDc2hhGAIgASgJIhgKFkxpc3RHaXRIdWJSZXBvc1JlcXVlc3QiZAoKR2l0SHViUmVwbxIKCgJpZBgBIAEoAxIRCglmdWxsX25hbWUYAiABKAkSDAoEbmFtZRgDIAEoCRIRCgljbG9uZV91cmwYBCABKAkSFgoOZGVmYXVsdF9icmFuY2gYBSABKAkiQwoXTGlzdEdpdEh1YlJlcG9zUmVzcG9uc2USKAoFcmVwb3MYASADKAsyGS5hZ2VudGZsZWV0LnYxLkdpdEh1YlJlcG8iVgoWVGVhckRvd25TZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEigKBGtpbmQYAiABKA4yGi5hZ2VudGZsZWV0LnYxLlNlc3Npb25LaW5kIiwKF1RlYXJEb3duU2Vzc2lvblJlc3BvbnNlEhEKCXRvcm5fZG93bhgBIAEoCCIXChVMaXN0V29ya2VyUG9kc1JlcXVlc3QiRAoNTGl2ZVdvcmtlclBvZBISCgpzZXNzaW9uX2lkGAEgASgJEhAKCHBvZF9uYW1lGAIgASgJEg0KBXBoYXNlGAMgASgJIkQKFkxpc3RXb3JrZXJQb2RzUmVzcG9uc2USKgoEcG9kcxgBIAMoCzIcLmFnZW50ZmxlZXQudjEuTGl2ZVdvcmtlclBvZCI4ChRFeHBvc2VTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEgwKBHBvcnQYAiABKAUiJAoVRXhwb3NlU2Vzc2lvblJlc3BvbnNlEgsKA3VybBgBIAEoCSIsChZVbmV4cG9zZVNlc3Npb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkiGQoXVW5leHBvc2VTZXNzaW9uUmVzcG9uc2UiSQoXUHJvdmlzaW9uU2VydmljZVJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIMCgRyZXBvGAIgASgJEgwKBGtpbmQYAyABKAkiJwoYUHJvdmlzaW9uU2VydmljZVJlc3BvbnNlEgsKA2RzbhgBIAEoCSI5Cg1SZXZpZXdDb21tZW50EgwKBHBhdGgYASABKAkSDAoEbGluZRgCIAEoBRIMCgRib2R5GAMgASgJIo4BChFQb3N0UmV2aWV3UmVxdWVzdBIMCgRyZXBvGAEgASgJEgoKAnByGAIgASgDEhAKCGhlYWRfc2hhGAMgASgJEg8KB3ZlcmRpY3QYBCABKAkSDAoEYm9keRgFIAEoCRIuCghjb21tZW50cxgGIAMoCzIcLmFnZW50ZmxlZXQudjEuUmV2aWV3Q29tbWVudCJNChJQb3N0UmV2aWV3UmVzcG9uc2USEgoKcmV2aWV3X3VybBgBIAEoCRINCgVldmVudBgCIAEoCRIUCgxzdGF0dXNfc3RhdGUYAyABKAkiZQoWT3BlblB1bGxSZXF1ZXN0UmVxdWVzdBIMCgRyZXBvGAEgASgJEg4KBmJyYW5jaBgCIAEoCRIQCghoZWFkX3NoYRgDIAEoCRINCgV0aXRsZRgEIAEoCRIMCgRib2R5GAUgASgJIiYKF09wZW5QdWxsUmVxdWVzdFJlc3BvbnNlEgsKA3VybBgBIAEoCSI/ChJDcmVhdGVJc3N1ZVJlcXVlc3QSDAoEcmVwbxgBIAEoCRINCgV0aXRsZRgCIAEoCRIMCgRib2R5GAMgASgJIiIKE0NyZWF0ZUlzc3VlUmVzcG9uc2USCwoDdXJsGAEgASgJIpoBCglGb3JnZUl0ZW0SDgoGbnVtYmVyGAEgASgDEg0KBXRpdGxlGAIgASgJEg4KBmF1dGhvchgDIAEoCRINCgVzdGF0ZRgEIAEoCRIOCgZsYWJlbHMYBSADKAkSDAoEYm9keRgGIAEoCRIxCghjb21tZW50cxgHIAMoCzIfLmFnZW50ZmxlZXQudjEuRm9yZ2VJdGVtQ29tbWVudCIwChBGb3JnZUl0ZW1Db21tZW50Eg4KBmF1dGhvchgBIAEoCRIMCgRib2R5GAIgASgJIkIKFUxpc3RGb3JnZUl0ZW1zUmVxdWVzdBIMCgRyZXBvGAEgASgJEgwKBGtpbmQYAiABKAkSDQoFc3RhdGUYAyABKAkiQQoWTGlzdEZvcmdlSXRlbXNSZXNwb25zZRInCgVpdGVtcxgBIAMoCzIYLmFnZW50ZmxlZXQudjEuRm9yZ2VJdGVtIkIKFFJlYWRGb3JnZUl0ZW1SZXF1ZXN0EgwKBHJlcG8YASABKAkSDAoEa2luZBgCIAEoCRIOCgZudW1iZXIYAyABKAMiPwoVUmVhZEZvcmdlSXRlbVJlc3BvbnNlEiYKBGl0ZW0YASABKAsyGC5hZ2VudGZsZWV0LnYxLkZvcmdlSXRlbSJFChdDb21tZW50Rm9yZ2VJdGVtUmVxdWVzdBIMCgRyZXBvGAEgASgJEg4KBm51bWJlchgCIAEoAxIMCgRib2R5GAMgASgJIicKGENvbW1lbnRGb3JnZUl0ZW1SZXNwb25zZRILCgN1cmwYASABKAkiPQoSUmVhZEZvcmdlQ0lSZXF1ZXN0EgwKBHJlcG8YASABKAkSDAoEa2luZBgCIAEoCRILCgNyZWYYAyABKAkikQEKCkZvcmdlQ0lSdW4SCgoCaWQYASABKAMSDgoGc3RhdHVzGAIgASgJEhAKCHdvcmtmbG93GAMgASgJEg0KBWV2ZW50GAQgASgJEhAKCGhlYWRfc2hhGAUgASgJEg8KB2NyZWF0ZWQYBiABKAkSFAoMdHJpZ2dlcl91c2VyGAcgASgJEg0KBXRpdGxlGAggASgJImoKDUZvcmdlQ0lTdGF0dXMSDwoHY29udGV4dBgBIAEoCRINCgVzdGF0ZRgCIAEoCRITCgt0YXJnZXRfaG9zdBgDIAEoCRITCgtkZXNjcmlwdGlvbhgEIAEoCRIPCgdjcmVhdG9yGAUgASgJIm4KE1JlYWRGb3JnZUNJUmVzcG9uc2USJwoEcnVucxgBIAMoCzIZLmFnZW50ZmxlZXQudjEuRm9yZ2VDSVJ1bhIuCghzdGF0dXNlcxgCIAMoCzIcLmFnZW50ZmxlZXQudjEuRm9yZ2VDSVN0YXR1cyIpChNTd2VlcFNlc3Npb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkiFgoUU3dlZXBTZXNzaW9uUmVzcG9uc2UiNgoUU3luY1JlcG9DYWNoZVJlcXVlc3QSDAoEcmVwbxgBIAEoCRIQCghyZXBvX3VybBgCIAEoCSJ6ChVTeW5jUmVwb0NhY2hlUmVzcG9uc2USDgoGY2xvbmVkGAEgASgIEgwKBGhlYWQYAiABKAkSGAoQY29tbWl0c19hZHZhbmNlZBgDIAEoBRITCgtkdXJhdGlvbl9tcxgEIAEoAxIUCgxoZWFkX2NoYW5nZWQYBSABKAgqXAoLU2Vzc2lvbktpbmQSHAoYU0VTU0lPTl9LSU5EX1VOU1BFQ0lGSUVEEAASFwoTU0VTU0lPTl9LSU5EX1dPUktFUhABIgQIAhACKhBTRVNTSU9OX0tJTkRfRTJFMpUOChJQcm92aXNpb25lclNlcnZpY2USYAoPQ3JlYXRlV29ya2VyUG9kEiUuYWdlbnRmbGVldC52MS5DcmVhdGVXb3JrZXJQb2RSZXF1ZXN0GiYuYWdlbnRmbGVldC52MS5DcmVhdGVXb3JrZXJQb2RSZXNwb25zZRJgCg9UZWFyRG93blNlc3Npb24SJS5hZ2VudGZsZWV0LnYxLlRlYXJEb3duU2Vzc2lvblJlcXVlc3QaJi5hZ2VudGZsZWV0LnYxLlRlYXJEb3duU2Vzc2lvblJlc3BvbnNlEl0KDkxpc3RXb3JrZXJQb2RzEiQuYWdlbnRmbGVldC52MS5MaXN0V29ya2VyUG9kc1JlcXVlc3QaJS5hZ2VudGZsZWV0LnYxLkxpc3RXb3JrZXJQb2RzUmVzcG9uc2USUQoKR2V0VmVyc2lvbhIgLmFnZW50ZmxlZXQudjEuR2V0VmVyc2lvblJlcXVlc3QaIS5hZ2VudGZsZWV0LnYxLkdldFZlcnNpb25SZXNwb25zZRJaCg1FeHBvc2VTZXNzaW9uEiMuYWdlbnRmbGVldC52MS5FeHBvc2VTZXNzaW9uUmVxdWVzdBokLmFnZW50ZmxlZXQudjEuRXhwb3NlU2Vzc2lvblJlc3BvbnNlEmAKD1VuZXhwb3NlU2Vzc2lvbhIlLmFnZW50ZmxlZXQudjEuVW5leHBvc2VTZXNzaW9uUmVxdWVzdBomLmFnZW50ZmxlZXQudjEuVW5leHBvc2VTZXNzaW9uUmVzcG9uc2USYwoQUHJvdmlzaW9uU2VydmljZRImLmFnZW50ZmxlZXQudjEuUHJvdmlzaW9uU2VydmljZVJlcXVlc3QaJy5hZ2VudGZsZWV0LnYxLlByb3Zpc2lvblNlcnZpY2VSZXNwb25zZRJaCg1TeW5jUmVwb0NhY2hlEiMuYWdlbnRmbGVldC52MS5TeW5jUmVwb0NhY2hlUmVxdWVzdBokLmFnZW50ZmxlZXQudjEuU3luY1JlcG9DYWNoZVJlc3BvbnNlElcKDFN3ZWVwU2Vzc2lvbhIiLmFnZW50ZmxlZXQudjEuU3dlZXBTZXNzaW9uUmVxdWVzdBojLmFnZW50ZmxlZXQudjEuU3dlZXBTZXNzaW9uUmVzcG9uc2USbAoTTGlzdERlZmluaXRpb25GaWxlcxIpLmFnZW50ZmxlZXQudjEuTGlzdERlZmluaXRpb25GaWxlc1JlcXVlc3QaKi5hZ2VudGZsZWV0LnYxLkxpc3REZWZpbml0aW9uRmlsZXNSZXNwb25zZRJgCg9SZWNvbmNpbGVWYXVsdHMSJS5hZ2VudGZsZWV0LnYxLlJlY29uY2lsZVZhdWx0c1JlcXVlc3QaJi5hZ2VudGZsZWV0LnYxLlJlY29uY2lsZVZhdWx0c1Jlc3BvbnNlEmAKD0xpc3RHaXRIdWJSZXBvcxIlLmFnZW50ZmxlZXQudjEuTGlzdEdpdEh1YlJlcG9zUmVxdWVzdBomLmFnZW50ZmxlZXQudjEuTGlzdEdpdEh1YlJlcG9zUmVzcG9uc2USUQoKUG9zdFJldmlldxIgLmFnZW50ZmxlZXQudjEuUG9zdFJldmlld1JlcXVlc3QaIS5hZ2VudGZsZWV0LnYxLlBvc3RSZXZpZXdSZXNwb25zZRJgCg9PcGVuUHVsbFJlcXVlc3QSJS5hZ2VudGZsZWV0LnYxLk9wZW5QdWxsUmVxdWVzdFJlcXVlc3QaJi5hZ2VudGZsZWV0LnYxLk9wZW5QdWxsUmVxdWVzdFJlc3BvbnNlElQKC0NyZWF0ZUlzc3VlEiEuYWdlbnRmbGVldC52MS5DcmVhdGVJc3N1ZVJlcXVlc3QaIi5hZ2VudGZsZWV0LnYxLkNyZWF0ZUlzc3VlUmVzcG9uc2USXQoOTGlzdEZvcmdlSXRlbXMSJC5hZ2VudGZsZWV0LnYxLkxpc3RGb3JnZUl0ZW1zUmVxdWVzdBolLmFnZW50ZmxlZXQudjEuTGlzdEZvcmdlSXRlbXNSZXNwb25zZRJaCg1SZWFkRm9yZ2VJdGVtEiMuYWdlbnRmbGVldC52MS5SZWFkRm9yZ2VJdGVtUmVxdWVzdBokLmFnZW50ZmxlZXQudjEuUmVhZEZvcmdlSXRlbVJlc3BvbnNlEmMKEENvbW1lbnRGb3JnZUl0ZW0SJi5hZ2VudGZsZWV0LnYxLkNvbW1lbnRGb3JnZUl0ZW1SZXF1ZXN0GicuYWdlbnRmbGVldC52MS5Db21tZW50Rm9yZ2VJdGVtUmVzcG9uc2USVAoLUmVhZEZvcmdlQ0kSIS5hZ2VudGZsZWV0LnYxLlJlYWRGb3JnZUNJUmVxdWVzdBoiLmFnZW50ZmxlZXQudjEuUmVhZEZvcmdlQ0lSZXNwb25zZUJNWktnaXRodWIuY29tL01vaGFtbWFkQm5laS9hZ2VudC1mbGVldC9wcm90by9nZW4vZ28vYWdlbnRmbGVldC92MTthZ2VudGZsZWV0djFiBnByb3RvMw");
+  fileDesc("Ch9hZ2VudGZsZWV0L3YxL3Byb3Zpc2lvbmVyLnByb3RvEg1hZ2VudGZsZWV0LnYxIrwDChZDcmVhdGVXb3JrZXJQb2RSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDAoEcmVwbxgCIAEoCRIQCghyZXBvX3VybBgDIAEoCRITCgtiYXNlX2JyYW5jaBgEIAEoCRIXCgtkZXNjcmlwdGlvbhgFIAEoCUICGAESEAoIbGVhc2VfaWQYBiABKAkSGQoRcmVzdW1lX3Nlc3Npb25faWQYByABKAkSFwoPcmVzdW1lX2Zyb21fc2VxGAggASgDEhEKCXRvb2xfa2V5cxgKIAMoCRINCgVpbWFnZRgMIAEoCRIpCgZnZW5vbWUYDiADKAsyGS5hZ2VudGZsZWV0LnYxLkdlbm9tZUZpbGUSEQoJdHJ1c3Rfc2V0GBAgASgJEgwKBHJvbGUYESABKAkSFwoPaW5mcmFfcmVhZF9vbmx5GBIgASgIEhEKCWNoYXJhY3RlchgTIAEoCUoECAkQCkoECAsQDEoECA0QDkoECA8QEFIIZ3VpZGFuY2VSE3NlcnZpY2VfaW5ncmVkaWVudHNSCmRlZmluaXRpb25SHWRlZmluaXRpb25fc2hhcmVkX2dhdGV3YXlfa2V5IigKCkdlbm9tZUZpbGUSDAoEcGF0aBgBIAEoCRIMCgRib2R5GAIgASgJIlsKCVZhdWx0U3BlYxIMCgRuYW1lGAEgASgJEi0KCHNlcnZpY2VzGAIgAygLMhsuYWdlbnRmbGVldC52MS5WYXVsdFNlcnZpY2USEQoJcmVhZF9vbmx5GAMgASgIIjsKDFZhdWx0U2VydmljZRIMCgRob3N0GAEgASgJEg0KBXBhdGhzGAIgAygJEg4KBnNlY3JldBgDIAEoCSLhAQoXQ3JlYXRlV29ya2VyUG9kUmVzcG9uc2USEAoIcG9kX25hbWUYASABKAkSFAoMd29ya2VyX2ltYWdlGAIgASgJEhUKDXNpZGVjYXJfaW1hZ2UYAyABKAkSGwoTdmF1bHRfdG9rZW5fYXBwbGllZBgFIAEoCBIWCg5nZW5vbWVfYXBwbGllZBgGIAEoCBIVCg1mbGVldF92ZXJzaW9uGAcgASgJEhkKEWNoYXJhY3Rlcl9hcHBsaWVkGAggASgISgQIBBAFUhpkZWZpbml0aW9uX3Byb2ZpbGVfYXBwbGllZCJCChZSZWNvbmNpbGVWYXVsdHNSZXF1ZXN0EigKBnZhdWx0cxgBIAMoCzIYLmFnZW50ZmxlZXQudjEuVmF1bHRTcGVjIlsKF1JlY29uY2lsZVZhdWx0c1Jlc3BvbnNlEisKB3Jlc3VsdHMYASADKAsyGi5hZ2VudGZsZWV0LnYxLlZhdWx0UmVzdWx0EhMKC3BydW5lX2Vycm9yGAIgASgJIioKC1ZhdWx0UmVzdWx0EgwKBG5hbWUYASABKAkSDQoFZXJyb3IYAiABKAkiEwoRR2V0VmVyc2lvblJlcXVlc3QibQoSR2V0VmVyc2lvblJlc3BvbnNlEg8KB3ZlcnNpb24YASABKAkSFAoMd29ya2VyX2ltYWdlGAIgASgJEhUKDXNpZGVjYXJfaW1hZ2UYAyABKAkSGQoRZ2F0ZXdheV9rZXlfbmFtZXMYBCADKAkiHAoaTGlzdERlZmluaXRpb25GaWxlc1JlcXVlc3QiLwoORGVmaW5pdGlvbkZpbGUSDAoEcGF0aBgBIAEoCRIPCgdjb250ZW50GAIgASgMIlgKG0xpc3REZWZpbml0aW9uRmlsZXNSZXNwb25zZRIsCgVmaWxlcxgBIAMoCzIdLmFnZW50ZmxlZXQudjEuRGVmaW5pdGlvbkZpbGUSCwoDc2hhGAIgASgJIhgKFkxpc3RHaXRIdWJSZXBvc1JlcXVlc3QiZAoKR2l0SHViUmVwbxIKCgJpZBgBIAEoAxIRCglmdWxsX25hbWUYAiABKAkSDAoEbmFtZRgDIAEoCRIRCgljbG9uZV91cmwYBCABKAkSFgoOZGVmYXVsdF9icmFuY2gYBSABKAkiQwoXTGlzdEdpdEh1YlJlcG9zUmVzcG9uc2USKAoFcmVwb3MYASADKAsyGS5hZ2VudGZsZWV0LnYxLkdpdEh1YlJlcG8iVgoWVGVhckRvd25TZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEigKBGtpbmQYAiABKA4yGi5hZ2VudGZsZWV0LnYxLlNlc3Npb25LaW5kIiwKF1RlYXJEb3duU2Vzc2lvblJlc3BvbnNlEhEKCXRvcm5fZG93bhgBIAEoCCIXChVMaXN0V29ya2VyUG9kc1JlcXVlc3QiRAoNTGl2ZVdvcmtlclBvZBISCgpzZXNzaW9uX2lkGAEgASgJEhAKCHBvZF9uYW1lGAIgASgJEg0KBXBoYXNlGAMgASgJIkQKFkxpc3RXb3JrZXJQb2RzUmVzcG9uc2USKgoEcG9kcxgBIAMoCzIcLmFnZW50ZmxlZXQudjEuTGl2ZVdvcmtlclBvZCI4ChRFeHBvc2VTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEgwKBHBvcnQYAiABKAUiJAoVRXhwb3NlU2Vzc2lvblJlc3BvbnNlEgsKA3VybBgBIAEoCSIsChZVbmV4cG9zZVNlc3Npb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkiGQoXVW5leHBvc2VTZXNzaW9uUmVzcG9uc2UiSQoXUHJvdmlzaW9uU2VydmljZVJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIMCgRyZXBvGAIgASgJEgwKBGtpbmQYAyABKAkiJwoYUHJvdmlzaW9uU2VydmljZVJlc3BvbnNlEgsKA2RzbhgBIAEoCSI5Cg1SZXZpZXdDb21tZW50EgwKBHBhdGgYASABKAkSDAoEbGluZRgCIAEoBRIMCgRib2R5GAMgASgJIo4BChFQb3N0UmV2aWV3UmVxdWVzdBIMCgRyZXBvGAEgASgJEgoKAnByGAIgASgDEhAKCGhlYWRfc2hhGAMgASgJEg8KB3ZlcmRpY3QYBCABKAkSDAoEYm9keRgFIAEoCRIuCghjb21tZW50cxgGIAMoCzIcLmFnZW50ZmxlZXQudjEuUmV2aWV3Q29tbWVudCJNChJQb3N0UmV2aWV3UmVzcG9uc2USEgoKcmV2aWV3X3VybBgBIAEoCRINCgVldmVudBgCIAEoCRIUCgxzdGF0dXNfc3RhdGUYAyABKAkiZQoWT3BlblB1bGxSZXF1ZXN0UmVxdWVzdBIMCgRyZXBvGAEgASgJEg4KBmJyYW5jaBgCIAEoCRIQCghoZWFkX3NoYRgDIAEoCRINCgV0aXRsZRgEIAEoCRIMCgRib2R5GAUgASgJIiYKF09wZW5QdWxsUmVxdWVzdFJlc3BvbnNlEgsKA3VybBgBIAEoCSI/ChJDcmVhdGVJc3N1ZVJlcXVlc3QSDAoEcmVwbxgBIAEoCRINCgV0aXRsZRgCIAEoCRIMCgRib2R5GAMgASgJIiIKE0NyZWF0ZUlzc3VlUmVzcG9uc2USCwoDdXJsGAEgASgJIpoBCglGb3JnZUl0ZW0SDgoGbnVtYmVyGAEgASgDEg0KBXRpdGxlGAIgASgJEg4KBmF1dGhvchgDIAEoCRINCgVzdGF0ZRgEIAEoCRIOCgZsYWJlbHMYBSADKAkSDAoEYm9keRgGIAEoCRIxCghjb21tZW50cxgHIAMoCzIfLmFnZW50ZmxlZXQudjEuRm9yZ2VJdGVtQ29tbWVudCIwChBGb3JnZUl0ZW1Db21tZW50Eg4KBmF1dGhvchgBIAEoCRIMCgRib2R5GAIgASgJIkIKFUxpc3RGb3JnZUl0ZW1zUmVxdWVzdBIMCgRyZXBvGAEgASgJEgwKBGtpbmQYAiABKAkSDQoFc3RhdGUYAyABKAkiQQoWTGlzdEZvcmdlSXRlbXNSZXNwb25zZRInCgVpdGVtcxgBIAMoCzIYLmFnZW50ZmxlZXQudjEuRm9yZ2VJdGVtIkIKFFJlYWRGb3JnZUl0ZW1SZXF1ZXN0EgwKBHJlcG8YASABKAkSDAoEa2luZBgCIAEoCRIOCgZudW1iZXIYAyABKAMiPwoVUmVhZEZvcmdlSXRlbVJlc3BvbnNlEiYKBGl0ZW0YASABKAsyGC5hZ2VudGZsZWV0LnYxLkZvcmdlSXRlbSJFChdDb21tZW50Rm9yZ2VJdGVtUmVxdWVzdBIMCgRyZXBvGAEgASgJEg4KBm51bWJlchgCIAEoAxIMCgRib2R5GAMgASgJIicKGENvbW1lbnRGb3JnZUl0ZW1SZXNwb25zZRILCgN1cmwYASABKAkiPQoSUmVhZEZvcmdlQ0lSZXF1ZXN0EgwKBHJlcG8YASABKAkSDAoEa2luZBgCIAEoCRILCgNyZWYYAyABKAkikQEKCkZvcmdlQ0lSdW4SCgoCaWQYASABKAMSDgoGc3RhdHVzGAIgASgJEhAKCHdvcmtmbG93GAMgASgJEg0KBWV2ZW50GAQgASgJEhAKCGhlYWRfc2hhGAUgASgJEg8KB2NyZWF0ZWQYBiABKAkSFAoMdHJpZ2dlcl91c2VyGAcgASgJEg0KBXRpdGxlGAggASgJImoKDUZvcmdlQ0lTdGF0dXMSDwoHY29udGV4dBgBIAEoCRINCgVzdGF0ZRgCIAEoCRITCgt0YXJnZXRfaG9zdBgDIAEoCRITCgtkZXNjcmlwdGlvbhgEIAEoCRIPCgdjcmVhdG9yGAUgASgJIm4KE1JlYWRGb3JnZUNJUmVzcG9uc2USJwoEcnVucxgBIAMoCzIZLmFnZW50ZmxlZXQudjEuRm9yZ2VDSVJ1bhIuCghzdGF0dXNlcxgCIAMoCzIcLmFnZW50ZmxlZXQudjEuRm9yZ2VDSVN0YXR1cyIpChNTd2VlcFNlc3Npb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkiFgoUU3dlZXBTZXNzaW9uUmVzcG9uc2UiNgoUU3luY1JlcG9DYWNoZVJlcXVlc3QSDAoEcmVwbxgBIAEoCRIQCghyZXBvX3VybBgCIAEoCSJ6ChVTeW5jUmVwb0NhY2hlUmVzcG9uc2USDgoGY2xvbmVkGAEgASgIEgwKBGhlYWQYAiABKAkSGAoQY29tbWl0c19hZHZhbmNlZBgDIAEoBRITCgtkdXJhdGlvbl9tcxgEIAEoAxIUCgxoZWFkX2NoYW5nZWQYBSABKAgqXAoLU2Vzc2lvbktpbmQSHAoYU0VTU0lPTl9LSU5EX1VOU1BFQ0lGSUVEEAASFwoTU0VTU0lPTl9LSU5EX1dPUktFUhABIgQIAhACKhBTRVNTSU9OX0tJTkRfRTJFMpUOChJQcm92aXNpb25lclNlcnZpY2USYAoPQ3JlYXRlV29ya2VyUG9kEiUuYWdlbnRmbGVldC52MS5DcmVhdGVXb3JrZXJQb2RSZXF1ZXN0GiYuYWdlbnRmbGVldC52MS5DcmVhdGVXb3JrZXJQb2RSZXNwb25zZRJgCg9UZWFyRG93blNlc3Npb24SJS5hZ2VudGZsZWV0LnYxLlRlYXJEb3duU2Vzc2lvblJlcXVlc3QaJi5hZ2VudGZsZWV0LnYxLlRlYXJEb3duU2Vzc2lvblJlc3BvbnNlEl0KDkxpc3RXb3JrZXJQb2RzEiQuYWdlbnRmbGVldC52MS5MaXN0V29ya2VyUG9kc1JlcXVlc3QaJS5hZ2VudGZsZWV0LnYxLkxpc3RXb3JrZXJQb2RzUmVzcG9uc2USUQoKR2V0VmVyc2lvbhIgLmFnZW50ZmxlZXQudjEuR2V0VmVyc2lvblJlcXVlc3QaIS5hZ2VudGZsZWV0LnYxLkdldFZlcnNpb25SZXNwb25zZRJaCg1FeHBvc2VTZXNzaW9uEiMuYWdlbnRmbGVldC52MS5FeHBvc2VTZXNzaW9uUmVxdWVzdBokLmFnZW50ZmxlZXQudjEuRXhwb3NlU2Vzc2lvblJlc3BvbnNlEmAKD1VuZXhwb3NlU2Vzc2lvbhIlLmFnZW50ZmxlZXQudjEuVW5leHBvc2VTZXNzaW9uUmVxdWVzdBomLmFnZW50ZmxlZXQudjEuVW5leHBvc2VTZXNzaW9uUmVzcG9uc2USYwoQUHJvdmlzaW9uU2VydmljZRImLmFnZW50ZmxlZXQudjEuUHJvdmlzaW9uU2VydmljZVJlcXVlc3QaJy5hZ2VudGZsZWV0LnYxLlByb3Zpc2lvblNlcnZpY2VSZXNwb25zZRJaCg1TeW5jUmVwb0NhY2hlEiMuYWdlbnRmbGVldC52MS5TeW5jUmVwb0NhY2hlUmVxdWVzdBokLmFnZW50ZmxlZXQudjEuU3luY1JlcG9DYWNoZVJlc3BvbnNlElcKDFN3ZWVwU2Vzc2lvbhIiLmFnZW50ZmxlZXQudjEuU3dlZXBTZXNzaW9uUmVxdWVzdBojLmFnZW50ZmxlZXQudjEuU3dlZXBTZXNzaW9uUmVzcG9uc2USbAoTTGlzdERlZmluaXRpb25GaWxlcxIpLmFnZW50ZmxlZXQudjEuTGlzdERlZmluaXRpb25GaWxlc1JlcXVlc3QaKi5hZ2VudGZsZWV0LnYxLkxpc3REZWZpbml0aW9uRmlsZXNSZXNwb25zZRJgCg9SZWNvbmNpbGVWYXVsdHMSJS5hZ2VudGZsZWV0LnYxLlJlY29uY2lsZVZhdWx0c1JlcXVlc3QaJi5hZ2VudGZsZWV0LnYxLlJlY29uY2lsZVZhdWx0c1Jlc3BvbnNlEmAKD0xpc3RHaXRIdWJSZXBvcxIlLmFnZW50ZmxlZXQudjEuTGlzdEdpdEh1YlJlcG9zUmVxdWVzdBomLmFnZW50ZmxlZXQudjEuTGlzdEdpdEh1YlJlcG9zUmVzcG9uc2USUQoKUG9zdFJldmlldxIgLmFnZW50ZmxlZXQudjEuUG9zdFJldmlld1JlcXVlc3QaIS5hZ2VudGZsZWV0LnYxLlBvc3RSZXZpZXdSZXNwb25zZRJgCg9PcGVuUHVsbFJlcXVlc3QSJS5hZ2VudGZsZWV0LnYxLk9wZW5QdWxsUmVxdWVzdFJlcXVlc3QaJi5hZ2VudGZsZWV0LnYxLk9wZW5QdWxsUmVxdWVzdFJlc3BvbnNlElQKC0NyZWF0ZUlzc3VlEiEuYWdlbnRmbGVldC52MS5DcmVhdGVJc3N1ZVJlcXVlc3QaIi5hZ2VudGZsZWV0LnYxLkNyZWF0ZUlzc3VlUmVzcG9uc2USXQoOTGlzdEZvcmdlSXRlbXMSJC5hZ2VudGZsZWV0LnYxLkxpc3RGb3JnZUl0ZW1zUmVxdWVzdBolLmFnZW50ZmxlZXQudjEuTGlzdEZvcmdlSXRlbXNSZXNwb25zZRJaCg1SZWFkRm9yZ2VJdGVtEiMuYWdlbnRmbGVldC52MS5SZWFkRm9yZ2VJdGVtUmVxdWVzdBokLmFnZW50ZmxlZXQudjEuUmVhZEZvcmdlSXRlbVJlc3BvbnNlEmMKEENvbW1lbnRGb3JnZUl0ZW0SJi5hZ2VudGZsZWV0LnYxLkNvbW1lbnRGb3JnZUl0ZW1SZXF1ZXN0GicuYWdlbnRmbGVldC52MS5Db21tZW50Rm9yZ2VJdGVtUmVzcG9uc2USVAoLUmVhZEZvcmdlQ0kSIS5hZ2VudGZsZWV0LnYxLlJlYWRGb3JnZUNJUmVxdWVzdBoiLmFnZW50ZmxlZXQudjEuUmVhZEZvcmdlQ0lSZXNwb25zZUJNWktnaXRodWIuY29tL01vaGFtbWFkQm5laS9hZ2VudC1mbGVldC9wcm90by9nZW4vZ28vYWdlbnRmbGVldC92MTthZ2VudGZsZWV0djFiBnByb3RvMw");
 
 /**
  * Fetches the repo's clone cache and creates the session's pod, synchronously,
@@ -122,14 +122,6 @@ export type CreateWorkerPodRequest = Message<"agentfleet.v1.CreateWorkerPodReque
   image: string;
 
   /**
-   * docs/adr/0064. Set only for a definition session; its presence switches
-   * the pod to the definition profile. Absent, the pod is exactly as before.
-   *
-   * @generated from field: agentfleet.v1.DefinitionPodProfile definition = 13;
-   */
-  definition?: DefinitionPodProfile | undefined;
-
-  /**
    * docs/adr/0063: the session's rendered context packs. The provisioner
    * writes them to claude-home/<id>-genome, mounted read-only at /genome.
    * Empty is a valid genome (no packs), and still replaces the last one.
@@ -139,18 +131,7 @@ export type CreateWorkerPodRequest = Message<"agentfleet.v1.CreateWorkerPodReque
   genome: GenomeFile[];
 
   /**
-   * docs/adr/0088 amendment. Set by core only when the session row's model is a
-   * gateway id: a definition pod with no key of its own may then take the shared
-   * definitions key. Absent, a definition pod never gets the shared key (a Claude
-   * model has no use for it, and the shared budget is not theirs).
-   *
-   * @generated from field: bool definition_shared_gateway_key = 15;
-   */
-  definitionSharedGatewayKey: boolean;
-
-  /**
-   * docs/adr/0091 §4. A repo session's stored Rule of Two set and role (a definition session's set is
-   * definition.trust_set). The provisioner mints the repo pod's forge token on the write vault only when the set
+   * docs/adr/0091 §4. A repo session's stored Rule of Two set and role. The provisioner mints the repo pod's forge token on the write vault only when the set
    * holds C and the role is not "reviewer"; any other value, empty included, gets the read vault.
    *
    * @generated from field: string trust_set = 16;
@@ -213,110 +194,6 @@ export const GenomeFileSchema: GenMessage<GenomeFile> = /*@__PURE__*/
   messageDesc(file_agentfleet_v1_provisioner, 1);
 
 /**
- * docs/adr/0064: what a definition session's pod needs beyond the ordinary
- * request. Built by core from the pinned definition version.
- *
- * @generated from message agentfleet.v1.DefinitionPodProfile
- */
-export type DefinitionPodProfile = Message<"agentfleet.v1.DefinitionPodProfile"> & {
-  /**
-   * The definition's name: also the fleet.bnei.dev/definition label value.
-   *
-   * @generated from field: string name = 1;
-   */
-  name: string;
-
-  /**
-   * git.identity, as GIT_AUTHOR_*\/GIT_COMMITTER_* in the worker container.
-   *
-   * @generated from field: string git_author_name = 2;
-   */
-  gitAuthorName: string;
-
-  /**
-   * @generated from field: string git_author_email = 3;
-   */
-  gitAuthorEmail: string;
-
-  /**
-   * docs/adr/0065: the definition's vault (name == the definition's name) and
-   * the services the provisioner reconciles into it before minting this pod's
-   * token.
-   *
-   * @generated from field: agentfleet.v1.VaultSpec vault = 4;
-   */
-  vault?: VaultSpec | undefined;
-
-  /**
-   * limits.timeout in seconds. Unread since limits.timeout became core's idle
-   * timeout (docs/adr/0065, amended); still sent because an older provisioner
-   * refuses a profile without it. The pod's lifetime is a fixed cap.
-   *
-   * @generated from field: int64 timeout_seconds = 5;
-   */
-  timeoutSeconds: bigint;
-
-  /**
-   * The definition's validated `resources` (ADR-0084 §9). With `guaranteed`
-   * the pod is Guaranteed QoS: worker = these, sidecar and clone requests == limits.
-   * Empty keeps the ordinary sizing.
-   *
-   * @generated from field: string cpu = 6;
-   */
-  cpu: string;
-
-  /**
-   * @generated from field: string memory = 7;
-   */
-  memory: string;
-
-  /**
-   * Standing definitions only (ADR-0084 §9): cpu and memory then apply as
-   * Guaranteed QoS. Other definitions keep the ordinary sizing.
-   *
-   * @generated from field: bool guaranteed = 8;
-   */
-  guaranteed: boolean;
-
-  /**
-   * The session's stored Rule of Two set (ADR-0086 §2), e.g. "AB". A standing definition's pod gets its memory repos
-   * from it (§5): quarantine write when it holds A, read-only memory when it holds B.
-   *
-   * @generated from field: string trust_set = 9;
-   */
-  trustSet: string;
-
-  /**
-   * The definition allows lifecycle "standing": a long-lived agent, so it has memory (ADR-0084).
-   *
-   * @generated from field: bool standing = 10;
-   */
-  standing: boolean;
-
-  /**
-   * The definition's `cluster.read` grant (ADR-0084 §6): the pod runs as the read ServiceAccount, its token mounted
-   * in the sidecar only.
-   *
-   * @generated from field: bool cluster_read = 11;
-   */
-  clusterRead: boolean;
-
-  /**
-   * The namespaces the sidecar's kubectl_read may read pod logs in (ADR-0084 §6, the definition's cluster.logNamespaces).
-   *
-   * @generated from field: repeated string cluster_log_namespaces = 12;
-   */
-  clusterLogNamespaces: string[];
-};
-
-/**
- * Describes the message agentfleet.v1.DefinitionPodProfile.
- * Use `create(DefinitionPodProfileSchema)` to create a new message.
- */
-export const DefinitionPodProfileSchema: GenMessage<DefinitionPodProfile> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 2);
-
-/**
  * A vault's desired state, from a definition's validated effective spec
  * (docs/adr/0065). `secret` is an Infisical KEY name: values never travel on
  * this wire, the provisioner reads them from its own mounted Secret.
@@ -348,7 +225,7 @@ export type VaultSpec = Message<"agentfleet.v1.VaultSpec"> & {
  * Use `create(VaultSpecSchema)` to create a new message.
  */
 export const VaultSpecSchema: GenMessage<VaultSpec> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 3);
+  messageDesc(file_agentfleet_v1_provisioner, 2);
 
 /**
  * @generated from message agentfleet.v1.VaultService
@@ -379,7 +256,7 @@ export type VaultService = Message<"agentfleet.v1.VaultService"> & {
  * Use `create(VaultServiceSchema)` to create a new message.
  */
 export const VaultServiceSchema: GenMessage<VaultService> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 4);
+  messageDesc(file_agentfleet_v1_provisioner, 3);
 
 /**
  * @generated from message agentfleet.v1.CreateWorkerPodResponse
@@ -405,17 +282,6 @@ export type CreateWorkerPodResponse = Message<"agentfleet.v1.CreateWorkerPodResp
    * @generated from field: string sidecar_image = 3;
    */
   sidecarImage: string;
-
-  /**
-   * docs/adr/0064: true only when this pod got CreateWorkerPodRequest.definition.
-   * An older provisioner drops the request field and builds the ordinary pod
-   * without saying so, so core tears down a definition warm whose answer lacks
-   * this. It is the only check: it is the one answer from the replica that
-   * served the create (a rollout overlap can split two RPCs across replicas).
-   *
-   * @generated from field: bool definition_profile_applied = 4;
-   */
-  definitionProfileApplied: boolean;
 
   /**
    * docs/adr/0065: true only from a provisioner that minted this pod's vault
@@ -463,7 +329,7 @@ export type CreateWorkerPodResponse = Message<"agentfleet.v1.CreateWorkerPodResp
  * Use `create(CreateWorkerPodResponseSchema)` to create a new message.
  */
 export const CreateWorkerPodResponseSchema: GenMessage<CreateWorkerPodResponse> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 5);
+  messageDesc(file_agentfleet_v1_provisioner, 4);
 
 /**
  * docs/adr/0065. Every valid definition's vault after core's last good
@@ -485,7 +351,7 @@ export type ReconcileVaultsRequest = Message<"agentfleet.v1.ReconcileVaultsReque
  * Use `create(ReconcileVaultsRequestSchema)` to create a new message.
  */
 export const ReconcileVaultsRequestSchema: GenMessage<ReconcileVaultsRequest> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 6);
+  messageDesc(file_agentfleet_v1_provisioner, 5);
 
 /**
  * @generated from message agentfleet.v1.ReconcileVaultsResponse
@@ -509,7 +375,7 @@ export type ReconcileVaultsResponse = Message<"agentfleet.v1.ReconcileVaultsResp
  * Use `create(ReconcileVaultsResponseSchema)` to create a new message.
  */
 export const ReconcileVaultsResponseSchema: GenMessage<ReconcileVaultsResponse> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 7);
+  messageDesc(file_agentfleet_v1_provisioner, 6);
 
 /**
  * @generated from message agentfleet.v1.VaultResult
@@ -533,7 +399,7 @@ export type VaultResult = Message<"agentfleet.v1.VaultResult"> & {
  * Use `create(VaultResultSchema)` to create a new message.
  */
 export const VaultResultSchema: GenMessage<VaultResult> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 8);
+  messageDesc(file_agentfleet_v1_provisioner, 7);
 
 /**
  * The provisioner's own build and the images it stamps onto new pods.
@@ -553,7 +419,7 @@ export type GetVersionRequest = Message<"agentfleet.v1.GetVersionRequest"> & {
  * Use `create(GetVersionRequestSchema)` to create a new message.
  */
 export const GetVersionRequestSchema: GenMessage<GetVersionRequest> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 9);
+  messageDesc(file_agentfleet_v1_provisioner, 8);
 
 /**
  * @generated from message agentfleet.v1.GetVersionResponse
@@ -599,7 +465,7 @@ export type GetVersionResponse = Message<"agentfleet.v1.GetVersionResponse"> & {
  * Use `create(GetVersionResponseSchema)` to create a new message.
  */
 export const GetVersionResponseSchema: GenMessage<GetVersionResponse> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 10);
+  messageDesc(file_agentfleet_v1_provisioner, 9);
 
 /**
  * docs/adr/0062. Reads every regular file under definitions/ from the
@@ -618,7 +484,7 @@ export type ListDefinitionFilesRequest = Message<"agentfleet.v1.ListDefinitionFi
  * Use `create(ListDefinitionFilesRequestSchema)` to create a new message.
  */
 export const ListDefinitionFilesRequestSchema: GenMessage<ListDefinitionFilesRequest> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 11);
+  messageDesc(file_agentfleet_v1_provisioner, 10);
 
 /**
  * @generated from message agentfleet.v1.DefinitionFile
@@ -642,7 +508,7 @@ export type DefinitionFile = Message<"agentfleet.v1.DefinitionFile"> & {
  * Use `create(DefinitionFileSchema)` to create a new message.
  */
 export const DefinitionFileSchema: GenMessage<DefinitionFile> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 12);
+  messageDesc(file_agentfleet_v1_provisioner, 11);
 
 /**
  * @generated from message agentfleet.v1.ListDefinitionFilesResponse
@@ -666,7 +532,7 @@ export type ListDefinitionFilesResponse = Message<"agentfleet.v1.ListDefinitionF
  * Use `create(ListDefinitionFilesResponseSchema)` to create a new message.
  */
 export const ListDefinitionFilesResponseSchema: GenMessage<ListDefinitionFilesResponse> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 13);
+  messageDesc(file_agentfleet_v1_provisioner, 12);
 
 /**
  * docs/adr/0074. FAILS CLOSED: any page that is not 2xx is an error, never a
@@ -682,7 +548,7 @@ export type ListGitHubReposRequest = Message<"agentfleet.v1.ListGitHubReposReque
  * Use `create(ListGitHubReposRequestSchema)` to create a new message.
  */
 export const ListGitHubReposRequestSchema: GenMessage<ListGitHubReposRequest> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 14);
+  messageDesc(file_agentfleet_v1_provisioner, 13);
 
 /**
  * @generated from message agentfleet.v1.GitHubRepo
@@ -725,7 +591,7 @@ export type GitHubRepo = Message<"agentfleet.v1.GitHubRepo"> & {
  * Use `create(GitHubRepoSchema)` to create a new message.
  */
 export const GitHubRepoSchema: GenMessage<GitHubRepo> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 15);
+  messageDesc(file_agentfleet_v1_provisioner, 14);
 
 /**
  * @generated from message agentfleet.v1.ListGitHubReposResponse
@@ -742,7 +608,7 @@ export type ListGitHubReposResponse = Message<"agentfleet.v1.ListGitHubReposResp
  * Use `create(ListGitHubReposResponseSchema)` to create a new message.
  */
 export const ListGitHubReposResponseSchema: GenMessage<ListGitHubReposResponse> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 16);
+  messageDesc(file_agentfleet_v1_provisioner, 15);
 
 /**
  * core owns `sessions` and therefore decides when a session should tear
@@ -771,7 +637,7 @@ export type TearDownSessionRequest = Message<"agentfleet.v1.TearDownSessionReque
  * Use `create(TearDownSessionRequestSchema)` to create a new message.
  */
 export const TearDownSessionRequestSchema: GenMessage<TearDownSessionRequest> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 17);
+  messageDesc(file_agentfleet_v1_provisioner, 16);
 
 /**
  * @generated from message agentfleet.v1.TearDownSessionResponse
@@ -790,7 +656,7 @@ export type TearDownSessionResponse = Message<"agentfleet.v1.TearDownSessionResp
  * Use `create(TearDownSessionResponseSchema)` to create a new message.
  */
 export const TearDownSessionResponseSchema: GenMessage<TearDownSessionResponse> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 18);
+  messageDesc(file_agentfleet_v1_provisioner, 17);
 
 /**
  * Worktree/branch lifecycle (reliability-findings.md #2): a task's
@@ -827,7 +693,7 @@ export type ListWorkerPodsRequest = Message<"agentfleet.v1.ListWorkerPodsRequest
  * Use `create(ListWorkerPodsRequestSchema)` to create a new message.
  */
 export const ListWorkerPodsRequestSchema: GenMessage<ListWorkerPodsRequest> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 19);
+  messageDesc(file_agentfleet_v1_provisioner, 18);
 
 /**
  * @generated from message agentfleet.v1.LiveWorkerPod
@@ -856,7 +722,7 @@ export type LiveWorkerPod = Message<"agentfleet.v1.LiveWorkerPod"> & {
  * Use `create(LiveWorkerPodSchema)` to create a new message.
  */
 export const LiveWorkerPodSchema: GenMessage<LiveWorkerPod> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 20);
+  messageDesc(file_agentfleet_v1_provisioner, 19);
 
 /**
  * @generated from message agentfleet.v1.ListWorkerPodsResponse
@@ -873,7 +739,7 @@ export type ListWorkerPodsResponse = Message<"agentfleet.v1.ListWorkerPodsRespon
  * Use `create(ListWorkerPodsResponseSchema)` to create a new message.
  */
 export const ListWorkerPodsResponseSchema: GenMessage<ListWorkerPodsResponse> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 21);
+  messageDesc(file_agentfleet_v1_provisioner, 20);
 
 /**
  * Publishes a session's port at <session>.e2e.bnei.dev: a Service plus a
@@ -900,7 +766,7 @@ export type ExposeSessionRequest = Message<"agentfleet.v1.ExposeSessionRequest">
  * Use `create(ExposeSessionRequestSchema)` to create a new message.
  */
 export const ExposeSessionRequestSchema: GenMessage<ExposeSessionRequest> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 22);
+  messageDesc(file_agentfleet_v1_provisioner, 21);
 
 /**
  * @generated from message agentfleet.v1.ExposeSessionResponse
@@ -917,7 +783,7 @@ export type ExposeSessionResponse = Message<"agentfleet.v1.ExposeSessionResponse
  * Use `create(ExposeSessionResponseSchema)` to create a new message.
  */
 export const ExposeSessionResponseSchema: GenMessage<ExposeSessionResponse> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 23);
+  messageDesc(file_agentfleet_v1_provisioner, 22);
 
 /**
  * @generated from message agentfleet.v1.UnexposeSessionRequest
@@ -934,7 +800,7 @@ export type UnexposeSessionRequest = Message<"agentfleet.v1.UnexposeSessionReque
  * Use `create(UnexposeSessionRequestSchema)` to create a new message.
  */
 export const UnexposeSessionRequestSchema: GenMessage<UnexposeSessionRequest> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 24);
+  messageDesc(file_agentfleet_v1_provisioner, 23);
 
 /**
  * @generated from message agentfleet.v1.UnexposeSessionResponse
@@ -947,7 +813,7 @@ export type UnexposeSessionResponse = Message<"agentfleet.v1.UnexposeSessionResp
  * Use `create(UnexposeSessionResponseSchema)` to create a new message.
  */
 export const UnexposeSessionResponseSchema: GenMessage<UnexposeSessionResponse> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 25);
+  messageDesc(file_agentfleet_v1_provisioner, 24);
 
 /**
  * Provisions or reuses a shared backing service. Keyed by repo, not by
@@ -981,7 +847,7 @@ export type ProvisionServiceRequest = Message<"agentfleet.v1.ProvisionServiceReq
  * Use `create(ProvisionServiceRequestSchema)` to create a new message.
  */
 export const ProvisionServiceRequestSchema: GenMessage<ProvisionServiceRequest> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 26);
+  messageDesc(file_agentfleet_v1_provisioner, 25);
 
 /**
  * @generated from message agentfleet.v1.ProvisionServiceResponse
@@ -998,7 +864,7 @@ export type ProvisionServiceResponse = Message<"agentfleet.v1.ProvisionServiceRe
  * Use `create(ProvisionServiceResponseSchema)` to create a new message.
  */
 export const ProvisionServiceResponseSchema: GenMessage<ProvisionServiceResponse> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 27);
+  messageDesc(file_agentfleet_v1_provisioner, 26);
 
 /**
  * One inline review comment, on the PR head's version of the file.
@@ -1027,7 +893,7 @@ export type ReviewComment = Message<"agentfleet.v1.ReviewComment"> & {
  * Use `create(ReviewCommentSchema)` to create a new message.
  */
 export const ReviewCommentSchema: GenMessage<ReviewComment> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 28);
+  messageDesc(file_agentfleet_v1_provisioner, 27);
 
 /**
  * @generated from message agentfleet.v1.PostReviewRequest
@@ -1076,7 +942,7 @@ export type PostReviewRequest = Message<"agentfleet.v1.PostReviewRequest"> & {
  * Use `create(PostReviewRequestSchema)` to create a new message.
  */
 export const PostReviewRequestSchema: GenMessage<PostReviewRequest> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 29);
+  messageDesc(file_agentfleet_v1_provisioner, 28);
 
 /**
  * @generated from message agentfleet.v1.PostReviewResponse
@@ -1107,7 +973,7 @@ export type PostReviewResponse = Message<"agentfleet.v1.PostReviewResponse"> & {
  * Use `create(PostReviewResponseSchema)` to create a new message.
  */
 export const PostReviewResponseSchema: GenMessage<PostReviewResponse> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 30);
+  messageDesc(file_agentfleet_v1_provisioner, 29);
 
 /**
  * @generated from message agentfleet.v1.OpenPullRequestRequest
@@ -1149,7 +1015,7 @@ export type OpenPullRequestRequest = Message<"agentfleet.v1.OpenPullRequestReque
  * Use `create(OpenPullRequestRequestSchema)` to create a new message.
  */
 export const OpenPullRequestRequestSchema: GenMessage<OpenPullRequestRequest> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 31);
+  messageDesc(file_agentfleet_v1_provisioner, 30);
 
 /**
  * @generated from message agentfleet.v1.OpenPullRequestResponse
@@ -1166,7 +1032,7 @@ export type OpenPullRequestResponse = Message<"agentfleet.v1.OpenPullRequestResp
  * Use `create(OpenPullRequestResponseSchema)` to create a new message.
  */
 export const OpenPullRequestResponseSchema: GenMessage<OpenPullRequestResponse> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 32);
+  messageDesc(file_agentfleet_v1_provisioner, 31);
 
 /**
  * @generated from message agentfleet.v1.CreateIssueRequest
@@ -1195,7 +1061,7 @@ export type CreateIssueRequest = Message<"agentfleet.v1.CreateIssueRequest"> & {
  * Use `create(CreateIssueRequestSchema)` to create a new message.
  */
 export const CreateIssueRequestSchema: GenMessage<CreateIssueRequest> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 33);
+  messageDesc(file_agentfleet_v1_provisioner, 32);
 
 /**
  * @generated from message agentfleet.v1.CreateIssueResponse
@@ -1212,7 +1078,7 @@ export type CreateIssueResponse = Message<"agentfleet.v1.CreateIssueResponse"> &
  * Use `create(CreateIssueResponseSchema)` to create a new message.
  */
 export const CreateIssueResponseSchema: GenMessage<CreateIssueResponse> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 34);
+  messageDesc(file_agentfleet_v1_provisioner, 33);
 
 /**
  * One issue or pull request. A title, body or comment by an untrusted author is the text "[withheld: author <login>]".
@@ -1261,7 +1127,7 @@ export type ForgeItem = Message<"agentfleet.v1.ForgeItem"> & {
  * Use `create(ForgeItemSchema)` to create a new message.
  */
 export const ForgeItemSchema: GenMessage<ForgeItem> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 35);
+  messageDesc(file_agentfleet_v1_provisioner, 34);
 
 /**
  * @generated from message agentfleet.v1.ForgeItemComment
@@ -1283,7 +1149,7 @@ export type ForgeItemComment = Message<"agentfleet.v1.ForgeItemComment"> & {
  * Use `create(ForgeItemCommentSchema)` to create a new message.
  */
 export const ForgeItemCommentSchema: GenMessage<ForgeItemComment> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 36);
+  messageDesc(file_agentfleet_v1_provisioner, 35);
 
 /**
  * @generated from message agentfleet.v1.ListForgeItemsRequest
@@ -1316,7 +1182,7 @@ export type ListForgeItemsRequest = Message<"agentfleet.v1.ListForgeItemsRequest
  * Use `create(ListForgeItemsRequestSchema)` to create a new message.
  */
 export const ListForgeItemsRequestSchema: GenMessage<ListForgeItemsRequest> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 37);
+  messageDesc(file_agentfleet_v1_provisioner, 36);
 
 /**
  * @generated from message agentfleet.v1.ListForgeItemsResponse
@@ -1333,7 +1199,7 @@ export type ListForgeItemsResponse = Message<"agentfleet.v1.ListForgeItemsRespon
  * Use `create(ListForgeItemsResponseSchema)` to create a new message.
  */
 export const ListForgeItemsResponseSchema: GenMessage<ListForgeItemsResponse> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 38);
+  messageDesc(file_agentfleet_v1_provisioner, 37);
 
 /**
  * @generated from message agentfleet.v1.ReadForgeItemRequest
@@ -1360,7 +1226,7 @@ export type ReadForgeItemRequest = Message<"agentfleet.v1.ReadForgeItemRequest">
  * Use `create(ReadForgeItemRequestSchema)` to create a new message.
  */
 export const ReadForgeItemRequestSchema: GenMessage<ReadForgeItemRequest> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 39);
+  messageDesc(file_agentfleet_v1_provisioner, 38);
 
 /**
  * @generated from message agentfleet.v1.ReadForgeItemResponse
@@ -1377,7 +1243,7 @@ export type ReadForgeItemResponse = Message<"agentfleet.v1.ReadForgeItemResponse
  * Use `create(ReadForgeItemResponseSchema)` to create a new message.
  */
 export const ReadForgeItemResponseSchema: GenMessage<ReadForgeItemResponse> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 40);
+  messageDesc(file_agentfleet_v1_provisioner, 39);
 
 /**
  * @generated from message agentfleet.v1.CommentForgeItemRequest
@@ -1404,7 +1270,7 @@ export type CommentForgeItemRequest = Message<"agentfleet.v1.CommentForgeItemReq
  * Use `create(CommentForgeItemRequestSchema)` to create a new message.
  */
 export const CommentForgeItemRequestSchema: GenMessage<CommentForgeItemRequest> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 41);
+  messageDesc(file_agentfleet_v1_provisioner, 40);
 
 /**
  * @generated from message agentfleet.v1.CommentForgeItemResponse
@@ -1421,7 +1287,7 @@ export type CommentForgeItemResponse = Message<"agentfleet.v1.CommentForgeItemRe
  * Use `create(CommentForgeItemResponseSchema)` to create a new message.
  */
 export const CommentForgeItemResponseSchema: GenMessage<CommentForgeItemResponse> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 42);
+  messageDesc(file_agentfleet_v1_provisioner, 41);
 
 /**
  * @generated from message agentfleet.v1.ReadForgeCIRequest
@@ -1452,7 +1318,7 @@ export type ReadForgeCIRequest = Message<"agentfleet.v1.ReadForgeCIRequest"> & {
  * Use `create(ReadForgeCIRequestSchema)` to create a new message.
  */
 export const ReadForgeCIRequestSchema: GenMessage<ReadForgeCIRequest> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 43);
+  messageDesc(file_agentfleet_v1_provisioner, 42);
 
 /**
  * @generated from message agentfleet.v1.ForgeCIRun
@@ -1504,7 +1370,7 @@ export type ForgeCIRun = Message<"agentfleet.v1.ForgeCIRun"> & {
  * Use `create(ForgeCIRunSchema)` to create a new message.
  */
 export const ForgeCIRunSchema: GenMessage<ForgeCIRun> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 44);
+  messageDesc(file_agentfleet_v1_provisioner, 43);
 
 /**
  * @generated from message agentfleet.v1.ForgeCIStatus
@@ -1541,7 +1407,7 @@ export type ForgeCIStatus = Message<"agentfleet.v1.ForgeCIStatus"> & {
  * Use `create(ForgeCIStatusSchema)` to create a new message.
  */
 export const ForgeCIStatusSchema: GenMessage<ForgeCIStatus> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 45);
+  messageDesc(file_agentfleet_v1_provisioner, 44);
 
 /**
  * @generated from message agentfleet.v1.ReadForgeCIResponse
@@ -1563,7 +1429,7 @@ export type ReadForgeCIResponse = Message<"agentfleet.v1.ReadForgeCIResponse"> &
  * Use `create(ReadForgeCIResponseSchema)` to create a new message.
  */
 export const ReadForgeCIResponseSchema: GenMessage<ReadForgeCIResponse> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 46);
+  messageDesc(file_agentfleet_v1_provisioner, 45);
 
 /**
  * @generated from message agentfleet.v1.SweepSessionRequest
@@ -1580,7 +1446,7 @@ export type SweepSessionRequest = Message<"agentfleet.v1.SweepSessionRequest"> &
  * Use `create(SweepSessionRequestSchema)` to create a new message.
  */
 export const SweepSessionRequestSchema: GenMessage<SweepSessionRequest> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 47);
+  messageDesc(file_agentfleet_v1_provisioner, 46);
 
 /**
  * @generated from message agentfleet.v1.SweepSessionResponse
@@ -1593,7 +1459,7 @@ export type SweepSessionResponse = Message<"agentfleet.v1.SweepSessionResponse">
  * Use `create(SweepSessionResponseSchema)` to create a new message.
  */
 export const SweepSessionResponseSchema: GenMessage<SweepSessionResponse> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 48);
+  messageDesc(file_agentfleet_v1_provisioner, 47);
 
 /**
  * @generated from message agentfleet.v1.SyncRepoCacheRequest
@@ -1615,7 +1481,7 @@ export type SyncRepoCacheRequest = Message<"agentfleet.v1.SyncRepoCacheRequest">
  * Use `create(SyncRepoCacheRequestSchema)` to create a new message.
  */
 export const SyncRepoCacheRequestSchema: GenMessage<SyncRepoCacheRequest> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 49);
+  messageDesc(file_agentfleet_v1_provisioner, 48);
 
 /**
  * No error field: gRPC already carries one, and git.Manager.run puts git's
@@ -1675,7 +1541,7 @@ export type SyncRepoCacheResponse = Message<"agentfleet.v1.SyncRepoCacheResponse
  * Use `create(SyncRepoCacheResponseSchema)` to create a new message.
  */
 export const SyncRepoCacheResponseSchema: GenMessage<SyncRepoCacheResponse> = /*@__PURE__*/
-  messageDesc(file_agentfleet_v1_provisioner, 50);
+  messageDesc(file_agentfleet_v1_provisioner, 49);
 
 /**
  * Which kind of pod an operation targets.
