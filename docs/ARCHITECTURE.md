@@ -278,12 +278,10 @@ on the route, that publishes every target repo name and RPC method.
 **Who may even connect (network fences, [`adr/0069`](adr/0069-component-auth-and-network-fences.md) §3).**
 Ingress-only NetworkPolicies select core and the provisioner. Worker pods,
 shared instances and `expose-*` Services are not selected yet and stay
-reachable from any namespace; §3 defers them to the ADR-0064 work. Definition
-pods have an **egress** lock instead (`k8s/provisioner/definition-egress.yaml`,
-[`adr/0065`](adr/0065-agent-vault-and-the-definition-egress-lock.md) §5): the
-Agent Vault proxy `:14322`, core `:9090` and DNS for those two names only. The
-credentials above remain the authentication. The fences only cut down who can
-try.
+reachable from any namespace; §3 defers them to the ADR-0064 work. The
+definition egress lock (`definition-egress.yaml`, [`adr/0065`](adr/0065-agent-vault-and-the-definition-egress-lock.md) §5)
+is gone with definition pods (ADR-0091 step 12, slice 12f). The credentials
+above remain the authentication. The fences only cut down who can try.
 
 | Pod:port | Admitted from |
 |---|---|
@@ -546,14 +544,12 @@ is the reason.
   (`provisioner/internal/github`), and is the vault's only client
   (`provisioner/internal/vault`). Workers get placeholders; the vault injects
   the real token on the wire — for repo pods through the sidecar's egress
-  router (`sidecar/internal/egress`), for definition pods through an egress
-  lock (`k8s/provisioner/definition-egress.yaml`). Repo pods commit as
-  `FLEET_GIT_AUTHOR_*` (`ukubi`); definition pods as their file's
-  `git.identity` (`adr/0064`). No token carries `workflows`.
+  router (`sidecar/internal/egress`). Repo pods commit as
+  `FLEET_GIT_AUTHOR_*` (`ukubi`). No token carries `workflows`.
 - **Defined agents** ([`adr/0062`](adr/0062-defined-agents.md),
   [`0064`](adr/0064-definition-pod-profile.md), [`0065`](adr/0065-agent-vault-and-the-definition-egress-lock.md),
   [`0076`](adr/0076-definition-sessions-run-in-auto.md)): reviewed
-  `definitions/*.yaml` (all deleted in ADR-0091 step 12; `definitions/` keeps only its README until slice 7). Retired in slice 12e: core deleted `core/internal/definitions`, no longer syncs `agent_definitions` (the table stays) and mints no definition lease. Pool: `MAX_AGENT_SESSIONS` inside the global cap.
+  `definitions/*.yaml` (all deleted in ADR-0091 step 12; the `definitions/` directory is gone). Retired in slice 12e: core deleted `core/internal/definitions`, no longer syncs `agent_definitions` (the table stays) and mints no definition lease. Slice 12f: the provisioner refuses a definition pod profile, builds no definition pod, has no egress lock, and lists only `packs/` (`ListDefinitionFiles` keeps its name; `FLEET_DEFINITIONS_REF` is now `FLEET_PACKS_REF`); `ReconcileVaults` only prunes the leftover definition vaults. The worker keeps its role gate (`definitionDecision`, `FLEET_DEFINITION=role:<role>`): role sessions carry an AgentSpec. Pool: `MAX_AGENT_SESSIONS` inside the global cap.
 - **AgentService** ([`adr/0066`](adr/0066-agent-service.md),
   [`0067`](adr/0067-shared-and-private-sessions.md), `core/internal/agentsvc`):
   members on `:8080` and registered clients on `:9091` drive definition

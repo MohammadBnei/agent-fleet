@@ -58,8 +58,8 @@ spec:
           initialDelaySeconds: 2
           periodSeconds: 10
         env:
-        # FLEET_VERSION (the release, and the ref definitions/ and packs/ are read at, docs/adr/0062) is baked into
-        # the image by docker.yml's version-arg (provisioner/Dockerfile), so each release reads its own definitions.
+        # FLEET_VERSION (the release, and the ref packs/ is read at, docs/adr/0062) is baked into
+        # the image by docker.yml's version-arg (provisioner/Dockerfile), so each release reads its own packs.
         - name: NAMESPACE
           value: agent-fleet
         # OTLP/HTTP traces URL in full (docs/adr/0081 §4). Unset = no export.
@@ -70,7 +70,6 @@ spec:
         # The model a repo session runs when it has none of its own
         # (worker/src/session.ts: the session's model, else this). Unset, it
         # was whatever Claude Code defaults to for the subscription.
-        # A definition with no model.default and no console pick runs it too.
         - name: CLAUDE_MODEL
           value: claude-opus-5-5
         # BASE domain, not the old deeper e2e.bnei.dev. Previews are now
@@ -186,7 +185,7 @@ spec:
         persistentVolumeClaim:
           claimName: agent-fleet-workspace
       # optional: the provisioner starts before the vault bootstrap ran; every
-      # definition warm then fails closed naming the bootstrap script.
+      # warm then fails closed naming the bootstrap script.
       - name: agent-vault
         secret:
           secretName: provisioner-agent-vault
