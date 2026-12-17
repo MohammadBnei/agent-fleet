@@ -182,7 +182,7 @@ export function CharacterRow({
       <div className="min-w-0 flex-1">
         <div className="text-sm font-medium truncate">{c.name}</div>
         <div className="text-xs text-dim truncate">
-          {row ? `${row.role} · ${row.repo}` : "definition"}
+          {row ? `${row.role} · ${row.repo}` : "standing"}
         </div>
       </div>
       {toggle && (

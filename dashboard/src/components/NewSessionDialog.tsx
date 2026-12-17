@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { AUTO_MODE_WARNING, PERMISSION_MODES } from "../approvePlan";
 import { client } from "../connectClient";
-import type { AgentDefinition, Repo } from "../gen/agentfleet/v1/dashboard_pb";
+import type { Repo } from "../gen/agentfleet/v1/dashboard_pb";
 import { groupModels } from "../modelRoute";
 import { activeRepos } from "../repoFilter";
 import { queueFirstMessage } from "../useSessionDetail";
@@ -53,11 +53,6 @@ export function NewSessionDialog({
   const [models, setModels] = useState<string[]>([]);
   const [model, setModel] = useState("");
   const [effort, setEffort] = useState("");
-  // docs/adr/0062: a defined agent fixes repo, model and mode itself, so
-  // choosing one hides those controls rather than letting them disagree.
-  const [definitions, setDefinitions] = useState<AgentDefinition[]>([]);
-  const [syncErrors, setSyncErrors] = useState<string[]>([]);
-  const [definition, setDefinition] = useState("");
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
   // null = the launch default; a real value is the human's pick.
@@ -93,22 +88,6 @@ export function NewSessionDialog({
       .catch((err: Error) => setError(err.message));
   }, [dialogOpen]);
 
-  useEffect(() => {
-    if (!dialogOpen) return;
-    client
-      .listDefinitions({})
-      .then((res) => {
-        setDefinitions(res.definitions);
-        setSyncErrors(res.syncErrors);
-      })
-      // Under the picker, not the dialog's error banner: a definitions
-      // outage must not mark repo-session creation as failing.
-      .catch((err: Error) =>
-        setSyncErrors([`definitions unavailable: ${err.message}`]),
-      );
-  }, [dialogOpen]);
-  const chosen = definitions.find((d) => d.name === definition);
-
   function open() {
     setError(null);
     setDialogOpen(true);
@@ -126,7 +105,6 @@ export function NewSessionDialog({
     setTitle("");
     setMessage("");
     setModeChoice(null);
-    setDefinition("");
     setModel("");
     setEffort("");
   }
@@ -147,40 +125,27 @@ export function NewSessionDialog({
   // a message, so nothing machine-initiated produces a pod).
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!repo && !definition) return;
+    if (!repo) return;
     setSubmitting(true);
     setError(null);
     const text = message.trim();
     try {
-      const res = await client.createSession(
-        definition
-          ? // Repo, model and mode come from the definition; core refuses them here.
-            {
-              definition,
-              title: title.trim() || undefined,
-              description: title.trim()
-                ? undefined
-                : labelFrom(text) || undefined,
-            }
-          : {
-              repo,
-              // Omitted when blank so the agent can title the session itself; the
-              // list falls back to `description`, a label copy of the first line.
-              title: title.trim() || undefined,
-              description: title.trim()
-                ? undefined
-                : labelFrom(text) || undefined,
-              // Carried on CreateSession itself rather than a setPermissionMode call
-              // afterwards. The worker reads session.permissionMode once at startup,
-              // and the first message is what provisions the pod, so the old
-              // two-call shape only worked because it happened to run in the right
-              // order. One call cannot be ordered wrongly.
-              permissionMode: effectiveMode,
-              // Omitted when unpicked, so core stores NULL and Claude Code decides.
-              ...(model ? { model } : {}),
-              ...(effort ? { effort } : {}),
-            },
-      );
+      const res = await client.createSession({
+        repo,
+        // Omitted when blank so the agent can title the session itself; the
+        // list falls back to `description`, a label copy of the first line.
+        title: title.trim() || undefined,
+        description: title.trim() ? undefined : labelFrom(text) || undefined,
+        // Carried on CreateSession itself rather than a setPermissionMode call
+        // afterwards. The worker reads session.permissionMode once at startup,
+        // and the first message is what provisions the pod, so the old
+        // two-call shape only worked because it happened to run in the right
+        // order. One call cannot be ordered wrongly.
+        permissionMode: effectiveMode,
+        // Omitted when unpicked, so core stores NULL and Claude Code decides.
+        ...(model ? { model } : {}),
+        ...(effort ? { effort } : {}),
+      });
       const sessionId = res.session?.id;
       if (!sessionId) throw new Error("CreateSession returned no session");
 
@@ -223,60 +188,20 @@ export function NewSessionDialog({
       <Modal open={dialogOpen} onClose={close}>
         <h3 className="font-semibold text-base mb-3">New session</h3>
         <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-          {(definitions.length > 0 || syncErrors.length > 0) && (
-            <label className="flex flex-col gap-1 text-sm">
-              Definition
-              <select
-                value={definition}
-                onChange={(e) => setDefinition(e.target.value)}
-                className="select select-bordered select-sm"
-              >
-                <option value="">— none (repo session) —</option>
-                {definitions.map((d) => (
-                  <option
-                    key={d.name}
-                    value={d.name}
-                    disabled={!d.valid}
-                    title={d.valid ? undefined : d.error}
-                  >
-                    {d.valid
-                      ? `${d.name} · ${d.repo} · ${d.model || FLEET_MODEL_DEFAULT} · ${d.permissionMode}`
-                      : `${d.name} · invalid`}
-                  </option>
-                ))}
-              </select>
-              {chosen && (
-                <span className="text-dim text-xs">
-                  Runs {chosen.repo} as {chosen.permissionMode} on{" "}
-                  {chosen.model || FLEET_MODEL_DEFAULT} — {chosen.name}@
-                  {chosen.sha.slice(0, 7)}
-                </span>
-              )}
-              {syncErrors.length > 0 && (
-                <ul className="text-dim2 text-xs list-disc pl-4">
-                  {syncErrors.map((e) => (
-                    <li key={e}>{e}</li>
-                  ))}
-                </ul>
-              )}
-            </label>
-          )}
-          {!definition && (
-            <label className="flex flex-col gap-1 text-sm">
-              Repo
-              <select
-                value={repo}
-                onChange={(e) => setRepo(e.target.value)}
-                className="select select-bordered select-sm"
-              >
-                {repos.map((r) => (
-                  <option key={r.name} value={r.name}>
-                    {r.clusterAccess ? `${r.name} · cluster access` : r.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
+          <label className="flex flex-col gap-1 text-sm">
+            Repo
+            <select
+              value={repo}
+              onChange={(e) => setRepo(e.target.value)}
+              className="select select-bordered select-sm"
+            >
+              {repos.map((r) => (
+                <option key={r.name} value={r.name}>
+                  {r.clusterAccess ? `${r.name} · cluster access` : r.name}
+                </option>
+              ))}
+            </select>
+          </label>
           <label className="flex flex-col gap-1 text-sm">
             Title (optional)
             <input
@@ -296,80 +221,72 @@ export function NewSessionDialog({
               rows={6}
             />
           </label>
-          {/* Repo sessions only: a definition carries its own model and
-              thinking (docs/adr/0062), and core refuses both here. */}
-          {!definition && (
-            <div className="flex gap-3">
-              <label className="flex flex-col gap-1 text-sm flex-1 min-w-0">
-                Model
-                <select
-                  value={model}
-                  onChange={(e) => setModel(e.target.value)}
-                  className="select select-sm select-bordered"
-                  title={model === "" ? FLEET_MODEL_DEFAULT_HINT : undefined}
-                >
-                  <option value="">{FLEET_MODEL_DEFAULT}</option>
-                  {groupModels(models).map((g) => (
-                    <optgroup
-                      key={g.route}
-                      label={
-                        g.route === "gateway"
-                          ? `${g.label} · billed per token`
-                          : `${g.label} · included`
-                      }
-                    >
-                      {g.models.map((m) => (
-                        <option key={m} value={m}>
-                          {m}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1 text-sm flex-1 min-w-0">
-                Effort
-                <select
-                  value={effort}
-                  onChange={(e) => setEffort(e.target.value)}
-                  className="select select-sm select-bordered"
-                >
-                  <option value="">{CLAUDE_DEFAULT}</option>
-                  {EFFORTS.map((e) => (
-                    <option key={e} value={e}>
-                      {e}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          )}
-          {!definition && (
-            <label className="flex flex-col gap-1 text-sm">
-              <span>Launch mode</span>
+          <div className="flex gap-3">
+            <label className="flex flex-col gap-1 text-sm flex-1 min-w-0">
+              Model
               <select
-                value={effectiveMode}
-                onChange={(e) => setModeChoice(e.target.value)}
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+                className="select select-sm select-bordered"
+                title={model === "" ? FLEET_MODEL_DEFAULT_HINT : undefined}
+              >
+                <option value="">{FLEET_MODEL_DEFAULT}</option>
+                {groupModels(models).map((g) => (
+                  <optgroup
+                    key={g.route}
+                    label={
+                      g.route === "gateway"
+                        ? `${g.label} · billed per token`
+                        : `${g.label} · included`
+                    }
+                  >
+                    {g.models.map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-sm flex-1 min-w-0">
+              Effort
+              <select
+                value={effort}
+                onChange={(e) => setEffort(e.target.value)}
                 className="select select-sm select-bordered"
               >
-                {PERMISSION_MODES.map((m) => (
-                  <option key={m.value} value={m.value}>
-                    {m.label}
+                <option value="">{CLAUDE_DEFAULT}</option>
+                {EFFORTS.map((e) => (
+                  <option key={e} value={e}>
+                    {e}
                   </option>
                 ))}
               </select>
-              {/* Stated here, not linked from here. Auto is the pre-selected
+            </label>
+          </div>
+          <label className="flex flex-col gap-1 text-sm">
+            <span>Launch mode</span>
+            <select
+              value={effectiveMode}
+              onChange={(e) => setModeChoice(e.target.value)}
+              className="select select-sm select-bordered"
+            >
+              {PERMISSION_MODES.map((m) => (
+                <option key={m.value} value={m.value}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+            {/* Stated here, not linked from here. Auto is the pre-selected
                   default (docs/adr/0061), so this is the only place the human
                   sees what that means — the actions menu's own confirm
                   (SessionActionsModal) never runs for a session that launches in
                   auto. If the consequence is not on screen here, it is nowhere. */}
-              {effectiveMode === "auto" && (
-                <span className="text-warning text-xs">
-                  {AUTO_MODE_WARNING}
-                </span>
-              )}
-            </label>
-          )}
+            {effectiveMode === "auto" && (
+              <span className="text-warning text-xs">{AUTO_MODE_WARNING}</span>
+            )}
+          </label>
           <InlineError message={error} />
           <div className="modal-action">
             <button type="button" className="btn btn-sm" onClick={close}>
@@ -377,7 +294,7 @@ export function NewSessionDialog({
             </button>
             <button
               type="submit"
-              disabled={submitting || (!repo && !definition)}
+              disabled={submitting || !repo}
               className="btn btn-sm btn-primary"
             >
               {submitting

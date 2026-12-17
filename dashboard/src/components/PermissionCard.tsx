@@ -62,7 +62,7 @@ export function PermissionCard({
   onDeny: (message: string) => void;
   edgeClassName: string;
   // Set for a definition session's pending request: offers "allow for this
-  // session" and "allow for this definition" with the rule each would store.
+  // session" and "allow for this character" with the rule each would store.
   preview?: () => Promise<GrantRules>;
 }) {
   const [reason, setReason] = useState("");
@@ -239,7 +239,7 @@ export function PermissionCard({
             busy={busy}
             onClick={() => onAllow({ scope: "definition", ruleForm: form })}
           >
-            allow for this definition
+            allow for this character
           </ActionButton>
         </div>
       )}

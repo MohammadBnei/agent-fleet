@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { AgentsPanel } from "../components/AgentsPanel";
 import { CharactersPanel } from "../components/CharactersPanel";
 import { GrantsPanel } from "../components/GrantsPanel";
 import { PacksPanel } from "../components/PacksPanel";
@@ -18,7 +17,6 @@ type Section =
   | "packs"
   | "grants"
   | "repos"
-  | "agents"
   | "characters"
   | "models"
   | "appearance"
@@ -29,10 +27,9 @@ const SECTIONS: readonly { value: Section; label: string; hint: string }[] = [
   {
     value: "grants",
     label: "Grants",
-    hint: "Approvals remembered for a definition",
+    hint: "Approvals remembered for a character",
   },
   { value: "repos", label: "Repos", hint: "Repos in the fleet" },
-  { value: "agents", label: "Agents", hint: "Each agent's model" },
   {
     value: "characters",
     label: "Characters",
@@ -128,7 +125,6 @@ export function Settings({
           {section === "packs" && <PacksPanel />}
           {section === "grants" && <GrantsPanel />}
           {section === "repos" && <ReposPanel />}
-          {section === "agents" && <AgentsPanel />}
           {section === "characters" && <CharactersPanel />}
           {section === "models" && <ModelStatsPanel />}
           {section === "appearance" && (
