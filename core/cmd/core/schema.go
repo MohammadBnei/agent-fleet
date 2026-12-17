@@ -14,7 +14,7 @@ import (
 // newest file). The migrate hook is a PreSync job on the image pinned at sync time; ukubi-ci writes core's pin
 // and migration's pin in two commits seconds apart, so a sync between them runs the older migration image and
 // core starts on a schema one step behind (000050 missing: every role row fails sessions_agent_fields_definition_only).
-const wantSchema = 51
+const wantSchema = 52
 
 // schemaBehind is whether the schema needs the migrate hook to run again.
 func schemaBehind(v int64, dirty bool) bool { return v < wantSchema || dirty }
