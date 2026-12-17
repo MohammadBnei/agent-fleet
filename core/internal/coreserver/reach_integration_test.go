@@ -19,6 +19,7 @@ import (
 	"github.com/MohammadBnei/agent-fleet/core/internal/decisions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/lokiclient"
 	"github.com/MohammadBnei/agent-fleet/core/internal/promclient"
+	"github.com/MohammadBnei/agent-fleet/core/internal/repos"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/transcript"
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
@@ -36,11 +37,19 @@ func reachCharacterDB(t *testing.T, effective string) (*Server, string, string, 
 	ctx := context.Background()
 	pool := dbtest.NewPool(t)
 	store := sessions.NewStore(pool)
-	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES ('a', 'sha-a', '{}', $1, true)`, effective); err != nil {
+	// Only the grant list of the old definition JSON is a role spec's field.
+	var eff struct {
+		SidecarTools []string `json:"sidecarTools"`
+	}
+	if err := json.Unmarshal([]byte(effective), &eff); err != nil {
+		t.Fatal(err)
+	}
+	spec, _ := json.Marshal(map[string]any{"sidecarTools": eff.SidecarTools})
+	if _, err := pool.Exec(ctx, `INSERT INTO repos (name, url) VALUES ('notes', 'https://github.com/MohammadBnei/notes')`); err != nil {
 		t.Fatal(err)
 	}
 	id, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC",
-		Repo: "r", PermissionMode: "default", DefinitionName: "a", DefinitionSHA: "sha-a",
+		Repo: "r", PermissionMode: "default", Role: "dev", Character: "a", AgentSpec: spec, AgentSpecSHA: "sha-a",
 		Owner: "client:standing:a", Visibility: "private", Lifecycle: sessions.Standing, Invoker: "standing:a", ThreadKey: "main", StartedBy: "root",
 	})
 	if err != nil {
@@ -50,7 +59,7 @@ func reachCharacterDB(t *testing.T, effective string) (*Server, string, string, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &Server{sessions: store, transcr: transcript.NewPostgresStore(pool, decisions.OnAppend)}, id, repoID, pool
+	return &Server{sessions: store, repos: repos.NewStore(pool), transcr: transcript.NewPostgresStore(pool, decisions.OnAppend)}, id, repoID, pool
 }
 
 func code(err error) codes.Code { return status.Code(err) }
@@ -135,8 +144,9 @@ func TestOpenIssue_UnavailableIsNotRetryable(t *testing.T) {
 	}
 }
 
-// docs/adr/0084 §6: OpenIssue is limited to owns.repos, and the provisioner is reached only after that check.
-func TestOpenIssue_OwnedReposOnly(t *testing.T) {
+// docs/adr/0091 step 12: OpenIssue is limited to a characters row's active fleet repos, and the provisioner is
+// reached only after that check.
+func TestOpenIssue_ActiveRepoOnly(t *testing.T) {
 	ctx := context.Background()
 	s, id, _ := reachCharacter(t, reachSpec)
 	var got *agentfleetv1.CreateIssueRequest
@@ -156,15 +166,11 @@ func TestOpenIssue_OwnedReposOnly(t *testing.T) {
 		t.Fatalf("open: %v %v %v", res, err, got)
 	}
 	got = nil
-	if _, err := s.OpenIssue(ctx, req(func(r *agentfleetv1.OpenIssueRequest) { r.Repo = "mohammadbnei/NOTES" })); err != nil || got == nil {
-		t.Errorf("GitHub names fold case: %v", err)
-	}
-	got = nil
 	for name, tc := range map[string]struct {
 		mut  func(*agentfleetv1.OpenIssueRequest)
 		want codes.Code
 	}{
-		"not owned": {func(r *agentfleetv1.OpenIssueRequest) { r.Repo = "MohammadBnei/agent-fleet" }, codes.PermissionDenied},
+		"not owned": {func(r *agentfleetv1.OpenIssueRequest) { r.Repo = "MohammadBnei/unknown" }, codes.PermissionDenied},
 		"bad repo":  {func(r *agentfleetv1.OpenIssueRequest) { r.Repo = "no-slash" }, codes.InvalidArgument},
 		"dotdot":    {func(r *agentfleetv1.OpenIssueRequest) { r.Repo = "../x" }, codes.PermissionDenied},
 		"no title":  {func(r *agentfleetv1.OpenIssueRequest) { r.Title = "" }, codes.InvalidArgument},
@@ -211,8 +217,9 @@ func TestViewLogs_DefinitionReadsNothing(t *testing.T) {
 		"a job":         {Job: "forgejo-actions", ActionsTask: "42"},
 		"a job with ns": {Job: "forgejo-actions", ActionsTask: "42", Namespace: "agent-fleet"},
 	} {
-		if err := view(as(id), r); code(err) != codes.PermissionDenied {
-			t.Errorf("%s: %v, want PermissionDenied", name, err)
+		// A character is a role session now: a namespace read is refused, and a job read needs a head sha.
+		if err := view(as(id), r); err == nil {
+			t.Errorf("%s: allowed, want a refusal", name)
 		}
 	}
 	if len(queried) != 0 {

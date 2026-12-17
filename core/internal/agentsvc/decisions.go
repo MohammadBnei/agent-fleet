@@ -27,7 +27,7 @@ import (
 // decisions.Answer before anything with a side effect (a warm, a mode
 // switch).
 func (s *Server) answerable(ctx context.Context, p Principal, threadID string, seq int64, wantType string, plan bool) (*sessions.Session, error) {
-	t, _, err := s.thread(ctx, p, threadID)
+	t, err := s.thread(ctx, p, threadID)
 	if err != nil {
 		return nil, err
 	}
@@ -56,10 +56,9 @@ func (s *Server) answerable(ctx context.Context, p Principal, threadID string, s
 	return t, nil
 }
 
-// mayAnswer is canAnswer for a thread the caller can see, while its client
-// is still registered.
+// mayAnswer is canAnswer for a thread the caller can see.
 func (s *Server) mayAnswer(p Principal, t *sessions.Session) error {
-	if !canAnswer(p, t) || !s.stillRegistered(p, t) {
+	if !canAnswer(p, t) {
 		return errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("you cannot answer in this thread"))
 	}
 	// ADR-0091 §4, as PostMessage: an answer wakes the thread as AB, so only the owner or an admin may answer
@@ -239,7 +238,7 @@ func (s *Server) AnswerDecision(ctx context.Context, req *connect.Request[agentf
 		}
 	}
 	if !p.Admin() {
-		t, _, err := s.thread(ctx, p, r.SessionID)
+		t, err := s.thread(ctx, p, r.SessionID)
 		if err != nil {
 			return nil, err
 		}
@@ -444,7 +443,7 @@ func (s *Server) withdraw(ctx context.Context, p Principal, r decisions.Record) 
 	if r.Kind != decisions.Permission && r.Kind != decisions.Plan {
 		return nil, errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, fmt.Errorf("a %s decision is not withdrawn; answer it", r.Kind))
 	}
-	if !p.Admin() && (r.Owner == nil || *r.Owner != p.owner() || !s.stillRegistered(p, &sessions.Session{DefinitionName: r.Definition})) {
+	if !p.Admin() && (r.Owner == nil || *r.Owner != p.owner()) {
 		return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("only the thread's owner withdraws its decisions"))
 	}
 	if err := s.decisions.Withdraw(ctx, r.ID); err != nil {
@@ -454,28 +453,11 @@ func (s *Server) withdraw(ctx context.Context, p Principal, r decisions.Record) 
 }
 
 // ownsOrAdmin is who configures a thread.
-// stillRegistered: a client acts on its threads only while the definition
-// and the client still list each other (docs/adr/0066 §5), so de-listing a
-// client revokes it without a restart. Reading and stopping stay open.
-func (s *Server) stillRegistered(p Principal, t *sessions.Session) bool {
-	if p.Client == "" {
-		return true
-	}
-	if t.DefinitionName == nil {
-		// A role thread has no definition to list the client: the interceptor already admitted a registered one
-		// (docs/adr/0091 step 12 emptied every client's definitions).
-		return true
-	}
-	_, ok := s.definitions.MayOpen(p.Client, *t.DefinitionName)
-	return ok
-}
-
 func ownsOrAdmin(p Principal, t *sessions.Session) bool {
 	return p.Admin() || (t.Owner != nil && *t.Owner == p.owner())
 }
 
-// setMode goes through the console's SetPermissionMode, which checks the
-// pinned definition's mode.allow before the worker hears of it.
+// setMode goes through the console's SetPermissionMode, which persists the mode before the worker hears of it.
 func (s *Server) setMode(ctx context.Context, t *sessions.Session, mode string) error {
 	_, err := s.dash.SetPermissionMode(ctx, connect.NewRequest(&agentfleetv1.SetPermissionModeRequest{SessionId: t.ID, Mode: mode}))
 	return err
@@ -488,11 +470,11 @@ func (s *Server) SetConfig(ctx context.Context, req *connect.Request[agentfleetv
 	if err != nil {
 		return nil, err
 	}
-	t, _, err := s.thread(ctx, p, req.Msg.GetThreadId())
+	t, err := s.thread(ctx, p, req.Msg.GetThreadId())
 	if err != nil {
 		return nil, err
 	}
-	if !ownsOrAdmin(p, t) || !s.stillRegistered(p, t) {
+	if !ownsOrAdmin(p, t) {
 		return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("only the thread's owner changes its config"))
 	}
 	if req.Msg.GetModel() != "" {
@@ -512,7 +494,7 @@ func (s *Server) Stop(ctx context.Context, req *connect.Request[agentfleetv1.Sto
 	if err != nil {
 		return nil, err
 	}
-	t, _, err := s.thread(ctx, p, req.Msg.GetThreadId())
+	t, err := s.thread(ctx, p, req.Msg.GetThreadId())
 	if err != nil {
 		return nil, err
 	}
@@ -531,7 +513,7 @@ func (s *Server) GetStatus(ctx context.Context, req *connect.Request[agentfleetv
 	if err != nil {
 		return nil, err
 	}
-	t, _, err := s.thread(ctx, p, req.Msg.GetThreadId())
+	t, err := s.thread(ctx, p, req.Msg.GetThreadId())
 	if err != nil {
 		return nil, err
 	}

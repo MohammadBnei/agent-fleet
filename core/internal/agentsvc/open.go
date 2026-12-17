@@ -12,7 +12,6 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/MohammadBnei/agent-fleet/core/internal/dashboard"
 	"github.com/MohammadBnei/agent-fleet/core/internal/errkeys"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
@@ -65,7 +64,7 @@ var ErrNeedsWake = errors.New("no open thread for this key, and a new one needs 
 // §3) calls AgentService with, the bridge's dispatcher. A client reachable
 // over :9091 is refused: its rights belong to its bearer.
 func (s *Server) AsClient(ctx context.Context, client string) (context.Context, error) {
-	for _, c := range s.definitions.Clients() {
+	for _, c := range Registered() {
 		if c.Name == client {
 			if c.Spec.TokenRef != "" {
 				return nil, fmt.Errorf("client %q is not in-process", client)
@@ -129,32 +128,15 @@ func (s *Server) open(ctx context.Context, p Principal, m *agentfleetv1.OpenRequ
 	if err != nil {
 		return nil, err
 	}
-	if !tg.isRole() {
-		if err := dashboard.StandingOnly(tg.head.Effective); err != nil {
-			return nil, err
-		}
-		if !allows(tg.head.Effective.Lifecycle, m.GetLifecycle()) {
-			return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, errors.New("this definition does not take that lifecycle"))
-		}
-	}
-
 	owner, key := p.owner(), m.GetIdempotencyKey()
 	// Every field that decides trust is part of the request's identity, so a
 	// retry cannot quietly turn a non-waking message into a waking one.
 	// The fifth slot was the tainted flag, gone (docs/adr/0082 §3). A claim
 	// stored before holds either value, so either matches.
 	// ponytail: drop the tainted hash once no claim predates 000026.
-	hash := func(tainted string) string {
-		return requestSHA(m.GetDefinition(), m.GetThreadKey(), m.GetMessage(), fmt.Sprint(m.GetWake()), tainted,
-			m.GetActor(), m.GetCausationId(), m.GetVisibility(), requestInteraction, m.GetLifecycle())
-	}
 	// ponytail: a refusal below leaves the claim pending; harmless, a retry is refused the same way.
-	shas := []string{hash("false"), hash("true")}
-	if tg.isRole() {
-		// Its own shape, from "@role": no stored claim is a role's, and a definition's hash above stays as it was.
-		shas = []string{roleRequestSHA(m.GetRole(), m.GetRepo(), m.GetModel(), m.GetThreadKey(), m.GetMessage(), fmt.Sprint(m.GetWake()),
-			m.GetActor(), m.GetCausationId(), m.GetVisibility(), requestInteraction, m.GetLifecycle())}
-	}
+	shas := []string{roleRequestSHA(m.GetRole(), m.GetRepo(), m.GetModel(), m.GetThreadKey(), m.GetMessage(), fmt.Sprint(m.GetWake()),
+		m.GetActor(), m.GetCausationId(), m.GetVisibility(), requestInteraction, m.GetLifecycle())}
 	claim, delivered, seq, release, err := s.claimRequest(ctx, openSlots, owner, key, []string{threadLock(owner, tg.lockKey(), m.GetThreadKey())}, shas...)
 	defer release()
 	if err != nil {
@@ -184,7 +166,7 @@ func (s *Server) open(ctx context.Context, p Principal, m *agentfleetv1.OpenRequ
 			Invoker: p.Client, ThreadKey: m.GetThreadKey(), TrustSet: wakeSet,
 		}
 		tg.apply(&params)
-		if t, err = s.dash.CreateThread(ctx, tg.headPtr(), m.GetThreadKey(), params); err != nil {
+		if t, err = s.dash.CreateThread(ctx, m.GetThreadKey(), params); err != nil {
 			return nil, err
 		}
 	}
@@ -338,10 +320,10 @@ func (s *Server) CloseThread(ctx context.Context, req *connect.Request[agentflee
 		return nil, err
 	}
 	m := req.Msg
-	if (m.GetDefinition() == "") == (m.GetRole() == "") || (m.GetRole() != "" && m.GetRepo() == "") {
-		return nil, invalid(errors.New("name exactly one of definition and role, and a repo with a role"))
+	if m.GetDefinition() != "" || m.GetRole() == "" || m.GetRepo() == "" {
+		return nil, invalid(errors.New("name a role and a repo: definitions are retired"))
 	}
-	tg := target{name: m.GetDefinition(), role: m.GetRole(), repo: m.GetRepo()}
+	tg := target{role: m.GetRole(), repo: m.GetRepo()}
 	lock, err := s.sessions.TryLock(ctx, threadLock(p.owner(), tg.lockKey(), m.GetThreadKey()))
 	if errors.Is(err, sessions.ErrBusy) {
 		return nil, errkeys.Connect(connect.CodeAborted, errkeys.KeyInternal, err)
@@ -367,7 +349,7 @@ func (s *Server) mayClaim(client, actor string) bool {
 	if actor == "" {
 		return false
 	}
-	for _, c := range s.definitions.Clients() {
+	for _, c := range Registered() {
 		if c.Name == client {
 			return slices.Contains(c.Spec.Actors.Allow, actor)
 		}

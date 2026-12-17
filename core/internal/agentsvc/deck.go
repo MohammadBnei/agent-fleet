@@ -12,7 +12,6 @@ import (
 
 	"github.com/MohammadBnei/agent-fleet/core/internal/decisions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/errkeys"
-	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/transcript"
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
 )
@@ -55,11 +54,8 @@ func (s *Server) visible(p Principal, r decisions.Record) bool {
 	if p.Surface {
 		return p.AnswersCards()
 	}
-	if r.Definition == nil {
-		return false
-	}
-	h, _ := s.definitions.Resolve(*r.Definition)
-	return canSee(p, &sessions.Session{Owner: r.Owner, Visibility: r.Visibility, DefinitionName: r.Definition}, h)
+	// A member or client reads its threads, not the deck: the audiences a definition named are gone.
+	return false
 }
 
 func decisionToProto(r decisions.Record) *agentfleetv1.Decision {

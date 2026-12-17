@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/MohammadBnei/agent-fleet/core/internal/decisions"
-	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/transcript"
 	bridgev1 "github.com/MohammadBnei/ukubi-bridge/proto/gen/go/bridge/v1"
@@ -18,7 +17,7 @@ import (
 
 // Docs/adr/0084 §5: only a T1 hand-off reaches a character.
 func TestCharacterGetsOnlyT1(t *testing.T) {
-	d, _, defs, _ := setup(t)
+	d, _, _ := setup(t)
 	ctx := context.Background()
 	d.SetCards(decisions.NewStore(d.pool), transcript.NewPostgresStore(d.pool, decisions.OnAppend))
 	// The warm hook records the resume cursor (MAX(seq)+1) a new pod would get, and fails on demand.
@@ -30,15 +29,8 @@ func TestCharacterGetsOnlyT1(t *testing.T) {
 		warmed = append(warmed, next)
 		return "", func() {}, warmErr
 	}, "client/bridge-core")
-	defs.heads = append(defs.heads, definitions.Head{Name: "keeper", SHA: "sha", Effective: &definitions.Spec{
-		Lifecycle:  &definitions.AllowList{Allow: []string{sessions.Standing}},
-		Subscribes: &definitions.Subscribes{Types: []string{"dev.bnei.agent.", "dev.bnei.alert."}},
-	}})
-	if _, err := d.pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, valid, effective) VALUES ('keeper', 'sha', true, '{}')`); err != nil {
-		t.Fatal(err)
-	}
 	ss := sessions.NewStore(d.pool)
-	char, err := ss.Create(ctx, sessions.CreateParams{DefinitionName: "keeper", DefinitionSHA: "sha", Owner: "client:" + sessions.StandingPrefix + "keeper",
+	char, err := ss.Create(ctx, sessions.CreateParams{Repo: "notes", Role: "dev", Character: "keeper", AgentSpec: []byte("{}"), AgentSpecSHA: "sha", Owner: "client:" + sessions.StandingPrefix + "keeper",
 		Visibility: "private", Lifecycle: sessions.Standing, Invoker: sessions.StandingPrefix + "keeper", ThreadKey: "main", TrustSet: "BC", StartedBy: "admin"})
 	if err != nil {
 		t.Fatal(err)

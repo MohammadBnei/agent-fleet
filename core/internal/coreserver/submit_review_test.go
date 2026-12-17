@@ -7,7 +7,6 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
 )
 
@@ -43,25 +42,5 @@ func TestReviewThread(t *testing.T) {
 		if _, err := reviewThread(r); status.Code(err) != codes.InvalidArgument {
 			t.Errorf("%s: %v, want InvalidArgument", name, err)
 		}
-	}
-}
-
-// A reviewer posts only on the repo its reviewed file names.
-func TestOwnRepo(t *testing.T) {
-	eff := definitions.Spec{Credentials: &definitions.Credentials{Services: []definitions.Service{
-		{Host: definitions.ForgeGit, Paths: []string{"/MohammadBnei/agent-fleet/*", "/MohammadBnei/agent-fleet.git/*"}},
-	}}}
-	for repo, want := range map[string]bool{
-		"MohammadBnei/agent-fleet": true,
-		"mohammadbnei/Agent-Fleet": true,
-		"MohammadBnei/mountain":    false,
-		"someone/agent-fleet":      false,
-	} {
-		if got := ownRepo(eff, repo); got != want {
-			t.Errorf("ownRepo(%s) = %v, want %v", repo, got, want)
-		}
-	}
-	if ownRepo(definitions.Spec{}, "MohammadBnei/agent-fleet") {
-		t.Error("a definition without credentials reviews nothing")
 	}
 }

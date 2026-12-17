@@ -38,12 +38,9 @@ func TestAnswerDecision_Card(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO repos (name, url) VALUES ('notes', 'https://example.invalid/notes.git')`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES ('d', 'sha1', '{}', '{}', true)`); err != nil {
-		t.Fatal(err)
-	}
 	dash := &noWarm{store: store, Server: dashboard.NewServer(store, nil, transcr, nil, repos.NewStore(pool), nil, nil, nil, sessions.Caps{MaxLive: 5}, nil, nil, nil, "test", "")}
 	decs := decisions.NewStore(pool)
-	s := &Server{definitions: fakeHeads{{Name: "d", SHA: "sha1"}}, dash: dash, sessions: store, transcr: transcr,
+	s := &Server{dash: dash, sessions: store, transcr: transcr,
 		hub: dashboard.NewHub(), decisions: decs}
 	path, h := agentfleetv1connect.NewAgentServiceHandler(s, connect.WithInterceptors(asSub{}))
 	mux := http.NewServeMux()
@@ -53,7 +50,7 @@ func TestAnswerDecision_Card(t *testing.T) {
 	c := agentfleetv1connect.NewAgentServiceClient(hs.Client(), hs.URL)
 
 	thread := func(key string) string {
-		id, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "notes", DefinitionName: "d", DefinitionSHA: "sha1",
+		id, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "notes", Role: "dev", AgentSpec: []byte("{}"), AgentSpecSHA: "sha1",
 			Owner: "client:bridge", Visibility: "private", Invoker: "bridge", ThreadKey: key})
 		if err != nil {
 			t.Fatal(err)
@@ -88,7 +85,7 @@ func TestAnswerDecision_Card(t *testing.T) {
 	writer := thread("forge/o/r/pr/1")
 	card := draft(writer, 1, closeAll, keep)
 	if g, err := c.GetDecision(ctx, as("root", &agentfleetv1.GetDecisionRequest{Id: card})); err != nil ||
-		g.Msg.GetDecision().GetCard().GetWriterDefinition() != "d" || len(g.Msg.GetDecision().GetCard().GetOptions()) != 2 {
+		g.Msg.GetDecision().GetCard().GetWriterDefinition() != "" || len(g.Msg.GetDecision().GetCard().GetOptions()) != 2 {
 		t.Fatalf("the deck's card: %v, %v", g, err)
 	}
 	if _, err := answer("alice", &agentfleetv1.AnswerDecisionRequest{DecisionId: card, OptionId: "2"}); code(err) != connect.CodePermissionDenied && code(err) != connect.CodeNotFound {

@@ -2,8 +2,6 @@ package coreserver
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -12,7 +10,6 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/forge"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
@@ -73,17 +70,7 @@ func (s *Server) SubmitReview(ctx context.Context, req *agentfleetv1.SubmitRevie
 			return nil, status.Errorf(codes.PermissionDenied, "this session reviews %s, not %s", t.Repo, req.GetRepo())
 		}
 	} else {
-		raw, _, err := s.sessions.PinnedEffective(ctx, req.GetSessionId())
-		if err != nil {
-			return nil, err
-		}
-		var eff definitions.Spec
-		if err := json.Unmarshal(raw, &eff); err != nil {
-			return nil, fmt.Errorf("definition spec of %s: %w", req.GetSessionId(), err)
-		}
-		if !ownRepo(eff, req.GetRepo()) {
-			return nil, status.Errorf(codes.PermissionDenied, "this definition reviews %s, not %s", definitions.GitHubRepo(eff.Credentials), req.GetRepo())
-		}
+		return nil, status.Error(codes.PermissionDenied, "only a role session may submit a review")
 	}
 	// ponytail: the thread is read through OpenOnThreadKey (case-insensitive,
 	// as GitHub names are) rather than a thread_key on Session.
@@ -125,10 +112,4 @@ func reviewThread(req *agentfleetv1.SubmitReviewRequest) (string, error) {
 		return "", status.Errorf(codes.InvalidArgument, "the body is over %d characters; shorten it", maxReviewBody)
 	}
 	return forge.PR(req.GetRepo(), req.GetPr()), nil
-}
-
-// ownRepo: repo is the one GitHub repo the definition's credentials name.
-func ownRepo(eff definitions.Spec, repo string) bool {
-	own := definitions.GitHubRepo(eff.Credentials)
-	return own != "" && strings.EqualFold(own, repo)
 }

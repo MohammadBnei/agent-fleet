@@ -16,10 +16,9 @@ import (
 func newCharacter(t *testing.T) (*Store, *pgxpool.Pool, string) {
 	t.Helper()
 	pool := dbtest.NewPool(t)
-	insertDefinition(t, pool, "a", "sha-a", 1)
 	store := NewStore(pool)
 	id, err := store.Create(context.Background(), CreateParams{TrustSet: "BC",
-		Repo: "dream-analyst", PermissionMode: "default", DefinitionName: "a", DefinitionSHA: "sha-a",
+		Repo: "dream-analyst", PermissionMode: "default", Role: "dev", AgentSpec: []byte("{}"), AgentSpecSHA: "sha-a", Character: "a",
 		Owner: "client:standing:a", Visibility: "private", Lifecycle: Standing, Invoker: "standing:a", ThreadKey: "main", StartedBy: "root",
 	})
 	if err != nil {
@@ -129,7 +128,7 @@ func TestSaveThreadSessionID_LeaseScopedAndReadBack(t *testing.T) {
 	store, pool, id := newCharacter(t)
 	openThread(t, pool, id, "a", 0)
 	var lease string
-	if err := pool.QueryRow(ctx, `UPDATE sessions SET profile_lease_id = gen_random_uuid(), pod_phase = 'POD_PHASE_RUNNING' WHERE id = $1 RETURNING profile_lease_id::text`, id).Scan(&lease); err != nil {
+	if err := pool.QueryRow(ctx, `UPDATE sessions SET lease_id = gen_random_uuid(), pod_phase = 'POD_PHASE_RUNNING' WHERE id = $1 RETURNING lease_id::text`, id).Scan(&lease); err != nil {
 		t.Fatal(err)
 	}
 	if ok, err := store.SaveThreadSessionID(ctx, id, "a", "sdk-a", "00000000-0000-0000-0000-000000000000"); err != nil || ok {
@@ -323,8 +322,8 @@ func TestRunningHeads(t *testing.T) {
 }
 
 // docs/adr/0084 §9: turns are the worker's results since Paris midnight; a crash result is no turn, and
-// yesterday's do not count. The hold is the budget spent with no override standing.
-func TestBudgetHeld(t *testing.T) {
+// yesterday's do not count. The per-day budget is retired with definitions (docs/adr/0091 step 12): nothing holds.
+func TestTurnsCount(t *testing.T) {
 	ctx := context.Background()
 	store, pool, id := newCharacter(t)
 	resBy := func(from string, seq int64, text, age string) {
@@ -341,28 +340,16 @@ func TestBudgetHeld(t *testing.T) {
 			t.Fatalf("BudgetHeld = %v, %v; want %v", got, err, want)
 		}
 	}
-	if _, err := pool.Exec(ctx, `UPDATE agent_definitions SET effective = jsonb_set(effective, '{limits}', '{"turnsPerDay":2}')`); err != nil {
-		t.Fatal(err)
-	}
 	res(1, `{"subtype":"success"}`, "30 hours")
 	resBy("fleet", 2, `{"subtype":"success","crash":true}`, "0 seconds")
 	res(3, `{"subtype":"success"}`, "0 seconds")
-	held(false)
 	// A worker result whose agent-controlled tool input holds "crash":true is still a turn.
 	res(4, `{"subtype":"success","permission_denials":[{"tool_input":{"crash":true}}]}`, "0 seconds")
 	today, _, _, err := store.Turns(ctx, id)
 	if err != nil || today != 2 {
 		t.Fatalf("Turns today = %d, %v; want 2", today, err)
 	}
-	held(true)
-	if err := store.RaiseBudget(ctx, id); err != nil {
-		t.Fatal(err)
-	}
 	held(false)
-	if _, err := pool.Exec(ctx, `UPDATE sessions SET budget_override_until = now() - interval '1 second' WHERE id = $1`, id); err != nil {
-		t.Fatal(err)
-	}
-	held(true)
 }
 
 // The day is Europe/Paris's: a result a second after its midnight is today's, one a second before is not.

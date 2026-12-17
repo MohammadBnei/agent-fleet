@@ -5,29 +5,27 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/encoding/protojson"
 
-	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/errkeys"
 	"github.com/MohammadBnei/agent-fleet/core/internal/roles"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
 )
 
-// CheckCharacterName refuses a name a characters row may not take (docs/adr/0091 step 6b-2): a malformed one, a role's
-// and a current definition's. Checked at create and again at start, as a definition may appear later.
+var nameRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// CheckCharacterName refuses a name a characters row may not take (docs/adr/0091 step 6b-2): a malformed one or a
+// role's. Checked at create and again at start.
 func (s *Server) CheckCharacterName(name string) error {
 	switch {
-	case !definitions.ValidName(name):
+	case !nameRe.MatchString(name):
 		return errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, fmt.Errorf("character name %q must be lowercase letters, digits and hyphens", name))
 	case roles.IsName(name):
 		return errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, fmt.Errorf("%q is a role's name", name))
-	case s.definitions != nil:
-		if _, err := s.definitions.Resolve(name); !errors.Is(err, definitions.ErrUnknown) {
-			return errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, fmt.Errorf("%q is a definition's name", name))
-		}
 	}
 	return nil
 }
@@ -76,7 +74,7 @@ func (s *Server) startCharacterRow(ctx context.Context, c sessions.CharacterRow)
 	case errors.Is(err, sessions.ErrNotFound):
 		principal := sessions.StandingPrefix + c.Name
 		title := c.Name
-		row, err = s.createSession(ctx, &agentfleetv1.CreateSessionRequest{Title: &title}, nil, sessions.CreateParams{
+		row, err = s.createSession(ctx, &agentfleetv1.CreateSessionRequest{Title: &title}, sessions.CreateParams{
 			Owner: "client:" + principal, Visibility: "private", Lifecycle: sessions.Standing,
 			Invoker: principal, ThreadKey: "main", StartedBy: by, TrustSet: sessions.TrustFor(sessions.TierFleet),
 			Role: c.Role, Repo: c.Repo, Model: model, AgentSpec: raw, AgentSpecSHA: sha, Character: c.Name,

@@ -2,7 +2,6 @@ package agentsvc
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -12,49 +11,35 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/errkeys"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
 )
 
-// character is a started standing character's row and its pinned spec: who a spawn is for (docs/adr/0084 §6).
-// The spec is nil for a characters row, which holds no definition (docs/adr/0091 step 6b-2).
-func (s *Server) character(ctx context.Context, id string) (*sessions.Session, *definitions.Spec, error) {
+// character is a started standing character's row: who a spawn is for (docs/adr/0084 §6).
+func (s *Server) character(ctx context.Context, id string) (*sessions.Session, error) {
 	t, err := s.sessions.Get(ctx, id)
 	switch {
 	case errors.Is(err, sessions.ErrNotFound):
-		return nil, nil, errkeys.Connect(connect.CodeNotFound, errkeys.KeyInternal, errors.New("no such session"))
+		return nil, errkeys.Connect(connect.CodeNotFound, errkeys.KeyInternal, errors.New("no such session"))
 	case err != nil:
-		return nil, nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
-	case deref(t.Lifecycle, "") != sessions.Standing || t.ArchivedAt != nil || t.StoppedAt != nil || t.StandingName() == "" || t.Invoker == nil:
-		return nil, nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("only a started standing character may do this"))
+		return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
+	case deref(t.Lifecycle, "") != sessions.Standing || t.ArchivedAt != nil || t.StoppedAt != nil || t.StandingName() == "" || t.Invoker == nil || t.Character == nil:
+		return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("only a started standing character may do this"))
 	}
-	if t.Character != nil {
-		return t, nil, nil
-	}
-	raw, _, err := s.sessions.PinnedEffective(ctx, id)
-	if err != nil {
-		return nil, nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, err)
-	}
-	var spec definitions.Spec
-	if err := json.Unmarshal(raw, &spec); err != nil {
-		return nil, nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
-	}
-	return t, &spec, nil
+	return t, nil
 }
 
-// SpawnWorker starts one single-shot run of a role on a repo (docs/adr/0084 §6): an
-// in-process Invoke whose invoker is the character's own principal, T1, counted in the definition pool, MaxLive and
-// the character's sub-pool (sessions.ReserveSlot), and capped per hour and per day here, on a NEW run only. Depth is
-// 1: a spawned run is a single-shot definition, and none holds a reach tool (the loader refuses it).
-// A spawn names a role (never foreman) on a repo; a definition is refused. The run keeps the character's set
-// and the caps below stay (docs/adr/0091 §4).
+// SpawnWorker starts one single-shot run of a role on a repo (docs/adr/0084 §6): an in-process Invoke whose invoker is
+// the character's own principal, T1, counted in the agent pool and MaxLive (sessions.ReserveSlot). A characters row has no
+// spawn caps (owner ruling 5, docs/adr/0091 §5): the cluster and the gateway bound it, and the loop breakers stay. A
+// spawn names a role (never foreman) on a repo; a definition is refused. The run keeps the character's set
+// (docs/adr/0091 §4).
 func (s *Server) SpawnWorker(ctx context.Context, characterID, definition, role, repo, model, input, key string) (string, error) {
 	if err := checkInvokeBounds(key, input); err != nil {
 		return "", err
 	}
-	t, spec, err := s.character(ctx, characterID)
+	t, err := s.character(ctx, characterID)
 	if err != nil {
 		return "", err
 	}
@@ -64,38 +49,13 @@ func (s *Server) SpawnWorker(ctx context.Context, characterID, definition, role,
 		return "", err
 	}
 	invoker := *t.Invoker
-	// A characters row has no spawn caps (owner ruling 5, docs/adr/0091 §5): the cluster and the gateway bound it, and
-	// the loop breakers stay. A definition keeps its limits.spawns.
-	var perHour, perDay int
-	if spec != nil {
-		_, perHour, perDay = spec.SpawnCaps()
-	}
-	admit := func(ctx context.Context) error {
-		if spec == nil {
-			return nil
-		}
-		for _, w := range []struct {
-			d time.Duration
-			n int
-			s string
-		}{{time.Hour, perHour, "hour"}, {24 * time.Hour, perDay, "day"}} {
-			n, err := s.sessions.SpawnsSince(ctx, invoker, w.d)
-			if err != nil {
-				return errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
-			}
-			if n >= w.n {
-				return errkeys.Connect(connect.CodeResourceExhausted, errkeys.KeyInternal, fmt.Errorf("this character started %d runs in the last %s (limits.spawns allows %d)", n, w.s, w.n))
-			}
-		}
-		return nil
-	}
-	// The caps count, then run creates the thread: one lock per character keeps parallel spawns from all passing
-	// the count. ponytail: in-process, core is a single replica; an advisory lock if it ever replicates.
+	// One lock per character keeps parallel spawns from racing the pool count in ReserveSlot's caller.
+	// ponytail: in-process, core is a single replica; an advisory lock if it ever replicates.
 	mu, _ := s.spawnLocks.LoadOrStore(invoker, new(sync.Mutex))
 	mu.(*sync.Mutex).Lock()
 	defer mu.(*sync.Mutex).Unlock()
 	p := Principal{Client: invoker}
-	res, err := s.run(ctx, p, &agentfleetv1.InvokeRequest{Definition: definition, Role: role, Repo: repo, Model: model, Input: input, IdempotencyKey: key}, tg, t.TrustSet, admit)
+	res, err := s.run(ctx, p, &agentfleetv1.InvokeRequest{Definition: definition, Role: role, Repo: repo, Model: model, Input: input, IdempotencyKey: key}, tg, t.TrustSet)
 	if err != nil {
 		return "", err
 	}
@@ -104,14 +64,14 @@ func (s *Server) SpawnWorker(ctx context.Context, characterID, definition, role,
 
 // SpawnResult is WaitForResult for a run this character started and nobody else's (docs/adr/0084 §6).
 func (s *Server) SpawnResult(ctx context.Context, characterID, threadID string, wait time.Duration) (*agentfleetv1.WaitForResultResponse, error) {
-	t, _, err := s.character(ctx, characterID)
+	t, err := s.character(ctx, characterID)
 	if err != nil {
 		return nil, err
 	}
 	if wait < 0 || wait > maxWait {
 		return nil, errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, fmt.Errorf("wait_seconds must be 0 to %d", int(maxWait/time.Second)))
 	}
-	run, _, err := s.lookup(ctx, Principal{Client: *t.Invoker}, threadID, true)
+	run, err := s.lookup(ctx, Principal{Client: *t.Invoker}, threadID, true)
 	if err != nil {
 		return nil, err
 	}

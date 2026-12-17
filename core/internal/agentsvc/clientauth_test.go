@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
 	"github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1/agentfleetv1connect"
 )
 
@@ -19,12 +18,12 @@ func TestClientAuth_Match(t *testing.T) {
 		"FLEET_CLIENT_TOKEN_B":     tokB,
 		"FLEET_CLIENT_TOKEN_SHORT": "tooshort",
 	}
-	c := &clientAuth{getenv: func(k string) string { return env[k] }, clients: func() []definitions.Client {
-		return []definitions.Client{
-			{Name: "a", Spec: definitions.ClientSpec{TokenRef: "FLEET_CLIENT_TOKEN_A"}},
-			{Name: "b", Spec: definitions.ClientSpec{TokenRef: "FLEET_CLIENT_TOKEN_B"}},
-			{Name: "short", Spec: definitions.ClientSpec{TokenRef: "FLEET_CLIENT_TOKEN_SHORT"}},
-			{Name: "unset", Spec: definitions.ClientSpec{TokenRef: "FLEET_CLIENT_TOKEN_UNSET"}},
+	c := &clientAuth{getenv: func(k string) string { return env[k] }, clients: func() []Client {
+		return []Client{
+			{Name: "a", Spec: ClientSpec{TokenRef: "FLEET_CLIENT_TOKEN_A"}},
+			{Name: "b", Spec: ClientSpec{TokenRef: "FLEET_CLIENT_TOKEN_B"}},
+			{Name: "short", Spec: ClientSpec{TokenRef: "FLEET_CLIENT_TOKEN_SHORT"}},
+			{Name: "unset", Spec: ClientSpec{TokenRef: "FLEET_CLIENT_TOKEN_UNSET"}},
 			{Name: "bridge"},
 		}
 	}}
@@ -51,10 +50,10 @@ func TestClientAuth_Match(t *testing.T) {
 func TestClientAuth_AnswersNone(t *testing.T) {
 	tokF, tokG := strings.Repeat("f", 32), strings.Repeat("g", 32)
 	env := map[string]string{"TOK_F": tokF, "TOK_G": tokG}
-	c := &clientAuth{getenv: func(k string) string { return env[k] }, clients: func() []definitions.Client {
-		return []definitions.Client{
-			{Name: "foreman", Spec: definitions.ClientSpec{TokenRef: "TOK_F", Answers: definitions.AnswersNone}},
-			{Name: "game", Spec: definitions.ClientSpec{TokenRef: "TOK_G"}},
+	c := &clientAuth{getenv: func(k string) string { return env[k] }, clients: func() []Client {
+		return []Client{
+			{Name: "foreman", Spec: ClientSpec{TokenRef: "TOK_F", Answers: AnswersNone}},
+			{Name: "game", Spec: ClientSpec{TokenRef: "TOK_G"}},
 		}
 	}}
 	call := func(tok, proc string) error {

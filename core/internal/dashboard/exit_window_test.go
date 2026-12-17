@@ -20,13 +20,9 @@ import (
 // A warm at LatestSeq would start above it: never delivered.
 func TestExitWindow_AnswerReachesTheNextPod(t *testing.T) {
 	ctx := context.Background()
-	s, prov, _, store, pool := newDefinitionsServerPool(t)
+	s, prov, store, pool := newServerPool(t)
 	s.decisions = decisions.NewStore(pool)
-	sess, err := createDef(s, "dev-dream-analyst", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	id := sess.GetId()
+	id := newRole(t, store)
 	if _, err := pool.Exec(ctx, `UPDATE sessions SET lifecycle = 'single-shot' WHERE id = $1`, id); err != nil {
 		t.Fatal(err)
 	}

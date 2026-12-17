@@ -39,8 +39,6 @@ import (
 	"github.com/MohammadBnei/agent-fleet/core/internal/coreserver"
 	"github.com/MohammadBnei/agent-fleet/core/internal/dashboard"
 	"github.com/MohammadBnei/agent-fleet/core/internal/decisions"
-	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
-	"github.com/MohammadBnei/agent-fleet/core/internal/defmodels"
 	"github.com/MohammadBnei/agent-fleet/core/internal/discord"
 	"github.com/MohammadBnei/agent-fleet/core/internal/dispatch"
 	"github.com/MohammadBnei/agent-fleet/core/internal/errkeys"
@@ -174,32 +172,16 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 	// bug.
 	sessionLoop := sessions.NewLoop(sessionStore, provisioner,
 		cfg.StopGrace, cfg.StartupStall, cfg.IdleTimeout, cfg.SessionRetention, cfg.TurnStall)
-	// Defined agents (docs/adr/0062) sync on the same pass, first run
-	// immediate. Its own timeout keeps a slow fetch inside the 60s interval.
-	defs := definitions.NewRegistry(pool, provisioner)
-	defs.SetCheck(func(heads []definitions.Head) error { return checkSpawnPool(heads, cfg.MaxDefinitionSessions) })
-	// After each GOOD sync, the full set of valid definitions' vaults goes to
-	// the provisioner, which makes the vaults match git (docs/adr/0065 §2).
-	// Core commands, the provisioner executes; core sends key names, never
-	// values. Off the sessions loop: a hung vault (30s client budget) must not
-	// delay the ordinary-session sweeps, and a tick still running skips the next.
+	// Every tick core sends the provisioner an EMPTY vault set: definitions are retired (docs/adr/0091 step 12), and
+	// the provisioner prunes any vault no longer listed, so the old definition vaults are emptied and removed. Core
+	// sends key names, never values. Off the sessions loop: a hung vault (30s client budget) must not delay the
+	// ordinary-session sweeps, and a tick still running skips the next.
 	var vaultErrs string
 	var vaultBusy atomic.Bool
 	repoOverrides := &repos.Overrides{Path: cfg.RepoOverridesPath}
 	var repoSyncBusy, refCacheBusy, packsBusy atomic.Bool
 	packStore := packs.NewStore(pool)
 	decisionStore := decisions.NewStore(pool)
-	// A parked run pinned to a version that is no longer current ends
-	// (docs/adr/0070 §6); a registry that cannot tell ends nothing.
-	sessionLoop.SetDefinitionHead(func(name string) (string, bool) {
-		h, err := defs.Resolve(name)
-		return h.SHA, err == nil
-	})
-	// A character follows its definition (docs/adr/0084 §3).
-	sessionLoop.SetStandingHead(defs.Resolve)
-	if cfg.AutoRollCharacters && cfg.Version != "" {
-		sessionLoop.SetAutoRoll(cfg.Version)
-	}
 	sessionLoop.SetOnTick(func(ctx context.Context) {
 		// Before the sync, which returns early on failure: an expired card
 		// must not wait on a healthy registry.
@@ -222,7 +204,7 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 			}()
 		}
 		// The reviewed packs have their own sync and guard (docs/adr/0063, ADR-0091 step 12): same listing, same
-		// cadence, but a failing definitions sync no longer holds them up, nor they it.
+		// cadence.
 		if packsBusy.CompareAndSwap(false, true) {
 			go func() {
 				defer packsBusy.Store(false)
@@ -233,40 +215,24 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 				}
 			}()
 		}
-		if err := defs.Sync(ctx); err != nil {
-			slog.Error("definitions: sync failed", "error", err)
-			return
-		}
 		if !vaultBusy.CompareAndSwap(false, true) {
 			return
 		}
-		vaults := defs.Vaults()
 		go func() {
 			defer vaultBusy.Store(false)
-			vaultErrs = reconcileVaults(ctx, provisioner, vaults, vaultErrs)
+			vaultErrs = reconcileVaults(ctx, provisioner, nil, vaultErrs)
 		}()
 	})
-	// docs/adr/0084 §6: the characters' spawn sub-pools must fit the definition pool. The registry refuses a sync
-	// that breaks it (ErrCheck), so such a push never goes live; a bad pair at startup refuses to start. Until a
-	// first sync works nothing resolves, so nothing spawns.
 	packCtx, cancelPacks := context.WithTimeout(ctx, 30*time.Second)
 	if err := packStore.Sync(packCtx, provisioner); err != nil {
 		slog.Warn("packs: first sync failed, the loop retries", "error", err)
 	}
 	cancelPacks()
-	syncCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	err = defs.Sync(syncCtx)
-	cancel()
-	if errors.Is(err, definitions.ErrCheck) {
-		return err
-	} else if err != nil {
-		slog.Warn("definitions: first sync failed, the loop retries", "error", err)
-	}
 	go sessionLoop.Run(ctx, 60*time.Second)
 
 	announceClients = func() []string {
 		var names []string
-		for _, c := range defs.Clients() {
+		for _, c := range agentsvc.Registered() {
 			if c.Spec.AnnounceSessions {
 				names = append(names, c.Name)
 			}
@@ -377,14 +343,12 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
-	dashboardSvc := dashboard.NewServer(sessionStore, proposalStore, activityStore, journalStore, repoStore, provisioner, files, hub, sessions.Caps{MaxLive: cfg.MaxInFlight, MaxDefinition: cfg.MaxDefinitionSessions, MaxExternal: cfg.MaxExternalSessions, MaxPerMember: cfg.MaxSessionsPerMember, MaxStanding: cfg.MaxStandingSessions}, loki, prom, scheduleStore, version, cfg.ClaudeModel)
-	dashboardSvc.SetDefinitions(defs)
+	dashboardSvc := dashboard.NewServer(sessionStore, proposalStore, activityStore, journalStore, repoStore, provisioner, files, hub, sessions.Caps{MaxLive: cfg.MaxInFlight, MaxAgent: cfg.MaxDefinitionSessions, MaxExternal: cfg.MaxExternalSessions, MaxPerMember: cfg.MaxSessionsPerMember, MaxStanding: cfg.MaxStandingSessions}, loki, prom, scheduleStore, version, cfg.ClaudeModel)
 	dashboardSvc.SetPacks(packStore)
 	grantStore := grants.NewStore(pool)
 	dashboardSvc.SetGrants(grantStore)
 	dashboardSvc.SetRatings(ratings.NewStore(pool))
 	dashboardSvc.SetGatewayModels(cfg.GatewayModels)
-	dashboardSvc.SetDefinitionModels(defmodels.NewStore(pool))
 	dashboardSvc.SetSwitches(switches.NewStore(pool))
 	dashboardSvc.SeedInfraWriteGauge(ctx)
 	dashboardSvc.SetDecisions(decisionStore)
@@ -479,7 +443,7 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 			ClientSecret: cfg.OIDCClientSecret,
 			PublicURL:    cfg.DashboardPublicURL,
 			SessionKeys:  cfg.SessionKeys,
-			AdmitGroups:  definitions.KnownGroups(),
+			AdmitGroups:  knownGroups,
 			AdminOrigins: cfg.AdminOrigins,
 		})
 		if err != nil {
@@ -498,7 +462,7 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 		authInterceptors = append(authInterceptors, oidcAuth.ConnectInterceptor(policy))
 		// Members reach AgentService and nothing else (docs/adr/0066 §2); the
 		// service's authz table decides each method from there.
-		members := auth.AnyGroup(definitions.KnownGroups())
+		members := auth.AnyGroup(knownGroups)
 		memberInterceptors = append(memberInterceptors, oidcAuth.ConnectInterceptor(members))
 		gate = oidcAuth.Gate(policy, auth.Route{Prefix: agentPath, Allow: members})
 		confirmKey = deriveKey(cfg.SessionKeys, "confirm")
@@ -535,7 +499,7 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 	// With FLEET_AUTH_DISABLED=1 the identity is devIdentity (above).
 	memberInterceptors = connectInterceptors(tr, true,
 		append(memberInterceptors, agentsvc.MemberInterceptor(originOf(cfg.DashboardPublicURL), cfg.AdminOrigins, cfg.DevOrigins...))...)
-	agentSvc := agentsvc.NewServer(defs, dashboardSvc, sessionStore, activityStore, hub, decisionStore)
+	agentSvc := agentsvc.NewServer(dashboardSvc, sessionStore, activityStore, hub, decisionStore)
 	// A standing character's reach (docs/adr/0084 §6): spawns, issues and the responders' cards, each granted per
 	// definition. The sweep tells a character when a run it spawned ends.
 	coreSvc.SetSpawner(agentSvc)
@@ -544,7 +508,6 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 	coreSvc.SetIssueFunc(provisioner.CreateIssue)
 	coreSvc.SetForgeProse(provisioner)
 	go agentSvc.RunSpawnReports(ctx, 15*time.Second)
-	go agentSvc.RunBudgets(ctx, time.Minute)
 	remSvc := &remediations.Service{Store: remStore}
 	agentSvc.SetCardEffects(agentsvc.CardEffects{
 		Remediate: remSvc.Select,
@@ -561,8 +524,8 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 	}
 	// The bridge's dispatcher (docs/adr/0071, 0078 §5): events reach
 	// definition threads through agentSvc as client bridge. An alert waits as a proposal.
-	if defs != nil {
-		dispatcher := dispatch.New(pool, bridge, agentSvc, defs, proposalStore)
+	{
+		dispatcher := dispatch.New(pool, bridge, agentSvc, proposalStore)
 		dispatcher.SetCards(decisionStore, activityStore)
 		dispatcher.SetCharacters(dashboardSvc.WarmForAppend, "client/"+cfg.Bridge.Username)
 		dashboardSvc.SetEventOpener(func(ctx context.Context, p *proposals.Proposal, sub string) (string, error) {
@@ -580,7 +543,7 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 	// no browser and no cookie reach this port.
 	clientMux := http.NewServeMux()
 	_, clientHandler := agentfleetv1connect.NewAgentServiceHandler(agentSvc, errkeys.WithInterceptors(
-		connectInterceptors(tr, false, agentsvc.ClientInterceptor(definitions.Registered, cfg.TokenEnv))...), connect.WithReadMaxBytes(1<<20))
+		connectInterceptors(tr, false, agentsvc.ClientInterceptor(agentsvc.Registered, cfg.TokenEnv))...), connect.WithReadMaxBytes(1<<20))
 	clientMux.Handle(agentPath, clientHandler)
 	clientServer := &http.Server{Addr: ":" + cfg.ClientPort, Handler: clientMux, ErrorLog: slog.NewLogLogger(slog.Default().Handler(), slog.LevelError), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	go func() {
@@ -741,6 +704,9 @@ type vaultReconciler interface {
 	ReconcileVaults(ctx context.Context, vaults []*agentfleetv1.VaultSpec) (*agentfleetv1.ReconcileVaultsResponse, error)
 }
 
+// knownGroups are the audience groups core admits at login and to AgentService (docs/adr/0066 §2).
+var knownGroups = []string{"platform-admins", "shared-notes"}
+
 // reconcileVaults pushes the vault set and returns the joined error state,
 // logged only when it differs from prev, like the registry's file errors: a
 // missing secret is a standing state, not news every minute. An older
@@ -748,7 +714,7 @@ type vaultReconciler interface {
 func reconcileVaults(ctx context.Context, p vaultReconciler, vaults []*agentfleetv1.VaultSpec, prev string) string {
 	resp, err := p.ReconcileVaults(ctx, vaults)
 	if status.Code(err) == codes.Unimplemented {
-		slog.Debug("definitions: provisioner predates ReconcileVaults (docs/adr/0065)")
+		slog.Debug("vaults: provisioner predates ReconcileVaults (docs/adr/0065)")
 		return prev
 	}
 	var msgs []string
@@ -767,9 +733,9 @@ func reconcileVaults(ctx context.Context, p vaultReconciler, vaults []*agentflee
 	switch {
 	case joined == prev:
 	case joined != "":
-		slog.Error("definitions: vault reconcile", "errors", joined)
+		slog.Error("vaults: reconcile", "errors", joined)
 	default:
-		slog.Info("definitions: vaults match their definitions")
+		slog.Info("vaults: reconciled")
 	}
 	return joined
 }

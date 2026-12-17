@@ -35,7 +35,7 @@ func TestAnswerDecision_RaiseTrustIsTheOnlyWidening(t *testing.T) {
 	}
 	dash := &noWarm{store: store, Server: dashboard.NewServer(store, nil, transcr, nil, nil, nil, nil, nil, sessions.Caps{MaxLive: 5}, nil, nil, nil, "test", "")}
 	decs := decisions.NewStore(pool)
-	s := &Server{definitions: fakeHeads{{Name: "d", SHA: "sha1"}}, dash: dash, sessions: store, transcr: transcr,
+	s := &Server{dash: dash, sessions: store, transcr: transcr,
 		hub: dashboard.NewHub(), decisions: decs, opener: &fakeOpener{pool: pool}}
 	path, h := agentfleetv1connect.NewAgentServiceHandler(s, connect.WithInterceptors(asSub{}))
 	mux := http.NewServeMux()
@@ -148,7 +148,7 @@ func TestAnswerDecision_FailedRaiseFilesAFreshCard(t *testing.T) {
 	dash := &noWarm{store: store, Server: dashboard.NewServer(store, nil, transcr, nil, nil, nil, nil, nil, sessions.Caps{MaxLive: 5}, nil, nil, nil, "test", "")}
 	decs := decisions.NewStore(pool)
 	op := &fakeOpener{pool: pool, failRaise: errors.New("no pod")}
-	s := &Server{definitions: fakeHeads{{Name: "d", SHA: "sha1"}}, dash: dash, sessions: store, transcr: transcr,
+	s := &Server{dash: dash, sessions: store, transcr: transcr,
 		hub: dashboard.NewHub(), decisions: decs, opener: op}
 	id, err := store.Create(ctx, sessions.CreateParams{Repo: "notes", TrustSet: "AB"})
 	if err != nil {

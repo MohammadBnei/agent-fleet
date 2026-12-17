@@ -18,14 +18,14 @@ import (
 // docs/adr/0091 step 6b-2: a characters row is a standing session on a role spec, and its name may not be a role's or a
 // definition's, at create and at start.
 func TestCharacterRowStartAndWarm(t *testing.T) {
-	s, prov, _, store, pool := newDefinitionsServerPool(t)
+	s, prov, store, pool := newServerPool(t)
 	ctx := auth.WithIdentity(context.Background(), auth.Identity{Sub: "root", Groups: []string{auth.RequiredGroup}})
 	s.caps.MaxStanding = 2
 	s.gatewayModels = true // the dev preset runs on a gateway model
 
-	// Names: a role's, a current definition's (the repo's opus-workspace.yaml) and a malformed one.
+	// Names: a role's and a malformed one.
 	for name, want := range map[string]connect.Code{"dev": connect.CodeInvalidArgument, "foreman": connect.CodeInvalidArgument,
-		"BAD_name": connect.CodeInvalidArgument, "opus-workspace": connect.CodeFailedPrecondition} {
+		"BAD_name": connect.CodeInvalidArgument} {
 		if err := s.CheckCharacterName(name); code(err) != want {
 			t.Errorf("CheckCharacterName(%q) = %v, want %v", name, err, want)
 		}
@@ -33,14 +33,9 @@ func TestCharacterRowStartAndWarm(t *testing.T) {
 	if err := s.CheckCharacterName("ada"); err != nil {
 		t.Errorf("a free name: %v", err)
 	}
-	// A definition that appeared after the row was made: Start refuses it.
-	late := sessions.CharacterRow{Name: "opus-workspace", Role: "ops", Repo: "dream-analyst", Persona: []byte("{}"), CreatedBy: "root"}
-	if err := store.CreateCharacterRow(ctx, late); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.StartStanding(ctx, connect.NewRequest(&agentfleetv1.StartStandingRequest{Definition: "opus-workspace"})); code(err) != connect.CodeFailedPrecondition ||
-		!strings.Contains(errText(err), "definition") {
-		t.Fatalf("Start of a row named like a definition: %v", err)
+	// A name with no characters row is no standing definition either (docs/adr/0091 step 12).
+	if _, err := s.StartStanding(ctx, connect.NewRequest(&agentfleetv1.StartStandingRequest{Definition: "opus-workspace"})); code(err) != connect.CodeNotFound {
+		t.Fatalf("Start of an unknown name: %v", err)
 	}
 
 	row := sessions.CharacterRow{Name: "ada", Role: "dev", Repo: "dream-analyst", Prompt: "You keep the notes.", Persona: []byte("{}"), CreatedBy: "root"}
@@ -86,7 +81,7 @@ func TestCharacterRowStartAndWarm(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE sessions SET pod_phase = NULL, lease_id = NULL WHERE id = $1`, id); err != nil {
 		t.Fatal(err)
 	}
-	prov.set(func(p *definitionsProvisioner) { p.dropsCharacter = true })
+	prov.set(func(p *fakeProvisioner) { p.dropsCharacter = true })
 	if _, err := s.WarmSession(ctx, connect.NewRequest(&agentfleetv1.WarmSessionRequest{SessionId: id})); code(err) != connect.CodeFailedPrecondition ||
 		!strings.Contains(errText(err), "character") {
 		t.Fatalf("a warm on a provisioner that did not apply the character: %v", err)
@@ -135,7 +130,7 @@ func TestCharacterRowStartAndWarm(t *testing.T) {
 	if err != nil || role != "reviewer" || !strings.Contains(string(spec3), "submit_review") {
 		t.Fatalf("restart after a role change: role %q spec %s %v", role, spec3, err)
 	}
-	prov.set(func(p *definitionsProvisioner) { p.dropsCharacter = false })
+	prov.set(func(p *fakeProvisioner) { p.dropsCharacter = false })
 	if _, err := s.WarmSession(ctx, connect.NewRequest(&agentfleetv1.WarmSessionRequest{SessionId: id})); err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +144,7 @@ func TestCharacterRowStartAndWarm(t *testing.T) {
 
 // A definition's standing session of the same name is never resumed as a row: Start refuses until it is archived.
 func TestCharacterRowRefusesADefinitionSession(t *testing.T) {
-	s, _, _, store, pool := newDefinitionsServerPool(t)
+	s, _, store, pool := newServerPool(t)
 	ctx := auth.WithIdentity(context.Background(), auth.Identity{Sub: "root", Groups: []string{auth.RequiredGroup}})
 	s.gatewayModels = true
 	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES ('ghost', 'sha-one', '{}', '{}', true)`); err != nil {

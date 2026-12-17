@@ -185,63 +185,6 @@ var unboundMethods = map[string]bool{
 	"/agentfleet.v1.CoreService/DeleteFile":          true,
 }
 
-// definitionMethods are all a DEFINITION session's lease may call
-// (docs/adr/0064): what its worker and sidecar legitimately need, and nothing
-// that publishes a URL, provisions infra, reads or writes fleet-wide state
-// (journal, files, Loki) or reaches a peer. A method not listed is denied, so
-// a new RPC is closed to definitions until someone decides otherwise.
-// SetPermissionMode is bounded by the definition's mode.allow in
-// sessions.Store.SetPermissionMode itself.
-//
-// ponytail: a fixed table. P4 derives it from the definition's sidecarTools
-// (tool -> method); until then every definition gets the same set.
-var definitionMethods = map[string]bool{
-	// The RPC outlived kubectl_read (retired, ADR-0091 step 11c): core serves no handler, so it answers Unimplemented.
-	"/agentfleet.v1.CoreService/AuthorizeKubeRead": true,
-	// A long-lived agent's memory_write asks core first (docs/adr/0086 §5).
-	"/agentfleet.v1.CoreService/AuthorizeMemoryWrite": true,
-	"/agentfleet.v1.CoreService/SendMessage":          true,
-	"/agentfleet.v1.CoreService/WaitForMessages":      true,
-	"/agentfleet.v1.CoreService/StreamHumanMessages":  true,
-	"/agentfleet.v1.CoreService/AskUserQuestion":      true,
-	"/agentfleet.v1.CoreService/GetSession":           true,
-	"/agentfleet.v1.CoreService/SetPermissionMode":    true,
-	"/agentfleet.v1.CoreService/UpdateSessionMeta":    true,
-	"/agentfleet.v1.CoreService/SaveAgentSessionId":   true,
-	"/agentfleet.v1.CoreService/PushToolTelemetry":    true,
-	// Granted per definition: the handler checks the pinned spec's
-	// sidecarTools for publish_event (docs/adr/0078 §8).
-	"/agentfleet.v1.CoreService/PublishEvent": true,
-	// A human's one-time approval of this session's own call
-	// (docs/adr/0082 §5).
-	"/agentfleet.v1.CoreService/ConsumeGrant": true,
-	// Granted per definition, as PublishEvent: the handler checks the
-	// pinned spec's sidecarTools for draft_card (docs/adr/0082 §6).
-	"/agentfleet.v1.CoreService/DraftCard": true,
-	// Granted per definition, as PublishEvent: the handler checks the
-	// pinned spec's sidecarTools for submit_review (docs/adr/0082 slice 5).
-	"/agentfleet.v1.CoreService/SubmitReview": true,
-	// The session's own timings, which every pod's sidecar sends; core
-	// derives the trace and the identity itself (docs/adr/0081 §7).
-	"/agentfleet.v1.CoreService/ExportSpans": true,
-	// A standing character's reach (docs/adr/0084 §6): each is granted per definition, the handler checking the
-	// pinned spec's sidecarTools. ViewLogs names no session, so its handler reads the lease's and scopes the
-	// namespace (Server.scopeLogs).
-	"/agentfleet.v1.CoreService/SpawnWorker":        true,
-	"/agentfleet.v1.CoreService/WaitForSpawn":       true,
-	"/agentfleet.v1.CoreService/OpenIssue":          true,
-	"/agentfleet.v1.CoreService/ForgeList":          true,
-	"/agentfleet.v1.CoreService/ForgeRead":          true,
-	"/agentfleet.v1.CoreService/ForgeCI":            true,
-	"/agentfleet.v1.CoreService/ForgeComment":       true,
-	"/agentfleet.v1.CoreService/ListResponderCards": true,
-	"/agentfleet.v1.CoreService/ViewLogs":           true,
-	// Granted per definition (query_metrics); the egress lock blocks a direct dial to Prometheus (docs/adr/0084 §6).
-	"/agentfleet.v1.CoreService/QueryMetrics": true,
-	// The game channel (docs/adr/0084 §7): granted per definition through sidecarTools (speak).
-	"/agentfleet.v1.CoreService/Speak": true,
-}
-
 // provisionerMethods are callable only by the provisioner. ReportPodEvents
 // reports on arbitrary sessions by its nature — it is how core learns a pod
 // exists — so it cannot be lease-bound, and a session must not be able to
@@ -364,7 +307,7 @@ func tagSpan(ctx context.Context, c caller) {
 }
 
 // authorize checks the request does not act on somebody else's session, that a
-// definition session stays inside definitionMethods, and that a session writes
+// session still pinned to a retired definition (docs/adr/0091 step 12) calls nothing, and that a session writes
 // to its transcript only in its own voice.
 func authorize(method string, c caller, req any) error {
 	if c.session == "" {
@@ -373,8 +316,8 @@ func authorize(method string, c caller, req any) error {
 	if err := bind(method, c.session, req); err != nil {
 		return err
 	}
-	if c.definition != "" && !definitionMethods[method] {
-		slog.Warn("coreserver refused a definition session's call", "method", method, "session", c.session, "definition", c.definition)
+	if c.definition != "" {
+		slog.Warn("coreserver refused a retired definition session's call", "method", method, "session", c.session, "definition", c.definition)
 		return errDefinition
 	}
 	// docs/adr/0086 §2: a method tagged B or C needs that letter in the session's stored set.

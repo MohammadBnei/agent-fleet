@@ -63,14 +63,11 @@ func TestAnswerDecision_CoreVerbs(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO repos (name, url) VALUES ('notes', 'https://github.com/o/r.git')`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES ('d', 'sha1', '{}', '{}', true)`); err != nil {
-		t.Fatal(err)
-	}
 	dash := &noWarm{store: store, Server: dashboard.NewServer(store, nil, transcr, nil, repos.NewStore(pool), nil, nil, nil, sessions.Caps{MaxLive: 5}, nil, nil, nil, "test", "")}
 	decs := decisions.NewStore(pool)
 	op := &fakeOpener{pool: pool}
 	var remRaw, prReq = "", (*agentfleetv1.OpenPullRequestRequest)(nil)
-	s := &Server{definitions: fakeHeads{{Name: "d", SHA: "sha1"}}, dash: dash, sessions: store, transcr: transcr,
+	s := &Server{dash: dash, sessions: store, transcr: transcr,
 		hub: dashboard.NewHub(), decisions: decs, opener: op,
 		cardFx: CardEffects{
 			Remediate: func(_ context.Context, responder string, raw []byte, _ remediations.Bounds) (string, error) {
@@ -92,7 +89,7 @@ func TestAnswerDecision_CoreVerbs(t *testing.T) {
 	n := 0
 	draft := func(verb, payload string) string {
 		n++
-		id, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "notes", DefinitionName: "d", DefinitionSHA: "sha1",
+		id, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "notes", Role: "dev", AgentSpec: []byte("{}"), AgentSpecSHA: "sha1",
 			Owner: "client:bridge", Visibility: "private", Invoker: "bridge", ThreadKey: "alert/" + strings.Repeat(fmt.Sprintf("%x", n), 16)})
 		if err != nil {
 			t.Fatal(err)
@@ -117,7 +114,7 @@ func TestAnswerDecision_CoreVerbs(t *testing.T) {
 	// catalogue: core runs the bound selection for the writer's definition.
 	id := draft("catalogue", `{"action":"restart","kind":"deployment","namespace":"game","name":"web"}`)
 	if err := answer(id); err != nil || state(id) != decisions.Answered ||
-		remRaw != `d {"action":"restart","kind":"deployment","namespace":"game","name":"web"}` {
+		remRaw != ` {"action":"restart","kind":"deployment","namespace":"game","name":"web"}` {
 		t.Fatalf("catalogue: %v %s %q", err, state(id), remRaw)
 	}
 
@@ -179,7 +176,7 @@ func TestAnswerDecision_CoreVerbs(t *testing.T) {
 	// A surface's page can click whatever it draws: a core verb is never answered in place, even reversible "yes".
 	remRaw = ""
 	n++
-	sw, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "notes", DefinitionName: "d", DefinitionSHA: "sha1",
+	sw, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "notes", Role: "dev", AgentSpec: []byte("{}"), AgentSpecSHA: "sha1",
 		Owner: "client:bridge", Visibility: "private", Invoker: "bridge", ThreadKey: "alert/zzzzzzzzzzzzzzzz"})
 	if err != nil {
 		t.Fatal(err)
@@ -201,7 +198,7 @@ func TestAnswerDecision_CoreVerbs(t *testing.T) {
 	sreq.Header().Set("X-Surface", "1")
 	// docs/adr/0082 §7 (amended 2026-12-08): a surface answers a core verb in place, and the effect runs.
 	if _, err := c.AnswerDecision(ctx, sreq); err != nil ||
-		remRaw != `d {"action":"restart","kind":"deployment","namespace":"game","name":"web"}` || state(surfaceID) != decisions.Answered {
+		remRaw != ` {"action":"restart","kind":"deployment","namespace":"game","name":"web"}` || state(surfaceID) != decisions.Answered {
 		t.Errorf("a surface answering a core verb: %v ran %q state %s", err, remRaw, state(surfaceID))
 	}
 

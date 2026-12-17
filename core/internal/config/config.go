@@ -76,8 +76,8 @@ type Config struct {
 	// and a session that cannot get a slot is refused outright rather than
 	// left pending.
 	MaxInFlight int
-	// MaxDefinitionSessions is the defined-agents pool INSIDE MaxInFlight
-	// (docs/adr/0062). 0 (the default) means no definition session can warm;
+	// MaxDefinitionSessions is the agent pool (MAX_AGENT_SESSIONS) INSIDE MaxInFlight: role sessions that are not
+	// standing characters draw from it (docs/adr/0062, 0091 step 12). 0 (the default) means none can warm;
 	// Load warns and turns the pools off (the defaults) unless it is >= 0 and < MaxInFlight.
 	MaxDefinitionSessions int
 	// MaxExternalSessions is the member and client pool INSIDE
@@ -238,7 +238,7 @@ type Config struct {
 	// them, anything else (the default) hides and refuses them.
 	GatewayModels bool
 	// TokenEnv reads the variable a registered client's tokenRef names (docs/adr/0066 §3): the names come from
-	// the synced definitions, so they are read by name at match time, through the same getenv.
+	// the client table, so they are read by name at match time, through the same getenv.
 	TokenEnv func(string) string
 	// Warnings are the problems with optional values (a set value that does not satisfy its rule), each replaced by
 	// its default: "KEY=value: rule; using the default". cmd/core/main.go logs each at WARN, whatever LOG_LEVEL is. Nil when

@@ -19,17 +19,12 @@ import (
 
 // docs/adr/0082 §6: only an open definition session granting draft_card
 // drafts, and the card it drafts is an open decision in its own thread.
-func TestDraftCard_GrantedDefinitionsOnly(t *testing.T) {
+func TestDraftCard_GrantedRolesOnly(t *testing.T) {
 	ctx := context.Background()
 	pool := dbtest.NewPool(t)
 	store := sessions.NewStore(pool)
-	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES
-		('carder', 'sha-c', '{}', '{"sidecarTools":["draft_card"]}', true),
-		('quiet', 'sha-q', '{}', '{"sidecarTools":["send_message"]}', true)`); err != nil {
-		t.Fatal(err)
-	}
-	carder, _ := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "r", PermissionMode: "default", DefinitionName: "carder", DefinitionSHA: "sha-c"})
-	quiet, _ := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "r", PermissionMode: "default", DefinitionName: "quiet", DefinitionSHA: "sha-q"})
+	carder := roleWithTools(t, store, "draft_card")
+	quiet := roleWithTools(t, store, "send_message")
 	repo, _ := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "r"})
 
 	dec := decisions.NewStore(pool)

@@ -104,6 +104,10 @@ func TestCharacterRows_ArchiveDefinitionSession(t *testing.T) {
 		_, err := s.ArchiveCharacter(c, connect.NewRequest(&agentfleetv1.ArchiveCharacterRequest{Name: name}))
 		return err
 	}
+	// A session a retired definition left behind: ArchiveCharacter exists to free its name.
+	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES ('d', 'sha1', '{}', '{}', true)`); err != nil {
+		t.Fatal(err)
+	}
 	id, err := store.Create(ctx, sessions.CreateParams{Repo: "wird", Owner: "client:standing:d", Visibility: "private", Lifecycle: sessions.Standing,
 		Invoker: "standing:d", ThreadKey: "main", StartedBy: "root", TrustSet: "BC", Role: "dev", AgentSpec: []byte("{}"), AgentSpecSHA: "x", DefinitionName: "d", DefinitionSHA: "sha1"})
 	if err != nil {

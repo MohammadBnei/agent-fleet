@@ -4,7 +4,6 @@ package agentsvc
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -18,7 +17,6 @@ import (
 	"github.com/MohammadBnei/agent-fleet/core/internal/dashboard"
 	"github.com/MohammadBnei/agent-fleet/core/internal/dbtest"
 	"github.com/MohammadBnei/agent-fleet/core/internal/decisions"
-	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/errkeys"
 	"github.com/MohammadBnei/agent-fleet/core/internal/repos"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
@@ -85,14 +83,11 @@ func TestCharacterLifecycleAndThreads(t *testing.T) {
 	pool := dbtest.NewPool(t)
 	store := sessions.NewStore(pool)
 	transcr := transcript.NewPostgresStore(pool, decisions.OnAppend)
-	spec := &definitions.Spec{Lifecycle: &definitions.AllowList{Allow: []string{"standing"}}}
-	raw, _ := json.Marshal(spec)
-	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES ('ada', 'sha1', '{}', $1, true)`, raw); err != nil {
+	if err := store.CreateCharacterRow(ctx, sessions.CharacterRow{Name: "ada", Role: "dev", Repo: "notes", Persona: []byte("{}"), CreatedBy: "root"}); err != nil {
 		t.Fatal(err)
 	}
-	heads := fakeHeads{{Name: "ada", SHA: "sha1", Effective: spec}, {Name: "worker", SHA: "sha3", Effective: &definitions.Spec{Lifecycle: &definitions.AllowList{Allow: []string{"single-shot"}}}}}
 	dash := &fakeConsole{noWarm: &noWarm{store: store, Server: dashboard.NewServer(store, nil, transcr, nil, repos.NewStore(pool), nil, nil, nil, sessions.Caps{MaxLive: 5}, nil, nil, nil, "test", "")}}
-	s := &Server{definitions: heads, dash: dash, sessions: store, transcr: transcr, hub: dashboard.NewHub(), decisions: decisions.NewStore(pool), speech: newSpeechHub()}
+	s := &Server{dash: dash, sessions: store, transcr: transcr, hub: dashboard.NewHub(), decisions: decisions.NewStore(pool), speech: newSpeechHub()}
 	serve := func(a asGame) agentfleetv1connect.AgentServiceClient {
 		path, h := agentfleetv1connect.NewAgentServiceHandler(s, connect.WithInterceptors(a))
 		mux := http.NewServeMux()
@@ -133,12 +128,12 @@ func TestCharacterLifecycleAndThreads(t *testing.T) {
 		}
 	}
 
-	// Never started: Stop is the state it already is. Unknown names and a worker definition are not characters, and
+	// Never started: Stop is the state it already is. An unknown name is not a character, and
 	// the console is never reached for them.
 	dash.stop = func() error { return consoleErr(connect.CodeNotFound, dashboard.ErrStandingNever) }
 	ch, err := stop("ada")
 	state(ch, err, "stopped", "")
-	for _, name := range []string{"ghost", "worker"} {
+	for _, name := range []string{"ghost"} {
 		_, err := start(name)
 		notFound(err, "agent.character_not_found")
 		_, err = stop(name)
@@ -149,7 +144,7 @@ func TestCharacterLifecycleAndThreads(t *testing.T) {
 	}
 
 	// The row, started, with a pod coming up.
-	id, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "r", PermissionMode: "default", DefinitionName: "ada", DefinitionSHA: "sha1",
+	id, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "notes", PermissionMode: "default", Role: "dev", AgentSpec: []byte("{}"), AgentSpecSHA: "sha1", Character: "ada",
 		Owner: "client:standing:ada", Visibility: "private", Lifecycle: sessions.Standing, Invoker: "standing:ada", ThreadKey: "main", StartedBy: "root"})
 	if err != nil {
 		t.Fatal(err)

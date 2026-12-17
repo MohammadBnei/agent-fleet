@@ -4,10 +4,7 @@ package agentsvc
 
 import (
 	"context"
-	"fmt"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -21,7 +18,7 @@ import (
 )
 
 // docs/adr/0084 §6 over real Postgres: a character spawns a role on a repo, never a definition, as T1 under its own
-// principal; a retry of a key starts nothing new, the hourly cap meets new runs only, WaitForResult answers only
+// principal; a retry of a key starts nothing new, WaitForResult answers only
 // the character's own runs, and a run's end appends one turn-starting entry to the character.
 func TestSpawnWorker(t *testing.T) {
 	ctx := context.Background()
@@ -31,21 +28,9 @@ func TestSpawnWorker(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO repos (name, url) VALUES ('notes', 'https://example.invalid/notes.git')`); err != nil {
 		t.Fatal(err)
 	}
-	eff := func(allow []string, perHour int) string {
-		spawns := ""
-		if allow != nil {
-			spawns = `,"spawns":{"allow":["` + strings.Join(allow, `","`) + `"]},"limits":{"spawns":{"perHour":` + string(rune('0'+perHour)) + `}}`
-		}
-		return `{"lifecycle":{"allow":["standing"]}` + spawns + `}`
-	}
-	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES
-		('ops', 'sha1', '{}', $1, true), ('lone', 'sha1', '{}', $2, true), ('worker', 'sha1', '{}', '{}', true), ('other', 'sha1', '{}', '{}', true), ('par', 'sha1', '{}', $3, true), ('abchar', 'sha1', '{}', $3, true)`,
-		eff([]string{"worker"}, 2), eff(nil, 0), eff([]string{"worker"}, 3)); err != nil {
-		t.Fatal(err)
-	}
 	dash := &noWarm{store: store, Server: dashboard.NewServer(store, nil, transcr, nil, repos.NewStore(pool), nil, nil, nil, sessions.Caps{MaxLive: 5}, nil, nil, nil, "test", "")}
 	dash.Server.SetGatewayModels(true)
-	s := &Server{definitions: fakeHeads{}, dash: dash, opener: dash, sessions: store, transcr: transcr, hub: dashboard.NewHub(), decisions: decisions.NewStore(pool)}
+	s := &Server{dash: dash, opener: dash, sessions: store, transcr: transcr, hub: dashboard.NewHub(), decisions: decisions.NewStore(pool)}
 
 	start := func(name, sha string, set ...string) string {
 		trust := "BC"
@@ -53,7 +38,7 @@ func TestSpawnWorker(t *testing.T) {
 			trust = set[0]
 		}
 		id, err := store.Create(ctx, sessions.CreateParams{
-			Repo: "notes", PermissionMode: "default", DefinitionName: name, DefinitionSHA: sha,
+			Repo: "notes", PermissionMode: "default", Role: "dev", AgentSpec: []byte("{}"), AgentSpecSHA: sha, Character: name,
 			Owner: "client:standing:" + name, Visibility: "private", Lifecycle: sessions.Standing, Invoker: "standing:" + name, ThreadKey: "main", StartedBy: "root", TrustSet: trust,
 		})
 		if err != nil {
@@ -62,7 +47,7 @@ func TestSpawnWorker(t *testing.T) {
 		return id
 	}
 	var n0 int
-	ops, lone, par := start("ops", "sha1"), start("lone", "sha1"), start("par", "sha1")
+	ops, lone := start("ops", "sha1"), start("lone", "sha1")
 	code := connect.CodeOf
 
 	id, err := s.SpawnWorker(ctx, ops, "", "dev", "notes", "", "do it", "k1")
@@ -92,10 +77,7 @@ func TestSpawnWorker(t *testing.T) {
 	if err != nil || id2 == id {
 		t.Fatalf("second run: %v %v", id2, err)
 	}
-	// perHour 2: a third NEW run is refused, a retry of an old key is not.
-	if _, err := s.SpawnWorker(ctx, ops, "", "dev", "notes", "", "third", "k5"); code(err) != connect.CodeResourceExhausted || !strings.Contains(err.Error(), "limits.spawns") {
-		t.Errorf("the hourly cap: %v", err)
-	}
+	// A retry of an old key still returns its run.
 	if again, err := s.SpawnWorker(ctx, ops, "", "dev", "notes", "", "do it", "k1"); err != nil || again != id {
 		t.Errorf("a retry at the cap: %v %v", again, err)
 	}
@@ -110,23 +92,6 @@ func TestSpawnWorker(t *testing.T) {
 	if _, err := s.SpawnWorker(ctx, ops, "", "dev", "notes", "", "x", ""); code(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), "idempotency_key") {
 		t.Errorf("an empty key: %v", err)
 	}
-	// Parallel spawns (parallel tool calls in one turn) cannot all pass the hourly count: perHour 3, 8 at once.
-	var wg sync.WaitGroup
-	var okN atomic.Int32
-	for i := range 8 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			if _, err := s.SpawnWorker(ctx, par, "", "dev", "notes", "", "p", fmt.Sprintf("par%d", i)); err == nil {
-				okN.Add(1)
-			}
-		}()
-	}
-	wg.Wait()
-	if n, _ := store.SpawnsSince(ctx, "standing:par", 3600e9); okN.Load() != 3 || n != 3 {
-		t.Errorf("perHour 3 under 8 parallel spawns: %d ok, %d counted", okN.Load(), n)
-	}
-
 	// WaitForResult answers the character's own runs only.
 	if r, err := s.SpawnResult(ctx, ops, id, 0); err != nil || r.GetState() != "running" {
 		t.Fatalf("own run: %v %v", r, err)

@@ -342,34 +342,6 @@ func TestSearchJournal_RejectsAnUnparseableBound(t *testing.T) {
 	}
 }
 
-// The pod's own SetPermissionMode goes through the store's definition guard
-// (docs/adr/0062): a definition session cannot persist a mode outside its
-// mode.allow, so its next warm can never launch in it.
-func TestSetPermissionMode_DefinitionSessionOutsideAllowIsDenied(t *testing.T) {
-	ctx := context.Background()
-	pool := dbtest.NewPool(t)
-	store := sessions.NewStore(pool)
-	srv := New(nil, store, journal.NewStore(pool), nil, nil, nil, nil)
-	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid)
-		VALUES ('a', 'sha-a', '{}', '{"mode":{"default":"default","allow":["default","plan"]}}', true)`); err != nil {
-		t.Fatal(err)
-	}
-	id, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "dream-analyst", PermissionMode: "default", DefinitionName: "a", DefinitionSHA: "sha-a"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = srv.SetPermissionMode(ctx, &agentfleetv1.SetPermissionModeRequest{SessionId: id, Mode: "acceptEdits"})
-	if status.Code(err) != codes.PermissionDenied {
-		t.Fatalf("got %v, want PermissionDenied", err)
-	}
-	if _, err := srv.SetPermissionMode(ctx, &agentfleetv1.SetPermissionModeRequest{SessionId: id, Mode: "plan"}); err != nil {
-		t.Fatalf("plan is in mode.allow: %v", err)
-	}
-	if s, err := store.Get(ctx, id); err != nil || *s.PermissionMode != "plan" {
-		t.Fatalf("mode: %v %v", s, err)
-	}
-}
-
 // docs/adr/0064: nobody prompts a definition session, whatever the caller;
 // agent-to-agent into one goes through the event bridge.
 func TestPromptSession_IntoADefinitionSessionIsRefused(t *testing.T) {

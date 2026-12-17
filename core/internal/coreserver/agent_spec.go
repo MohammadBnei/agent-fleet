@@ -2,7 +2,6 @@ package coreserver
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -12,8 +11,6 @@ import (
 
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
 
-	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
-	"github.com/MohammadBnei/agent-fleet/core/internal/roles"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 )
 
@@ -38,73 +35,7 @@ func (s *Server) agentSpecOf(ctx context.Context, sessionID string) (*agentfleet
 		}
 		return spec, sha, nil
 	}
-	raw, lifecycle, err := s.sessions.PinnedEffective(ctx, sessionID)
-	switch {
-	case errors.Is(err, sessions.ErrDefinitionInvalid):
-		return nil, "", status.Error(codes.FailedPrecondition, err.Error())
-	case errors.Is(err, sessions.ErrNotFound):
-		return nil, "", status.Errorf(codes.NotFound, "session %s not found", sessionID)
-	case err != nil:
-		return nil, "", err
-	case raw == nil:
-		return nil, "", nil
-	}
-	var eff definitions.Spec
-	if err := json.Unmarshal(raw, &eff); err != nil {
-		return nil, "", fmt.Errorf("definition spec of %s: %w", sessionID, err)
-	}
-	spec, err := agentSpec(&eff, lifecycle)
-	if err != nil {
-		return nil, "", err
-	}
-	sha, err := roles.SHA(spec)
-	return spec, sha, err
-}
-
-// agentSpec flattens an effective spec into what the worker applies.
-// Interaction stays "": it left the spec (ADR-0070 §2). Lifecycle is the
-// session row's, passed in, and is sent for single-shot only (with the
-// definition's output schema): a resident session keeps both empty, which
-// proto's deterministic encoding omits, so its agent_spec_sha is the one it
-// always had (ADR-0070 §3).
-func agentSpec(eff *definitions.Spec, lifecycle string) (*agentfleetv1.AgentSpec, error) {
-	a := &agentfleetv1.AgentSpec{SidecarTools: eff.SidecarTools}
-	if t := eff.Tools; t != nil {
-		a.ToolsAllow, a.ToolsDeny = t.Allow, t.Deny
-	}
-	if m := eff.Model; m != nil {
-		a.ModelAllow = m.Allow
-	}
-	if t := eff.Thinking; t != nil {
-		a.ThinkingDefault = t.Default
-	}
-	if m := eff.Mode; m != nil {
-		a.ModeAllow = m.Allow
-	}
-	if p := eff.SystemPrompt; p != nil {
-		a.SystemPromptAppend = p.Append
-	}
-	if l := eff.Limits; l != nil {
-		a.MaxTurns = int32(l.MaxTurns)
-	}
-	// docs/adr/0068 §4: a workspace an island host serves gets the
-	// script-write ask in the worker.
-	a.ScriptAsk = eff.Embed != nil && len(eff.Embed.Origins) > 0
-	if lifecycle == sessions.Standing {
-		// docs/adr/0084 §4: the worker runs one SDK session per thread. A standing row's agent_spec_sha differs
-		// from the one a resident session of the same definition would have, which is only fair: it is a
-		// different worker mode.
-		a.Lifecycle = lifecycle
-	}
-	if lifecycle == "single-shot" {
-		a.Lifecycle = lifecycle
-		schema, err := definitions.OutputSchemaJSON(eff)
-		if err != nil {
-			return nil, err
-		}
-		a.OutputSchema = schema
-	}
-	return a, nil
+	return nil, "", nil
 }
 
 // requireSpecApplied is the gate of docs/adr/0066 §8: a definition session

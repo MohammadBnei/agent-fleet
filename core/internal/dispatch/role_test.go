@@ -13,7 +13,7 @@ import (
 
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
 
-	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
+	"github.com/MohammadBnei/agent-fleet/core/internal/agentsvc"
 	bridgev1 "github.com/MohammadBnei/ukubi-bridge/proto/gen/go/bridge/v1"
 )
 
@@ -62,7 +62,7 @@ func roleThread(t *testing.T, d *Dispatcher, role, repo, thread, phase string) s
 // ADR-0091 step 6a: an owner's @dev, @reviewer or @ops wakes that role on the event's repo; a label, the foreman, a
 // stranger, and an event with no address and no open thread wake nothing and open nothing.
 func TestRoleAddress(t *testing.T) {
-	d, agents, _, props := setup(t)
+	d, agents, props := setup(t)
 	ctx := context.Background()
 	// The owner wakes each role, with the role, the repo and no definition.
 	if err := d.Handle(ctx, comment("r1", "MohammadBnei", "@dev and @reviewer, @ops too", true)); err != nil {
@@ -115,7 +115,7 @@ func TestRoleAddress(t *testing.T) {
 
 // A role with an open bridge thread on the subject takes every event on it as context, and no other role does.
 func TestRoleOpenThreadTakesContext(t *testing.T) {
-	d, agents, _, _ := setup(t)
+	d, agents, _ := setup(t)
 	ctx := context.Background()
 	roleThread(t, d, "reviewer", "notes", "forge/MohammadBnei/notes/pr/7", "")
 	if err := d.Handle(ctx, comment("o1", "stranger", "looks fine", false)); err != nil {
@@ -145,16 +145,15 @@ func TestRoleOpenThreadTakesContext(t *testing.T) {
 	}
 }
 
-// The alias stays one release: @agent-reviewer by mention and label wakes the reviewer role, unless a definition still
-// routes it, which then alone wakes.
-func TestReviewerAliasDoesNotDoubleRoute(t *testing.T) {
-	d, agents, defs, _ := setup(t)
+// The alias stays one release: @agent-reviewer by mention and label wakes the reviewer role.
+func TestReviewerAliasRoute(t *testing.T) {
+	d, agents, _ := setup(t)
 	ctx := context.Background()
 	if err := d.Handle(ctx, comment("a1", "MohammadBnei", "@agent-reviewer take a look", true)); err != nil {
 		t.Fatal(err)
 	}
 	if got := roleOpens(agents); !slices.Equal(got, []string{"reviewer@notes"}) || !agents.opens[len(agents.opens)-1].GetWake() {
-		t.Fatalf("the alias without a definition: %v", got)
+		t.Fatalf("the alias: %v", got)
 	}
 	label := pr("a2", "dev.bnei.forge.pull_request.label_updated", "human", "MohammadBnei", true)
 	label.Data = []byte(`{"pull_request":{"labels":[{"name":"agent-reviewer"}]},"sender":{"login":"MohammadBnei"}}`)
@@ -163,27 +162,7 @@ func TestReviewerAliasDoesNotDoubleRoute(t *testing.T) {
 		t.Fatalf("the alias label: %v %v", err, roleOpens(agents))
 	}
 
-	// A per-repo reviewer definition still routes the alias on notes: the role route skips it.
-	h := reviewer("agent-reviewer-notes", "MohammadBnei/notes")
-	h.Effective.Invokers = []string{Client}
-	h.Effective.Owns = &definitions.Owns{Repos: []string{"notes"}}
-	h.Effective.Workspace = &definitions.Workspace{Kind: "repo", Repo: "notes"}
-	defs.heads = append(defs.heads, h)
-	defs.clients[0].Spec.Definitions = append(defs.clients[0].Spec.Definitions, h.Name)
-	agents.opens = nil
-	if err := d.Handle(ctx, comment("a3", "MohammadBnei", "@agent-reviewer take a look", true)); err != nil {
-		t.Fatal(err)
-	}
-	var woke []string
-	for _, o := range agents.opens {
-		if o.GetWake() {
-			woke = append(woke, o.GetDefinition()+o.GetRole())
-		}
-	}
-	if !slices.Equal(woke, []string{"agent-reviewer-notes"}) {
-		t.Fatalf("woke %v, want the definition alone", woke)
-	}
-	// @reviewer is not the alias: it still opens the role, beside the definition.
+	// @reviewer is not the alias: it still opens the role.
 	agents.opens = nil
 	if err := d.Handle(ctx, comment("a4", "MohammadBnei", "@reviewer", true)); err != nil || !slices.Equal(roleOpens(agents), []string{"reviewer@notes"}) {
 		t.Fatalf("@reviewer: %v %v", err, roleOpens(agents))
@@ -193,9 +172,16 @@ func TestReviewerAliasDoesNotDoubleRoute(t *testing.T) {
 // A role session publishes as agent:<role>@<repo>: its hand-off wakes the role it @mentions on that repo, never itself,
 // at most MaxAgentWakes times per thread and role@repo, and only from a publisher whose set lacks A.
 func TestRoleHandOffs(t *testing.T) {
-	d, agents, defs, _ := setup(t)
+	d, agents, _ := setup(t)
 	ctx := context.Background()
-	defs.clients[0].Spec.Actors.Allow = append(defs.clients[0].Spec.Actors.Allow, "agent:reviewer@notes", "agent:dev@notes")
+	swapClients(t, func(cs []agentsvc.Client) []agentsvc.Client {
+		for i := range cs {
+			if cs[i].Name == Client {
+				cs[i].Spec.Actors.Allow = append(cs[i].Spec.Actors.Allow, "agent:reviewer@notes", "agent:dev@notes")
+			}
+		}
+		return cs
+	})
 	seedPublisher(t, d, "h1", "BC")
 	seedPublisher(t, d, "h2", "AB")
 	hand := func(id, login, text string) *bridgev1.CloudEvent {
@@ -252,7 +238,7 @@ func TestRoleHandOffs(t *testing.T) {
 // A role proposal (no slot) is keyed role@repo, opens as a role thread with the proposal's own set, and a PR's close
 // retires it and closes the role threads.
 func TestRoleProposalAndClose(t *testing.T) {
-	d, agents, _, props := setup(t)
+	d, agents, props := setup(t)
 	ctx := context.Background()
 	agents.err["dev@notes"] = connect.NewError(connect.CodeResourceExhausted, errors.New("full"))
 	if err := d.Handle(ctx, comment("p1", "MohammadBnei", "@dev go", true)); err != nil {
@@ -286,7 +272,7 @@ func TestRoleProposalAndClose(t *testing.T) {
 
 // A role Open core refuses is skipped only for a wake; refused for a context append it is a nack, as for a definition.
 func TestRoleRefusalSkipsWakesOnly(t *testing.T) {
-	d, agents, _, _ := setup(t)
+	d, agents, _ := setup(t)
 	ctx := context.Background()
 	agents.err["dev@notes"] = connect.NewError(connect.CodeFailedPrecondition, errors.New("repo is not active"))
 	if err := d.Handle(ctx, comment("k1", "MohammadBnei", "@dev go", true)); err != nil {

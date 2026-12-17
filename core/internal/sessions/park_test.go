@@ -14,8 +14,7 @@ import (
 )
 
 // docs/adr/0070 §6, the re-park cap: a park is a pod exit that leaves an open
-// decision. A single-shot run that parks more than limits.maxParks times
-// (10 unset, owner answer 1) ends: endRuns claims it, tears it down and
+// decision. A single-shot run that parks more than more than 10 times ends: endRuns claims it, tears it down and
 // sweeps it; under the cap a parked run keeps its PVC. A decision answered
 // before the exit result is no park.
 func TestEndRuns_ParkLimit(t *testing.T) {
@@ -23,14 +22,9 @@ func TestEndRuns_ParkLimit(t *testing.T) {
 	pool := dbtest.NewPool(t)
 	store := NewStore(pool)
 	tr := transcript.NewPostgresStore(pool, decisions.OnAppend)
-	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES
-		('d', 'sha1', '{}', '{"limits":{"maxTurns":10}}', true),
-		('tight', 'sha1', '{}', '{"limits":{"maxTurns":10,"maxParks":2}}', true)`); err != nil {
-		t.Fatal(err)
-	}
-	create := func(def, lifecycle string) string {
+	create := func(_, lifecycle string) string {
 		t.Helper()
-		id, err := store.Create(ctx, CreateParams{TrustSet: "BC", Repo: "notes", DefinitionName: def, DefinitionSHA: "sha1",
+		id, err := store.Create(ctx, CreateParams{TrustSet: "BC", Repo: "notes", Role: "dev", AgentSpec: []byte("{}"), AgentSpecSHA: "sha1",
 			Owner: "client:bot", Invoker: "bot", Visibility: "private", Lifecycle: lifecycle})
 		if err != nil {
 			t.Fatal(err)
@@ -72,8 +66,6 @@ func TestEndRuns_ParkLimit(t *testing.T) {
 	parks(ten, 10)
 	eleven := create("d", "single-shot")
 	parks(eleven, 11)
-	tight := create("tight", "single-shot")
-	parks(tight, 3)
 	// Asked and answered inside the turn, eleven times, then exited: no park.
 	live := create("d", "single-shot")
 	for i := range 11 {
@@ -99,7 +91,7 @@ func TestEndRuns_ParkLimit(t *testing.T) {
 	for _, tc := range []struct {
 		id              string
 		parked, overCap bool
-	}{{ten, true, false}, {eleven, true, true}, {tight, true, true}, {live, true, false}} {
+	}{{ten, true, false}, {eleven, true, true}, {live, true, false}} {
 		parked, overCap, err := store.ParkState(ctx, tc.id)
 		if err != nil || parked != tc.parked || overCap != tc.overCap {
 			t.Errorf("ParkState(%s) = %v %v %v, want %v %v", tc.id, parked, overCap, err, tc.parked, tc.overCap)
@@ -113,7 +105,7 @@ func TestEndRuns_ParkLimit(t *testing.T) {
 	fake := &fakeProvisioner{}
 	loop := NewLoop(store, fake, time.Minute, time.Minute, time.Hour, 14*24*time.Hour, time.Minute)
 	loop.endRuns(ctx)
-	ended := []string{eleven, tight}
+	ended := []string{eleven}
 	slices.Sort(ended)
 	var got []string
 	for _, c := range fake.calls {
@@ -144,7 +136,7 @@ func TestEndRuns_ParkLimit(t *testing.T) {
 		}
 	}
 	// A resident session never reads the cap.
-	resident := create("tight", "resident")
+	resident := create("d", "resident")
 	parks(resident, 3)
 	if _, overCap, err := store.ParkState(ctx, resident); err != nil || overCap {
 		t.Errorf("resident over its cap: %v %v", overCap, err)

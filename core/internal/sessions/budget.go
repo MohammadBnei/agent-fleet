@@ -2,11 +2,8 @@ package sessions
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"time"
-
-	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
 )
 
 // BudgetOverride is how long the owner's raise_budget answer lifts a character's daily turn hold (docs/adr/0084 §9).
@@ -28,21 +25,9 @@ func (s *Store) Turns(ctx context.Context, id string) (today, lastHour int, over
 	return
 }
 
-// TurnBudget is the character's pinned limits.turnsPerDay, the default when it sets none.
-func (s *Store) TurnBudget(ctx context.Context, id string) (int, error) {
-	raw, _, err := s.PinnedEffective(ctx, id)
-	if err != nil {
-		return 0, err
-	}
-	var spec definitions.Spec
-	if raw == nil {
-		return 0, nil // a characters row has no turnsPerDay (docs/adr/0091 §5)
-	}
-	if err := json.Unmarshal(raw, &spec); err != nil {
-		return 0, fmt.Errorf("turn budget: %w", err)
-	}
-	return spec.TurnBudget(), nil
-}
+// TurnBudget is the character's turns a day: 0, none. A characters row has no turnsPerDay (docs/adr/0091 §5), and
+// the definitions that had one are gone; the hold and the raise_budget card go with step 9.
+func (s *Store) TurnBudget(_ context.Context, _ string) (int, error) { return 0, nil }
 
 // BudgetHeld is whether a character's turn-starting entries that are not the owner's wait at their thread's head:
 // it has finished its day's budget and no override stands (docs/adr/0084 §9).

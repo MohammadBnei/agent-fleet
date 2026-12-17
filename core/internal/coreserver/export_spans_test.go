@@ -21,7 +21,7 @@ import (
 // TestExportSpans_OverTheRealAuthChain runs ExportSpans through core's gRPC
 // auth interceptors: a session's own lease exports, another session's name is
 // refused, and the provisioner token (which writes nothing of a session's) is
-// refused. A definition session may export too.
+// refused.
 func TestExportSpans_OverTheRealAuthChain(t *testing.T) {
 	exp := tracetest.NewInMemoryExporter()
 	sink := workerspans.NewWithExporter(exp, workerspans.DefaultLimits)
@@ -69,12 +69,11 @@ func TestExportSpans_OverTheRealAuthChain(t *testing.T) {
 	t.Cleanup(sink.Close)
 }
 
-// TestExportSpans_DefinitionSessionMayExport: ExportSpans is in
-// definitionMethods, since a definition pod runs the same worker and sidecar.
-func TestExportSpans_DefinitionSessionMayExport(t *testing.T) {
+// TestExportSpans_BoundToTheSession: ExportSpans is session-only and bound to the caller's session.
+func TestExportSpans_BoundToTheSession(t *testing.T) {
 	const m = "/agentfleet.v1.CoreService/ExportSpans"
-	if !definitionMethods[m] || !sessionOnlyMethods[m] {
-		t.Fatal("ExportSpans must be in definitionMethods and sessionOnlyMethods")
+	if !sessionOnlyMethods[m] {
+		t.Fatal("ExportSpans must be in sessionOnlyMethods")
 	}
 	if _, ok := callerSessionOf[m]; !ok {
 		t.Fatal("ExportSpans must be bound to the caller's session")

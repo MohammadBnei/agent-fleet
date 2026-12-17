@@ -2,7 +2,6 @@ package agentsvc
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 	"time"
@@ -12,7 +11,6 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/MohammadBnei/agent-fleet/core/internal/dashboard"
-	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/errkeys"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
@@ -91,12 +89,11 @@ func (s *Server) WatchCharacters(ctx context.Context, _ *connect.Request[agentfl
 	}
 }
 
-// characters is every valid standing definition's character plus every started one whose head is invalid or gone.
-// A never-started character with a broken head cannot be started, so it is not listed.
+// characters is every characters row's character (docs/adr/0091 step 6b-2), started or not.
 func (s *Server) characters(ctx context.Context) ([]*agentfleetv1.Character, error) {
-	var heads []definitions.Head
-	if s.definitions != nil {
-		heads, _ = s.definitions.List()
+	out := []*agentfleetv1.Character{}
+	if s.sessions == nil {
+		return out, nil
 	}
 	cards := map[string]int{}
 	if s.decisions != nil {
@@ -105,50 +102,11 @@ func (s *Server) characters(ctx context.Context) ([]*agentfleetv1.Character, err
 			return nil, err
 		}
 	}
-	out := []*agentfleetv1.Character{}
-	listed := map[string]bool{}
-	for _, h := range heads {
-		if h.Effective == nil || h.Effective.Lifecycle == nil || !slices.Contains(h.Effective.Lifecycle.Allow, sessions.Standing) {
-			continue
-		}
-		c, err := s.characterView(ctx, h, cards[h.Name])
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, c)
-		listed[h.Name] = true
-	}
-	// A started character whose head is invalid or gone still runs its pinned version: the owner keeps seeing it.
-	var names []string
-	if s.sessions != nil {
-		var err error
-		if names, err = s.sessions.LiveStandingNames(ctx); err != nil {
-			return nil, err
-		}
-	}
-	for _, n := range names {
-		if listed[n] {
-			continue
-		}
-		c, err := s.characterView(ctx, definitions.Head{Name: n}, cards[n])
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, c)
-		listed[n] = true
-	}
-	// Every characters row (docs/adr/0091 step 6b-2), started or not.
-	if s.sessions == nil {
-		return out, nil
-	}
 	crows, err := s.sessions.CharacterRows(ctx)
 	if err != nil {
 		return nil, err
 	}
 	for _, r := range crows {
-		if listed[r.Name] {
-			continue // a definition by that name came later; Start refuses the row, the definition is the one shown
-		}
 		c, err := s.rowCharacter(ctx, r, cards[r.Name])
 		if err != nil {
 			return nil, err
@@ -165,7 +123,6 @@ func (s *Server) rowCharacter(ctx context.Context, r sessions.CharacterRow, open
 	if err != nil {
 		sha = "" // a row whose role was valid at create and is not now: listed, and Start refuses it
 	}
-	spec := &definitions.Spec{SidecarTools: []string{"speak"}}
 	var row *sessions.Session
 	var rt sessions.CharacterRuntime
 	switch row, err = s.sessions.StandingByName(ctx, r.Name); {
@@ -179,7 +136,7 @@ func (s *Server) rowCharacter(ctx context.Context, r sessions.CharacterRow, open
 		}
 		sha = deref(row.AgentSpecSHA, sha)
 	}
-	c := characterProto(r.Name, sha, spec, row, rt, openCards, 0)
+	c := characterProto(r.Name, sha, row, rt, openCards, 0)
 	c.Row = &agentfleetv1.CharacterRowSpec{Role: r.Role, Repo: r.Repo, Prompt: r.Prompt}
 	var p agentfleetv1.CharacterPersona
 	if protojson.Unmarshal(r.Persona, &p) == nil && p.GetDisplayName() != "" {
@@ -188,49 +145,16 @@ func (s *Server) rowCharacter(ctx context.Context, r sessions.CharacterRow, open
 	return c, nil
 }
 
-func (s *Server) characterView(ctx context.Context, h definitions.Head, openCards int) (*agentfleetv1.Character, error) {
-	spec, sha := h.Effective, h.SHA
-	if spec == nil {
-		spec = &definitions.Spec{}
-	}
-	row, err := s.sessions.StandingByName(ctx, h.Name)
-	if errors.Is(err, sessions.ErrNotFound) {
-		return characterProto(h.Name, sha, spec, nil, sessions.CharacterRuntime{}, openCards, spec.TurnBudget()), nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	rt, err := s.sessions.CharacterRuntime(ctx, row.ID)
-	if err != nil {
-		return nil, err
-	}
-	// The version the character runs, not the head: a persona change shows once the drain has re-pinned it.
-	if raw, _, err := s.sessions.PinnedEffective(ctx, row.ID); err == nil && raw != nil {
-		var pinned definitions.Spec
-		if json.Unmarshal(raw, &pinned) == nil {
-			spec = &pinned
-		}
-	}
-	return characterProto(h.Name, rt.SHA, spec, row, rt, openCards, spec.TurnBudget()), nil
-}
-
-// characterProto is the pure half: a character's message from its pinned spec and what its row says.
+// characterProto is the pure half: a character's message from what its row says. Every row's character can speak.
 // budget is the turns a day, 0 for none (a characters row).
-func characterProto(name, sha string, spec *definitions.Spec, row *sessions.Session, rt sessions.CharacterRuntime, openCards, budget int) *agentfleetv1.Character {
+func characterProto(name, sha string, row *sessions.Session, rt sessions.CharacterRuntime, openCards, budget int) *agentfleetv1.Character {
 	held := row != nil && budget > 0 && rt.TurnsToday >= budget && !rt.Overridden
 	state, why := characterState(row != nil, rt, held)
 	c := &agentfleetv1.Character{
 		Name: name, DisplayName: name, Definition: &agentfleetv1.CharacterDefinition{Name: name, Sha: sha},
-		State: state, Why: why, CanSpeak: slices.Contains(spec.SidecarTools, "speak"), OpenCards: int32(openCards),
+		State: state, Why: why, CanSpeak: true, OpenCards: int32(openCards),
 		Budget: &agentfleetv1.CharacterBudget{TurnsToday: int32(rt.TurnsToday), Limit: int32(budget), Held: held},
-		Spawns: &agentfleetv1.CharacterSpawns{Used: int32(rt.SpawnsLive), Limit: int32(spec.SpawnSubPool())},
-	}
-	if p := spec.Persona; p != nil {
-		c.DisplayName = p.DisplayName
-		c.Persona = &agentfleetv1.CharacterPersona{DisplayName: p.DisplayName, Role: p.Role, Traits: slices.Clone(p.Traits), Portrait: p.Portrait, Home: p.Home}
-		for _, r := range p.Relations {
-			c.Persona.Relations = append(c.Persona.Relations, &agentfleetv1.CharacterRelation{To: r.To, Kind: r.Kind})
-		}
+		Spawns: &agentfleetv1.CharacterSpawns{Used: int32(rt.SpawnsLive)},
 	}
 	for _, t := range rt.Threads {
 		c.Threads = append(c.Threads, &agentfleetv1.CharacterThread{Key: t.Key, Title: t.Title, Running: t.Running, Parked: t.Parked, LastAt: t.LastAt.UTC().Format(time.RFC3339)})

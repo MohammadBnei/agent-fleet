@@ -83,9 +83,6 @@ func TestStore_VersionsAttachRender(t *testing.T) {
 	if err := s.Attach(ctx, KindDefinition, "dev-notes", "big", "admin"); err == nil {
 		t.Fatal("Attach over the cap succeeded")
 	}
-	if err := s.Attach(ctx, KindDefinition, "dev-nots", "style", "admin"); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("Attach to an unknown definition = %v, want ErrNotFound", err)
-	}
 	// A bigger version of an attached pack is refused when it overflows a target.
 	if err := s.Detach(ctx, KindRepo, "wedding-2026", "style"); err != nil {
 		t.Fatal(err)

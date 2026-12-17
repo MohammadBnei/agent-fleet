@@ -336,51 +336,19 @@ func requestFor(method string) any {
 	return nil // unbound methods: the request names no caller
 }
 
-// definitionDenied is the other column of docs/adr/0064's table. Together with
-// definitionMethods and the provisioner-only methods it must cover the whole
-// service, so a new RPC forces the decision here instead of riding in on a
-// default.
-var definitionDenied = map[string]bool{
-	"/agentfleet.v1.CoreService/Expose":              true,
-	"/agentfleet.v1.CoreService/Unexpose":            true,
-	"/agentfleet.v1.CoreService/RequestService":      true,
-	"/agentfleet.v1.CoreService/AppendJournal":       true,
-	"/agentfleet.v1.CoreService/SearchJournal":       true,
-	"/agentfleet.v1.CoreService/ListFiles":           true,
-	"/agentfleet.v1.CoreService/GetFileUploadUrl":    true,
-	"/agentfleet.v1.CoreService/GetFileDownloadUrl":  true,
-	"/agentfleet.v1.CoreService/DeleteFile":          true,
-	"/agentfleet.v1.CoreService/ListPeerSessions":    true,
-	"/agentfleet.v1.CoreService/PromptSession":       true,
-	"/agentfleet.v1.CoreService/WaitForSessionState": true,
-}
-
-func TestAuth_DefinitionLeaseOnlyReachesItsAllowlist(t *testing.T) {
+func TestAuth_RetiredDefinitionLeaseReachesNothing(t *testing.T) {
 	def := NewAuthenticator(fakeLeases{session: "s1", lease: "L1", definition: "dev-dream-analyst"}, "provtoken")
 	repo := NewAuthenticator(fakeLeases{session: "s1", lease: "L1"}, "provtoken")
 	lease := ctxWith(mdSessionID, "s1", mdLeaseID, "L1")
 
 	for _, full := range coreMethods() {
-		n := 0
-		for _, table := range []map[string]bool{definitionMethods, definitionDenied, provisionerMethods} {
-			if table[full] {
-				n++
-			}
-		}
-		if n != 1 {
-			t.Errorf("%s is in %d of definitionMethods/definitionDenied/provisionerMethods, want exactly 1", full, n)
-			continue
-		}
 		if provisionerMethods[full] {
 			continue
 		}
 		req := requestFor(full)
 		err := callUnary(t, def, lease, full, req)
-		switch {
-		case definitionDenied[full] && codeOf(err) != codes.PermissionDenied:
+		if codeOf(err) != codes.PermissionDenied {
 			t.Errorf("%s: a definition lease got %v, want PermissionDenied", full, err)
-		case definitionMethods[full] && err != nil:
-			t.Errorf("%s: a definition lease was refused: %v", full, err)
 		}
 		if err := callUnary(t, repo, lease, full, req); err != nil {
 			t.Errorf("%s: a repo-session lease is unchanged, got %v", full, err)
@@ -406,7 +374,7 @@ func TestAuth_DefinitionLeaseOnlyReachesItsAllowlist(t *testing.T) {
 func TestAuth_SessionsAuthorOnlyAsAgentOrWorker(t *testing.T) {
 	const method = "/agentfleet.v1.CoreService/SendMessage"
 	lease := ctxWith(mdSessionID, "s1", mdLeaseID, "L1")
-	for _, def := range []string{"", "dev-dream-analyst"} {
+	for _, def := range []string{""} {
 		a := NewAuthenticator(fakeLeases{session: "s1", lease: "L1", definition: def}, "provtoken")
 		for _, from := range []string{"human", "session", ""} {
 			if err := callUnary(t, a, lease, method, &agentfleetv1.SendMessageRequest{SessionId: "s1", From: from}); codeOf(err) != codes.PermissionDenied {

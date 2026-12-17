@@ -11,7 +11,6 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/MohammadBnei/agent-fleet/core/internal/auth"
-	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/errkeys"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
@@ -72,7 +71,7 @@ func TestCharacterCalls_Origin(t *testing.T) {
 	admin := &auth.Identity{Sub: "a", Groups: []string{auth.RequiredGroup}}
 	member := &auth.Identity{Sub: "m", Groups: []string{"shared-notes"}}
 	id := admin
-	srv := &Server{definitions: fakeHeads{}} // no character: the calls reach no store
+	srv := &Server{} // no character: the calls reach no store
 	path, h := agentfleetv1connect.NewAgentServiceHandler(srv, connect.WithInterceptors(asIdentity{&id},
 		MemberInterceptor("https://fleet.bnei.dev", []string{game})))
 	mux := http.NewServeMux()
@@ -157,35 +156,24 @@ func TestCharacterState(t *testing.T) {
 	}
 }
 
-// Every field of the contract, from a spec and a runtime.
+// Every field of the contract, from a runtime.
 func TestCharacterProto(t *testing.T) {
-	spec := &definitions.Spec{
-		SidecarTools: []string{"AskUserQuestion", "speak"},
-		Spawns:       &definitions.AllowList{Allow: []string{"w"}},
-		Limits:       &definitions.Limits{TurnsPerDay: 5, Spawns: &definitions.SpawnLimits{Concurrent: 2}},
-		Persona: &definitions.Persona{DisplayName: "Ada", Role: "Keeper", Traits: []string{"calm"}, Portrait: "ada-1", Home: "village:oak",
-			Relations: []definitions.Relation{{To: "bo", Kind: "mentor"}}},
-	}
 	at := time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC)
 	row := &sessions.Session{}
 	rt := sessions.CharacterRuntime{SHA: "s1", PodLive: true, PodRunning: true, TurnsToday: 5, SpawnsLive: 1,
 		RunningThread: "chat", RunningSince: at,
 		Threads: []sessions.CharacterThread{{Key: "main", Title: "hello", LastAt: at}, {Key: "chat", Running: true, LastAt: at}}}
-	c := characterProto("ada", "s1", spec, row, rt, 3, spec.TurnBudget())
-	if c.GetName() != "ada" || c.GetDisplayName() != "Ada" || c.GetDefinition().GetName() != "ada" || c.GetDefinition().GetSha() != "s1" {
+	c := characterProto("ada", "s1", row, rt, 3, 0)
+	if c.GetName() != "ada" || c.GetDisplayName() != "ada" || c.GetDefinition().GetName() != "ada" || c.GetDefinition().GetSha() != "s1" {
 		t.Errorf("identity: %v", c)
-	}
-	if p := c.GetPersona(); p.GetRole() != "Keeper" || p.GetHome() != "village:oak" || p.GetPortrait() != "ada-1" || p.GetTraits()[0] != "calm" ||
-		p.GetRelations()[0].GetTo() != "bo" || p.GetRelations()[0].GetKind() != "mentor" {
-		t.Errorf("persona: %v", p)
 	}
 	if c.GetState() != "running" || !c.GetCanSpeak() || c.GetOpenCards() != 3 {
 		t.Errorf("state %q speak %v cards %d", c.GetState(), c.GetCanSpeak(), c.GetOpenCards())
 	}
-	if b := c.GetBudget(); b.GetTurnsToday() != 5 || b.GetLimit() != 5 || !b.GetHeld() {
+	if b := c.GetBudget(); b.GetTurnsToday() != 5 || b.GetLimit() != 0 || b.GetHeld() {
 		t.Errorf("budget: %v", b)
 	}
-	if sp := c.GetSpawns(); sp.GetUsed() != 1 || sp.GetLimit() != 2 {
+	if sp := c.GetSpawns(); sp.GetUsed() != 1 {
 		t.Errorf("spawns: %v", sp)
 	}
 	if r := c.GetRunningTurn(); r.GetThread() != "chat" || r.GetStartedAt() != "2026-11-18T09:00:00Z" {
@@ -194,10 +182,8 @@ func TestCharacterProto(t *testing.T) {
 	if th := c.GetThreads(); len(th) != 2 || th[0].GetTitle() != "hello" || !th[1].GetRunning() || th[0].GetRunning() || th[0].GetLastAt() != "2026-11-18T09:00:00Z" {
 		t.Errorf("threads: %v", th)
 	}
-	// No persona, no grant, no spawns: the name stands in, and the limits are zero.
-	bare := characterProto("zed", "s2", &definitions.Spec{}, nil, sessions.CharacterRuntime{}, 0, (&definitions.Spec{}).TurnBudget())
-	if bare.GetDisplayName() != "zed" || bare.GetPersona() != nil || bare.GetCanSpeak() || bare.GetSpawns().GetLimit() != 0 || bare.GetRunningTurn() != nil ||
-		bare.GetBudget().GetLimit() != int32(definitions.DefaultTurnsPerDay) || bare.GetState() != "stopped" {
+	bare := characterProto("zed", "s2", nil, sessions.CharacterRuntime{}, 0, 0)
+	if bare.GetDisplayName() != "zed" || bare.GetRunningTurn() != nil || bare.GetState() != "stopped" {
 		t.Errorf("bare: %v", bare)
 	}
 }
@@ -221,7 +207,7 @@ func TestCharacterLifecycleCalls_Origin(t *testing.T) {
 	admin := &auth.Identity{Sub: "a", Groups: []string{auth.RequiredGroup}}
 	member := &auth.Identity{Sub: "m", Groups: []string{"shared-notes"}}
 	id := admin
-	srv := &Server{definitions: fakeHeads{}}
+	srv := &Server{}
 	path, h := agentfleetv1connect.NewAgentServiceHandler(srv, connect.WithInterceptors(asIdentity{&id},
 		MemberInterceptor("https://fleet.bnei.dev", []string{game})))
 	mux := http.NewServeMux()

@@ -12,21 +12,11 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/MohammadBnei/agent-fleet/core/internal/auth"
-	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/errkeys"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/transcript"
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
 )
-
-// StandingOnly is the refusal of every path that would open a standing definition other than Start
-// (docs/adr/0084 §2): nil when spec is not standing.
-func StandingOnly(spec *definitions.Spec) error {
-	if spec == nil || spec.Lifecycle == nil || !slices.Contains(spec.Lifecycle.Allow, sessions.Standing) {
-		return nil
-	}
-	return errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyStandingOnly, errors.New("this definition is a standing character: an admin's Start opens it"))
-}
 
 // The standing lifecycle's outcomes a caller may treat as a state rather than a failure: AgentService's character API
 // (docs/adr/0084 amendment A4) answers each with the current state, the console with the error.
@@ -48,8 +38,7 @@ var (
 )
 
 // StartStanding makes a character's one session, or resumes a stopped one, every thread with its kept SDK session id and
-// cursor, on the current definition version (docs/adr/0084 §2, amended A4). It provisions nothing, as CreateSession
-// does not.
+// cursor (docs/adr/0084 §2, amended A4). It provisions nothing, as CreateSession does not.
 func (s *Server) StartStanding(ctx context.Context, req *connect.Request[agentfleetv1.StartStandingRequest]) (*connect.Response[agentfleetv1.StartStandingResponse], error) {
 	name := req.Msg.GetDefinition()
 	// A characters row (docs/adr/0091 step 6b-2) starts the same way, on a role spec instead of a definition's.
@@ -59,69 +48,7 @@ func (s *Server) StartStanding(ctx context.Context, req *connect.Request[agentfl
 	case !errors.Is(err, sessions.ErrNotFound):
 		return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 	}
-	if s.definitions == nil {
-		return nil, errkeys.Connect(connect.CodeUnavailable, errkeys.KeyInternal, errors.New("defined agents are not configured"))
-	}
-	by := adminSub(ctx)
-	if by == "" {
-		return nil, errkeys.Connect(connect.CodeUnauthenticated, errkeys.KeyInternal, errors.New("no identity on the request: a character is started by its admin"))
-	}
-	head, err := s.definitions.Resolve(name)
-	switch {
-	case errors.Is(err, definitions.ErrUnknown):
-		return nil, errkeys.Connect(connect.CodeNotFound, errkeys.KeyInternal, fmt.Errorf("%w: %w", ErrStandingUnknown, err))
-	case errors.Is(err, definitions.ErrInvalid):
-		return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, err)
-	case err != nil:
-		return nil, errkeys.Connect(connect.CodeUnavailable, errkeys.KeyInternal, err)
-	}
-	if StandingOnly(head.Effective) == nil {
-		return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, fmt.Errorf("definition %q is not standing: %w", name, ErrStandingUnknown))
-	}
-
-	row, err := s.sessions.StandingByName(ctx, name)
-	switch {
-	case errors.Is(err, sessions.ErrNotFound):
-		principal := sessions.StandingPrefix + name
-		row, err = s.createSession(ctx, &agentfleetv1.CreateSessionRequest{Title: &name}, &head, sessions.CreateParams{
-			Owner: "client:" + principal, Visibility: "private", Lifecycle: sessions.Standing,
-			Invoker: principal, ThreadKey: "main", StartedBy: by, TrustSet: sessions.TrustFor(sessions.TierFleet),
-		})
-		if err != nil {
-			// A concurrent Start won the insert (sessions_open_thread_idx): report it as the clean error.
-			if _, rerr := s.sessions.StandingByName(ctx, name); rerr == nil {
-				return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, fmt.Errorf("%q is already started: %w", name, ErrStandingStarted))
-			}
-			return nil, err
-		}
-	case err != nil:
-		return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
-	default:
-		if row.StoppedAt == nil {
-			return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, fmt.Errorf("%q is already started: %w", name, ErrStandingStarted))
-		}
-		// The restart is when a stopped character takes the current effective model (docs/adr/0088 amendment).
-		// Under the send lock: a warm reads the row's model and its key choice from one read, so neither may change under it.
-		release, err := s.sends.lock(ctx, row.ID)
-		if err != nil {
-			return nil, errkeys.Connect(connect.CodeCanceled, errkeys.KeyInternal, err)
-		}
-		defer release()
-		model, err := s.standingRestartModel(ctx, head, row)
-		if err != nil {
-			return nil, err
-		}
-		if ok, err := s.sessions.RestartStanding(ctx, row.ID, head.SHA, by, model, nil, "", "", ""); err != nil {
-			return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
-		} else if !ok {
-			return nil, errkeys.Connect(connect.CodeAborted, errkeys.KeyInternal, fmt.Errorf("the character changed or its pod is still stopping; retry: %w", ErrStandingStopping))
-		}
-		if row, err = s.sessions.Get(ctx, row.ID); err != nil {
-			return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
-		}
-	}
-	slog.InfoContext(ctx, "dashboard StartStanding", "definition", name, "sessionId", row.ID, "by", by)
-	return connect.NewResponse(&agentfleetv1.StartStandingResponse{Session: SessionToProto(*row)}), nil
+	return nil, errkeys.Connect(connect.CodeNotFound, errkeys.KeyInternal, fmt.Errorf("%w: only a characters row starts (definitions are retired, docs/adr/0091 step 12)", ErrStandingUnknown))
 }
 
 // StopStanding marks a character stopped (docs/adr/0084 §2, amended A4): the row takes no pod until Start, and a live

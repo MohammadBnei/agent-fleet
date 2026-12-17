@@ -29,12 +29,9 @@ import (
 
 	"github.com/MohammadBnei/agent-fleet/core/internal/auth"
 	"github.com/MohammadBnei/agent-fleet/core/internal/decisions"
-	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
-	"github.com/MohammadBnei/agent-fleet/core/internal/defmodels"
 	"github.com/MohammadBnei/agent-fleet/core/internal/errkeys"
 	"github.com/MohammadBnei/agent-fleet/core/internal/filediff"
 	"github.com/MohammadBnei/agent-fleet/core/internal/filestore"
-	"github.com/MohammadBnei/agent-fleet/core/internal/forge"
 	"github.com/MohammadBnei/agent-fleet/core/internal/grants"
 	"github.com/MohammadBnei/agent-fleet/core/internal/journal"
 	"github.com/MohammadBnei/agent-fleet/core/internal/lokiclient"
@@ -78,12 +75,8 @@ type Server struct {
 	model string
 	// gatewayModels is the FLEET_GATEWAY_MODELS kill switch (SetGatewayModels).
 	gatewayModels bool
-	// defModels is the console's model pick per definition (defmodel.go); nil: files only.
-	defModels defModelStore
 	// switches is the owner's fleet switches (infra_write); nil reads every switch at its default.
 	switches switchStore
-	// keyNames asks the provisioner which gateway key names it holds; nil asks e2e.
-	keyNames func(ctx context.Context) ([]string, error)
 
 	// fileDiffs is where GetFileDiff parks a request for the sidecar's next
 	// telemetry tick to pick up. nil disables the RPC (it answers NO_POD),
@@ -98,10 +91,6 @@ type Server struct {
 	// must not be able to take the console with it.
 	stt *sttclient.Client
 
-	// definitions is the defined-agents registry (docs/adr/0062). nil makes
-	// definition creates and warms answer Unavailable and ListDefinitions an
-	// empty list carrying that as a sync error; repo sessions are unaffected.
-	definitions *definitions.Registry
 	// packs renders each warm's context packs (docs/adr/0063). nil sends none.
 	packs *packs.Store
 	// grants stores remembered approvals (docs/adr/0076 §3). nil refuses any
@@ -177,83 +166,39 @@ func (s *Server) GetSession(ctx context.Context, req *connect.Request[agentfleet
 // `description` is optional now, and is a label rather than an instruction:
 // the session's actual instruction is its first transcript entry.
 func (s *Server) CreateSession(ctx context.Context, req *connect.Request[agentfleetv1.CreateSessionRequest]) (*connect.Response[agentfleetv1.CreateSessionResponse], error) {
-	sess, err := s.createSession(ctx, req.Msg, nil, sessions.CreateParams{})
+	sess, err := s.createSession(ctx, req.Msg, sessions.CreateParams{})
 	if err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&agentfleetv1.CreateSessionResponse{Session: SessionToProto(*sess)}), nil
 }
 
-// CreateThread is CreateSession's definition path for AgentService
-// (docs/adr/0066), pinned to the head the caller already resolved and
-// judged: the same repo checks, plus the thread's owner, visibility and
-// lifecycle. A nil head is a role thread (docs/adr/0091 §1): thread names its
-// Role, spec, Repo and Model, which core has already checked and pinned.
-func (s *Server) CreateThread(ctx context.Context, head *definitions.Head, title string, thread sessions.CreateParams) (*sessions.Session, error) {
-	if head == nil && thread.Role == "" {
-		return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, errors.New("a thread needs a definition head or a role"))
+// CreateThread is CreateSession's role path for AgentService (docs/adr/0066): the same repo checks, plus the thread's
+// owner, visibility and lifecycle. thread names its Role, spec, Repo and Model (docs/adr/0091 §1), which core has
+// already checked and pinned.
+func (s *Server) CreateThread(ctx context.Context, title string, thread sessions.CreateParams) (*sessions.Session, error) {
+	if thread.Role == "" {
+		return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, errors.New("a thread needs a role"))
 	}
-	return s.createSession(ctx, &agentfleetv1.CreateSessionRequest{Title: &title}, head, thread)
+	return s.createSession(ctx, &agentfleetv1.CreateSessionRequest{Title: &title}, thread)
 }
 
-func (s *Server) createSession(ctx context.Context, msg *agentfleetv1.CreateSessionRequest, head *definitions.Head, thread sessions.CreateParams) (*sessions.Session, error) {
+func (s *Server) createSession(ctx context.Context, msg *agentfleetv1.CreateSessionRequest, thread sessions.CreateParams) (*sessions.Session, error) {
 	repo, model, mode, effort := msg.GetRepo(), msg.GetModel(), msg.GetPermissionMode(), msg.GetEffort()
-	// A definition session (docs/adr/0062) is pinned to the definition's
-	// current valid version, and repo, model, mode and effort (its
-	// thinking.default) all come from it. The
-	// mode is written EXPLICITLY from mode.default, never the column default:
-	// workspace-base's is auto (docs/adr/0076), but a definition may narrow.
-	if head != nil {
-		var err error
-		if model, err = s.definitionModel(ctx, *head); err != nil {
-			return nil, err
-		}
-		repo, mode = head.Effective.Workspace.Repo, head.Effective.Mode.Default
-	} else if thread.Role != "" {
-		// A role session: the repo and model were judged by agentsvc; the mode is the column default, auto.
+	if msg.GetDefinition() != "" {
+		return nil, errkeys.Connect(connect.CodeNotFound, errkeys.KeyDefinitionUnavailable, errors.New("definitions are retired (docs/adr/0091 step 12)"))
+	}
+	// A role session: the repo and model were judged by agentsvc; the mode is the column default, auto.
+	if thread.Role != "" {
 		repo, model = thread.Repo, thread.Model
-	} else if name := msg.GetDefinition(); name != "" {
-		if repo != "" || model != "" || mode != "" || effort != "" {
-			return nil, errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, errors.New("definition sessions take repo, model, mode and effort from the definition"))
-		}
-		if s.definitions == nil {
-			return nil, errkeys.Connect(connect.CodeUnavailable, errkeys.KeyInternal, errors.New("defined agents are not configured"))
-		}
-		h, err := s.definitions.Resolve(name)
-		switch {
-		case errors.Is(err, definitions.ErrUnknown):
-			return nil, errkeys.Connect(connect.CodeNotFound, errkeys.KeyInternal, err)
-		case errors.Is(err, definitions.ErrInvalid):
-			return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, err)
-		case err != nil:
-			return nil, errkeys.Connect(connect.CodeUnavailable, errkeys.KeyInternal, err)
-		}
-		if err := StandingOnly(h.Effective); err != nil {
-			return nil, err
-		}
-		head = &h
-		if model, err = s.definitionModel(ctx, h); err != nil {
-			return nil, err
-		}
-		repo, mode = h.Effective.Workspace.Repo, h.Effective.Mode.Default
 	}
 
-	repoCfg, err := s.startableRepo(ctx, repo)
-	switch {
-	case connect.CodeOf(err) == connect.CodeNotFound && head != nil:
-		return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal,
-			fmt.Errorf("definition %q targets repo %q, which is not onboarded (add it under manage repos)", head.Name, repo))
-
-	case err != nil:
+	if _, err := s.startableRepo(ctx, repo); err != nil {
 		return nil, err
-	case head != nil && repoCfg.ClusterAccess:
-		return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, errors.New("definition sessions never run on a cluster-access repo"))
 	}
 
-	// A definition with no model.default stays NULL (docs/adr/0077): its
-	// model comes from the definition, and that one leaves it to Claude Code.
 	switch {
-	case model == "" && head == nil:
+	case model == "":
 		model = s.fallbackModel()
 	case model != "" && !isValidModel(model):
 		return nil, errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, fmt.Errorf("invalid model %q", model))
@@ -262,7 +207,7 @@ func (s *Server) createSession(ctx context.Context, msg *agentfleetv1.CreateSess
 		return nil, err
 	}
 	// Reaches the SDK verbatim as `effort`, like mode via launchMode.
-	if effort != "" && !slices.Contains(definitions.EffortLevels, effort) {
+	if effort != "" && !slices.Contains(sessions.EffortLevels, effort) {
 		return nil, errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, fmt.Errorf("invalid effort %q", effort))
 	}
 
@@ -291,12 +236,8 @@ func (s *Server) createSession(ctx context.Context, msg *agentfleetv1.CreateSess
 		// A client thread names its tier; the console and every other caller is the owner.
 		TrustSet: cmp.Or(thread.TrustSet, sessions.TrustFor(sessions.TierOwner)),
 	}
-	// No capacity check for either kind: a create provisions nothing
-	// (docs/adr/0048 §1), so ReserveSlot at warm is the one capacity gate
-	// (docs/adr/0062 §5).
-	if head != nil {
-		params.DefinitionName, params.DefinitionSHA = head.Name, head.SHA
-	}
+	// No capacity check: a create provisions nothing (docs/adr/0048 §1), so ReserveSlot at warm is the one capacity
+	// gate.
 	id, err := s.sessions.Create(ctx, params)
 	if err != nil {
 		slog.ErrorContext(ctx, "dashboard CreateSession", "repo", repo, "error", err)
@@ -307,47 +248,19 @@ func (s *Server) createSession(ctx context.Context, msg *agentfleetv1.CreateSess
 		slog.ErrorContext(ctx, "dashboard CreateSession", "sessionId", id, "error", err)
 		return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 	}
-	slog.InfoContext(ctx, "dashboard CreateSession", "sessionId", id, "repo", repo, "definition", params.DefinitionName, "sha", params.DefinitionSHA)
+	slog.InfoContext(ctx, "dashboard CreateSession", "sessionId", id, "repo", repo)
 	return sess, nil
 }
 
-// ListDefinitions lists each present definition's current version
-// (docs/adr/0062). Admin-only through the same interceptor as every method.
-func (s *Server) ListDefinitions(ctx context.Context, _ *connect.Request[agentfleetv1.ListDefinitionsRequest]) (*connect.Response[agentfleetv1.ListDefinitionsResponse], error) {
-	if s.definitions == nil {
-		return connect.NewResponse(&agentfleetv1.ListDefinitionsResponse{SyncErrors: []string{"defined agents are not configured"}}), nil
-	}
-	heads, syncErrs := s.definitions.List()
-	out := &agentfleetv1.ListDefinitionsResponse{SyncErrors: syncErrs}
-	overrides := map[string]defmodels.Override{}
-	var keys []string
-	var keysErr error
-	if s.defModels != nil {
-		list, err := s.defModels.List(ctx)
-		if err != nil {
-			slog.ErrorContext(ctx, "dashboard ListDefinitions", "error", err)
-			return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
-		}
-		for _, o := range list {
-			overrides[o.Definition] = o
-		}
-		if s.gatewayModels {
-			keys, keysErr = s.gatewayKeyNames(ctx)
-		}
-	}
-	for _, h := range heads {
-		d := &agentfleetv1.AgentDefinition{Name: h.Name, Sha: h.SHA, Valid: h.SHA != "", Error: h.Err}
-		if h.Effective != nil {
-			d.Repo, d.Model, d.PermissionMode = h.Effective.Workspace.Repo, defaultModelOf(h.Effective), h.Effective.Mode.Default
-			d.AudienceGroup = h.Effective.Audience.Group
-			d.SyncedAt = h.SyncedAt.UTC().Format(time.RFC3339)
-			if err := s.fillDefinitionModel(ctx, d, h, overrides, keys, keysErr); err != nil {
-				return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
-			}
-		}
-		out.Definitions = append(out.Definitions, d)
-	}
-	return connect.NewResponse(out), nil
+// ListDefinitions answers empty: definitions are retired (docs/adr/0091 step 12). Empty, not Unimplemented, so the
+// console, which is not changed in this slice, keeps rendering.
+func (s *Server) ListDefinitions(_ context.Context, _ *connect.Request[agentfleetv1.ListDefinitionsRequest]) (*connect.Response[agentfleetv1.ListDefinitionsResponse], error) {
+	return connect.NewResponse(&agentfleetv1.ListDefinitionsResponse{}), nil
+}
+
+// SetDefinitionModel answers NotFound: no definition is left to pick a model for (docs/adr/0091 step 12).
+func (s *Server) SetDefinitionModel(_ context.Context, _ *connect.Request[agentfleetv1.SetDefinitionModelRequest]) (*connect.Response[agentfleetv1.SetDefinitionModelResponse], error) {
+	return nil, errkeys.Connect(connect.CodeNotFound, errkeys.KeyDefinitionUnavailable, errors.New("definitions are retired (docs/adr/0091 step 12)"))
 }
 
 // ArchiveSession marks a session finished by a human — the only terminal
@@ -725,15 +638,6 @@ func (s *Server) fallbackModel() string {
 	return s.model
 }
 
-// defaultModelOf is a definition's model.default, "" when it sets no model
-// (optional since docs/adr/0077).
-func defaultModelOf(s *definitions.Spec) string {
-	if s.Model == nil {
-		return ""
-	}
-	return s.Model.Default
-}
-
 // pickableModels is validModels minus the dated snapshots kept only so old
 // rows stay valid: what the New Session dialog offers (ListRepos.models).
 func pickableModels(gateway bool) []string {
@@ -917,8 +821,6 @@ func (s *Server) SetFileDiffStore(store *filediff.Store) { s.fileDiffs = store }
 
 func (s *Server) SetSTTClient(c *sttclient.Client) { s.stt = c }
 
-func (s *Server) SetDefinitions(r *definitions.Registry) { s.definitions = r }
-
 func (s *Server) SetPacks(p *packs.Store) { s.packs = p }
 
 // GetFileDiff answers "what actually changed in this file" for a file the
@@ -1061,17 +963,9 @@ func (s *Server) SetPermissionMode(ctx context.Context, req *connect.Request[age
 	if !validPermissionModes[mode] {
 		return nil, errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, fmt.Errorf("invalid permission mode %q", mode))
 	}
-	// Persist first: the store's write carries the definition guard (a
-	// definition only narrows, for admins too: docs/adr/0062), and the append
-	// is what reaches the running worker, so it must never precede a refusal.
+	// Persist first: the append is what reaches the running worker, so it must never precede a refusal.
 	if err := s.sessions.SetPermissionMode(ctx, sessionID, mode); err != nil {
 		switch {
-		case errors.Is(err, sessions.ErrModeNotAllowed):
-			// InvalidArgument, where the pod's CoreService call gets
-			// PermissionDenied: see coreserver's SetPermissionMode.
-			return nil, errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, err)
-		case errors.Is(err, sessions.ErrDefinitionInvalid):
-			return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, err)
 		case errors.Is(err, sessions.ErrNotFound):
 			return nil, errkeys.Connect(connect.CodeNotFound, errkeys.KeyInternal, err)
 		}
@@ -1508,18 +1402,10 @@ func (s *Server) warmStrict(ctx context.Context, sessionID string, answer bool) 
 	if repoCfg == nil {
 		return "", errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, fmt.Errorf("unknown repo %q", t.Repo))
 	}
-	// docs/adr/0064: a definition session gets its profile, the provisioner's
-	// default image and no tool keys. repos.image is ignored: the profile's
-	// worker-side hardening (FLEET_DEFINITION) needs this release's worker, and
-	// an override is not guaranteed to be one.
-	var profile *agentfleetv1.DefinitionPodProfile
-	var runCode bool
-	image := repoCfg.Image
+	// A session still pinned to a definition cannot resume: definitions are retired (docs/adr/0091 step 12).
 	if t.DefinitionName != nil {
-		if profile, runCode, err = s.definitionWarmable(ctx, t, repoCfg); err != nil {
-			return "", err
-		}
-		image = ""
+		return "", errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, decisions.CannotResume(
+			fmt.Errorf("definition %q is retired; start a new session", *t.DefinitionName)))
 	}
 	// Rendered before the lease, so a failed read leaves nothing to undo.
 	genome, rendered, err := s.renderGenome(ctx, t)
@@ -1578,23 +1464,17 @@ func (s *Server) warmStrict(ctx context.Context, sessionID string, answer bool) 
 	// re-fetch the same repo through a toolKeysFor helper — two reads of one
 	// row, which a concurrent "manage repos" edit could have straddled, so a
 	// pod could get one repo's privilege grant and another's image.
-	// docs/adr/0088 amendment: a definition pod takes the shared key on a gateway model, or when its pinned spec
-	// grants run_code (llm_query, docs/adr/0090 §3). The model route is the worker's and does not change.
-	_, gwModel := models.Gateway(derefStr(t.Model))
-	sharedKey := profile != nil && (gwModel || runCode)
-	role, character := "", ""
-	if profile == nil {
-		if role, _, _, err = s.sessions.RoleSpec(ctx, sessionID); err != nil {
-			return "", errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
-		}
+	role, _, _, err := s.sessions.RoleSpec(ctx, sessionID)
+	if err != nil {
+		return "", errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 	}
 	// docs/adr/0091 step 6b: a character row's pod gets that character's memory and resources, and is refused below
 	// unless the provisioner says it applied them (an older one drops the field and builds an ordinary role pod).
-	character = derefStr(t.Character)
-	pod, err := s.e2e.CreateWorkerPod(ctx, sessionID, t.Repo, repoCfg.URL, repoCfg.BaseBranch, leaseID, resumeAgentSessionID, resumeFromSeq, nil, image, profile, genome, sharedKey, t.TrustSet, role, character, s.infraReadOnly(ctx))
+	character := derefStr(t.Character)
+	pod, err := s.e2e.CreateWorkerPod(ctx, sessionID, t.Repo, repoCfg.URL, repoCfg.BaseBranch, leaseID, resumeAgentSessionID, resumeFromSeq, nil, repoCfg.Image, nil, genome, false, t.TrustSet, role, character, s.infraReadOnly(ctx))
 	switch {
-	case err != nil && (profile != nil || character != ""):
-		// docs/adr/0064: an error can come after the Job exists (the call's
+	case err != nil && character != "":
+		// An error can come after the Job exists (the call's
 		// timeout, or an older replica dying mid-call), and an older replica's
 		// Job is the ORDINARY pod. Unconfirmed is refused. The provisioner's
 		// code passes through, so a vault refusal (docs/adr/0065: a missing
@@ -1623,16 +1503,6 @@ func (s *Server) warmStrict(ctx context.Context, sessionID string, answer bool) 
 		return "", errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 	case character != "" && !pod.CharacterApplied:
 		return "", s.refuseDefinitionPod(ctx, sessionID, connect.CodeFailedPrecondition, "provisioner did not apply the character")
-	case profile != nil && !pod.DefinitionProfileApplied:
-		// The create reached a provisioner that dropped the profile (an older
-		// one, or an older replica in a rollout overlap): the ORDINARY pod.
-		return "", s.refuseDefinitionPod(ctx, sessionID, connect.CodeFailedPrecondition, "provisioner did not apply the definition pod profile")
-	case profile != nil && !pod.VaultTokenApplied:
-		// docs/adr/0065: a P1 provisioner built a pod holding real credentials.
-		return "", s.refuseDefinitionPod(ctx, sessionID, connect.CodeFailedPrecondition, "provisioner did not mint a vault token")
-	case profile != nil && s.packs != nil && !pod.GenomeApplied:
-		// docs/adr/0063: a definition's packs are part of what it is.
-		return "", s.refuseDefinitionPod(ctx, sessionID, connect.CodeFailedPrecondition, "provisioner did not apply the context packs")
 	case s.packs != nil && !pod.GenomeApplied:
 		// A repo session still works without them; the next warm on a
 		// current provisioner gets them.
@@ -1655,9 +1525,6 @@ func (s *Server) renderGenome(ctx context.Context, t *sessions.Session) ([]*agen
 		return nil, nil, nil
 	}
 	kind, name := packs.KindRepo, t.Repo
-	if t.DefinitionName != nil {
-		kind, name = packs.KindDefinition, *t.DefinitionName
-	}
 	r, err := s.packs.RenderContext(ctx, kind, name)
 	if err != nil {
 		return nil, nil, fmt.Errorf("render context packs: %w", err)
@@ -1765,73 +1632,6 @@ func (s *Server) releaseReservation(ctx context.Context, sessionID string, cause
 	if err := s.sessions.SetPodPhase(ctx, sessionID, agentfleetv1.PodPhase_POD_PHASE_CRASHED.String(), fmt.Sprintf("pod create failed: %v", cause)); err != nil {
 		slog.ErrorContext(ctx, "dashboard warm: recording a refused create", "sessionId", sessionID, "error", err)
 	}
-}
-
-// definitionWarmable refuses to warm a definition session unless its pinned
-// version is still the current one (docs/adr/0062's revocation rule), the repo
-// has not been flipped to cluster access since creation. All checked BEFORE
-// ReserveSlot, so a refusal leaves no lease and no phase. Whether the
-// provisioner applied the definition pod profile (docs/adr/0064) is checked on
-// the create's own answer in WarmIfIdle, the only answer that comes from the
-// replica that built the pod. The profile is built from the current row, which by
-// the pin check IS the pinned version.
-func (s *Server) definitionWarmable(ctx context.Context, t *sessions.Session, repoCfg *repos.Repo) (*agentfleetv1.DefinitionPodProfile, bool, error) {
-	name, pinned := *t.DefinitionName, *t.DefinitionSHA
-	if s.definitions == nil {
-		return nil, false, errkeys.Connect(connect.CodeUnavailable, errkeys.KeyInternal, errors.New("defined agents are not configured"))
-	}
-	head, err := s.definitions.Resolve(name)
-	switch {
-	case errors.Is(err, definitions.ErrUnknown):
-		return nil, false, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, decisions.CannotResume(fmt.Errorf("definition %q is no longer defined; start a new session", name)))
-	case errors.Is(err, definitions.ErrInvalid):
-		return nil, false, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, fmt.Errorf("definition %q has no valid version: %w", name, err))
-	case err != nil:
-		return nil, false, errkeys.Connect(connect.CodeUnavailable, errkeys.KeyInternal, err)
-	}
-	if head.SHA != pinned {
-		return nil, false, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, decisions.CannotResume(
-			fmt.Errorf("definition %q changed since this session was created (pinned %.7s, current %.7s); start a new session", name, pinned, head.SHA)))
-
-	}
-	if repoCfg.ClusterAccess {
-		return nil, false, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, errors.New("definition sessions never run on a cluster-access repo"))
-	}
-	eff := head.Effective
-	if eff == nil || eff.Git == nil || eff.Git.Identity == nil || eff.Credentials == nil || eff.Limits == nil {
-		// The validator requires all three on every launchable spec.
-		return nil, false, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, fmt.Errorf("definition %q has no git identity, credentials or limits", name))
-	}
-	// docs/adr/0065 §6: before a pod gets a push credential, the repo it clones
-	// from and pushes to is the one its credentials name, on the forge FORGE_URL
-	// names (build plan P4.4): threads and PR numbers are the forge's, so a clone
-	// from any other host would read another PR under the same number. Exact and
-	// case-sensitive, like the vault's own prefix match; FORGE_URL=https://github.com
-	// keeps GitHub's binding.
-	if r := definitions.GitHubRepo(eff.Credentials); r != "" {
-		if want := forge.RepoURL(r); want == "" || (repoCfg.URL != want && repoCfg.URL != want+".git") {
-			return nil, false, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal,
-				fmt.Errorf("repo %s url %q does not match definition %q's credentials (%s/%s.git, FORGE_URL a bare https host)", repoCfg.Name, repoCfg.URL, name, forge.URL, r))
-		}
-	}
-	timeout, err := time.ParseDuration(eff.Limits.Timeout)
-	if err != nil {
-		return nil, false, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, fmt.Errorf("definition %q limits.timeout: %w", name, err))
-	}
-	id := eff.Git.Identity
-	profile := &agentfleetv1.DefinitionPodProfile{
-		Name: name, GitAuthorName: id.Name, GitAuthorEmail: id.Email,
-		Vault: definitions.VaultSpec(eff), TimeoutSeconds: int64(timeout.Seconds()), TrustSet: t.TrustSet,
-	}
-	// Memory is for the standing session itself, not any session of the definition: ADR-0084 §8's single writer.
-	profile.Standing = t.Lifecycle != nil && *t.Lifecycle == "standing" &&
-		eff.Lifecycle != nil && slices.Contains(eff.Lifecycle.Allow, "standing")
-	if r := eff.Resources; r != nil {
-		profile.Cpu, profile.Memory = r.CPU, r.Memory
-		// Guaranteed QoS is for standing definitions only (ADR-0084 §9).
-		profile.Guaranteed = profile.Standing
-	}
-	return profile, slices.Contains(eff.SidecarTools, "run_code"), nil
 }
 
 // DeleteTask force-tears-down any live session for sessionID (both kinds —

@@ -131,7 +131,7 @@ func TestAuth_ReachMethodsFollowTheirTags(t *testing.T) {
 		{"AB", "Speak", &agentfleetv1.SpeakRequest{SessionId: "s1"}, true},
 		{"AC", "Speak", &agentfleetv1.SpeakRequest{SessionId: "s1"}, false},
 	} {
-		a := NewAuthenticator(fakeLeases{session: "s1", lease: "L1", trustSet: tc.set, definition: "ops"}, "provtoken")
+		a := NewAuthenticator(fakeLeases{session: "s1", lease: "L1", trustSet: tc.set}, "provtoken")
 		err := callUnary(t, a, ctxWith(mdSessionID, "s1", mdLeaseID, "L1"), "/agentfleet.v1.CoreService/"+tc.method, tc.req)
 		if got := codeOf(err) == codes.PermissionDenied && errkeys.Of(err) == errkeys.KeyRuleOfTwo; got != tc.refused || (!tc.refused && err != nil) {
 			t.Errorf("%s %s: %v, refused want %v", tc.set, tc.method, err, tc.refused)
@@ -143,7 +143,7 @@ func TestAuth_ReachMethodsFollowTheirTags(t *testing.T) {
 func TestAuth_AuthorizeKubeReadNeedsB(t *testing.T) {
 	const m = "/agentfleet.v1.CoreService/AuthorizeKubeRead"
 	for set, refused := range map[string]bool{"BC": false, "AB": false, "AC": true} {
-		a := NewAuthenticator(fakeLeases{session: "s1", lease: "L1", trustSet: set, definition: "ops"}, "provtoken")
+		a := NewAuthenticator(fakeLeases{session: "s1", lease: "L1", trustSet: set}, "provtoken")
 		err := callUnary(t, a, ctxWith(mdSessionID, "s1", mdLeaseID, "L1"), m, &agentfleetv1.AuthorizeKubeReadRequest{SessionId: "s1"})
 		if got := errkeys.Of(err) == errkeys.KeyRuleOfTwo; got != refused || (!refused && err != nil) {
 			t.Errorf("%s: %v, want refused=%v", set, err, refused)

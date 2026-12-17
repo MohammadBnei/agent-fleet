@@ -17,17 +17,12 @@ import (
 
 // docs/adr/0078 §8: only a definition granting publish_event publishes, and
 // core passes on the caller's definition, never one the request names.
-func TestPublishEvent_GrantedDefinitionsOnly(t *testing.T) {
+func TestPublishEvent_GrantedRolesOnly(t *testing.T) {
 	ctx := context.Background()
 	pool := dbtest.NewPool(t)
 	store := sessions.NewStore(pool)
-	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES
-		('pub', 'sha-p', '{}', '{"sidecarTools":["publish_event"]}', true),
-		('quiet', 'sha-q', '{}', '{"sidecarTools":["send_message"]}', true)`); err != nil {
-		t.Fatal(err)
-	}
-	pub, _ := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "r", PermissionMode: "default", DefinitionName: "pub", DefinitionSHA: "sha-p"})
-	quiet, _ := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "r", PermissionMode: "default", DefinitionName: "quiet", DefinitionSHA: "sha-q"})
+	pub := roleWithTools(t, store, "publish_event")
+	quiet := roleWithTools(t, store, "send_message")
 	repo, _ := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "r"})
 
 	s := &Server{sessions: store}
@@ -48,7 +43,7 @@ func TestPublishEvent_GrantedDefinitionsOnly(t *testing.T) {
 		}
 	}
 	res, err := s.PublishEvent(ctx, req(pub))
-	if err != nil || res.GetId() != "e1" || len(defs) != 1 || defs[0] != "pub" {
+	if err != nil || res.GetId() != "e1" || len(defs) != 1 || defs[0] != "dev@r" {
 		t.Fatalf("granted: %v %v %v", res, err, defs)
 	}
 	if err := store.Archive(ctx, pub); err != nil {

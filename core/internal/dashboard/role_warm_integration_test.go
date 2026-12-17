@@ -16,7 +16,7 @@ import (
 // docs/adr/0091 §3: no session gets a tool key (the cluster-access shim retired, step 11c). The create carries the role for the provisioner.
 func TestWarmIfIdle_RoleGetsNoToolKeys(t *testing.T) {
 	ctx := context.Background()
-	s, prov, _, store := newDefinitionsServer(t)
+	s, prov, store := newServer(t)
 	spec, sha, err := roles.Spec(roles.Dev, "infra-bootstrap", "", "AB", "resident")
 	if err != nil {
 		t.Fatal(err)
@@ -60,7 +60,7 @@ func TestWarmIfIdle_RoleGetsNoToolKeys(t *testing.T) {
 // TestCreateWorkerPod_VaultFollowsTheTrustSet: "reviewer with BC reads" ownerread-...). The spec holds submit_review.
 func TestWarmIfIdle_ReviewerRoleWarmsForTheReadVault(t *testing.T) {
 	ctx := context.Background()
-	s, prov, _, store := newDefinitionsServer(t)
+	s, prov, store := newServer(t)
 	spec, sha, err := roles.Spec(roles.Reviewer, "agent-fleet", "", "BC", "resident")
 	if err != nil {
 		t.Fatal(err)

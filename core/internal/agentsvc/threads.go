@@ -4,14 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 
 	"github.com/MohammadBnei/agent-fleet/core/internal/dashboard"
-	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/errkeys"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/transcript"
@@ -49,58 +47,40 @@ func (p Principal) owner() string {
 	return "client:" + p.Client
 }
 
-// thread loads a definition session the caller may see (docs/adr/0067 §2)
-// and its definition's current head. A head that does not resolve is
-// returned as the zero Head: admins still see the thread, members do not.
-func (s *Server) thread(ctx context.Context, p Principal, id string) (*sessions.Session, definitions.Head, error) {
+// thread loads a role session the caller may see (docs/adr/0067 §2).
+func (s *Server) thread(ctx context.Context, p Principal, id string) (*sessions.Session, error) {
 	return s.lookup(ctx, p, id, false)
 }
 
 // lookup is thread, and with endedRuns also a single-shot run archived when
 // it ended (docs/adr/0070 §7), so WaitForResult still reads its result.
-func (s *Server) lookup(ctx context.Context, p Principal, id string, endedRuns bool) (*sessions.Session, definitions.Head, error) {
+func (s *Server) lookup(ctx context.Context, p Principal, id string, endedRuns bool) (*sessions.Session, error) {
 	if _, err := uuid.Parse(id); err != nil {
-		return nil, definitions.Head{}, errNoThread
+		return nil, errNoThread
 	}
 	t, err := s.sessions.Get(ctx, id)
 	hidden := func() bool {
 		return t.ArchivedAt != nil && (!endedRuns || deref(t.Lifecycle, "") != singleShot)
 	}
 	if errors.Is(err, sessions.ErrNotFound) || (err == nil && (!t.HasSpec() || hidden())) {
-		return nil, definitions.Head{}, errNoThread
+		return nil, errNoThread
 	}
 	if err != nil {
-		return nil, definitions.Head{}, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
+		return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 	}
-	// A role thread has no head: the zero Head, and canSee judges it by owner.
-	var h definitions.Head
-	if t.DefinitionName != nil {
-		h, _ = s.definitions.Resolve(*t.DefinitionName)
+	if !canSee(p, t) {
+		return nil, errNoThread
 	}
-	if !canSee(p, t, h) {
-		return nil, definitions.Head{}, errNoThread
-	}
-	return t, h, nil
+	return t, nil
 }
 
-func canSee(p Principal, t *sessions.Session, h definitions.Head) bool {
+// canSee: a role thread (docs/adr/0091 §1) has no audience, only its owner and an admin see it. A thread still
+// pinned to a retired definition is an admin's alone.
+func canSee(p Principal, t *sessions.Session) bool {
 	if p.Admin() {
 		return true
 	}
-	// A role thread (docs/adr/0091 §1) has no audience: only its owner and an admin see it.
-	if t.DefinitionName == nil {
-		return t.Owner != nil && *t.Owner == p.owner()
-	}
-	if t.Owner == nil {
-		return false // console sessions are admin-only
-	}
-	if p.Client != "" {
-		return *t.Owner == p.owner()
-	}
-	if h.Effective == nil || !mayUse(p, h.Effective) {
-		return false
-	}
-	return *t.Owner == p.owner() || (t.Visibility != nil && *t.Visibility == "shared")
+	return t.DefinitionName == nil && t.Owner != nil && *t.Owner == p.owner()
 }
 
 // canAnswer is who may post into or answer a thread they can see
@@ -129,120 +109,23 @@ func timeOrEmpty(t *time.Time) string {
 	return transcript.RFC3339OrEmpty(*t)
 }
 
-func threadToProto(p Principal, t *sessions.Session) *agentfleetv1.Thread {
-	return &agentfleetv1.Thread{
-		Id:           t.ID,
-		Definition:   deref(t.DefinitionName, ""),
-		Title:        deref(t.Title, ""),
-		Visibility:   deref(t.Visibility, "private"),
-		Mine:         t.Owner != nil && *t.Owner == p.owner(),
-		Lifecycle:    deref(t.Lifecycle, "resident"),
-		Model:        deref(t.Model, ""),
-		Mode:         deref(t.PermissionMode, ""),
-		CreatedAt:    transcript.RFC3339OrEmpty(t.CreatedAt),
-		LastActiveAt: timeOrEmpty(t.LastActiveAt),
-		Status:       status(t),
+// ListThreads answers empty: it listed the threads of the definitions a caller could use, and none is left
+// (docs/adr/0091 step 12). A client finds its role threads through Open and Invoke.
+func (s *Server) ListThreads(ctx context.Context, _ *connect.Request[agentfleetv1.ListThreadsRequest]) (*connect.Response[agentfleetv1.ListThreadsResponse], error) {
+	if _, err := principal(ctx); err != nil {
+		return nil, err
 	}
+	return connect.NewResponse(&agentfleetv1.ListThreadsResponse{}), nil
 }
 
-func (s *Server) ListThreads(ctx context.Context, req *connect.Request[agentfleetv1.ListThreadsRequest]) (*connect.Response[agentfleetv1.ListThreadsResponse], error) {
-	p, err := principal(ctx)
-	if err != nil {
+// CreateThread is refused: it opened a thread on a definition, and none is left (docs/adr/0091 step 12). A client
+// opens a role thread with Open.
+func (s *Server) CreateThread(ctx context.Context, _ *connect.Request[agentfleetv1.CreateThreadRequest]) (*connect.Response[agentfleetv1.CreateThreadResponse], error) {
+	if _, err := principal(ctx); err != nil {
 		return nil, err
 	}
-	var names []string
-	if s.definitions != nil {
-		listed, _ := s.definitions.List()
-		for _, l := range listed {
-			if req.Msg.GetDefinition() != "" && l.Name != req.Msg.GetDefinition() {
-				continue
-			}
-			if _, ok := s.usable(p, l.Name); ok || p.Admin() {
-				names = append(names, l.Name)
-			}
-		}
-	}
-	out := &agentfleetv1.ListThreadsResponse{}
-	if len(names) == 0 {
-		return connect.NewResponse(out), nil
-	}
-	// A client sees only its own threads, so other owners' shared rows never
-	// take its slots in the query's limit.
-	list, err := s.sessions.ListThreads(ctx, names, p.owner(), p.Member != nil, p.Admin())
-	if err != nil {
-		return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
-	}
-	for i := range list {
-		// The store's filter is "own or shared"; canSee adds the audience
-		// and client rules on the current head.
-		h, _ := s.definitions.Resolve(*list[i].DefinitionName)
-		if canSee(p, &list[i], h) {
-			out.Threads = append(out.Threads, threadToProto(p, &list[i]))
-		}
-	}
-	return connect.NewResponse(out), nil
+	return nil, errkeys.Connect(connect.CodeNotFound, errkeys.KeyDefinitionUnavailable, errors.New("definitions are retired (docs/adr/0091 step 12): open a role thread"))
 }
-
-// CreateThread provisions nothing (docs/adr/0048 §1): the first PostMessage
-// warms. A member's thread is lifecycle resident
-// (docs/adr/0067 §1).
-func (s *Server) CreateThread(ctx context.Context, req *connect.Request[agentfleetv1.CreateThreadRequest]) (*connect.Response[agentfleetv1.CreateThreadResponse], error) {
-	p, err := principal(ctx)
-	if err != nil {
-		return nil, err
-	}
-	vis := req.Msg.GetVisibility()
-	if vis != "shared" && vis != "private" {
-		return nil, errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, errors.New(`visibility must be "shared" or "private"`))
-	}
-	if len(req.Msg.GetTitle()) > maxTitle {
-		return nil, errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, fmt.Errorf("title is over %d bytes", maxTitle))
-	}
-	// Creating provisions nothing, so the warm-time caps never see a member
-	// who only creates; this bounds the rows instead.
-	if !p.Admin() {
-		n, err := s.sessions.OpenThreads(ctx, p.owner())
-		if err != nil {
-			return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
-		}
-		if n >= maxOpenThreads {
-			return nil, errkeys.Connect(connect.CodeResourceExhausted, errkeys.KeyThreadCap, fmt.Errorf("you have %d open threads; close one first", n))
-		}
-	}
-	h, err := s.definitions.Resolve(req.Msg.GetDefinition())
-	switch {
-	case errors.Is(err, definitions.ErrUnknown):
-		return nil, errkeys.Connect(connect.CodeNotFound, errkeys.KeyDefinitionUnavailable, err)
-	case errors.Is(err, definitions.ErrInvalid):
-		return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, err)
-	case err != nil:
-		return nil, errkeys.Connect(connect.CodeUnavailable, errkeys.KeyInternal, err)
-	}
-	if !mayUse(p, h.Effective) {
-		return nil, errkeys.Connect(connect.CodeNotFound, errkeys.KeyDefinitionUnavailable, definitions.ErrUnknown)
-	}
-	if err := dashboard.StandingOnly(h.Effective); err != nil {
-		return nil, err
-	}
-	if !allows(h.Effective.Lifecycle, "resident") {
-		return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, errors.New("this definition takes no resident threads"))
-	}
-	// The thread's set follows who asked (ADR-0091 §4): an admin is BC, any other audience member AB.
-	set := sessions.TrustSetFor(sessions.TierUntrusted)
-	if p.Admin() {
-		set = sessions.TrustFor(sessions.TierOwner)
-	}
-	t, err := s.dash.CreateThread(ctx, &h, req.Msg.GetTitle(), sessions.CreateParams{
-		Owner: p.owner(), Visibility: vis, Lifecycle: "resident", TrustSet: set,
-	})
-	if err != nil {
-		return nil, err
-	}
-	return connect.NewResponse(&agentfleetv1.CreateThreadResponse{Thread: threadToProto(p, t)}), nil
-}
-
-// allows: a definition without the list takes the default.
-func allows(l *definitions.AllowList, v string) bool { return l == nil || slices.Contains(l.Allow, v) }
 
 // PostMessage keeps the console's warm-then-append with a server-minted key
 // (docs/adr/0066 §7). A thread whose definition changed is not moved: the
@@ -255,7 +138,7 @@ func (s *Server) PostMessage(ctx context.Context, req *connect.Request[agentflee
 	if req.Msg.GetText() == "" || len(req.Msg.GetText()) > maxText {
 		return nil, errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, fmt.Errorf("text is required and at most %d bytes", maxText))
 	}
-	t, h, err := s.thread(ctx, p, req.Msg.GetThreadId())
+	t, err := s.thread(ctx, p, req.Msg.GetThreadId())
 	if err != nil {
 		return nil, err
 	}
@@ -266,8 +149,8 @@ func (s *Server) PostMessage(ctx context.Context, req *connect.Request[agentflee
 		return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("only the owner may post to this thread"))
 	}
 	// A role thread keeps its stored spec until a waking Open or Invoke replaces it (resolveThread compares the sha).
-	if t.DefinitionName != nil && (h.SHA == "" || deref(t.DefinitionSHA, "") != h.SHA) {
-		// The words' prefix stays one release for islands that still read it (mountain plan/15 §4: the key is the API).
+	if t.DefinitionName != nil {
+		// The words' prefix stays one release for clients that still read it (mountain plan/15 §4: the key is the API).
 		return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyDefinitionChanged, errors.New("DEFINITION_CHANGED: start a new thread"))
 	}
 	// Warm BEFORE appending, never after — see dashboard.WarmIfIdle.
@@ -304,7 +187,7 @@ func (s *Server) GetTranscript(ctx context.Context, req *connect.Request[agentfl
 	if err != nil {
 		return nil, err
 	}
-	t, _, err := s.thread(ctx, p, req.Msg.GetThreadId())
+	t, err := s.thread(ctx, p, req.Msg.GetThreadId())
 	if err != nil {
 		return nil, err
 	}
@@ -337,7 +220,7 @@ func (s *Server) StreamTranscript(ctx context.Context, req *connect.Request[agen
 	if err != nil {
 		return err
 	}
-	t, _, err := s.thread(ctx, p, req.Msg.GetThreadId())
+	t, err := s.thread(ctx, p, req.Msg.GetThreadId())
 	if err != nil {
 		return err
 	}

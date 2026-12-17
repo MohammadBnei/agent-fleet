@@ -16,7 +16,7 @@ import (
 // docs/adr/0091 step 6b-2: a characters row has no owns or subscribes, so only a T1 hand-off that @mentions it reaches
 // it: from a publisher whose stored set lacks A, and never from one that holds A.
 func TestCharacterRowGetsOnlyT1HandOffs(t *testing.T) {
-	d, _, _, _ := setup(t)
+	d, _, _ := setup(t)
 	ctx := context.Background()
 	d.SetCards(decisions.NewStore(d.pool), transcript.NewPostgresStore(d.pool, decisions.OnAppend))
 	d.SetCharacters(func(context.Context, string) (string, func(), error) { return "", func() {}, nil }, "client/bridge-core")

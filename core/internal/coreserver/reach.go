@@ -17,8 +17,8 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/encoding/protojson"
 
-	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/lokiclient"
 	"github.com/MohammadBnei/agent-fleet/core/internal/promclient"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
@@ -63,40 +63,27 @@ func (s *Server) SetForgeProse(f ForgeProse) { s.forgeProse = f }
 // SetMetrics is core's promclient, for QueryMetrics.
 func (s *Server) SetMetrics(q promclient.Querier) { s.metrics = q }
 
-// granted is the session's pinned spec when it is an open definition session, or a session with a stored role, whose
-// spec lists tool in sidecarTools. A role's spec holds the tool list alone (definitions.RoleSpec).
-func (s *Server) granted(ctx context.Context, sessionID, tool string) (*definitions.Spec, error) {
+// granted is nil when the session is an open role session whose stored spec lists tool in sidecarTools.
+func (s *Server) granted(ctx context.Context, sessionID, tool string) error {
 	t, err := s.sessions.Get(ctx, sessionID)
 	if err != nil {
-		return nil, status.Errorf(codes.NotFound, "session %s: %v", sessionID, err)
+		return status.Errorf(codes.NotFound, "session %s: %v", sessionID, err)
 	}
-	if !t.HasSpec() || t.ArchivedAt != nil {
-		return nil, status.Error(codes.PermissionDenied, "only an open definition or role session may do this")
+	if t.Role == nil || t.ArchivedAt != nil {
+		return status.Error(codes.PermissionDenied, "only an open role session may do this")
 	}
-	var eff definitions.Spec
-	if t.Role != nil {
-		_, raw, _, err := s.sessions.RoleSpec(ctx, sessionID)
-		if err != nil {
-			return nil, status.Errorf(codes.FailedPrecondition, "role spec of %s: %v", sessionID, err)
-		}
-		spec, err := definitions.RoleSpec(raw)
-		if err != nil {
-			return nil, err
-		}
-		eff = *spec
-	} else {
-		raw, _, err := s.sessions.PinnedEffective(ctx, sessionID)
-		if err != nil {
-			return nil, status.Errorf(codes.FailedPrecondition, "definition of %s: %v", sessionID, err)
-		}
-		if err := json.Unmarshal(raw, &eff); err != nil {
-			return nil, fmt.Errorf("definition spec of %s: %w", sessionID, err)
-		}
+	_, raw, _, err := s.sessions.RoleSpec(ctx, sessionID)
+	if err != nil {
+		return status.Errorf(codes.FailedPrecondition, "role spec of %s: %v", sessionID, err)
 	}
-	if !slices.Contains(eff.SidecarTools, tool) {
-		return nil, status.Errorf(codes.PermissionDenied, "this definition does not grant %s", tool)
+	var spec agentfleetv1.AgentSpec
+	if err := protojson.Unmarshal(raw, &spec); err != nil {
+		return fmt.Errorf("stored role spec of %s: %w", sessionID, err)
 	}
-	return &eff, nil
+	if !slices.Contains(spec.GetSidecarTools(), tool) {
+		return status.Errorf(codes.PermissionDenied, "this session does not grant %s", tool)
+	}
+	return nil
 }
 
 // grpcErr gives a connect error (agentsvc's) its gRPC status, code for code.
@@ -114,7 +101,7 @@ func (s *Server) SpawnWorker(ctx context.Context, req *agentfleetv1.SpawnWorkerR
 	if s.spawner == nil {
 		return nil, status.Error(codes.Unavailable, "spawning is not wired")
 	}
-	if _, err := s.granted(ctx, req.GetSessionId(), "spawn_worker"); err != nil {
+	if err := s.granted(ctx, req.GetSessionId(), "spawn_worker"); err != nil {
 		return nil, err
 	}
 	switch {
@@ -144,7 +131,7 @@ func (s *Server) WaitForSpawn(ctx context.Context, req *agentfleetv1.WaitForSpaw
 	if s.spawner == nil {
 		return nil, status.Error(codes.Unavailable, "spawning is not wired")
 	}
-	if _, err := s.granted(ctx, req.GetSessionId(), "wait_for_result"); err != nil {
+	if err := s.granted(ctx, req.GetSessionId(), "wait_for_result"); err != nil {
 		return nil, err
 	}
 	res, err := s.spawner.SpawnResult(ctx, req.GetSessionId(), req.GetThreadId(), time.Duration(req.GetWaitSeconds())*time.Second)
@@ -159,14 +146,13 @@ const (
 	maxIssueBody  = 60000
 )
 
-// OpenIssue opens a GitHub issue in one of the definition's owns.repos. The repo check is the grant: the
-// provisioner mints a token for whatever repo it is handed.
+// OpenIssue opens an issue in an active fleet repo, for a character. The repo check is the grant: the provisioner mints
+// a token for whatever repo it is handed.
 func (s *Server) OpenIssue(ctx context.Context, req *agentfleetv1.OpenIssueRequest) (*agentfleetv1.OpenIssueResponse, error) {
 	if s.createIssue == nil {
 		return nil, status.Error(codes.Unavailable, "the provisioner is not configured")
 	}
-	spec, err := s.granted(ctx, req.GetSessionId(), "open_issue")
-	if err != nil {
+	if err := s.granted(ctx, req.GetSessionId(), "open_issue"); err != nil {
 		return nil, err
 	}
 	switch {
@@ -177,7 +163,7 @@ func (s *Server) OpenIssue(ctx context.Context, req *agentfleetv1.OpenIssueReque
 	case utf8.RuneCountInString(req.GetBody()) > maxIssueBody:
 		return nil, status.Errorf(codes.InvalidArgument, "the body is over %d characters", maxIssueBody)
 	}
-	if err := s.mayOpenIssue(ctx, req.GetSessionId(), spec, req.GetRepo()); err != nil {
+	if err := s.mayOpenIssue(ctx, req.GetSessionId(), req.GetRepo()); err != nil {
 		return nil, err
 	}
 	s.noteEffect(ctx, req.GetSessionId(), req.GetIdempotencyKey())
@@ -193,9 +179,9 @@ func (s *Server) OpenIssue(ctx context.Context, req *agentfleetv1.OpenIssueReque
 	return &agentfleetv1.OpenIssueResponse{Url: res.GetUrl()}, nil
 }
 
-// mayOpenIssue is open_issue's repo check: a definition's owns.repos, or for a characters row any known, active fleet
-// repo (docs/adr/0091 step 6b-2). The provisioner mints a token for whatever repo it is handed, so this is the grant.
-func (s *Server) mayOpenIssue(ctx context.Context, sessionID string, spec *definitions.Spec, repo string) error {
+// mayOpenIssue is open_issue's repo check: for a characters row any known, active fleet repo (docs/adr/0091 step 6b-2).
+// The provisioner mints a token for whatever repo it is handed, so this is the grant.
+func (s *Server) mayOpenIssue(ctx context.Context, sessionID, repo string) error {
 	if t, err := s.sessions.Get(ctx, sessionID); err == nil && t.Character != nil && s.repos != nil {
 		if r, err := s.repos.Get(ctx, path.Base(repo)); err == nil && r != nil && r.Active &&
 			strings.HasSuffix(strings.ToLower(strings.TrimSuffix(r.URL, ".git")), "/"+strings.ToLower(repo)) {
@@ -203,10 +189,7 @@ func (s *Server) mayOpenIssue(ctx context.Context, sessionID string, spec *defin
 		}
 		return status.Errorf(codes.PermissionDenied, "%s is not an active fleet repo", repo)
 	}
-	if spec.Owns == nil || !slices.ContainsFunc(spec.Owns.Repos, func(r string) bool { return strings.EqualFold(r, repo) }) {
-		return status.Errorf(codes.PermissionDenied, "this definition does not own %s", repo)
-	}
-	return nil
+	return status.Error(codes.PermissionDenied, "only a character opens issues")
 }
 
 const maxForgeComment = 60000
@@ -216,7 +199,7 @@ func (s *Server) forgeGrant(ctx context.Context, sessionID, tool, repo string) e
 	if s.forgeProse == nil {
 		return status.Error(codes.Unavailable, "the provisioner is not configured")
 	}
-	if _, err := s.granted(ctx, sessionID, tool); err != nil {
+	if err := s.granted(ctx, sessionID, tool); err != nil {
 		return err
 	}
 	if !reviewRepoRe.MatchString(repo) {
@@ -394,7 +377,7 @@ func (s *Server) scopeLogs(ctx context.Context, namespace, job string) error {
 		}
 		return nil
 	}
-	if _, err := s.granted(ctx, sid, "view_logs"); err != nil {
+	if err := s.granted(ctx, sid, "view_logs"); err != nil {
 		return err
 	}
 	if t.Role != nil && namespace == "" && job == roleLogJob {
@@ -409,7 +392,7 @@ func (s *Server) Speak(ctx context.Context, req *agentfleetv1.SpeakRequest) (*ag
 	if s.speaker == nil {
 		return nil, status.Error(codes.Unavailable, "the game channel is not wired")
 	}
-	if _, err := s.granted(ctx, req.GetSessionId(), "speak"); err != nil {
+	if err := s.granted(ctx, req.GetSessionId(), "speak"); err != nil {
 		return nil, err
 	}
 	// No noteEffect: a line is live-only and a replayed key is dropped by the hub, so a crash replaying the turn is
@@ -444,7 +427,7 @@ func (s *Server) QueryMetrics(ctx context.Context, req *agentfleetv1.CoreQueryMe
 	if s.metrics == nil {
 		return nil, status.Error(codes.Unavailable, "metrics are not wired")
 	}
-	if _, err := s.granted(ctx, req.GetSessionId(), "query_metrics"); err != nil {
+	if err := s.granted(ctx, req.GetSessionId(), "query_metrics"); err != nil {
 		return nil, err
 	}
 	q := req.GetQuery()

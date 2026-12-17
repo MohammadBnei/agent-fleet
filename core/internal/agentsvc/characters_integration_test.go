@@ -4,7 +4,6 @@ package agentsvc
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -16,7 +15,6 @@ import (
 	"github.com/MohammadBnei/agent-fleet/core/internal/dashboard"
 	"github.com/MohammadBnei/agent-fleet/core/internal/dbtest"
 	"github.com/MohammadBnei/agent-fleet/core/internal/decisions"
-	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/transcript"
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
@@ -24,7 +22,7 @@ import (
 )
 
 // docs/adr/0084 amendment A3 over a real database: ListCharacters shows a started character's threads (titles cut to
-// 60), running turn, budget, open cards and state, a never-started one as stopped, and a worker definition not at all;
+// 60), running turn, open cards and state, and a never-started one as stopped;
 // WatchCharacters sends the baseline and then only what changed.
 func TestListAndWatchCharacters(t *testing.T) {
 	ctx := context.Background()
@@ -33,17 +31,16 @@ func TestListAndWatchCharacters(t *testing.T) {
 	transcr := transcript.NewPostgresStore(pool, decisions.OnAppend)
 	decs := decisions.NewStore(pool)
 
-	adaSpec := &definitions.Spec{
-		Lifecycle:    &definitions.AllowList{Allow: []string{"standing"}},
-		SidecarTools: []string{"speak"},
-		Limits:       &definitions.Limits{TurnsPerDay: 1},
-		Persona:      &definitions.Persona{DisplayName: "Ada", Home: "world", Portrait: "ada-1"},
+	for _, n := range []string{"ada", "bo"} {
+		persona := []byte("{}")
+		if n == "ada" {
+			persona = []byte(`{"displayName":"Ada","home":"world","portrait":"ada-1"}`)
+		}
+		if err := store.CreateCharacterRow(ctx, sessions.CharacterRow{Name: n, Role: "dev", Repo: "notes", Persona: persona, CreatedBy: "root"}); err != nil {
+			t.Fatal(err)
+		}
 	}
-	raw, _ := json.Marshal(adaSpec)
-	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES ('ada', 'sha1', '{}', $1, true)`, raw); err != nil {
-		t.Fatal(err)
-	}
-	id, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "r", PermissionMode: "default", DefinitionName: "ada", DefinitionSHA: "sha1",
+	id, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "notes", PermissionMode: "default", Role: "dev", AgentSpec: []byte("{}"), AgentSpecSHA: "sha1", Character: "ada",
 		Owner: "client:standing:ada", Visibility: "private", Lifecycle: sessions.Standing, Invoker: "standing:ada", ThreadKey: "main", StartedBy: "root"})
 	if err != nil {
 		t.Fatal(err)
@@ -72,13 +69,8 @@ func TestListAndWatchCharacters(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	heads := fakeHeads{
-		{Name: "ada", SHA: "sha1", Effective: adaSpec},
-		{Name: "bo", SHA: "sha2", Effective: &definitions.Spec{Lifecycle: &definitions.AllowList{Allow: []string{"standing"}}}},
-		{Name: "worker", SHA: "sha3", Effective: &definitions.Spec{Lifecycle: &definitions.AllowList{Allow: []string{"single-shot"}}}},
-	}
 	dash := &noWarm{store: store, Server: dashboard.NewServer(store, nil, transcr, nil, nil, nil, nil, nil, sessions.Caps{MaxLive: 5}, nil, nil, nil, "test", "")}
-	s := &Server{definitions: heads, dash: dash, sessions: store, transcr: transcr, hub: dashboard.NewHub(), decisions: decs}
+	s := &Server{dash: dash, sessions: store, transcr: transcr, hub: dashboard.NewHub(), decisions: decs}
 	path, h := agentfleetv1connect.NewAgentServiceHandler(s, connect.WithInterceptors(asSub{}))
 	mux := http.NewServeMux()
 	mux.Handle(path, h)
@@ -99,8 +91,8 @@ func TestListAndWatchCharacters(t *testing.T) {
 	}
 
 	got := list()
-	if len(got) != 2 || got["worker"] != nil {
-		t.Fatalf("characters %v, want ada and bo only", got)
+	if len(got) != 2 {
+		t.Fatalf("characters %v, want ada and bo", got)
 	}
 	ada := got["ada"]
 	if ada.GetState() != "idle" || ada.GetWhy() != "" || ada.GetDisplayName() != "Ada" || ada.GetPersona().GetHome() != "world" || !ada.GetCanSpeak() || ada.GetDefinition().GetSha() != "sha1" {
@@ -110,10 +102,7 @@ func TestListAndWatchCharacters(t *testing.T) {
 		th[0].GetParked() || th[1].GetParked() || th[2].GetKey() != "old" || !th[2].GetParked() {
 		t.Errorf("threads: %v, want main, chat, then old parked (open first, main first)", th)
 	}
-	if b := ada.GetBudget(); b.GetTurnsToday() != 0 || b.GetLimit() != 1 || b.GetHeld() {
-		t.Errorf("budget: %v", b)
-	}
-	if bo := got["bo"]; bo.GetState() != "stopped" || len(bo.GetThreads()) != 0 || bo.GetDefinition().GetSha() != "sha2" {
+	if bo := got["bo"]; bo.GetState() != "stopped" || len(bo.GetThreads()) != 0 {
 		t.Errorf("bo: %v", bo)
 	}
 
@@ -170,17 +159,14 @@ func TestListAndWatchCharacters(t *testing.T) {
 		t.Fatalf("frame with nothing written after running (ok=%v): %v", ok, f)
 	case <-time.After(6 * characterPoll):
 	}
-	// The turn ends; the day's one turn is spent, and core's budget card is open on it.
+	// The turn ends.
 	add("chat", "worker", "result", `{"subtype":"success"}`)
-	if err := s.ReportBudgets(ctx); err != nil {
-		t.Fatal(err)
-	}
 	ch = nil
-	for len(ch) == 0 || ch[0].GetOpenCards() == 0 || ch[0].GetState() != "held" {
+	for len(ch) == 0 || ch[0].GetState() != "idle" {
 		ch = frame()
 	}
-	if ch[0].GetWhy() != "budget" || !ch[0].GetBudget().GetHeld() || ch[0].GetBudget().GetTurnsToday() != 1 || ch[0].GetOpenCards() != 1 || ch[0].GetRunningTurn() != nil {
-		t.Errorf("held: %v", ch[0])
+	if ch[0].GetRunningTurn() != nil {
+		t.Errorf("idle: %v", ch[0])
 	}
 	// Stop with the pod still up: stopping; once it is gone, stopped.
 	if ok, err := store.MarkStandingStopped(ctx, id); err != nil || !ok {
@@ -203,14 +189,9 @@ func TestOpenCardsByCharacter(t *testing.T) {
 	ctx := context.Background()
 	pool := dbtest.NewPool(t)
 	store := sessions.NewStore(pool)
-	for _, n := range []string{"ada", "bo"} {
-		if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES ($1, 'sha1', '{}', '{}', true)`, n); err != nil {
-			t.Fatal(err)
-		}
-	}
 	mk := func(character, lifecycle, thread string) string {
 		t.Helper()
-		p := sessions.CreateParams{TrustSet: "BC", Repo: "r", PermissionMode: "default", DefinitionName: character, DefinitionSHA: "sha1", Owner: "client:standing:" + character, Visibility: "private",
+		p := sessions.CreateParams{TrustSet: "BC", Repo: "r", PermissionMode: "default", Role: "dev", AgentSpec: []byte("{}"), AgentSpecSHA: "sha1", Character: character, Owner: "client:standing:" + character, Visibility: "private",
 			Lifecycle: lifecycle, Invoker: "standing:" + character, ThreadKey: thread}
 		if lifecycle == sessions.Standing {
 			p.StartedBy = "root"
@@ -241,7 +222,7 @@ func TestOpenCardsByCharacter(t *testing.T) {
 	decide(swept, "card", "open")
 	decide(bo, "card", "open")
 	// A core-filed budget card: a non-character session, subject character/bo (amendment A3).
-	core, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "r", PermissionMode: "default", DefinitionName: "ada", DefinitionSHA: "sha1", Owner: "root", Visibility: "private", Lifecycle: "single-shot"})
+	core, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "r", PermissionMode: "default", Role: "dev", AgentSpec: []byte("{}"), AgentSpecSHA: "sha1", Owner: "root", Visibility: "private", Lifecycle: "single-shot"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -275,17 +256,15 @@ func TestOpenCardsByCharacter(t *testing.T) {
 	}
 }
 
-// A started character whose head is invalid or gone is still listed, from its pinned version, and with two turns
-// running at once the running turn is a fixed pick (the thread that sorts first).
-func TestCharacters_BrokenHeadStillListed_StableRunningTurn(t *testing.T) {
+// With two turns running at once the running turn is a fixed pick (the thread that sorts first).
+func TestCharacters_StableRunningTurn(t *testing.T) {
 	ctx := context.Background()
 	pool := dbtest.NewPool(t)
 	store := sessions.NewStore(pool)
-	raw, _ := json.Marshal(&definitions.Spec{Lifecycle: &definitions.AllowList{Allow: []string{"standing"}}, Persona: &definitions.Persona{DisplayName: "Ada", Home: "world"}})
-	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES ('ada', 'sha1', '{}', $1, true)`, raw); err != nil {
+	if err := store.CreateCharacterRow(ctx, sessions.CharacterRow{Name: "ada", Role: "dev", Repo: "notes", Persona: []byte(`{"displayName":"Ada"}`), CreatedBy: "root"}); err != nil {
 		t.Fatal(err)
 	}
-	id, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "r", PermissionMode: "default", DefinitionName: "ada", DefinitionSHA: "sha1",
+	id, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "notes", PermissionMode: "default", Role: "dev", AgentSpec: []byte("{}"), AgentSpecSHA: "sha1", Character: "ada",
 		Owner: "client:standing:ada", Visibility: "private", Lifecycle: sessions.Standing, Invoker: "standing:ada", ThreadKey: "main", StartedBy: "root"})
 	if err != nil {
 		t.Fatal(err)
@@ -299,11 +278,11 @@ func TestCharacters_BrokenHeadStillListed_StableRunningTurn(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := &Server{definitions: fakeHeads{}, sessions: store}
+	s := &Server{sessions: store}
 	for range 3 {
 		cs, err := s.characters(ctx)
 		if err != nil || len(cs) != 1 {
-			t.Fatalf("characters %v, %v: want the started ada with no head", cs, err)
+			t.Fatalf("characters %v, %v: want the started ada", cs, err)
 		}
 		if c := cs[0]; c.GetName() != "ada" || c.GetDisplayName() != "Ada" || c.GetState() != "running" || c.GetRunningTurn().GetThread() != "chat" {
 			t.Fatalf("ada: %v", c)

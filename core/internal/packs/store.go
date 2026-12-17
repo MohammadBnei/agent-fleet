@@ -240,15 +240,6 @@ func (s *Store) Attach(ctx context.Context, kind, name, pack, by string) error {
 		if err != nil {
 			return err
 		}
-		if kind == KindDefinition && target != AllTargets {
-			var known bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM agent_definitions WHERE name = $1)`, name).Scan(&known); err != nil {
-				return err
-			}
-			if !known {
-				return fmt.Errorf("definition %q: %w", name, ErrNotFound)
-			}
-		}
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO pack_attachments (target_kind, target, pack, attached_by)
 			VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`, kind, target, pack, by); err != nil {

@@ -3,13 +3,11 @@ package agentsvc
 import (
 	"context"
 	"errors"
-	"slices"
 	"time"
 
 	"connectrpc.com/connect"
 
 	"github.com/MohammadBnei/agent-fleet/core/internal/dashboard"
-	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/errkeys"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
@@ -25,39 +23,13 @@ var threadPoll = time.Second
 
 const threadPage = 500
 
-// standingHead is the valid standing definition head by that name.
-func (s *Server) standingHead(name string) (definitions.Head, bool) {
-	if s.definitions == nil {
-		return definitions.Head{}, false
-	}
-	heads, _ := s.definitions.List()
-	for _, h := range heads {
-		if h.Name == name && h.Effective != nil && h.Effective.Lifecycle != nil && slices.Contains(h.Effective.Lifecycle.Allow, sessions.Standing) {
-			return h, true
-		}
-	}
-	return definitions.Head{}, false
-}
-
-// characterKnown is agent.character_not_found unless a standing definition or a started character has the name. It
-// builds no view: Read, Watch and Close only need to know the name is one.
+// characterKnown is agent.character_not_found unless a characters row has the name. It builds no view: Read, Watch and
+// Close only need to know the name is one.
 func (s *Server) characterKnown(ctx context.Context, name string) error {
-	if _, ok := s.standingHead(name); ok {
-		return nil
-	}
 	if s.sessions != nil {
 		if _, err := s.sessions.CharacterRowByName(ctx, name); err == nil {
 			return nil
 		} else if !errors.Is(err, sessions.ErrNotFound) {
-			return errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
-		}
-	}
-	if s.sessions != nil {
-		_, err := s.sessions.StandingByName(ctx, name)
-		if err == nil {
-			return nil
-		}
-		if !errors.Is(err, sessions.ErrNotFound) {
 			return errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 		}
 	}
@@ -69,10 +41,6 @@ func (s *Server) characterNamed(ctx context.Context, name string) (*agentfleetv1
 	if err := s.characterKnown(ctx, name); err != nil {
 		return nil, err
 	}
-	h, ok := s.standingHead(name)
-	if !ok {
-		h = definitions.Head{Name: name} // started, its head invalid or gone: it runs its pinned version
-	}
 	cards := map[string]int{}
 	if s.decisions != nil {
 		var err error
@@ -80,16 +48,11 @@ func (s *Server) characterNamed(ctx context.Context, name string) (*agentfleetv1
 			return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 		}
 	}
-	if !ok {
-		if r, err := s.sessions.CharacterRowByName(ctx, name); err == nil {
-			c, err := s.rowCharacter(ctx, r, cards[name])
-			if err != nil {
-				return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
-			}
-			return c, nil
-		}
+	r, err := s.sessions.CharacterRowByName(ctx, name)
+	if err != nil {
+		return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 	}
-	c, err := s.characterView(ctx, h, cards[name])
+	c, err := s.rowCharacter(ctx, r, cards[name])
 	if err != nil {
 		return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 	}

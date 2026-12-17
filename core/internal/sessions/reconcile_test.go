@@ -656,26 +656,17 @@ func TestEndRuns_TearDownThenSweepPerTerminalPath(t *testing.T) {
 	}
 }
 
-// docs/adr/0070 §6 (build order slice 11): a parked run past its
-// answerTimeout ends expired and one whose definition moved ends, both
-// through §7 (torn down, then swept); a parked run inside its timeout, on a
-// current pin, is untouched, and the retention sweep leaves it alone too.
-func TestExpireRuns_TimeoutAndMovedPinEndThroughTeardown(t *testing.T) {
+// docs/adr/0070 §6: a parked run past its answerTimeout ends expired through §7 (torn down, then swept); a parked
+// run inside its timeout is untouched, and the retention sweep leaves it alone too.
+func TestExpireRuns_TimeoutEndsThroughTeardown(t *testing.T) {
 	ctx := context.Background()
 	pool := dbtest.NewPool(t)
 	store := NewStore(pool)
 	tr := transcript.NewPostgresStore(pool, decisions.OnAppend)
-	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES
-		('d', 'sha1', '{}', '{}', true),
-		('short', 'sha1', '{}', '{"limits":{"answerTimeout":"1h"}}', true),
-		('m', 'sha1', '{}', '{}', true)`); err != nil {
-		t.Fatal(err)
-	}
-	// park opens a run on def, parks it on a permission waited on for age,
-	// and returns it.
-	park := func(def string, age time.Duration) string {
+	// park opens a role run, parks it on a permission waited on for age, and returns it.
+	park := func(age time.Duration) string {
 		t.Helper()
-		id, err := store.Create(ctx, CreateParams{TrustSet: "BC", Repo: "notes", DefinitionName: def, DefinitionSHA: "sha1",
+		id, err := store.Create(ctx, CreateParams{TrustSet: "BC", Repo: "notes", Role: "dev", AgentSpec: []byte("{}"), AgentSpecSHA: "sha1",
 			Owner: "client:bot", Invoker: "bot", Visibility: "private", Lifecycle: "single-shot"})
 		if err != nil {
 			t.Fatal(err)
@@ -695,24 +686,11 @@ func TestExpireRuns_TimeoutAndMovedPinEndThroughTeardown(t *testing.T) {
 		}
 		return id
 	}
-	expired := park("d", 25*time.Hour)  // past the 24h default
-	short := park("short", 2*time.Hour) // past its own 1h
-	fresh := park("d", 23*time.Hour)    // inside the default
-	moved := park("m", time.Minute)     // pinned sha1, current sha2
-	shortFresh := park("short", time.Minute)
-	// A run on the moved pin with nothing open (the exit window, or still
-	// waiting on capacity) is not parked: §6 leaves it alone.
-	movedIdle, err := store.Create(ctx, CreateParams{TrustSet: "BC", Repo: "notes", DefinitionName: "m", DefinitionSHA: "sha1",
-		Owner: "client:bot", Invoker: "bot", Visibility: "private", Lifecycle: "single-shot"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	expired := park(25 * time.Hour) // past the 24h timeout
+	fresh := park(23 * time.Hour)   // inside it
 
 	fake := &fakeProvisioner{}
 	loop := NewLoop(store, fake, time.Minute, time.Minute, time.Hour, 14*24*time.Hour, time.Minute)
-	loop.SetDefinitionHead(func(name string) (string, bool) {
-		return map[string]string{"d": "sha1", "short": "sha1", "m": "sha2"}[name], true
-	})
 	loop.expireRuns(ctx)
 	loop.endRuns(ctx)
 
@@ -724,7 +702,7 @@ func TestExpireRuns_TimeoutAndMovedPinEndThroughTeardown(t *testing.T) {
 		}
 		return s
 	}
-	for id, want := range map[string]string{expired: "expired", short: "expired", moved: "stale"} {
+	for id, want := range map[string]string{expired: "expired"} {
 		s, err := store.Get(ctx, id)
 		if err != nil || s.ArchivedAt == nil || s.SweptAt == nil {
 			t.Errorf("ended run %s: %+v %v, want archived and its PVC swept", id, s, err)
@@ -736,17 +714,11 @@ func TestExpireRuns_TimeoutAndMovedPinEndThroughTeardown(t *testing.T) {
 			t.Errorf("run %s: calls %v, want teardown then sweep", id, fake.calls)
 		}
 	}
-	for _, id := range []string{fresh, shortFresh} {
+	for _, id := range []string{fresh} {
 		s, err := store.Get(ctx, id)
 		if err != nil || s.ArchivedAt != nil || s.SweptAt != nil || state(id) != "open" {
 			t.Errorf("parked run %s inside its timeout was touched: %+v %v", id, s, err)
 		}
-	}
-	if ok, err := store.EndMovedRun(ctx, movedIdle); err != nil || ok {
-		t.Errorf("EndMovedRun on a run with nothing open: %v %v, want false", ok, err)
-	}
-	if s, err := store.Get(ctx, movedIdle); err != nil || s.ArchivedAt != nil || s.SweptAt != nil {
-		t.Errorf("unparked run %s on a moved pin was ended: %+v %v", movedIdle, s, err)
 	}
 
 	// Retention: a parked run untouched for longer than the window keeps

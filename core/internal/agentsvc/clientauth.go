@@ -12,7 +12,6 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/errkeys"
 	"github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1/agentfleetv1connect"
 )
@@ -26,12 +25,12 @@ const minTokenBytes = 32
 // holding one or two comma-separated tokens of at least 32 bytes. The bearer
 // is compared in constant time against every enabled token, with no early
 // exit. No cookie is read here.
-func ClientInterceptor(clients func() []definitions.Client, getenv func(string) string) connect.Interceptor {
+func ClientInterceptor(clients func() []Client, getenv func(string) string) connect.Interceptor {
 	return &clientAuth{clients: clients, getenv: getenv}
 }
 
 type clientAuth struct {
-	clients func() []definitions.Client
+	clients func() []Client
 	getenv  func(string) string
 	warned  sync.Map // client name -> reason, logged once
 }
@@ -49,12 +48,12 @@ var answerCalls = []string{
 }
 
 // match returns the client the bearer names; ok is false when none does.
-func (c *clientAuth) match(h http.Header) (client definitions.Client, ok bool) {
+func (c *clientAuth) match(h http.Header) (client Client, ok bool) {
 	bearer, ok := strings.CutPrefix(h.Get("Authorization"), "Bearer ")
 	if !ok || bearer == "" {
-		return definitions.Client{}, false
+		return Client{}, false
 	}
-	var matched definitions.Client
+	var matched Client
 	for _, cl := range c.clients() {
 		if cl.Spec.TokenRef == "" {
 			continue // in-process only
@@ -68,7 +67,7 @@ func (c *clientAuth) match(h http.Header) (client definitions.Client, ok bool) {
 	return matched, matched.Name != ""
 }
 
-func (c *clientAuth) tokens(cl definitions.Client) []string {
+func (c *clientAuth) tokens(cl Client) []string {
 	var out []string
 	for _, t := range strings.Split(c.getenv(cl.Spec.TokenRef), ",") {
 		if t = strings.TrimSpace(t); len(t) >= minTokenBytes {
@@ -94,7 +93,7 @@ func (c *clientAuth) principal(ctx context.Context, procedure string, h http.Hea
 		slog.WarnContext(ctx, "agentsvc: refused client call", "client", name, "procedure", procedure)
 		return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("not available to clients"))
 	}
-	if slices.Contains(answerCalls, procedure) && cl.Spec.Answers == definitions.AnswersNone {
+	if slices.Contains(answerCalls, procedure) && cl.Spec.Answers == AnswersNone {
 		slog.WarnContext(ctx, "agentsvc: refused answer from a client with answers: none", "client", name, "procedure", procedure)
 		return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("this client may not answer gates"))
 	}

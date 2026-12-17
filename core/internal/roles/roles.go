@@ -30,14 +30,13 @@ func IsName(name string) bool { return slices.Contains(Addressable, name) || nam
 // Standing is the lifecycle of a character (docs/adr/0084).
 const Standing = "standing"
 
-// ModelCeiling must stay a subset of the console's validModels (dashboard/ceiling_test.go), or a session could name
-// a model the console would refuse. Gateway ids (internal/models) ride the llm-gateway, not the subscription.
-// definitions.ModelCeiling is this slice until the definitions go (ADR-0091 step 12).
+// ModelCeiling must stay a subset of the console's validModels, or a session could name a model the console would
+// refuse. Gateway ids (internal/models) ride the llm-gateway, not the subscription.
 var ModelCeiling = []string{"claude-opus-5-5", "claude-opus-5", "claude-sonnet-5", "claude-haiku-4-5",
 	"zai-org-glm-5", "z-ai-glm-5-3", "kimi-k2-7-code", "qwen3-coder-480b-a35b-instruct-turbo", "deepseek-v4-1-flash"}
 
 // SidecarTools is every sidecar tool a session can be offered. Core checks each call against the session's trust set
-// (ADR-0086 §2); that check is the wall, not this list. definitions.sidecarCeiling is this slice.
+// (ADR-0086 §2); that check is the wall, not this list.
 var SidecarTools = []string{"AskUserQuestion", "send_message", "wait_for_messages", "set_session_meta", "publish_event", "draft_card", "submit_review", "memory_write",
 	"spawn_worker", "wait_for_result", "open_issue", "view_logs", "query_metrics", "speak", "run_code",
 	"forge_list", "forge_read", "forge_comment", "forge_ci"}
@@ -54,7 +53,7 @@ type preset struct {
 
 var presets = map[string]preset{
 	Dev: {
-		model: "deepseek-v4-1-flash", // today's worker model, definitions/worker-ukubi-game.yaml
+		model: "deepseek-v4-1-flash", // today's worker model
 		prompt: `Work on a feature branch (push it with git push -u origin HEAD) and open a PR with ` + "`tea pulls create`" + `. Never merge, and never push the default branch or a tag: the owner merges.
 Commit with a Conventional Commit subject, one commit per concern. Push early and after every milestone: a run can end early, and anything not pushed is lost.
 Report the PR URL and whether the checks pass in your last message. If the job cannot be done, or you need a decision, say so and ask.`,

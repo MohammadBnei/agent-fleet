@@ -4,6 +4,7 @@ package coreserver
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -19,6 +20,7 @@ import (
 	"github.com/MohammadBnei/agent-fleet/core/internal/dbtest"
 	"github.com/MohammadBnei/agent-fleet/core/internal/decisions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/provisionerclient"
+	"github.com/MohammadBnei/agent-fleet/core/internal/repos"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/transcript"
 )
@@ -28,12 +30,9 @@ func newCharacter(t *testing.T) (*Server, *sessions.Store, *pgxpool.Pool, string
 	ctx := context.Background()
 	pool := dbtest.NewPool(t)
 	store := sessions.NewStore(pool)
-	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES
-		('a', 'sha-a', '{}', '{"sidecarTools":["send_message","publish_event","draft_card"],"mode":{"default":"default","allow":["default"]}}', true)`); err != nil {
-		t.Fatal(err)
-	}
 	id, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC",
-		Repo: "r", PermissionMode: "default", DefinitionName: "a", DefinitionSHA: "sha-a",
+		Repo: "r", PermissionMode: "default", Role: "dev", Character: "a",
+		AgentSpec: []byte(`{"sidecarTools":["send_message","publish_event","draft_card"],"lifecycle":"standing"}`), AgentSpecSHA: "sha-a",
 		Owner: "client:standing:a", Visibility: "private", Lifecycle: sessions.Standing, Invoker: "standing:a", ThreadKey: "main", StartedBy: "root",
 	})
 	if err != nil {
@@ -162,7 +161,7 @@ func TestSaveAgentSessionId_PerThread(t *testing.T) {
 	ctx := context.Background()
 	thread(t, pool, id, "a", 0)
 	var lease string
-	if err := pool.QueryRow(ctx, `UPDATE sessions SET profile_lease_id = gen_random_uuid(), pod_phase = 'POD_PHASE_RUNNING' WHERE id = $1 RETURNING profile_lease_id::text`, id).Scan(&lease); err != nil {
+	if err := pool.QueryRow(ctx, `UPDATE sessions SET lease_id = gen_random_uuid(), pod_phase = 'POD_PHASE_RUNNING' WHERE id = $1 RETURNING lease_id::text`, id).Scan(&lease); err != nil {
 		t.Fatal(err)
 	}
 	save := func(sdk, th string) {
@@ -320,10 +319,14 @@ func TestSubmitReview_NotesItsEntryBeforePosting(t *testing.T) {
 	s, _, pool, id := newCharacter(t)
 	ctx := context.Background()
 	thread(t, pool, id, "t", 0)
-	if _, err := pool.Exec(ctx, `UPDATE agent_definitions SET effective = '{"sidecarTools":["submit_review"],"mode":{"default":"default","allow":["default"]},
-		"credentials":{"vault":"v","services":[{"host":"forge","paths":["/o/r.git/*"],"secret":"x"}]}}'::jsonb WHERE name = 'a'`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE sessions SET agent_spec = '{"sidecarTools":["submit_review"]}'::jsonb WHERE id = $1`, id); err != nil {
 		t.Fatal(err)
 	}
+	// The review's repo is the session's own repo row.
+	if _, err := pool.Exec(ctx, `INSERT INTO repos (name, url) VALUES ('r', 'https://github.com/o/r')`); err != nil {
+		t.Fatal(err)
+	}
+	s.repos = repos.NewStore(pool)
 	// A real reviewer is a single-shot session on the PR's thread; the character stands in for it here, so the
 	// standing row's principal constraint (its thread is main) is dropped from this test's database.
 	if _, err := pool.Exec(ctx, `ALTER TABLE sessions DROP CONSTRAINT sessions_standing_principal`); err != nil {
@@ -531,47 +534,16 @@ func TestStreamHumanMessages_DrainEndDeliversHeldEntries(t *testing.T) {
 	}
 }
 
-// docs/adr/0084 §9: past its day's turns a character's thread waits at its head for what is not the owner's, and
-// nothing jumps a held entry; the owner's own message, an answer and an abort pass a thread with nothing held. A
-// raise_budget override lifts the hold.
-func TestStreamHumanMessages_BudgetHold(t *testing.T) {
-	s, store, pool, id := newCharacter(t)
-	ctx := context.Background()
-	if _, err := pool.Exec(ctx, `UPDATE agent_definitions SET effective = jsonb_set(effective, '{limits}', '{"turnsPerDay":2}') WHERE name = 'a'`); err != nil {
-		t.Fatal(err)
-	}
-	thread(t, pool, id, "a", 0)
-	thread(t, pool, id, "b", 0)
-	put(t, pool, id, 1, "main", "worker", "result", `{"subtype":"success","consumedSeq":0}`)
-	put(t, pool, id, 2, "main", "worker", "result", `{"subtype":"success","consumedSeq":0}`)
-	put(t, pool, id, 3, "main", "fleet", "result", `{"subtype":"success","crash":true}`) // a crash is no turn
-	put(t, pool, id, 4, "a", "session", "discussion", "peer head")
-	put(t, pool, id, 5, "a", "human", "discussion", "owner behind")
-	put(t, pool, id, 6, "a", "human", "answer", "an answer")
-	put(t, pool, id, 7, "b", "human", "discussion", "owner on b")
-	put(t, pool, id, 8, "b", "session", "discussion", "peer on b")
-	put(t, pool, id, 9, "b", "human", "discussion", "owner after peer")
-
-	_, sha, err := s.agentSpecOf(ctx, id)
+// roleWithTools is an open role session whose spec grants exactly tools (docs/adr/0091 §7).
+func roleWithTools(t *testing.T, store *sessions.Store, tools ...string) string {
+	t.Helper()
+	spec, err := json.Marshal(map[string]any{"sidecarTools": tools})
 	if err != nil {
 		t.Fatal(err)
 	}
-	stream := func() []string {
-		c, cancel := context.WithTimeout(ctx, 900*time.Millisecond)
-		defer cancel()
-		rec := &streamRecorder{ctx: c}
-		_ = s.StreamHumanMessages(&agentfleetv1.StreamHumanMessagesRequest{SessionId: id, AgentSpecSha: sha}, rec)
-		return rec.texts
-	}
-	want := []string{"a:an answer", "b:owner on b"}
-	if got := stream(); !slices.Equal(got, want) {
-		t.Fatalf("held: streamed %v, want %v", got, want)
-	}
-	if err := store.RaiseBudget(ctx, id); err != nil {
+	id, err := store.Create(context.Background(), sessions.CreateParams{TrustSet: "BC", Repo: "r", PermissionMode: "default", Role: "dev", AgentSpec: spec, AgentSpecSHA: "sha-" + strings.Join(tools, ",")})
+	if err != nil {
 		t.Fatal(err)
 	}
-	want = []string{"a:peer head", "a:owner behind", "a:an answer", "b:owner on b", "b:peer on b", "b:owner after peer"}
-	if got := stream(); !slices.Equal(got, want) {
-		t.Fatalf("overridden: streamed %v, want %v", got, want)
-	}
+	return id
 }

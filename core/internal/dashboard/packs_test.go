@@ -15,7 +15,7 @@ import (
 // docs/adr/0063: the console's whole pack flow through DashboardService.
 func TestPacksRPCs(t *testing.T) {
 	ctx := context.Background()
-	s, _, _, _, pool := newDefinitionsServerPool(t)
+	s, _, _, pool := newServerPool(t)
 	if _, err := s.ListPacks(ctx, connect.NewRequest(&agentfleetv1.ListPacksRequest{})); code(err) != connect.CodeUnavailable {
 		t.Fatalf("ListPacks without a store = %v, want Unavailable", err)
 	}
@@ -48,10 +48,6 @@ func TestPacksRPCs(t *testing.T) {
 		if _, err := s.AttachPack(ctx, connect.NewRequest(&agentfleetv1.AttachPackRequest{Name: "style", Attachment: a})); err != nil {
 			t.Fatalf("AttachPack %v: %v", a, err)
 		}
-	}
-	if _, err := s.AttachPack(ctx, connect.NewRequest(&agentfleetv1.AttachPackRequest{Name: "style",
-		Attachment: &agentfleetv1.PackAttachment{Kind: "definition", Target: "nope"}})); code(err) != connect.CodeNotFound {
-		t.Fatalf("AttachPack to an unknown definition = %v", err)
 	}
 
 	list, err := s.ListPacks(ctx, connect.NewRequest(&agentfleetv1.ListPacksRequest{}))

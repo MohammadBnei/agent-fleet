@@ -11,9 +11,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/MohammadBnei/agent-fleet/core/internal/dashboard"
 	"github.com/MohammadBnei/agent-fleet/core/internal/decisions"
-	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/errkeys"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
@@ -66,7 +64,7 @@ func (s *Server) invoke(ctx context.Context, req *connect.Request[agentfleetv1.I
 	if err != nil {
 		return nil, err
 	}
-	return s.run(ctx, p, m, tg, trustSet, nil)
+	return s.run(ctx, p, m, tg, trustSet)
 }
 
 // checkInvokeBounds is Invoke's bound on a run's key and input, shared by a character's spawn.
@@ -82,24 +80,8 @@ func checkInvokeBounds(key, input string) error {
 	return nil
 }
 
-// run is invoke after the caller's right to the definition, or the role's spec, is settled (resolveTarget). admit, when set, is a gate on starting a NEW
-// run (a spawn's hourly and daily caps): a retry of a run already started never meets it.
-func (s *Server) run(ctx context.Context, p Principal, m *agentfleetv1.InvokeRequest, tg target, trustSet string, admit func(context.Context) error) (*connect.Response[agentfleetv1.InvokeResponse], error) {
-	// A role has no definition: no standing-only, lifecycle list or responder shape to check.
-	if !tg.isRole() {
-		head := tg.head
-		if err := dashboard.StandingOnly(head.Effective); err != nil {
-			return nil, err
-		}
-		if !allows(head.Effective.Lifecycle, singleShot) {
-			return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, errors.New("this definition does not take single-shot runs"))
-		}
-		// A definition shaped as a first responder (trust.untrusted B) is never started by an Invoke: a client's own run
-		// would give it a trusted set. No alert starts a session now (docs/adr/0091 S2), so it is not started at all.
-		if head.Effective.Responder() {
-			return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("a first responder is not started by an Invoke"))
-		}
-	}
+// run is invoke after the role's spec is settled (resolveTarget).
+func (s *Server) run(ctx context.Context, p Principal, m *agentfleetv1.InvokeRequest, tg target, trustSet string) (*connect.Response[agentfleetv1.InvokeResponse], error) {
 	owner, key := p.owner(), m.GetIdempotencyKey()
 	// "invoke" first: an Open's claim on the same key never matches.
 	claim, delivered, _, release, err := s.claimRequest(ctx, invokeSlots, owner, key, nil, invokeHashes(m)...)
@@ -122,7 +104,7 @@ func (s *Server) run(ctx context.Context, p Principal, m *agentfleetv1.InvokeReq
 		}
 	}
 	// Nothing was appended yet (the claim is pending), so a thread pinned to
-	// a definition that moved on, or swept, is replaced rather than retried
+	// a spec that moved on, or swept, is replaced rather than retried
 	// into a warm that can only refuse.
 	if t != nil && (!tg.pinnedTo(t) || t.SweptAt != nil) {
 		if _, err := s.dash.ArchiveSession(ctx, connect.NewRequest(&agentfleetv1.ArchiveSessionRequest{SessionId: t.ID})); err != nil {
@@ -135,11 +117,6 @@ func (s *Server) run(ctx context.Context, p Principal, m *agentfleetv1.InvokeReq
 		return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, fmt.Errorf("a %s run is lower than this thread's %s", trustSet, t.TrustSet))
 	}
 	if t == nil {
-		if admit != nil {
-			if err := admit(ctx); err != nil {
-				return nil, err
-			}
-		}
 		// Refused, not queued: the claim stays pending, so the same key runs
 		// once a parked run moves (docs/adr/0070 §1). Admission-time only: runs
 		// still live when admitted may park later and exceed maxParked;
@@ -169,7 +146,7 @@ func (s *Server) run(ctx context.Context, p Principal, m *agentfleetv1.InvokeReq
 			TrustSet: trustSet,
 		}
 		tg.apply(&params)
-		if t, err = s.dash.CreateThread(ctx, tg.headPtr(), title, params); err != nil {
+		if t, err = s.dash.CreateThread(ctx, title, params); err != nil {
 			return nil, err
 		}
 		if err := s.sessions.PointClaim(ctx, owner, key, t.ID); err != nil {
@@ -198,15 +175,14 @@ func (s *Server) run(ctx context.Context, p Principal, m *agentfleetv1.InvokeReq
 	return connect.NewResponse(&agentfleetv1.InvokeResponse{ThreadId: t.ID}), nil
 }
 
-// maxParked is client's ParkedCap, or the default when the registry no
-// longer lists it (MayOpen has just let it through: only a sync in between).
+// maxParked is client's ParkedCap, or the default when the table does not list it.
 func (s *Server) maxParked(client string) int {
-	for _, c := range s.definitions.Clients() {
+	for _, c := range Registered() {
 		if c.Name == client {
 			return c.Spec.ParkedCap()
 		}
 	}
-	return definitions.DefaultMaxParked
+	return DefaultMaxParked
 }
 
 // capacity is the full fleet's answer: ResourceExhausted with the thread id
@@ -231,7 +207,7 @@ func (s *Server) WaitForResult(ctx context.Context, req *connect.Request[agentfl
 	if wait < 0 || wait > maxWait {
 		return nil, errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, fmt.Errorf("wait_seconds must be 0 to %d", int(maxWait/time.Second)))
 	}
-	t, _, err := s.lookup(ctx, p, req.Msg.GetThreadId(), true)
+	t, err := s.lookup(ctx, p, req.Msg.GetThreadId(), true)
 	if err != nil {
 		return nil, err
 	}

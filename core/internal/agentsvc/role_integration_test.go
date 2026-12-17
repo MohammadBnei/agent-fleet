@@ -4,6 +4,7 @@ package agentsvc
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -14,7 +15,6 @@ import (
 	"github.com/MohammadBnei/agent-fleet/core/internal/dashboard"
 	"github.com/MohammadBnei/agent-fleet/core/internal/dbtest"
 	"github.com/MohammadBnei/agent-fleet/core/internal/decisions"
-	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/repos"
 	"github.com/MohammadBnei/agent-fleet/core/internal/roles"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
@@ -32,29 +32,18 @@ func newRoleServer(t *testing.T) (*Server, *sessions.Store, *noWarm, *pgxpool.Po
 		`INSERT INTO repos (name, url) VALUES ('ukubi-game', 'https://example.invalid/ukubi-game.git'), ('wird', 'https://example.invalid/wird.git') ON CONFLICT (name) DO NOTHING`,
 		`INSERT INTO repos (name, url, active) VALUES ('dormant', 'https://example.invalid/dormant.git', false)`,
 		`INSERT INTO repos (name, url, cluster_access) VALUES ('infra-bootstrap', 'https://example.invalid/infra.git', true) ON CONFLICT (name) DO UPDATE SET cluster_access = true, active = true`,
-		`INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES ('d', 'sha1', '{}', '{}', true)`,
 	} {
 		if _, err := pool.Exec(ctx, q); err != nil {
 			t.Fatal(err)
 		}
 	}
-	spec := &definitions.Spec{
-		Invokers:  []string{"bot"},
-		Workspace: &definitions.Workspace{Kind: "repo", Repo: "wird"},
-		Model:     &definitions.Model{Default: "claude-opus-5", Allow: []string{"claude-opus-5"}},
-		Mode:      &definitions.Mode{Default: "auto", Allow: []string{"auto"}},
-		Lifecycle: &definitions.AllowList{Allow: []string{"single-shot", "resident"}},
-	}
-	allow := definitions.AllowList{Allow: []string{"MohammadBnei"}}
-	testClients = []definitions.Client{
-		{Name: "bot", Spec: definitions.ClientSpec{Actors: allow, Definitions: []string{"d"}}},
-		{Name: "other", Spec: definitions.ClientSpec{Actors: allow}},
-		{Name: "mac", Spec: definitions.ClientSpec{Actors: allow}},
-	}
-	t.Cleanup(func() { testClients = nil })
+	allow := AllowList{Allow: []string{"MohammadBnei"}}
+	old := registered
+	registered = append(slices.Clone(old), Client{Name: "bot", Spec: ClientSpec{Actors: allow}}, Client{Name: "other", Spec: ClientSpec{Actors: allow}})
+	t.Cleanup(func() { registered = old })
 	dash := &noWarm{store: store, Server: dashboard.NewServer(store, nil, transcr, nil, repos.NewStore(pool), nil, nil, nil, sessions.Caps{MaxLive: 50}, nil, nil, nil, "test", "")}
 	dash.Server.SetGatewayModels(true)
-	s := &Server{definitions: fakeHeads{{Name: "d", SHA: "sha1", Effective: spec}}, dash: dash, opener: dash, sessions: store, transcr: transcr,
+	s := &Server{dash: dash, opener: dash, sessions: store, transcr: transcr,
 		hub: dashboard.NewHub(), decisions: decisions.NewStore(pool)}
 	return s, store, dash, pool
 }
@@ -265,16 +254,12 @@ func TestRole_ThreadIsTheClients(t *testing.T) {
 	}
 }
 
-// A character's role spawn keeps the character's set; any role but foreman, and a repo is required; the caps stay.
+// A character's role spawn keeps the character's set; any role but foreman, and a repo is required.
 func TestRole_SpawnWorker(t *testing.T) {
 	ctx := context.Background()
-	s, store, _, pool := newRoleServer(t)
-	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES
-		('ops', 'sha1', '{}', '{"lifecycle":{"allow":["standing"]},"spawns":{"allow":["d"]},"limits":{"spawns":{"perHour":2}}}', true)`); err != nil {
-		t.Fatal(err)
-	}
+	s, store, _, _ := newRoleServer(t)
 	start := func(set string) string {
-		id, err := store.Create(ctx, sessions.CreateParams{Repo: "wird", PermissionMode: "default", DefinitionName: "ops", DefinitionSHA: "sha1",
+		id, err := store.Create(ctx, sessions.CreateParams{Repo: "wird", PermissionMode: "default", Role: "dev", AgentSpec: []byte("{}"), AgentSpecSHA: "sha1", Character: "ops",
 			Owner: "client:standing:ops", Visibility: "private", Lifecycle: sessions.Standing, Invoker: "standing:ops", ThreadKey: "main", StartedBy: "root", TrustSet: set})
 		if err != nil {
 			t.Fatal(err)
@@ -303,12 +288,8 @@ func TestRole_SpawnWorker(t *testing.T) {
 	if _, err := s.SpawnWorker(ctx, ab, "d", "dev", "wird", "", "x", "s4"); code(err) != connect.CodeInvalidArgument {
 		t.Errorf("both: %v", err)
 	}
-	// The hourly cap (2) still counts role runs: s1 above is one, this is the second, the third is refused.
 	if _, err := s.SpawnWorker(ctx, ab, "", "ops", "wird", "", "second", "s5"); err != nil {
 		t.Fatalf("second: %v", err)
-	}
-	if _, err := s.SpawnWorker(ctx, ab, "", "ops", "wird", "", "third", "s6"); code(err) != connect.CodeResourceExhausted {
-		t.Errorf("third: %v", err)
 	}
 }
 

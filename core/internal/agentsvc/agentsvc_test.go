@@ -10,7 +10,6 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/MohammadBnei/agent-fleet/core/internal/auth"
-	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
 	"github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1/agentfleetv1connect"
 )
@@ -54,49 +53,11 @@ func TestAllowed(t *testing.T) {
 	}
 }
 
-type fakeHeads []definitions.Head
-
-func (f fakeHeads) List() ([]definitions.Head, []string) { return f, nil }
-
-// testClients is what fakeHeads reports as the sync's client registrations.
-var testClients []definitions.Client
-
-func (f fakeHeads) Clients() []definitions.Client { return testClients }
-
-func (f fakeHeads) MayOpen(client, definition string) (definitions.Head, bool) {
-	h, err := f.Resolve(definition)
-	if err != nil {
-		return definitions.Head{}, false
-	}
-	for _, c := range testClients {
-		if c.Name == client {
-			return h, slices.Contains(c.Spec.Definitions, definition) && slices.Contains(h.Effective.Invokers, client)
-		}
-	}
-	return definitions.Head{}, false
-}
-
-func (f fakeHeads) Resolve(name string) (definitions.Head, error) {
-	for _, h := range f {
-		if h.Name == name && h.SHA != "" {
-			return h, nil
-		}
-	}
-	return definitions.Head{}, definitions.ErrUnknown
-}
-
 // The member listener over a real Connect handler: no identity or no sub is
 // Unauthenticated, a client-only method is PermissionDenied, and
 // ListDefinitions answers empty for everyone: definitions are retired (ADR-0091 step 12).
 func TestMemberListener(t *testing.T) {
-	spec := func(group string) *definitions.Spec {
-		return &definitions.Spec{Audience: &definitions.Audience{Group: group}, Mode: &definitions.Mode{Allow: []string{"auto", "default"}}}
-	}
-	srv := &Server{definitions: fakeHeads{
-		{Name: "notes", SHA: "a", Effective: spec("shared-notes")},
-		{Name: "ops", SHA: "b", Effective: spec("platform-admins")},
-		{Name: "broken", Err: "bad"},
-	}}
+	srv := &Server{}
 	var id *auth.Identity
 	// Stands in for auth's ConnectInterceptor, which sets the identity.
 	setID := connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
@@ -149,13 +110,7 @@ func TestMemberListener(t *testing.T) {
 // Only the console's own origin reaches AgentService as a member: an origin nobody lists is refused (the islands
 // that once embedded one are gone, ADR-0091 step 12).
 func TestOriginFence(t *testing.T) {
-	spec := func(group string) *definitions.Spec {
-		return &definitions.Spec{Audience: &definitions.Audience{Group: group}}
-	}
-	srv := &Server{definitions: fakeHeads{
-		{Name: "notes", SHA: "a", Effective: spec("shared-notes")},
-		{Name: "ops", SHA: "c", Effective: spec("platform-admins")},
-	}}
+	srv := &Server{}
 	var id auth.Identity
 	setID := connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
@@ -201,10 +156,7 @@ func TestOriginFence(t *testing.T) {
 // With the gate off (FLEET_AUTH_DISABLED=1) every call is the dev identity, and a dev origin passes as the
 // console's own: admin rights, so a local page sees every definition. Any other origin is still refused.
 func TestDevIdentityAndOrigins(t *testing.T) {
-	srv := &Server{definitions: fakeHeads{
-		{Name: "notes", SHA: "a", Effective: &definitions.Spec{Audience: &definitions.Audience{Group: "shared-notes"}}},
-		{Name: "ops", SHA: "c", Effective: &definitions.Spec{Audience: &definitions.Audience{Group: "platform-admins"}}},
-	}}
+	srv := &Server{}
 	dev := auth.DevInterceptor(auth.Identity{Sub: "dev", Email: "dev@localhost", Groups: []string{auth.RequiredGroup}})
 	path, h := agentfleetv1connect.NewAgentServiceHandler(srv, connect.WithInterceptors(dev,
 		MemberInterceptor("", nil, "http://127.0.0.1:7410")))

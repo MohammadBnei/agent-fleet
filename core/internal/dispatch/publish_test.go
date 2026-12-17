@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/MohammadBnei/agent-fleet/core/internal/agentsvc"
 	"testing"
 
 	"github.com/MohammadBnei/agent-fleet/core/internal/dbtest"
@@ -134,14 +135,22 @@ func TestPublishBudget(t *testing.T) {
 
 // Wakes caused by PublishEvent are capped per thread.
 func TestAgentWakesAreCapped(t *testing.T) {
-	d, agents, _, _ := setup(t)
+	d, agents, _ := setup(t)
 	ctx := context.Background()
+	swapClients(t, func(cs []agentsvc.Client) []agentsvc.Client {
+		for i := range cs {
+			if cs[i].Name == Client {
+				cs[i].Spec.Actors.Allow = append(cs[i].Spec.Actors.Allow, "agent:reviewer@notes")
+			}
+		}
+		return cs
+	})
 	for i := range MaxAgentWakes + 1 {
 		agents.opens = nil
 		seedPublisher(t, d, string(rune('a'+i)), "BC")
 		e := &bridgev1.CloudEvent{Seq: int64(i + 1), Id: string(rune('a' + i)), Source: "client/bridge-core", Type: "dev.bnei.agent.handoff",
-			Subject: "forge/MohammadBnei/notes/pr/7", Actor: "agent", ActorLogin: "agent:reviewer", ActorTrusted: true, Hops: 1,
-			Data: []byte(`{"text":"@owner go"}`)}
+			Subject: "forge/MohammadBnei/notes/pr/7", Actor: "agent", ActorLogin: "agent:reviewer@notes", ActorTrusted: true, Hops: 1,
+			Data: []byte(`{"text":"@dev go"}`)}
 		if err := d.Handle(ctx, e); err != nil {
 			t.Fatal(err)
 		}

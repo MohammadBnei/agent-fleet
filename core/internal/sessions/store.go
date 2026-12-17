@@ -28,7 +28,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/metrics"
 )
 
@@ -179,20 +178,22 @@ func (s *Session) StandingName() string {
 type Caps struct {
 	// MaxLive is the fleet's live-pod cap (MAX_IN_FLIGHT_TASKS).
 	MaxLive int
-	// MaxDefinition is the definition pool INSIDE MaxLive
-	// (MAX_AGENT_SESSIONS, docs/adr/0062; was MAX_DEFINITION_SESSIONS). Repo sessions never count
-	// against it, so a full pool still leaves MaxLive-MaxDefinition slots.
-	MaxDefinition int
-	// MaxExternal is the pool INSIDE MaxDefinition for sessions a member or
+	// MaxAgent is the agent pool INSIDE MaxLive (MAX_AGENT_SESSIONS): the role sessions, counted while they are
+	// live. Console sessions never count against it, so a full pool still leaves MaxLive-MaxAgent slots.
+	MaxAgent int
+	// MaxExternal is the pool INSIDE MaxAgent for sessions a member or
 	// client owns (docs/adr/0066 §8), and MaxPerMember a member's own share
-	// of it. Owner-less (console) definition sessions draw only on
-	// MaxDefinition, so members and clients cannot take it from an admin.
+	// of it. Owner-less (console) sessions draw only on MaxAgent,
+	// so members and clients cannot take it from an admin.
 	MaxExternal  int
 	MaxPerMember int
 	// MaxStanding is the pool OUTSIDE MaxLive for standing characters (MAX_STANDING_SESSIONS, docs/adr/0084 §9):
-	// standing rows count only here, and never in MaxLive, MaxDefinition or a definition's concurrency.
+	// standing rows count only here, and never in MaxLive or MaxAgent.
 	MaxStanding int
 }
+
+// EffortLevels are the SDK's reasoning efforts (SDK 0.3.301 EffortLevel).
+var EffortLevels = []string{"low", "medium", "high", "xhigh", "max"}
 
 // ErrAtCapacity is returned by ReserveSlot when the fleet already has
 // maxLive pods. Callers surface it as a FailedPrecondition — it is a real
@@ -206,13 +207,8 @@ var ErrStopped = errors.New("this character is stopped: Start it first")
 // callers can map it to NotFound rather than Internal.
 var ErrNotFound = fmt.Errorf("session not found")
 
-// ErrModeNotAllowed: SetPermissionMode on a definition session with a mode
-// outside its pinned version's mode.allow.
-var ErrModeNotAllowed = errors.New("mode is outside this definition's mode.allow")
-
-// ErrDefinitionInvalid: the session is pinned to a definition row that is no
-// longer valid (a re-judge flipped it, docs/adr/0062).
-var ErrDefinitionInvalid = errors.New("this session's definition version is no longer valid")
+// ErrDefinitionInvalid: the session is pinned to a definition, which no longer exists (docs/adr/0091 step 12).
+var ErrDefinitionInvalid = errors.New("this session is pinned to a retired definition")
 
 type Store struct {
 	pool *pgxpool.Pool
@@ -314,7 +310,7 @@ type CreateParams struct {
 	// SDK call by way of worker/src/session.ts's launchMode.
 	PermissionMode string
 	// Effort is the SDK effort level; empty writes NULL. Validate against
-	// definitions.EffortLevels before calling, as for PermissionMode.
+	// EffortLevels before calling, as for PermissionMode.
 	Effort string
 	// DefinitionName/DefinitionSHA pin the session to a definition version
 	// (docs/adr/0062). Both or neither; empty writes NULL.
@@ -554,12 +550,12 @@ const parkCount = `(SELECT count(*) FROM transcript r
 	                   AND (d.state = 'open' OR d.answered_at > r.created_at
 	                        OR (d.state = 'withdrawn' AND d.answered_at IS NULL AND s.archived_at > r.created_at))))`
 
-// overParkCap is "the single-shot session s parked more than its
-// definition's limits.maxParks times" (definitions.DefaultMaxParks when the
-// pinned row sets none, or the row is gone): it ends failed, PARK_LIMIT.
-var overParkCap = `(s.lifecycle = 'single-shot' AND ` + parkCount + ` > COALESCE(
-	(SELECT (ad.effective -> 'limits' ->> 'maxParks')::int FROM agent_definitions ad
-	  WHERE ad.name = s.definition_name AND ad.sha = s.definition_sha), ` + strconv.Itoa(definitions.DefaultMaxParks) + `))`
+// overParkCap is "the single-shot session s parked more than maxParks
+// times": it ends failed, PARK_LIMIT.
+var overParkCap = `(s.lifecycle = 'single-shot' AND ` + parkCount + ` > ` + strconv.Itoa(maxParks) + `)`
+
+// maxParks is how many times one run may park.
+const maxParks = 10
 
 // ParkState reads whether the session is a parked run (parkedWhere) and
 // whether it is over its park cap (overParkCap), for warm's refusals
@@ -697,23 +693,19 @@ func (s *Store) ClaimEndedRun(ctx context.Context, id string) (bool, error) {
 // IdleRun is a single-shot run with no live pod, neither archived nor swept:
 // what sessions.Loop's expireRuns judges (docs/adr/0070 §6).
 type IdleRun struct {
-	ID, Definition, SHA string
+	ID string
 	// OpenFor is how long its oldest open question, permission or plan has
 	// waited; nil with none.
 	OpenFor *time.Duration
-	// AnswerTimeout is its pinned version's limits.answerTimeout, "" unset.
-	AnswerTimeout string
 }
 
 // ListIdleRuns is every IdleRun.
 func (s *Store) ListIdleRuns(ctx context.Context) ([]IdleRun, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT s.id::text, COALESCE(s.definition_name, ''), COALESCE(s.definition_sha, ''),
+		SELECT s.id::text,
 		       (SELECT EXTRACT(EPOCH FROM now() - min(d.created_at))::float8 FROM decisions d
-		         WHERE d.session_id = s.id AND d.state = 'open' AND d.kind IN ('question', 'permission', 'plan')),
-		       COALESCE(a.effective -> 'limits' ->> 'answerTimeout', '')
+		         WHERE d.session_id = s.id AND d.state = 'open' AND d.kind IN ('question', 'permission', 'plan'))
 		  FROM sessions s
-		  LEFT JOIN agent_definitions a ON a.name = s.definition_name AND a.sha = s.definition_sha
 		 WHERE s.lifecycle = 'single-shot' AND s.archived_at IS NULL AND s.swept_at IS NULL
 		   AND COALESCE(s.pod_phase, '') <> ALL($1)`, livePhases)
 	if err != nil {
@@ -724,7 +716,7 @@ func (s *Store) ListIdleRuns(ctx context.Context) ([]IdleRun, error) {
 	for rows.Next() {
 		var r IdleRun
 		var openSec *float64
-		if err := rows.Scan(&r.ID, &r.Definition, &r.SHA, &openSec, &r.AnswerTimeout); err != nil {
+		if err := rows.Scan(&r.ID, &openSec); err != nil {
 			return nil, fmt.Errorf("scan idle run: %w", err)
 		}
 		if openSec != nil {
@@ -744,19 +736,6 @@ func (s *Store) ListIdleRuns(ctx context.Context) ([]IdleRun, error) {
 // ended) since it was listed.
 func (s *Store) ExpireRun(ctx context.Context, id string, after time.Duration) (bool, error) {
 	return s.endIdleRun(ctx, id, "expired", after.String())
-}
-
-// EndMovedRun ends the single-shot run id, pinned to a definition version
-// that is no longer current, while it is parked (no live pod, a question,
-// permission or plan open): it can never warm again, so core ends it failed
-// (docs/adr/0070 §6). Its open decisions go 'stale' (superseded, as a card
-// is by a newer one), which WaitForResult reads as failed,
-// DEFINITION_CHANGED; endRuns then runs §7. A run on a moved pin with
-// nothing open is not parked and is left as it was (§6 ends parked runs).
-// ponytail: the exit-window / capacity-pending case stays on its earlier
-// path; end it here too only with a reason that needs no open decision.
-func (s *Store) EndMovedRun(ctx context.Context, id string) (bool, error) {
-	return s.endIdleRun(ctx, id, "stale", "")
 }
 
 // endIdleRun archives id with the IdleRun condition re-checked in the UPDATE
@@ -883,9 +862,9 @@ func (s *Store) List(ctx context.Context, limit int, query string) ([]Session, e
 // query was really doing survive here: bounding concurrency, and resetting
 // the per-pod state so a sweep cannot act on the previous pod's history.
 //
-// Returns ErrAtCapacity when the fleet is full (wrapped with which cap for a
-// definition session), ErrDefinitionInvalid for a session pinned to a revoked
-// definition row, and ErrNotFound for an unknown or archived session. Every
+// Returns ErrAtCapacity when the fleet is full (wrapped with which cap for an
+// agent session), ErrDefinitionInvalid for a session pinned to a retired
+// definition, and ErrNotFound for an unknown or archived session. Every
 // check runs before any write, so a refusal leaves no lease and no phase.
 func (s *Store) ReserveSlot(ctx context.Context, id string, caps Caps) (leaseID string, err error) {
 	tx, err := s.pool.Begin(ctx)
@@ -908,31 +887,25 @@ func (s *Store) ReserveSlot(ctx context.Context, id string, caps Caps) (leaseID 
 		return "", fmt.Errorf("reserve slot: count: %w", err)
 	}
 
-	// Definition sessions also draw from the definition pool and their own
-	// limits.concurrency (docs/adr/0062), counted under the same lock.
+	// Agent (role) sessions that a member, a client or a character owns also draw from the agent pool and, when a member or client owns them, the external
+	// pool (docs/adr/0066 §8), counted under the same lock.
 	var (
-		defName, owner          *string
-		invoker                 *string
-		stopped, defValid       bool
-		standing                bool
-		concurrency             *int
-		poolLive, defLive       int
+		owner, invoker          *string
+		stopped, standing       bool
+		retired, agent          bool
+		poolLive                int
 		externalLive, ownerLive int
 		standingLive            int
 	)
-	// defLive counts only external sessions of this definition when this one
-	// is external (docs/adr/0066 §8): limits.concurrency bounds members and
-	// clients, never an admin's console session.
+	// externalLive counts only sessions a member or client owns: the external pool bounds them, never an admin's
+	// console session.
 	err = tx.QueryRow(ctx, `
-		SELECT s.definition_name, s.owner, s.invoker, s.stopped_at IS NOT NULL, COALESCE(d.valid, false),
-		       (d.effective->'limits'->>'concurrency')::int, s.lifecycle IS NOT DISTINCT FROM 'standing',
+		SELECT s.definition_name IS NOT NULL, s.role IS NOT NULL, s.owner, s.invoker, s.stopped_at IS NOT NULL,
+		       s.lifecycle IS NOT DISTINCT FROM 'standing',
 		       (SELECT count(*) FROM sessions o WHERE o.pod_phase = ANY($2) AND o.archived_at IS NULL
-		                                          AND o.definition_name IS NOT NULL AND o.lifecycle IS DISTINCT FROM 'standing'),
+		                                          AND o.role IS NOT NULL AND o.lifecycle IS DISTINCT FROM 'standing'),
 		       (SELECT count(*) FROM sessions o WHERE o.pod_phase = ANY($2) AND o.archived_at IS NULL
-		                                          AND o.definition_name = s.definition_name AND o.lifecycle IS DISTINCT FROM 'standing'
-		                                          AND (s.owner IS NULL OR o.owner IS NOT NULL)),
-		       (SELECT count(*) FROM sessions o WHERE o.pod_phase = ANY($2) AND o.archived_at IS NULL
-		                                          AND o.definition_name IS NOT NULL AND o.owner IS NOT NULL
+		                                          AND o.role IS NOT NULL AND o.owner IS NOT NULL
 		                                          AND o.owner NOT LIKE 'client:standing:%'
 		                                          AND o.lifecycle IS DISTINCT FROM 'standing'),
 		       (SELECT count(*) FROM sessions o WHERE o.pod_phase = ANY($2) AND o.archived_at IS NULL
@@ -940,60 +913,34 @@ func (s *Store) ReserveSlot(ctx context.Context, id string, caps Caps) (leaseID 
 		       (SELECT count(*) FROM sessions o WHERE o.pod_phase = ANY($2) AND o.archived_at IS NULL
 		                                          AND o.lifecycle = 'standing')
 		  FROM sessions s
-		  LEFT JOIN agent_definitions d ON d.name = s.definition_name AND d.sha = s.definition_sha
 		 WHERE s.id = $1 AND s.archived_at IS NULL
-	`, id, livePhases).Scan(&defName, &owner, &invoker, &stopped, &defValid, &concurrency, &standing, &poolLive, &defLive, &externalLive, &ownerLive, &standingLive)
+	`, id, livePhases).Scan(&retired, &agent, &owner, &invoker, &stopped, &standing, &poolLive, &externalLive, &ownerLive, &standingLive)
 	if err == pgx.ErrNoRows {
 		return "", ErrNotFound
 	}
 	if err != nil {
-		return "", fmt.Errorf("reserve slot: definition: %w", err)
+		return "", fmt.Errorf("reserve slot: session: %w", err)
 	}
 	if stopped {
 		return "", ErrStopped
 	}
+	if retired {
+		return "", ErrDefinitionInvalid
+	}
 	if standing {
-		if defName != nil && !defValid {
-			return "", ErrDefinitionInvalid
-		}
 		if standingLive >= caps.MaxStanding {
 			return "", fmt.Errorf("%w: standing pool full (%d/%d)", ErrAtCapacity, standingLive, caps.MaxStanding)
 		}
 	} else if live >= caps.MaxLive {
-		return "", fmt.Errorf("%w (%d live sessions) — stop one first", ErrAtCapacity, caps.MaxLive)
+		return "", fmt.Errorf("%w (%d live sessions) — stop one first", ErrAtCapacity, live)
 	}
-	if defName != nil && !standing {
-		// The revocation path proper is WarmIfIdle's pinned==current check;
-		// this catches a re-judge landing between that check and this
-		// transaction, and keeps a NULL concurrency out of the comparison.
-		if !defValid || concurrency == nil {
-			return "", ErrDefinitionInvalid
+	// A console session (no owner, no invoker) is an admin's own and stays outside the pools, as it always was.
+	if agent && !standing && (owner != nil || invoker != nil) {
+		if poolLive >= caps.MaxAgent {
+			return "", fmt.Errorf("%w: agent pool full (%d/%d)", ErrAtCapacity, poolLive, caps.MaxAgent)
 		}
-		if poolLive >= caps.MaxDefinition {
-			return "", fmt.Errorf("%w: definition pool full (%d/%d)", ErrAtCapacity, poolLive, caps.MaxDefinition)
-		}
-		if defLive >= *concurrency {
-			return "", fmt.Errorf("%w: definition %q at its concurrency limit (%d)", ErrAtCapacity, *defName, *concurrency)
-		}
-		// A character's spawned run draws from the definition pool and its own sub-pool (docs/adr/0084 §6), never
-		// from the clients' MaxExternal: the config check (a sync that would overfill MAX_AGENT_SESSIONS is refused) sizes the pool for the sub-pools, so
-		// the clients' share must not eat it; client runs can still fill MaxDefinition, and then a spawn waits at the pool check.
+		// A character's spawned run draws from the agent pool, never from the clients' MaxExternal.
 		spawn := invoker != nil && strings.HasPrefix(*invoker, StandingPrefix)
-		if spawn {
-			var spawnLive, spawnCap int
-			if err := tx.QueryRow(ctx, `SELECT count(*) FROM sessions o WHERE o.invoker = $1 AND o.lifecycle = 'single-shot'
-				AND o.pod_phase = ANY($2) AND o.archived_at IS NULL AND o.id::text <> $3`, *invoker, livePhases, id).Scan(&spawnLive); err != nil {
-				return "", fmt.Errorf("reserve slot: spawn count: %w", err)
-			}
-			if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT (d.effective->'limits'->'spawns'->>'concurrent')::int
-				FROM sessions c JOIN agent_definitions d ON d.name = c.definition_name AND d.sha = c.definition_sha
-				WHERE c.lifecycle = 'standing' AND c.archived_at IS NULL AND c.invoker = $1), 1)`, *invoker).Scan(&spawnCap); err != nil {
-				return "", fmt.Errorf("reserve slot: spawn cap: %w", err)
-			}
-			if spawnLive >= spawnCap {
-				return "", fmt.Errorf("%w: %s's spawn sub-pool full (%d/%d)", ErrAtCapacity, *invoker, spawnLive, spawnCap)
-			}
-		}
 		if owner != nil && !spawn {
 			if externalLive >= caps.MaxExternal {
 				return "", fmt.Errorf("%w: member and client pool full (%d/%d)", ErrAtCapacity, externalLive, caps.MaxExternal)
@@ -1008,10 +955,7 @@ func (s *Store) ReserveSlot(ctx context.Context, id string, caps Caps) (leaseID 
 
 	err = tx.QueryRow(ctx, `
 		UPDATE sessions
-		-- A definition session's lease goes in profile_lease_id, never
-		-- lease_id, which every older core verifies (docs/adr/0064, 000009).
-		SET lease_id = CASE WHEN definition_name IS NULL THEN v.lease END,
-		    profile_lease_id = CASE WHEN definition_name IS NOT NULL THEN v.lease END,
+		SET lease_id = v.lease,
 		    last_active_at = now(),
 		    stop_requested_at = NULL,
 		    -- A fresh pod is about to be provisioned; nothing it says has
@@ -1379,63 +1323,17 @@ func (s *Store) RoleSpec(ctx context.Context, id string) (role string, spec []by
 	return role, spec, sha, nil
 }
 
-// PinnedEffective is the effective spec (JSON) of the definition version a
-// session is pinned to (docs/adr/0067 §4), and the session row's lifecycle
-// ("" when none is set, which reads as resident): nil spec for a repo session,
-// ErrDefinitionInvalid when that version was revoked, ErrNotFound for an
-// unknown session.
-func (s *Store) PinnedEffective(ctx context.Context, id string) (eff []byte, lifecycle string, err error) {
-	var pinned, valid bool
-	err = s.pool.QueryRow(ctx, `
-		SELECT s.definition_name IS NOT NULL, COALESCE(d.valid, false), d.effective, COALESCE(s.lifecycle, '')
-		  FROM sessions s
-		  LEFT JOIN agent_definitions d ON d.name = s.definition_name AND d.sha = s.definition_sha
-		 WHERE s.id = $1`, id).Scan(&pinned, &valid, &eff, &lifecycle)
-	switch {
-	case err == pgx.ErrNoRows:
-		return nil, "", ErrNotFound
-	case err != nil:
-		return nil, "", fmt.Errorf("pinned effective: %w", err)
-	case !pinned:
-		return nil, "", nil
-	case !valid || eff == nil:
-		return nil, "", ErrDefinitionInvalid
-	}
-	return eff, lifecycle, nil
-}
-
-// SetPermissionMode persists a session's mode. For a definition session the
-// mode must be in its pinned, still-valid version's mode.allow
-// (docs/adr/0062): checked in the same statement, so both callers (the
-// console's DashboardService and the pod's CoreService) go through one guard,
-// and a definition only narrows, for admins too. ErrModeNotAllowed when it is
-// outside, ErrDefinitionInvalid when the pinned version was revoked,
+// SetPermissionMode persists a session's mode: both callers (the console's
+// DashboardService and the pod's CoreService) go through this one write.
 // ErrNotFound for an unknown session.
 func (s *Store) SetPermissionMode(ctx context.Context, id, mode string) error {
-	var allowed, revoked bool
-	err := s.pool.QueryRow(ctx, `
-		WITH t AS (
-		  SELECT s.id, s.definition_name IS NULL
-		         OR COALESCE(d.valid AND d.effective->'mode'->'allow' ? $2, false) AS allowed,
-		         COALESCE(NOT d.valid, false) AS revoked
-		    FROM sessions s
-		    LEFT JOIN agent_definitions d ON d.name = s.definition_name AND d.sha = s.definition_sha
-		   WHERE s.id = $1
-		), u AS (
-		  UPDATE sessions SET permission_mode = $2, updated_at = now()
-		    FROM t WHERE sessions.id = t.id AND t.allowed
-		)
-		SELECT allowed, revoked FROM t`, id, mode).Scan(&allowed, &revoked)
+	tag, err := s.pool.Exec(ctx, `UPDATE sessions SET permission_mode = $2, updated_at = now() WHERE id = $1`, id, mode)
 	switch {
-	case err == pgx.ErrNoRows:
-		return ErrNotFound
 	case err != nil:
 		slog.Error("sessions SetPermissionMode", "sessionId", id, "error", err)
 		return fmt.Errorf("set permission mode: %w", err)
-	case revoked:
-		return ErrDefinitionInvalid
-	case !allowed:
-		return fmt.Errorf("%w: %q", ErrModeNotAllowed, mode)
+	case tag.RowsAffected() == 0:
+		return ErrNotFound
 	}
 	return nil
 }
@@ -1616,16 +1514,10 @@ func (s *Store) ListIdleSessionIDs(ctx context.Context, idleTimeout time.Duratio
 	// gluing SQL strings together to save a duplicate NOT EXISTS is how a
 	// WHERE clause ends up applying to the wrong query.
 	//
-	// limits.timeout is a Go duration string, compared here rather than cast
-	// in SQL: one string Postgres cannot read as an interval would fail the
-	// whole sweep, fleet-wide. One that does not parse falls back to
-	// idleTimeout. Live pods are bounded by MaxLive, so scanning them all is
-	// cheap.
+	// Live pods are bounded by MaxLive, so scanning them all is cheap.
 	rows, err := s.pool.Query(ctx, `
-		SELECT s.id, EXTRACT(EPOCH FROM now() - s.last_active_at)::float8,
-		       d.effective->'limits'->>'timeout'
+		SELECT s.id, EXTRACT(EPOCH FROM now() - s.last_active_at)::float8
 		  FROM sessions s
-		  LEFT JOIN agent_definitions d ON d.name = s.definition_name AND d.sha = s.definition_sha
 		WHERE s.pod_phase = ANY($1)
 		  AND s.last_active_at IS NOT NULL
 		  AND s.lifecycle IS DISTINCT FROM 'standing' -- docs/adr/0084 §3: a character is kept up, never idled out
@@ -1644,18 +1536,11 @@ func (s *Store) ListIdleSessionIDs(ctx context.Context, idleTimeout time.Duratio
 		var (
 			id      string
 			idleSec float64
-			timeout *string
 		)
-		if err := rows.Scan(&id, &idleSec, &timeout); err != nil {
+		if err := rows.Scan(&id, &idleSec); err != nil {
 			return nil, fmt.Errorf("scan idle session: %w", err)
 		}
-		limit := idleTimeout
-		if timeout != nil {
-			if d, err := time.ParseDuration(*timeout); err == nil && d > 0 {
-				limit = d
-			}
-		}
-		if time.Duration(idleSec*float64(time.Second)) > limit {
+		if time.Duration(idleSec*float64(time.Second)) > idleTimeout {
 			ids = append(ids, id)
 		}
 	}

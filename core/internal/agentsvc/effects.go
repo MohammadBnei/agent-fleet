@@ -11,7 +11,6 @@ import (
 
 	"encoding/json"
 	"github.com/MohammadBnei/agent-fleet/core/internal/decisions"
-	"github.com/MohammadBnei/agent-fleet/core/internal/definitions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/errkeys"
 	"github.com/MohammadBnei/agent-fleet/core/internal/remediations"
 	"github.com/MohammadBnei/agent-fleet/core/internal/repos"
@@ -87,7 +86,7 @@ func (s *Server) preflight(ctx context.Context, r decisions.Record, e *agentflee
 	switch e.GetVerb() {
 	case decisions.VerbCatalogue:
 		if s.cardFx.Check != nil {
-			if err := s.cardFx.Check(ctx, cardOf(r).GetWriterDefinition(), []byte(e.GetPayload()), s.boundsOf(ctx, r)); err != nil {
+			if err := s.cardFx.Check(ctx, cardOf(r).GetWriterDefinition(), []byte(e.GetPayload()), remediations.Bounds{}); err != nil {
 				return refuse(err)
 			}
 		}
@@ -103,16 +102,6 @@ func (s *Server) preflight(ctx context.Context, r decisions.Record, e *agentflee
 		}
 	}
 	return nil
-}
-
-func (s *Server) boundsOf(ctx context.Context, r decisions.Record) (b remediations.Bounds) {
-	if raw, _, err := s.sessions.PinnedEffective(ctx, r.SessionID); err == nil {
-		var eff definitions.Spec
-		if json.Unmarshal(raw, &eff) == nil && eff.Trust != nil && eff.Trust.Scale != nil {
-			b = remediations.Bounds{Min: eff.Trust.Scale.Min, Max: eff.Trust.Scale.Max}
-		}
-	}
-	return b
 }
 
 // writerIsBC: open_pr's writer is still a B.C session, and the PR's repo is the repo it works on
@@ -204,7 +193,7 @@ func (s *Server) runEffect(ctx context.Context, r decisions.Record, e *agentflee
 		if s.cardFx.Remediate == nil {
 			return refuse(errors.New("catalogue: no remediation service"))
 		}
-		_, err = s.cardFx.Remediate(ctx, cardOf(r).GetWriterDefinition(), []byte(e.GetPayload()), s.boundsOf(ctx, r))
+		_, err = s.cardFx.Remediate(ctx, cardOf(r).GetWriterDefinition(), []byte(e.GetPayload()), remediations.Bounds{})
 	case decisions.VerbOpenPR:
 		if s.cardFx.OpenPR == nil {
 			return refuse(errors.New("open_pr: no provisioner"))

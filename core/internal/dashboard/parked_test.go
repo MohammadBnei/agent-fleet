@@ -19,16 +19,12 @@ import (
 // it. A resident session with the same open question is untouched.
 func TestParked_TakesOnlyItsAnswer(t *testing.T) {
 	ctx := context.Background()
-	s, prov, _, store, pool := newDefinitionsServerPool(t)
+	s, prov, store, pool := newServerPool(t)
 	s.decisions = decisions.NewStore(pool)
 
 	park := func(lifecycle string) (string, int64) {
 		t.Helper()
-		sess, err := createDef(s, "dev-dream-analyst", nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		id := sess.GetId()
+		id := newRole(t, store)
 		if _, err := pool.Exec(ctx, `UPDATE sessions SET lifecycle = $2 WHERE id = $1`, id, lifecycle); err != nil {
 			t.Fatal(err)
 		}
@@ -77,7 +73,7 @@ func TestParked_TakesOnlyItsAnswer(t *testing.T) {
 	}
 
 	// A resident session is not parked, whatever it waits on (the run's pod
-	// ends first: the definition's concurrency is 1).
+	// ends first).
 	if err := store.SetPodPhase(ctx, id, agentfleetv1.PodPhase_POD_PHASE_TERMINATED.String(), ""); err != nil {
 		t.Fatal(err)
 	}

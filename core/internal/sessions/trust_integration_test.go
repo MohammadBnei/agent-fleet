@@ -23,8 +23,7 @@ func TestTrustSet_StoredAtCreateKeptByWarmAndOnlyNarrows(t *testing.T) {
 	}
 	// An untrusted trigger whose definition names B.
 	set := TrustSetFor(TierUntrusted)
-	insertDefinition(t, pool, "a", "sha-a", 1)
-	id, err := store.Create(ctx, CreateParams{Repo: "dream-analyst", PermissionMode: "default", DefinitionName: "a", DefinitionSHA: "sha-a", TrustSet: set})
+	id, err := store.Create(ctx, CreateParams{Repo: "dream-analyst", PermissionMode: "default", Role: "dev", AgentSpec: []byte("{}"), AgentSpecSHA: "sha-a", TrustSet: set})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +35,7 @@ func TestTrustSet_StoredAtCreateKeptByWarmAndOnlyNarrows(t *testing.T) {
 
 	// Re-warm: a fresh lease each time, the same set, read by the auth lookup.
 	for range 2 {
-		lease, err := store.ReserveSlot(ctx, id, Caps{MaxLive: 5, MaxDefinition: 4})
+		lease, err := store.ReserveSlot(ctx, id, Caps{MaxLive: 5, MaxAgent: 4})
 		if err != nil {
 			t.Fatal(err)
 		}
