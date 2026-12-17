@@ -216,11 +216,6 @@ func (s *Server) CreateWorkerPod(ctx context.Context, req *agentfleetv1.CreateWo
 	if err := git.CheckGenome(genome); err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
-	// Definition sessions are retired (docs/adr/0091 step 12): core sends no profile, and a request that carries one is
-	// refused before anything is reported or touched.
-	if req.GetDefinition() != nil {
-		return nil, status.Error(codes.InvalidArgument, "definition sessions are retired (docs/adr/0091 step 12)")
-	}
 	var memory *k8s.MemoryProfile
 	// docs/adr/0091 step 6b: a role pod with a character gets that character's memory by the session's stored set.
 	// Checked here so a bad name or set refuses before a token is minted.

@@ -40,10 +40,7 @@ func (f *fakeAgents) AsClient(ctx context.Context, client string) (context.Conte
 
 func (f *fakeAgents) Open(_ context.Context, req *connect.Request[agentfleetv1.OpenRequest]) (*connect.Response[agentfleetv1.OpenResponse], error) {
 	f.opens = append(f.opens, req.Msg)
-	key := req.Msg.GetDefinition()
-	if req.Msg.GetRole() != "" {
-		key = req.Msg.GetRole() + "@" + req.Msg.GetRepo()
-	}
+	key := req.Msg.GetRole() + "@" + req.Msg.GetRepo()
 	if err := f.err[key]; err != nil {
 		return nil, err
 	}
@@ -55,10 +52,7 @@ func (f *fakeAgents) WaitForResult(context.Context, *connect.Request[agentfleetv
 }
 
 func (f *fakeAgents) CloseThread(_ context.Context, req *connect.Request[agentfleetv1.CloseThreadRequest]) (*connect.Response[agentfleetv1.CloseThreadResponse], error) {
-	who := req.Msg.GetDefinition()
-	if req.Msg.GetRole() != "" {
-		who = req.Msg.GetRole() + "@" + req.Msg.GetRepo()
-	}
+	who := req.Msg.GetRole() + "@" + req.Msg.GetRepo()
 	f.closes = append(f.closes, who+" "+req.Msg.GetThreadKey())
 	return nil, connect.NewError(connect.CodeNotFound, errors.New("no such thread"))
 }

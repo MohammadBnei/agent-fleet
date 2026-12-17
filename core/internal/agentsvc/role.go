@@ -50,16 +50,12 @@ func invalid(err error) error {
 	return errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, err)
 }
 
-// resolveTarget is the one place a call's definition or role is settled. Exactly one of definition and role is set.
-// A role call skips the definition lookup: its spec is roles.Spec's, its repo a startable fleet repo, its model inside
+// resolveTarget is the one place a call's role is settled. Its spec is roles.Spec's, its repo a startable fleet repo, its model inside
 // the ceiling, and a gateway model unless the client is the Mac's. trustSet and lifecycle are the call's own.
-func (s *Server) resolveTarget(ctx context.Context, p Principal, definition, role, repo, model, trustSet, lifecycle string, startable bool) (target, error) {
+func (s *Server) resolveTarget(ctx context.Context, p Principal, role, repo, model, trustSet, lifecycle string, startable bool) (target, error) {
 	switch {
-	case definition != "":
-		// ADR-0091 step 12: the field is parsed, never honoured.
-		return target{}, invalid(fmt.Errorf("definition %q is retired: pass role and repo instead", definition))
 	case role == "":
-		return target{}, invalid(errors.New("role is required (with repo): definitions are retired"))
+		return target{}, invalid(errors.New("role is required (with repo)"))
 	case p.Client == "":
 		return target{}, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("only clients may name a role"))
 	case repo == "" || strings.ContainsRune(role+repo+model, 0):

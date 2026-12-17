@@ -33,9 +33,9 @@ func (s *Server) character(ctx context.Context, id string) (*sessions.Session, e
 // SpawnWorker starts one single-shot run of a role on a repo (docs/adr/0084 §6): an in-process Invoke whose invoker is
 // the character's own principal, T1, counted in the agent pool and MaxLive (sessions.ReserveSlot). A characters row has no
 // spawn caps (owner ruling 5, docs/adr/0091 §5): the cluster and the gateway bound it, and the loop breakers stay. A
-// spawn names a role (never foreman) on a repo; a definition is refused. The run keeps the character's set
+// spawn names a role (never foreman) on a repo. The run keeps the character's set
 // (docs/adr/0091 §4).
-func (s *Server) SpawnWorker(ctx context.Context, characterID, definition, role, repo, model, input, key string) (string, error) {
+func (s *Server) SpawnWorker(ctx context.Context, characterID, role, repo, model, input, key string) (string, error) {
 	if err := checkInvokeBounds(key, input); err != nil {
 		return "", err
 	}
@@ -43,8 +43,7 @@ func (s *Server) SpawnWorker(ctx context.Context, characterID, definition, role,
 	if err != nil {
 		return "", err
 	}
-	// resolveTarget refuses a definition name (docs/adr/0091 step 12).
-	tg, err := s.resolveTarget(ctx, Principal{Client: *t.Invoker}, definition, role, repo, model, t.TrustSet, singleShot, true)
+	tg, err := s.resolveTarget(ctx, Principal{Client: *t.Invoker}, role, repo, model, t.TrustSet, singleShot, true)
 	if err != nil {
 		return "", err
 	}
@@ -55,7 +54,7 @@ func (s *Server) SpawnWorker(ctx context.Context, characterID, definition, role,
 	mu.(*sync.Mutex).Lock()
 	defer mu.(*sync.Mutex).Unlock()
 	p := Principal{Client: invoker}
-	res, err := s.run(ctx, p, &agentfleetv1.InvokeRequest{Definition: definition, Role: role, Repo: repo, Model: model, Input: input, IdempotencyKey: key}, tg, t.TrustSet)
+	res, err := s.run(ctx, p, &agentfleetv1.InvokeRequest{Role: role, Repo: repo, Model: model, Input: input, IdempotencyKey: key}, tg, t.TrustSet)
 	if err != nil {
 		return "", err
 	}

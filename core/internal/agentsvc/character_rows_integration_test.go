@@ -78,15 +78,12 @@ func TestCharacterRows_APIAndSpawns(t *testing.T) {
 	if got, err := store.StandingByName(ctx, "ops-lead"); err != nil || got.ID != id {
 		t.Fatalf("StandingByName: %v %v", got, err)
 	}
-	if _, err := s.SpawnWorker(ctx, id, "d", "", "", "", "x", "k0"); connect.CodeOf(err) != connect.CodeInvalidArgument {
-		t.Errorf("a row spawning a definition: %v", err)
-	}
-	if _, err := s.SpawnWorker(ctx, id, "", "foreman", "wird", "", "x", "k1"); connect.CodeOf(err) != connect.CodeInvalidArgument {
+	if _, err := s.SpawnWorker(ctx, id, "foreman", "wird", "", "x", "k1"); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Errorf("foreman: %v", err)
 	}
 	// No caps (owner ruling 5): several runs at once, and more than ops-lead's old six an hour.
 	for i := 0; i < 8; i++ {
-		if _, err := s.SpawnWorker(ctx, id, "", "dev", "ukubi-game", "", "go", fmt.Sprintf("k%d", i+10)); err != nil {
+		if _, err := s.SpawnWorker(ctx, id, "dev", "ukubi-game", "", "go", fmt.Sprintf("k%d", i+10)); err != nil {
 			t.Fatalf("spawn %d: %v", i, err)
 		}
 	}

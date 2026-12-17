@@ -33,15 +33,6 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
-	// AgentServiceListDefinitionsProcedure is the fully-qualified name of the AgentService's
-	// ListDefinitions RPC.
-	AgentServiceListDefinitionsProcedure = "/agentfleet.v1.AgentService/ListDefinitions"
-	// AgentServiceListThreadsProcedure is the fully-qualified name of the AgentService's ListThreads
-	// RPC.
-	AgentServiceListThreadsProcedure = "/agentfleet.v1.AgentService/ListThreads"
-	// AgentServiceCreateThreadProcedure is the fully-qualified name of the AgentService's CreateThread
-	// RPC.
-	AgentServiceCreateThreadProcedure = "/agentfleet.v1.AgentService/CreateThread"
 	// AgentServicePostMessageProcedure is the fully-qualified name of the AgentService's PostMessage
 	// RPC.
 	AgentServicePostMessageProcedure = "/agentfleet.v1.AgentService/PostMessage"
@@ -131,10 +122,7 @@ const (
 
 // AgentServiceClient is a client for the agentfleet.v1.AgentService service.
 type AgentServiceClient interface {
-	ListDefinitions(context.Context, *connect.Request[v1.AgentServiceListDefinitionsRequest]) (*connect.Response[v1.AgentServiceListDefinitionsResponse], error)
-	// Threads (docs/adr/0067): a thread is one definition session.
-	ListThreads(context.Context, *connect.Request[v1.ListThreadsRequest]) (*connect.Response[v1.ListThreadsResponse], error)
-	CreateThread(context.Context, *connect.Request[v1.CreateThreadRequest]) (*connect.Response[v1.CreateThreadResponse], error)
+	// Threads (docs/adr/0067).
 	PostMessage(context.Context, *connect.Request[v1.AgentServicePostMessageRequest]) (*connect.Response[v1.AgentServicePostMessageResponse], error)
 	GetTranscript(context.Context, *connect.Request[v1.AgentServiceGetTranscriptRequest]) (*connect.Response[v1.AgentServiceGetTranscriptResponse], error)
 	StreamTranscript(context.Context, *connect.Request[v1.AgentServiceStreamTranscriptRequest]) (*connect.ServerStreamForClient[v1.AgentServiceStreamTranscriptResponse], error)
@@ -217,24 +205,6 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 	baseURL = strings.TrimRight(baseURL, "/")
 	agentServiceMethods := v1.File_agentfleet_v1_agent_proto.Services().ByName("AgentService").Methods()
 	return &agentServiceClient{
-		listDefinitions: connect.NewClient[v1.AgentServiceListDefinitionsRequest, v1.AgentServiceListDefinitionsResponse](
-			httpClient,
-			baseURL+AgentServiceListDefinitionsProcedure,
-			connect.WithSchema(agentServiceMethods.ByName("ListDefinitions")),
-			connect.WithClientOptions(opts...),
-		),
-		listThreads: connect.NewClient[v1.ListThreadsRequest, v1.ListThreadsResponse](
-			httpClient,
-			baseURL+AgentServiceListThreadsProcedure,
-			connect.WithSchema(agentServiceMethods.ByName("ListThreads")),
-			connect.WithClientOptions(opts...),
-		),
-		createThread: connect.NewClient[v1.CreateThreadRequest, v1.CreateThreadResponse](
-			httpClient,
-			baseURL+AgentServiceCreateThreadProcedure,
-			connect.WithSchema(agentServiceMethods.ByName("CreateThread")),
-			connect.WithClientOptions(opts...),
-		),
 		postMessage: connect.NewClient[v1.AgentServicePostMessageRequest, v1.AgentServicePostMessageResponse](
 			httpClient,
 			baseURL+AgentServicePostMessageProcedure,
@@ -420,9 +390,6 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 
 // agentServiceClient implements AgentServiceClient.
 type agentServiceClient struct {
-	listDefinitions      *connect.Client[v1.AgentServiceListDefinitionsRequest, v1.AgentServiceListDefinitionsResponse]
-	listThreads          *connect.Client[v1.ListThreadsRequest, v1.ListThreadsResponse]
-	createThread         *connect.Client[v1.CreateThreadRequest, v1.CreateThreadResponse]
 	postMessage          *connect.Client[v1.AgentServicePostMessageRequest, v1.AgentServicePostMessageResponse]
 	getTranscript        *connect.Client[v1.AgentServiceGetTranscriptRequest, v1.AgentServiceGetTranscriptResponse]
 	streamTranscript     *connect.Client[v1.AgentServiceStreamTranscriptRequest, v1.AgentServiceStreamTranscriptResponse]
@@ -453,21 +420,6 @@ type agentServiceClient struct {
 	updateCharacter      *connect.Client[v1.UpdateCharacterRequest, v1.UpdateCharacterResponse]
 	deleteCharacter      *connect.Client[v1.DeleteCharacterRequest, v1.DeleteCharacterResponse]
 	archiveCharacter     *connect.Client[v1.ArchiveCharacterRequest, v1.ArchiveCharacterResponse]
-}
-
-// ListDefinitions calls agentfleet.v1.AgentService.ListDefinitions.
-func (c *agentServiceClient) ListDefinitions(ctx context.Context, req *connect.Request[v1.AgentServiceListDefinitionsRequest]) (*connect.Response[v1.AgentServiceListDefinitionsResponse], error) {
-	return c.listDefinitions.CallUnary(ctx, req)
-}
-
-// ListThreads calls agentfleet.v1.AgentService.ListThreads.
-func (c *agentServiceClient) ListThreads(ctx context.Context, req *connect.Request[v1.ListThreadsRequest]) (*connect.Response[v1.ListThreadsResponse], error) {
-	return c.listThreads.CallUnary(ctx, req)
-}
-
-// CreateThread calls agentfleet.v1.AgentService.CreateThread.
-func (c *agentServiceClient) CreateThread(ctx context.Context, req *connect.Request[v1.CreateThreadRequest]) (*connect.Response[v1.CreateThreadResponse], error) {
-	return c.createThread.CallUnary(ctx, req)
 }
 
 // PostMessage calls agentfleet.v1.AgentService.PostMessage.
@@ -622,10 +574,7 @@ func (c *agentServiceClient) ArchiveCharacter(ctx context.Context, req *connect.
 
 // AgentServiceHandler is an implementation of the agentfleet.v1.AgentService service.
 type AgentServiceHandler interface {
-	ListDefinitions(context.Context, *connect.Request[v1.AgentServiceListDefinitionsRequest]) (*connect.Response[v1.AgentServiceListDefinitionsResponse], error)
-	// Threads (docs/adr/0067): a thread is one definition session.
-	ListThreads(context.Context, *connect.Request[v1.ListThreadsRequest]) (*connect.Response[v1.ListThreadsResponse], error)
-	CreateThread(context.Context, *connect.Request[v1.CreateThreadRequest]) (*connect.Response[v1.CreateThreadResponse], error)
+	// Threads (docs/adr/0067).
 	PostMessage(context.Context, *connect.Request[v1.AgentServicePostMessageRequest]) (*connect.Response[v1.AgentServicePostMessageResponse], error)
 	GetTranscript(context.Context, *connect.Request[v1.AgentServiceGetTranscriptRequest]) (*connect.Response[v1.AgentServiceGetTranscriptResponse], error)
 	StreamTranscript(context.Context, *connect.Request[v1.AgentServiceStreamTranscriptRequest], *connect.ServerStream[v1.AgentServiceStreamTranscriptResponse]) error
@@ -704,24 +653,6 @@ type AgentServiceHandler interface {
 // and JSON codecs. They also support gzip compression.
 func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
 	agentServiceMethods := v1.File_agentfleet_v1_agent_proto.Services().ByName("AgentService").Methods()
-	agentServiceListDefinitionsHandler := connect.NewUnaryHandler(
-		AgentServiceListDefinitionsProcedure,
-		svc.ListDefinitions,
-		connect.WithSchema(agentServiceMethods.ByName("ListDefinitions")),
-		connect.WithHandlerOptions(opts...),
-	)
-	agentServiceListThreadsHandler := connect.NewUnaryHandler(
-		AgentServiceListThreadsProcedure,
-		svc.ListThreads,
-		connect.WithSchema(agentServiceMethods.ByName("ListThreads")),
-		connect.WithHandlerOptions(opts...),
-	)
-	agentServiceCreateThreadHandler := connect.NewUnaryHandler(
-		AgentServiceCreateThreadProcedure,
-		svc.CreateThread,
-		connect.WithSchema(agentServiceMethods.ByName("CreateThread")),
-		connect.WithHandlerOptions(opts...),
-	)
 	agentServicePostMessageHandler := connect.NewUnaryHandler(
 		AgentServicePostMessageProcedure,
 		svc.PostMessage,
@@ -904,12 +835,6 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 	)
 	return "/agentfleet.v1.AgentService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case AgentServiceListDefinitionsProcedure:
-			agentServiceListDefinitionsHandler.ServeHTTP(w, r)
-		case AgentServiceListThreadsProcedure:
-			agentServiceListThreadsHandler.ServeHTTP(w, r)
-		case AgentServiceCreateThreadProcedure:
-			agentServiceCreateThreadHandler.ServeHTTP(w, r)
 		case AgentServicePostMessageProcedure:
 			agentServicePostMessageHandler.ServeHTTP(w, r)
 		case AgentServiceGetTranscriptProcedure:
@@ -978,18 +903,6 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 
 // UnimplementedAgentServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedAgentServiceHandler struct{}
-
-func (UnimplementedAgentServiceHandler) ListDefinitions(context.Context, *connect.Request[v1.AgentServiceListDefinitionsRequest]) (*connect.Response[v1.AgentServiceListDefinitionsResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.AgentService.ListDefinitions is not implemented"))
-}
-
-func (UnimplementedAgentServiceHandler) ListThreads(context.Context, *connect.Request[v1.ListThreadsRequest]) (*connect.Response[v1.ListThreadsResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.AgentService.ListThreads is not implemented"))
-}
-
-func (UnimplementedAgentServiceHandler) CreateThread(context.Context, *connect.Request[v1.CreateThreadRequest]) (*connect.Response[v1.CreateThreadResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.AgentService.CreateThread is not implemented"))
-}
 
 func (UnimplementedAgentServiceHandler) PostMessage(context.Context, *connect.Request[v1.AgentServicePostMessageRequest]) (*connect.Response[v1.AgentServicePostMessageResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.AgentService.PostMessage is not implemented"))

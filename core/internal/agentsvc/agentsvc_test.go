@@ -36,8 +36,8 @@ func TestAllowed(t *testing.T) {
 		p    Principal
 		want bool
 	}{
-		{agentfleetv1connect.AgentServiceCreateThreadProcedure, member, true},
-		{agentfleetv1connect.AgentServiceCreateThreadProcedure, client, false},
+		{agentfleetv1connect.AgentServiceGetStatusProcedure, member, true},
+		{agentfleetv1connect.AgentServiceGetStatusProcedure, client, true},
 		{agentfleetv1connect.AgentServiceOpenProcedure, member, false},
 		{agentfleetv1connect.AgentServiceOpenProcedure, client, true},
 		{agentfleetv1connect.AgentServiceInvokeProcedure, member, false},
@@ -45,7 +45,7 @@ func TestAllowed(t *testing.T) {
 		{agentfleetv1connect.AgentServiceWaitForResultProcedure, member, false},
 		{agentfleetv1connect.AgentServiceWaitForResultProcedure, client, true},
 		{"/agentfleet.v1.AgentService/Nope", member, false},
-		{agentfleetv1connect.AgentServiceListThreadsProcedure, Principal{}, false},
+		{agentfleetv1connect.AgentServiceGetStatusProcedure, Principal{}, false},
 	} {
 		if got := allowed(c.proc, c.p); got != c.want {
 			t.Errorf("allowed(%s, %+v) = %v, want %v", c.proc, c.p, got, c.want)
@@ -55,9 +55,8 @@ func TestAllowed(t *testing.T) {
 
 // The member listener over a real Connect handler: no identity or no sub is
 // Unauthenticated, a client-only method is PermissionDenied, and
-// ListDefinitions answers empty for everyone: definitions are retired (ADR-0091 step 12).
 func TestMemberListener(t *testing.T) {
-	srv := &Server{}
+	srv := probe{}
 	var id *auth.Identity
 	// Stands in for auth's ConnectInterceptor, which sets the identity.
 	setID := connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
@@ -76,15 +75,8 @@ func TestMemberListener(t *testing.T) {
 	c := agentfleetv1connect.NewAgentServiceClient(hs.Client(), hs.URL)
 	ctx := context.Background()
 	list := func() ([]string, error) {
-		r, err := c.ListDefinitions(ctx, connect.NewRequest(&agentfleetv1.AgentServiceListDefinitionsRequest{}))
-		if err != nil {
-			return nil, err
-		}
-		var names []string
-		for _, d := range r.Msg.GetDefinitions() {
-			names = append(names, d.GetName())
-		}
-		return names, nil
+		_, err := c.GetStatus(ctx, connect.NewRequest(&agentfleetv1.GetStatusRequest{}))
+		return nil, err
 	}
 
 	if _, err := list(); connect.CodeOf(err) != connect.CodeUnauthenticated {
@@ -110,7 +102,7 @@ func TestMemberListener(t *testing.T) {
 // Only the console's own origin reaches AgentService as a member: an origin nobody lists is refused (the islands
 // that once embedded one are gone, ADR-0091 step 12).
 func TestOriginFence(t *testing.T) {
-	srv := &Server{}
+	srv := probe{}
 	var id auth.Identity
 	setID := connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
@@ -124,19 +116,12 @@ func TestOriginFence(t *testing.T) {
 	t.Cleanup(hs.Close)
 	c := agentfleetv1connect.NewAgentServiceClient(hs.Client(), hs.URL)
 	list := func(origin string) ([]string, error) {
-		req := connect.NewRequest(&agentfleetv1.AgentServiceListDefinitionsRequest{})
+		req := connect.NewRequest(&agentfleetv1.GetStatusRequest{})
 		if origin != "" {
 			req.Header().Set("Origin", origin)
 		}
-		r, err := c.ListDefinitions(context.Background(), req)
-		if err != nil {
-			return nil, err
-		}
-		var names []string
-		for _, d := range r.Msg.GetDefinitions() {
-			names = append(names, d.GetName())
-		}
-		return names, nil
+		_, err := c.GetStatus(context.Background(), req)
+		return nil, err
 	}
 	id = auth.Identity{Sub: "m", Groups: []string{"shared-notes"}}
 	if got, err := list(""); err != nil || len(got) != 0 {
@@ -156,7 +141,7 @@ func TestOriginFence(t *testing.T) {
 // With the gate off (FLEET_AUTH_DISABLED=1) every call is the dev identity, and a dev origin passes as the
 // console's own: admin rights, so a local page sees every definition. Any other origin is still refused.
 func TestDevIdentityAndOrigins(t *testing.T) {
-	srv := &Server{}
+	srv := probe{}
 	dev := auth.DevInterceptor(auth.Identity{Sub: "dev", Email: "dev@localhost", Groups: []string{auth.RequiredGroup}})
 	path, h := agentfleetv1connect.NewAgentServiceHandler(srv, connect.WithInterceptors(dev,
 		MemberInterceptor("", nil, "http://127.0.0.1:7410")))
@@ -166,15 +151,12 @@ func TestDevIdentityAndOrigins(t *testing.T) {
 	t.Cleanup(hs.Close)
 	c := agentfleetv1connect.NewAgentServiceClient(hs.Client(), hs.URL)
 	list := func(origin string) (int, error) {
-		req := connect.NewRequest(&agentfleetv1.AgentServiceListDefinitionsRequest{})
+		req := connect.NewRequest(&agentfleetv1.GetStatusRequest{})
 		if origin != "" {
 			req.Header().Set("Origin", origin)
 		}
-		r, err := c.ListDefinitions(context.Background(), req)
-		if err != nil {
-			return 0, err
-		}
-		return len(r.Msg.GetDefinitions()), nil
+		_, err := c.GetStatus(context.Background(), req)
+		return 0, err
 	}
 	for _, o := range []string{"", "http://127.0.0.1:7410"} {
 		if n, err := list(o); err != nil || n != 0 {
@@ -210,7 +192,16 @@ func TestMemberInterceptor_Surface(t *testing.T) {
 	if p, _ := FromContext(ctx); err != nil || !p.Surface || p.Origin != game {
 		t.Errorf("surface principal: %+v, %v", p, err)
 	}
-	if _, err := m.principal(auth.WithIdentity(context.Background(), auth.Identity{Sub: "a"}), agentfleetv1connect.AgentServiceCreateThreadProcedure, h); connect.CodeOf(err) != connect.CodePermissionDenied {
-		t.Errorf("surface CreateThread: %v", err)
+	if _, err := m.principal(auth.WithIdentity(context.Background(), auth.Identity{Sub: "a"}), agentfleetv1connect.AgentServiceGetStatusProcedure, h); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("surface GetStatus: %v", err)
 	}
+}
+
+// probe answers GetStatus with nothing, so the listener tests reach the interceptors without a store.
+type probe struct {
+	agentfleetv1connect.UnimplementedAgentServiceHandler
+}
+
+func (probe) GetStatus(context.Context, *connect.Request[agentfleetv1.GetStatusRequest]) (*connect.Response[agentfleetv1.GetStatusResponse], error) {
+	return connect.NewResponse(&agentfleetv1.GetStatusResponse{}), nil
 }

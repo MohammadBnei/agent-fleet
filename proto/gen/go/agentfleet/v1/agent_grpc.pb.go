@@ -19,9 +19,6 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	AgentService_ListDefinitions_FullMethodName      = "/agentfleet.v1.AgentService/ListDefinitions"
-	AgentService_ListThreads_FullMethodName          = "/agentfleet.v1.AgentService/ListThreads"
-	AgentService_CreateThread_FullMethodName         = "/agentfleet.v1.AgentService/CreateThread"
 	AgentService_PostMessage_FullMethodName          = "/agentfleet.v1.AgentService/PostMessage"
 	AgentService_GetTranscript_FullMethodName        = "/agentfleet.v1.AgentService/GetTranscript"
 	AgentService_StreamTranscript_FullMethodName     = "/agentfleet.v1.AgentService/StreamTranscript"
@@ -66,10 +63,7 @@ const (
 // It returns its own messages, never DashboardService's Session: no pod
 // names, leases, images or agent session ids.
 type AgentServiceClient interface {
-	ListDefinitions(ctx context.Context, in *AgentServiceListDefinitionsRequest, opts ...grpc.CallOption) (*AgentServiceListDefinitionsResponse, error)
-	// Threads (docs/adr/0067): a thread is one definition session.
-	ListThreads(ctx context.Context, in *ListThreadsRequest, opts ...grpc.CallOption) (*ListThreadsResponse, error)
-	CreateThread(ctx context.Context, in *CreateThreadRequest, opts ...grpc.CallOption) (*CreateThreadResponse, error)
+	// Threads (docs/adr/0067).
 	PostMessage(ctx context.Context, in *AgentServicePostMessageRequest, opts ...grpc.CallOption) (*AgentServicePostMessageResponse, error)
 	GetTranscript(ctx context.Context, in *AgentServiceGetTranscriptRequest, opts ...grpc.CallOption) (*AgentServiceGetTranscriptResponse, error)
 	StreamTranscript(ctx context.Context, in *AgentServiceStreamTranscriptRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[AgentServiceStreamTranscriptResponse], error)
@@ -147,36 +141,6 @@ type agentServiceClient struct {
 
 func NewAgentServiceClient(cc grpc.ClientConnInterface) AgentServiceClient {
 	return &agentServiceClient{cc}
-}
-
-func (c *agentServiceClient) ListDefinitions(ctx context.Context, in *AgentServiceListDefinitionsRequest, opts ...grpc.CallOption) (*AgentServiceListDefinitionsResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(AgentServiceListDefinitionsResponse)
-	err := c.cc.Invoke(ctx, AgentService_ListDefinitions_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *agentServiceClient) ListThreads(ctx context.Context, in *ListThreadsRequest, opts ...grpc.CallOption) (*ListThreadsResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ListThreadsResponse)
-	err := c.cc.Invoke(ctx, AgentService_ListThreads_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *agentServiceClient) CreateThread(ctx context.Context, in *CreateThreadRequest, opts ...grpc.CallOption) (*CreateThreadResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(CreateThreadResponse)
-	err := c.cc.Invoke(ctx, AgentService_CreateThread_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
 }
 
 func (c *agentServiceClient) PostMessage(ctx context.Context, in *AgentServicePostMessageRequest, opts ...grpc.CallOption) (*AgentServicePostMessageResponse, error) {
@@ -536,10 +500,7 @@ func (c *agentServiceClient) ArchiveCharacter(ctx context.Context, in *ArchiveCh
 // It returns its own messages, never DashboardService's Session: no pod
 // names, leases, images or agent session ids.
 type AgentServiceServer interface {
-	ListDefinitions(context.Context, *AgentServiceListDefinitionsRequest) (*AgentServiceListDefinitionsResponse, error)
-	// Threads (docs/adr/0067): a thread is one definition session.
-	ListThreads(context.Context, *ListThreadsRequest) (*ListThreadsResponse, error)
-	CreateThread(context.Context, *CreateThreadRequest) (*CreateThreadResponse, error)
+	// Threads (docs/adr/0067).
 	PostMessage(context.Context, *AgentServicePostMessageRequest) (*AgentServicePostMessageResponse, error)
 	GetTranscript(context.Context, *AgentServiceGetTranscriptRequest) (*AgentServiceGetTranscriptResponse, error)
 	StreamTranscript(*AgentServiceStreamTranscriptRequest, grpc.ServerStreamingServer[AgentServiceStreamTranscriptResponse]) error
@@ -619,15 +580,6 @@ type AgentServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedAgentServiceServer struct{}
 
-func (UnimplementedAgentServiceServer) ListDefinitions(context.Context, *AgentServiceListDefinitionsRequest) (*AgentServiceListDefinitionsResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method ListDefinitions not implemented")
-}
-func (UnimplementedAgentServiceServer) ListThreads(context.Context, *ListThreadsRequest) (*ListThreadsResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method ListThreads not implemented")
-}
-func (UnimplementedAgentServiceServer) CreateThread(context.Context, *CreateThreadRequest) (*CreateThreadResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method CreateThread not implemented")
-}
 func (UnimplementedAgentServiceServer) PostMessage(context.Context, *AgentServicePostMessageRequest) (*AgentServicePostMessageResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method PostMessage not implemented")
 }
@@ -737,60 +689,6 @@ func RegisterAgentServiceServer(s grpc.ServiceRegistrar, srv AgentServiceServer)
 		t.testEmbeddedByValue()
 	}
 	s.RegisterService(&AgentService_ServiceDesc, srv)
-}
-
-func _AgentService_ListDefinitions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(AgentServiceListDefinitionsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(AgentServiceServer).ListDefinitions(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: AgentService_ListDefinitions_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(AgentServiceServer).ListDefinitions(ctx, req.(*AgentServiceListDefinitionsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _AgentService_ListThreads_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ListThreadsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(AgentServiceServer).ListThreads(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: AgentService_ListThreads_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(AgentServiceServer).ListThreads(ctx, req.(*ListThreadsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _AgentService_CreateThread_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(CreateThreadRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(AgentServiceServer).CreateThread(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: AgentService_CreateThread_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(AgentServiceServer).CreateThread(ctx, req.(*CreateThreadRequest))
-	}
-	return interceptor(ctx, in, info, handler)
 }
 
 func _AgentService_PostMessage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
@@ -1305,18 +1203,6 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 	ServiceName: "agentfleet.v1.AgentService",
 	HandlerType: (*AgentServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
-		{
-			MethodName: "ListDefinitions",
-			Handler:    _AgentService_ListDefinitions_Handler,
-		},
-		{
-			MethodName: "ListThreads",
-			Handler:    _AgentService_ListThreads_Handler,
-		},
-		{
-			MethodName: "CreateThread",
-			Handler:    _AgentService_CreateThread_Handler,
-		},
 		{
 			MethodName: "PostMessage",
 			Handler:    _AgentService_PostMessage_Handler,

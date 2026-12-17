@@ -72,7 +72,7 @@ func TestRoleAddress(t *testing.T) {
 		t.Fatalf("role opens %v", got)
 	}
 	o := agents.opens[slices.IndexFunc(agents.opens, func(o *agentfleetv1.OpenRequest) bool { return o.GetRole() == "dev" })]
-	if !o.GetWake() || o.GetDefinition() != "" || o.GetActor() != "MohammadBnei" || o.GetThreadKey() != "forge/MohammadBnei/notes/pr/7" ||
+	if !o.GetWake() || o.GetActor() != "MohammadBnei" || o.GetThreadKey() != "forge/MohammadBnei/notes/pr/7" ||
 		o.GetIdempotencyKey() != "git.bnei.dev/MohammadBnei/notes:r1:dev@notes" {
 		t.Fatalf("open %+v", o)
 	}
@@ -253,7 +253,7 @@ func TestRoleProposalAndClose(t *testing.T) {
 		t.Fatal(err)
 	}
 	last := agents.opens[len(agents.opens)-1]
-	if last.GetRole() != "dev" || last.GetRepo() != "notes" || last.GetDefinition() != "" || agents.sets[len(agents.sets)-1] != "BC" {
+	if last.GetRole() != "dev" || last.GetRepo() != "notes" || agents.sets[len(agents.sets)-1] != "BC" {
 		t.Fatalf("admin open %+v set %v", last, agents.sets)
 	}
 	roleThread(t, d, "reviewer", "notes", "forge/MohammadBnei/notes/pr/7", "")

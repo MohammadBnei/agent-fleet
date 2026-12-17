@@ -30,7 +30,7 @@ import (
 
 // Spawner is agentsvc.Server's spawn half.
 type Spawner interface {
-	SpawnWorker(ctx context.Context, characterID, definition, role, repo, model, input, key string) (string, error)
+	SpawnWorker(ctx context.Context, characterID, role, repo, model, input, key string) (string, error)
 	SpawnResult(ctx context.Context, characterID, threadID string, wait time.Duration) (*agentfleetv1.WaitForResultResponse, error)
 }
 
@@ -105,8 +105,6 @@ func (s *Server) SpawnWorker(ctx context.Context, req *agentfleetv1.SpawnWorkerR
 		return nil, err
 	}
 	switch {
-	case req.GetDefinition() != "":
-		return nil, status.Errorf(codes.InvalidArgument, "spawn_worker no longer takes a definition (%q): pass a role and a repo", req.GetDefinition())
 	case req.GetRole() == "":
 		return nil, status.Error(codes.InvalidArgument, "role is required")
 	case req.GetRepo() == "":
@@ -119,7 +117,7 @@ func (s *Server) SpawnWorker(ctx context.Context, req *agentfleetv1.SpawnWorkerR
 		return nil, status.Error(codes.InvalidArgument, "idempotency_key is required")
 	}
 	s.noteEffect(ctx, req.GetSessionId(), req.GetIdempotencyKey())
-	id, err := s.spawner.SpawnWorker(ctx, req.GetSessionId(), req.GetDefinition(), req.GetRole(), req.GetRepo(), req.GetModel(), req.GetInput(), req.GetIdempotencyKey())
+	id, err := s.spawner.SpawnWorker(ctx, req.GetSessionId(), req.GetRole(), req.GetRepo(), req.GetModel(), req.GetInput(), req.GetIdempotencyKey())
 	if err != nil {
 		return nil, grpcErr(err)
 	}

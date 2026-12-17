@@ -56,15 +56,7 @@ enum AgentErrorKey {
 // It returns its own messages, never DashboardService's Session: no pod
 // names, leases, images or agent session ids.
 service AgentService {
-  rpc ListDefinitions(AgentServiceListDefinitionsRequest) returns (AgentServiceListDefinitionsResponse);
-
-  // Threads (docs/adr/0067): a thread is one definition session.
-  rpc ListThreads(ListThreadsRequest) returns (ListThreadsResponse);
-  rpc CreateThread(CreateThreadRequest) returns (CreateThreadResponse) {
-    option (ukubi.errors.v1.keys) = "agent.thread_cap";
-    option (ukubi.errors.v1.keys) = "agent.definition_unavailable";
-    option (ukubi.errors.v1.keys) = "agent.standing_only";
-  }
+  // Threads (docs/adr/0067).
   rpc PostMessage(AgentServicePostMessageRequest) returns (AgentServicePostMessageResponse) {
     option (ukubi.errors.v1.keys) = "agent.definition_changed";
     option (ukubi.errors.v1.keys) = "agent.parked";
@@ -401,42 +393,6 @@ message WatchSpeechResponse {
   string thread_key = 4;
 }
 
-message AgentDefinitionInfo {
-  string name = 1;
-  repeated string model_allow = 2;
-  repeated string mode_allow = 3;
-  // Unused: interaction is gone (docs/adr/0070 §2). Always empty.
-  repeated string interaction_allow = 4 [deprecated = true];
-  repeated string lifecycle_allow = 5;
-}
-
-message AgentServiceListDefinitionsRequest {}
-
-message AgentServiceListDefinitionsResponse {
-  repeated AgentDefinitionInfo definitions = 1;
-}
-
-message Thread {
-  string id = 1;
-  string definition = 2;
-  string title = 3;
-  // "shared" or "private".
-  string visibility = 4;
-  // True when the caller owns the thread.
-  bool mine = 5;
-  // Unused: interaction is gone (docs/adr/0070 §2). Always empty.
-  string interaction = 6 [deprecated = true];
-  // "resident" or "single-shot".
-  string lifecycle = 7;
-  string model = 8;
-  string mode = 9;
-  // Unused: taint is gone (docs/adr/0082 §3). Always false.
-  bool tainted = 10 [deprecated = true];
-  string created_at = 11;
-  string last_active_at = 12;
-  Status status = 13;
-}
-
 // docs/adr/0066 §10, derived, never stored.
 message Status {
   // "loading", "working", "waiting", "idle" or "error".
@@ -463,26 +419,6 @@ message Entry {
   // The caller wrote this entry. The author's sub never leaves core; this
   // is how a client tells its own messages from other members'.
   bool mine = 10;
-}
-
-message ListThreadsRequest {
-  // Empty lists every definition the caller may use.
-  string definition = 1;
-}
-
-message ListThreadsResponse {
-  repeated Thread threads = 1;
-}
-
-message CreateThreadRequest {
-  string definition = 1;
-  // "shared" or "private".
-  string visibility = 2;
-  string title = 3;
-}
-
-message CreateThreadResponse {
-  Thread thread = 1;
 }
 
 message AgentServicePostMessageRequest {
@@ -571,8 +507,8 @@ message GetStatusResponse {
 }
 
 message OpenRequest {
-  // Being replaced by role and repo (docs/adr/0091 §1). Exactly one of definition and role is set.
-  string definition = 1;
+  reserved 1;
+  reserved "definition";
   string thread_key = 2;
   string message = 3;
   bool wake = 4;
@@ -586,7 +522,7 @@ message OpenRequest {
   string actor = 10;
   string causation_id = 11;
   // A prompt preset in core (dev, reviewer or ops; never foreman), with the repo it works on and an optional model
-  // (empty is the preset's default). Set role instead of definition (docs/adr/0091 §1).
+  // (empty is the preset's default). Required (docs/adr/0091 §1).
   string role = 12;
   string repo = 13;
   string model = 14;
@@ -598,8 +534,8 @@ message OpenResponse {
 }
 
 message CloseThreadRequest {
-  // Being replaced by role and repo (docs/adr/0091 §1). Exactly one of definition and role is set.
-  string definition = 1;
+  reserved 1;
+  reserved "definition";
   string thread_key = 2;
   string role = 3;
   string repo = 4;
@@ -613,8 +549,8 @@ message CloseThreadResponse {}
 // A full fleet is ResourceExhausted carrying an InvokeCapacity detail with the thread_id; the claim stays pending, so
 // the retry with the same key runs on that thread.
 message InvokeRequest {
-  // Being replaced by role and repo (docs/adr/0091 §1). Exactly one of definition and role is set.
-  string definition = 1;
+  reserved 1;
+  reserved "definition";
   string input = 2;
   string idempotency_key = 3;
   // The run's title in the session list; the idempotency key when empty.

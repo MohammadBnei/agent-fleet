@@ -178,7 +178,7 @@ func TestCreateWorkerPod_RepoSessionUsesItsOwnerVault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !resp.GetVaultTokenApplied() || resp.GetDefinitionProfileApplied() {
+	if !resp.GetVaultTokenApplied() {
 		t.Errorf("response %v", resp)
 	}
 	v, ok := f.Get("owner-mohammadbnei")

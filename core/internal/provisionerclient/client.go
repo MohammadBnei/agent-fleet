@@ -273,10 +273,6 @@ type WorkerPod struct {
 	// FleetVersion is the release of the provisioner that built the pod. An
 	// older provisioner never sets it.
 	FleetVersion string
-	// DefinitionProfileApplied is the provisioner's confirmation that this pod
-	// got the definition profile (docs/adr/0064). An older provisioner never
-	// sets it.
-	DefinitionProfileApplied bool
 	// VaultTokenApplied: this pod got a vault token and placeholders instead of
 	// real credentials (docs/adr/0065). An older provisioner never sets it.
 	VaultTokenApplied bool
@@ -288,9 +284,7 @@ type WorkerPod struct {
 	CharacterApplied bool
 }
 
-// definition is nil for a repo session. For a definition session it switches
-// the pod to the definition profile (docs/adr/0064).
-func (c *Client) CreateWorkerPod(ctx context.Context, sessionID, repo, repoURL, baseBranch, leaseID, resumeAgentSessionID string, resumeFromSeq int64, toolKeys []string, image string, definition *agentfleetv1.DefinitionPodProfile, genome []*agentfleetv1.GenomeFile, sharedGatewayKey bool, trustSet, role, character string, infraReadOnly bool) (WorkerPod, error) {
+func (c *Client) CreateWorkerPod(ctx context.Context, sessionID, repo, repoURL, baseBranch, leaseID, resumeAgentSessionID string, resumeFromSeq int64, toolKeys []string, image string, genome []*agentfleetv1.GenomeFile, trustSet, role, character string, infraReadOnly bool) (WorkerPod, error) {
 	ctx, cancel := context.WithTimeout(ctx, sessionCallTimeout)
 	defer cancel()
 	resp, err := c.rpc.CreateWorkerPod(ctx, &agentfleetv1.CreateWorkerPodRequest{
@@ -303,10 +297,7 @@ func (c *Client) CreateWorkerPod(ctx context.Context, sessionID, repo, repoURL, 
 		ResumeFromSeq:   resumeFromSeq,
 		ToolKeys:        toolKeys,
 		Image:           image,
-		Definition:      definition,
 		Genome:          genome,
-		// A definition pod on a gateway model may take the shared key (docs/adr/0088 amendment).
-		DefinitionSharedGatewayKey: sharedGatewayKey,
 		// docs/adr/0091 §4: a repo pod's forge vault follows the stored set and the role.
 		TrustSet: trustSet, Role: role, InfraReadOnly: infraReadOnly, Character: character,
 	})
@@ -314,14 +305,13 @@ func (c *Client) CreateWorkerPod(ctx context.Context, sessionID, repo, repoURL, 
 		return WorkerPod{}, fmt.Errorf("CreateWorkerPod: %w", err)
 	}
 	return WorkerPod{
-		PodName:                  resp.GetPodName(),
-		WorkerImage:              resp.GetWorkerImage(),
-		SidecarImage:             resp.GetSidecarImage(),
-		FleetVersion:             resp.GetFleetVersion(),
-		DefinitionProfileApplied: resp.GetDefinitionProfileApplied(),
-		VaultTokenApplied:        resp.GetVaultTokenApplied(),
-		GenomeApplied:            resp.GetGenomeApplied(),
-		CharacterApplied:         resp.GetCharacterApplied(),
+		PodName:           resp.GetPodName(),
+		WorkerImage:       resp.GetWorkerImage(),
+		SidecarImage:      resp.GetSidecarImage(),
+		FleetVersion:      resp.GetFleetVersion(),
+		VaultTokenApplied: resp.GetVaultTokenApplied(),
+		GenomeApplied:     resp.GetGenomeApplied(),
+		CharacterApplied:  resp.GetCharacterApplied(),
 	}, nil
 }
 

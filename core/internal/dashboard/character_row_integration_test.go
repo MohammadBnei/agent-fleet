@@ -73,8 +73,8 @@ func TestCharacterRowStartAndWarm(t *testing.T) {
 	prov.mu.Lock()
 	req := prov.creates[len(prov.creates)-1]
 	prov.mu.Unlock()
-	if req.GetCharacter() != "ada" || req.GetRole() != "dev" || len(req.GetToolKeys()) != 0 || req.GetDefinition() != nil {
-		t.Fatalf("the create: character %q role %q keys %v definition %v", req.GetCharacter(), req.GetRole(), req.GetToolKeys(), req.GetDefinition())
+	if req.GetCharacter() != "ada" || req.GetRole() != "dev" || len(req.GetToolKeys()) != 0 {
+		t.Fatalf("the create: character %q role %q keys %v", req.GetCharacter(), req.GetRole(), req.GetToolKeys())
 	}
 
 	// An older provisioner drops the character: the pod is torn down and the warm refused.

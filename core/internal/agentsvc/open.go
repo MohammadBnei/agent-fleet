@@ -103,7 +103,7 @@ func (s *Server) open(ctx context.Context, p Principal, m *agentfleetv1.OpenRequ
 	case m.GetMessage() == "" || len(m.GetMessage()) > maxText:
 		return nil, errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, fmt.Errorf("message is required and at most %d bytes", maxText))
 	// requestSHA joins its parts with NUL, so no part may hold one.
-	case strings.ContainsRune(m.GetActor()+m.GetMessage()+m.GetThreadKey()+m.GetCausationId()+m.GetDefinition()+m.GetRole()+m.GetRepo()+m.GetModel(), 0):
+	case strings.ContainsRune(m.GetActor()+m.GetMessage()+m.GetThreadKey()+m.GetCausationId()+m.GetRole()+m.GetRepo()+m.GetModel(), 0):
 		return nil, errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, errors.New("a NUL byte is not allowed in the request"))
 	case len(m.GetActor()) > maxActor || len(m.GetCausationId()) > maxKey:
 		return nil, errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, errors.New("actor or causation_id is too long"))
@@ -124,7 +124,7 @@ func (s *Server) open(ctx context.Context, p Principal, m *agentfleetv1.OpenRequ
 	case m.GetWake() && !s.mayClaim(p.Client, m.GetActor()):
 		wakeSet = "AB"
 	}
-	tg, err := s.resolveTarget(ctx, p, m.GetDefinition(), m.GetRole(), m.GetRepo(), m.GetModel(), wakeSet, "", m.GetWake())
+	tg, err := s.resolveTarget(ctx, p, m.GetRole(), m.GetRepo(), m.GetModel(), wakeSet, "", m.GetWake())
 	if err != nil {
 		return nil, err
 	}
@@ -320,8 +320,8 @@ func (s *Server) CloseThread(ctx context.Context, req *connect.Request[agentflee
 		return nil, err
 	}
 	m := req.Msg
-	if m.GetDefinition() != "" || m.GetRole() == "" || m.GetRepo() == "" {
-		return nil, invalid(errors.New("name a role and a repo: definitions are retired"))
+	if m.GetRole() == "" || m.GetRepo() == "" {
+		return nil, invalid(errors.New("name a role and a repo"))
 	}
 	tg := target{role: m.GetRole(), repo: m.GetRepo()}
 	lock, err := s.sessions.TryLock(ctx, threadLock(p.owner(), tg.lockKey(), m.GetThreadKey()))

@@ -65,12 +65,12 @@ func reachCharacterDB(t *testing.T, effective string) (*Server, string, string, 
 func code(err error) codes.Code { return status.Code(err) }
 
 type fakeSpawner struct {
-	def, role, repo, model, input, key string
-	err                                error
+	role, repo, model, input, key string
+	err                           error
 }
 
-func (f *fakeSpawner) SpawnWorker(_ context.Context, _, def, role, repo, model, input, key string) (string, error) {
-	f.def, f.role, f.repo, f.model, f.input, f.key = def, role, repo, model, input, key
+func (f *fakeSpawner) SpawnWorker(_ context.Context, _, role, repo, model, input, key string) (string, error) {
+	f.role, f.repo, f.model, f.input, f.key = role, repo, model, input, key
 	return "thread-1", f.err
 }
 
@@ -91,16 +91,14 @@ func TestSpawnWorker_GrantAndRole(t *testing.T) {
 	s.SetSpawner(sp)
 	req := &agentfleetv1.SpawnWorkerRequest{SessionId: id, Role: "dev", Repo: "ukubi-game", Input: "go", IdempotencyKey: "k"}
 	res, err := s.SpawnWorker(ctx, req)
-	if err != nil || res.GetThreadId() != "thread-1" || sp.role != "dev" || sp.repo != "ukubi-game" || sp.def != "" || sp.input != "go" || sp.key != "k" {
+	if err != nil || res.GetThreadId() != "thread-1" || sp.role != "dev" || sp.repo != "ukubi-game" || sp.input != "go" || sp.key != "k" {
 		t.Fatalf("spawn: %v %v %+v", res, err, sp)
 	}
 	sp.role = ""
 	for name, r := range map[string]*agentfleetv1.SpawnWorkerRequest{
-		"a definition name":       {SessionId: id, Definition: "worker", Input: "go", IdempotencyKey: "k"},
-		"a definition and a role": {SessionId: id, Definition: "worker", Role: "dev", Repo: "r", Input: "go", IdempotencyKey: "k"},
-		"no role":                 {SessionId: id, Repo: "r", Input: "go", IdempotencyKey: "k"},
-		"no repo":                 {SessionId: id, Role: "dev", Input: "go", IdempotencyKey: "k"},
-		"no input":                {SessionId: id, Role: "dev", Repo: "r", IdempotencyKey: "k"},
+		"no role":  {SessionId: id, Repo: "r", Input: "go", IdempotencyKey: "k"},
+		"no repo":  {SessionId: id, Role: "dev", Input: "go", IdempotencyKey: "k"},
+		"no input": {SessionId: id, Role: "dev", Repo: "r", IdempotencyKey: "k"},
 	} {
 		if _, err := s.SpawnWorker(ctx, r); code(err) != codes.InvalidArgument || sp.role != "" {
 			t.Errorf("%s: %v (spawner called: %q)", name, err, sp.role)

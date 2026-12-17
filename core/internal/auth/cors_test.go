@@ -32,20 +32,20 @@ func TestCORS(t *testing.T) {
 	}
 
 	for _, origin := range []string{"", "https://fleet.bnei.dev"} {
-		rec := do(http.MethodPost, agent+"ListThreads", origin, false)
+		rec := do(http.MethodPost, agent+"GetStatus", origin, false)
 		if !reached || rec.Header().Get("Access-Control-Allow-Origin") != "" {
 			t.Errorf("console origin %q: reached=%v ACAO=%q", origin, reached, rec.Header().Get("Access-Control-Allow-Origin"))
 		}
 	}
 
-	rec := do(http.MethodPost, agent+"ListThreads", "https://opus.bnei.dev", false)
+	rec := do(http.MethodPost, agent+"GetStatus", "https://opus.bnei.dev", false)
 	if !reached || rec.Code != http.StatusUnauthorized ||
 		rec.Header().Get("Access-Control-Allow-Origin") != "https://opus.bnei.dev" ||
 		rec.Header().Get("Access-Control-Allow-Credentials") != "true" {
 		t.Errorf("island call: the Gate's 401 must carry CORS: code=%d headers=%v", rec.Code, rec.Header())
 	}
 
-	rec = do(http.MethodOptions, agent+"ListThreads", "https://opus.bnei.dev", true)
+	rec = do(http.MethodOptions, agent+"GetStatus", "https://opus.bnei.dev", true)
 	if reached || rec.Code != http.StatusNoContent || rec.Header().Get("Access-Control-Allow-Headers") == "" {
 		t.Errorf("preflight: reached=%v code=%d", reached, rec.Code)
 	}
@@ -64,7 +64,7 @@ func TestCORS(t *testing.T) {
 		t.Errorf("dashboard path got CORS headers: %v", rec.Header())
 	}
 	// Escaped path, as the mux routes: an encoded slash is not the prefix.
-	rec = do(http.MethodPost, "/agentfleet.v1.AgentService%2FListThreads", "https://opus.bnei.dev", false)
+	rec = do(http.MethodPost, "/agentfleet.v1.AgentService%2FGetStatus", "https://opus.bnei.dev", false)
 	if rec.Header().Get("Access-Control-Allow-Origin") != "" {
 		t.Error("an escaped path matched the AgentService prefix")
 	}
@@ -72,7 +72,7 @@ func TestCORS(t *testing.T) {
 	// No registry yet (nil): no island is accepted.
 	none := CORS(agent, "https://fleet.bnei.dev", nil)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true }))
 	reached = false
-	r := httptest.NewRequest(http.MethodPost, agent+"ListThreads", nil)
+	r := httptest.NewRequest(http.MethodPost, agent+"GetStatus", nil)
 	r.Header.Set("Origin", "https://opus.bnei.dev")
 	rec = httptest.NewRecorder()
 	none.ServeHTTP(rec, r)

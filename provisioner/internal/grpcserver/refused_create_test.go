@@ -41,19 +41,3 @@ func TestCreateWorkerPod_RefusalForALiveJobReportsNothing(t *testing.T) {
 		})
 	}
 }
-
-// Definition sessions are retired (docs/adr/0091 step 12): a request carrying a definition profile is refused before
-// anything is reported, minted or created.
-func TestCreateWorkerPod_DefinitionRequestRefused(t *testing.T) {
-	s, k8sc, reporter := newTestServer(t)
-	_, err := s.CreateWorkerPod(context.Background(), &agentfleetv1.CreateWorkerPodRequest{
-		SessionId: "task-1", Repo: "r", RepoUrl: newTestOriginRepo(t), BaseBranch: "main",
-		Definition: &agentfleetv1.DefinitionPodProfile{Name: "dev-x", GitAuthorName: "a", GitAuthorEmail: "a@bnei.dev"},
-	})
-	if status.Code(err) != codes.InvalidArgument {
-		t.Fatalf("err = %v, want InvalidArgument", err)
-	}
-	if len(reporter.events) != 0 || jobCount(t, k8sc) != 0 {
-		t.Fatalf("a refused definition request reported %+v / created %d jobs", reporter.events, jobCount(t, k8sc))
-	}
-}

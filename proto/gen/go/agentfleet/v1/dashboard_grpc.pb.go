@@ -48,7 +48,6 @@ const (
 	DashboardService_Transcribe_FullMethodName          = "/agentfleet.v1.DashboardService/Transcribe"
 	DashboardService_DeleteSession_FullMethodName       = "/agentfleet.v1.DashboardService/DeleteSession"
 	DashboardService_GetJournal_FullMethodName          = "/agentfleet.v1.DashboardService/GetJournal"
-	DashboardService_ListDefinitions_FullMethodName     = "/agentfleet.v1.DashboardService/ListDefinitions"
 	DashboardService_StartStanding_FullMethodName       = "/agentfleet.v1.DashboardService/StartStanding"
 	DashboardService_StopStanding_FullMethodName        = "/agentfleet.v1.DashboardService/StopStanding"
 	DashboardService_CloseStandingThread_FullMethodName = "/agentfleet.v1.DashboardService/CloseStandingThread"
@@ -56,7 +55,6 @@ const (
 	DashboardService_SyncRepo_FullMethodName            = "/agentfleet.v1.DashboardService/SyncRepo"
 	DashboardService_SetReposActive_FullMethodName      = "/agentfleet.v1.DashboardService/SetReposActive"
 	DashboardService_SetInfraWrite_FullMethodName       = "/agentfleet.v1.DashboardService/SetInfraWrite"
-	DashboardService_SetDefinitionModel_FullMethodName  = "/agentfleet.v1.DashboardService/SetDefinitionModel"
 	DashboardService_ListPacks_FullMethodName           = "/agentfleet.v1.DashboardService/ListPacks"
 	DashboardService_CreatePack_FullMethodName          = "/agentfleet.v1.DashboardService/CreatePack"
 	DashboardService_SavePackVersion_FullMethodName     = "/agentfleet.v1.DashboardService/SavePackVersion"
@@ -153,8 +151,6 @@ type DashboardServiceClient interface {
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	GetJournal(ctx context.Context, in *GetJournalRequest, opts ...grpc.CallOption) (*GetJournalResponse, error)
-	// Defined agents (docs/adr/0062). Admin-only like every method here.
-	ListDefinitions(ctx context.Context, in *ListDefinitionsRequest, opts ...grpc.CallOption) (*ListDefinitionsResponse, error)
 	StartStanding(ctx context.Context, in *StartStandingRequest, opts ...grpc.CallOption) (*StartStandingResponse, error)
 	StopStanding(ctx context.Context, in *StopStandingRequest, opts ...grpc.CallOption) (*StopStandingResponse, error)
 	CloseStandingThread(ctx context.Context, in *CloseStandingThreadRequest, opts ...grpc.CallOption) (*CloseStandingThreadResponse, error)
@@ -162,7 +158,6 @@ type DashboardServiceClient interface {
 	SyncRepo(ctx context.Context, in *SyncRepoRequest, opts ...grpc.CallOption) (*SyncRepoResponse, error)
 	SetReposActive(ctx context.Context, in *SetReposActiveRequest, opts ...grpc.CallOption) (*SetReposActiveResponse, error)
 	SetInfraWrite(ctx context.Context, in *SetInfraWriteRequest, opts ...grpc.CallOption) (*SetInfraWriteResponse, error)
-	SetDefinitionModel(ctx context.Context, in *SetDefinitionModelRequest, opts ...grpc.CallOption) (*SetDefinitionModelResponse, error)
 	// docs/adr/0063. platform-admins only, like the rest of this service, until
 	// the editor role's own ADR.
 	ListPacks(ctx context.Context, in *ListPacksRequest, opts ...grpc.CallOption) (*ListPacksResponse, error)
@@ -506,16 +501,6 @@ func (c *dashboardServiceClient) GetJournal(ctx context.Context, in *GetJournalR
 	return out, nil
 }
 
-func (c *dashboardServiceClient) ListDefinitions(ctx context.Context, in *ListDefinitionsRequest, opts ...grpc.CallOption) (*ListDefinitionsResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ListDefinitionsResponse)
-	err := c.cc.Invoke(ctx, DashboardService_ListDefinitions_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 func (c *dashboardServiceClient) StartStanding(ctx context.Context, in *StartStandingRequest, opts ...grpc.CallOption) (*StartStandingResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(StartStandingResponse)
@@ -580,16 +565,6 @@ func (c *dashboardServiceClient) SetInfraWrite(ctx context.Context, in *SetInfra
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(SetInfraWriteResponse)
 	err := c.cc.Invoke(ctx, DashboardService_SetInfraWrite_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *dashboardServiceClient) SetDefinitionModel(ctx context.Context, in *SetDefinitionModelRequest, opts ...grpc.CallOption) (*SetDefinitionModelResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(SetDefinitionModelResponse)
-	err := c.cc.Invoke(ctx, DashboardService_SetDefinitionModel_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -852,8 +827,6 @@ type DashboardServiceServer interface {
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	GetJournal(context.Context, *GetJournalRequest) (*GetJournalResponse, error)
-	// Defined agents (docs/adr/0062). Admin-only like every method here.
-	ListDefinitions(context.Context, *ListDefinitionsRequest) (*ListDefinitionsResponse, error)
 	StartStanding(context.Context, *StartStandingRequest) (*StartStandingResponse, error)
 	StopStanding(context.Context, *StopStandingRequest) (*StopStandingResponse, error)
 	CloseStandingThread(context.Context, *CloseStandingThreadRequest) (*CloseStandingThreadResponse, error)
@@ -861,7 +834,6 @@ type DashboardServiceServer interface {
 	SyncRepo(context.Context, *SyncRepoRequest) (*SyncRepoResponse, error)
 	SetReposActive(context.Context, *SetReposActiveRequest) (*SetReposActiveResponse, error)
 	SetInfraWrite(context.Context, *SetInfraWriteRequest) (*SetInfraWriteResponse, error)
-	SetDefinitionModel(context.Context, *SetDefinitionModelRequest) (*SetDefinitionModelResponse, error)
 	// docs/adr/0063. platform-admins only, like the rest of this service, until
 	// the editor role's own ADR.
 	ListPacks(context.Context, *ListPacksRequest) (*ListPacksResponse, error)
@@ -993,9 +965,6 @@ func (UnimplementedDashboardServiceServer) DeleteSession(context.Context, *Delet
 func (UnimplementedDashboardServiceServer) GetJournal(context.Context, *GetJournalRequest) (*GetJournalResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetJournal not implemented")
 }
-func (UnimplementedDashboardServiceServer) ListDefinitions(context.Context, *ListDefinitionsRequest) (*ListDefinitionsResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method ListDefinitions not implemented")
-}
 func (UnimplementedDashboardServiceServer) StartStanding(context.Context, *StartStandingRequest) (*StartStandingResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method StartStanding not implemented")
 }
@@ -1016,9 +985,6 @@ func (UnimplementedDashboardServiceServer) SetReposActive(context.Context, *SetR
 }
 func (UnimplementedDashboardServiceServer) SetInfraWrite(context.Context, *SetInfraWriteRequest) (*SetInfraWriteResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetInfraWrite not implemented")
-}
-func (UnimplementedDashboardServiceServer) SetDefinitionModel(context.Context, *SetDefinitionModelRequest) (*SetDefinitionModelResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method SetDefinitionModel not implemented")
 }
 func (UnimplementedDashboardServiceServer) ListPacks(context.Context, *ListPacksRequest) (*ListPacksResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListPacks not implemented")
@@ -1610,24 +1576,6 @@ func _DashboardService_GetJournal_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
-func _DashboardService_ListDefinitions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ListDefinitionsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(DashboardServiceServer).ListDefinitions(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: DashboardService_ListDefinitions_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(DashboardServiceServer).ListDefinitions(ctx, req.(*ListDefinitionsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 func _DashboardService_StartStanding_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(StartStandingRequest)
 	if err := dec(in); err != nil {
@@ -1750,24 +1698,6 @@ func _DashboardService_SetInfraWrite_Handler(srv interface{}, ctx context.Contex
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(DashboardServiceServer).SetInfraWrite(ctx, req.(*SetInfraWriteRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _DashboardService_SetDefinitionModel_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(SetDefinitionModelRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(DashboardServiceServer).SetDefinitionModel(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: DashboardService_SetDefinitionModel_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(DashboardServiceServer).SetDefinitionModel(ctx, req.(*SetDefinitionModelRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -2216,10 +2146,6 @@ var DashboardService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _DashboardService_GetJournal_Handler,
 		},
 		{
-			MethodName: "ListDefinitions",
-			Handler:    _DashboardService_ListDefinitions_Handler,
-		},
-		{
 			MethodName: "StartStanding",
 			Handler:    _DashboardService_StartStanding_Handler,
 		},
@@ -2246,10 +2172,6 @@ var DashboardService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SetInfraWrite",
 			Handler:    _DashboardService_SetInfraWrite_Handler,
-		},
-		{
-			MethodName: "SetDefinitionModel",
-			Handler:    _DashboardService_SetDefinitionModel_Handler,
 		},
 		{
 			MethodName: "ListPacks",

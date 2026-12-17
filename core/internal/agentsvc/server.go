@@ -72,12 +72,3 @@ func principal(ctx context.Context) (Principal, error) {
 	}
 	return p, nil
 }
-
-// ListDefinitions answers empty: definitions are retired (docs/adr/0091 step 12). Empty, not Unimplemented, so an
-// old client that still polls keeps working.
-func (s *Server) ListDefinitions(ctx context.Context, _ *connect.Request[agentfleetv1.AgentServiceListDefinitionsRequest]) (*connect.Response[agentfleetv1.AgentServiceListDefinitionsResponse], error) {
-	if _, err := principal(ctx); err != nil {
-		return nil, err
-	}
-	return connect.NewResponse(&agentfleetv1.AgentServiceListDefinitionsResponse{}), nil
-}

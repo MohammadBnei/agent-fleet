@@ -60,7 +60,7 @@ func (s *Server) invoke(ctx context.Context, req *connect.Request[agentfleetv1.I
 	if !s.mayClaim(p.Client, m.GetActor()) {
 		trustSet = sessions.TrustSetFor(sessions.TierUntrusted)
 	}
-	tg, err := s.resolveTarget(ctx, p, m.GetDefinition(), m.GetRole(), m.GetRepo(), m.GetModel(), trustSet, singleShot, true)
+	tg, err := s.resolveTarget(ctx, p, m.GetRole(), m.GetRepo(), m.GetModel(), trustSet, singleShot, true)
 	if err != nil {
 		return nil, err
 	}
@@ -355,22 +355,7 @@ func (s *Server) result(ctx context.Context, t *sessions.Session) (*agentfleetv1
 	return out, nil
 }
 
-// invokeHashParts is an Invoke's request identity. The actor slot is always present, so an actor can never be
-// confused with a trailing NUL-joined part. A claim stored before step 5a has no slot: invokeHashes also accepts that
-// legacy shape, only when no actor is named.
-func invokeHashParts(m *agentfleetv1.InvokeRequest) []string {
-	return []string{"invoke", m.GetDefinition(), m.GetInput(), m.GetActor()}
-}
-
-// invokeHashes: the hash a new claim stores first, then the accepted legacy 3-part one (actor empty only).
+// invokeHashes: the hash a new claim stores, a role run's own shape (roleRequestSHA). A claim by definition is retired.
 func invokeHashes(m *agentfleetv1.InvokeRequest) []string {
-	if m.GetRole() != "" {
-		// A role run's own shape (roleRequestSHA); the definition shapes below are untouched.
-		return []string{roleRequestSHA(m.GetRole(), m.GetRepo(), m.GetModel(), "invoke", m.GetInput(), m.GetActor())}
-	}
-	shas := []string{requestSHA(invokeHashParts(m)...)}
-	if m.GetActor() == "" {
-		shas = append(shas, requestSHA("invoke", m.GetDefinition(), m.GetInput()))
-	}
-	return shas
+	return []string{roleRequestSHA(m.GetRole(), m.GetRepo(), m.GetModel(), "invoke", m.GetInput(), m.GetActor())}
 }

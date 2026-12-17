@@ -68,15 +68,11 @@ message CreateSessionRequest {
   // gh, tea, kubectl, curl, wget and env all stop reaching a human for that
   // session. The UI has to say so where the choice is made.
   optional string permission_mode = 7;
-  // A definition name (docs/adr/0062). When set, repo, model and
-  // permission_mode must be empty: they come from the definition's current
-  // valid version, and the mode is written explicitly, so the 'auto' column
-  // default never applies to a definition session.
-  optional string definition = 8;
+  reserved 8;
+  reserved "definition";
   // Effort level, docs/adr/0077: "low"|"medium"|"high"|"xhigh"|"max", the
   // SDK's EffortLevel. Absent or empty stores NULL and the CLI decides.
-  // Validated server-side for the same reason as permission_mode. Refused
-  // with a definition, whose spec carries its own thinking.default.
+  // Validated server-side for the same reason as permission_mode.
   optional string effort = 9;
 }
 
@@ -546,68 +542,6 @@ message Repo {
   string created_at = 9;
 }
 
-message ListDefinitionsRequest {}
-
-// One defined agent's current version (docs/adr/0062).
-message AgentDefinition {
-  string name = 1;
-  // The version at the synced commit when it is valid: what a new session
-  // pins. "" when it is invalid (the definition fails closed).
-  string sha = 2;
-  bool valid = 3;
-  // "" when valid.
-  string error = 4;
-  // Effective workspace.repo, model.default and mode.default ("" when invalid).
-  // model is also "" for a valid definition that sets no model: Claude Code
-  // picks (docs/adr/0077).
-  string repo = 5;
-  string model = 6;
-  string permission_mode = 7;
-  string audience_group = 8;
-  // RFC3339.
-  string synced_at = 9;
-  // `model` above is the EFFECTIVE model a new session gets: the override when
-  // it is valid, else the file's default, else "" (Claude Code picks).
-  // The file's model.default.
-  string yaml_model = 10;
-  // The console's override (docs/adr/0088 amendment); "" when none.
-  string override_model = 11;
-  string override_by = 12;
-  // RFC3339.
-  string override_at = 13;
-  // Why a stored override is not applied ("" when it is, or there is none).
-  string override_ignored = 14;
-  // Every model in the fleet ceiling, with why one cannot be picked now.
-  repeated ModelChoice choices = 15;
-  // The definition's lifecycle allows a standing session; it may have no row yet.
-  bool standing = 16;
-  // That row is not stopped. running_model is its stored model ("" = the
-  // fleet default); a change applies on its restart.
-  bool running = 17;
-  string running_model = 18;
-}
-
-message ModelChoice {
-  string model = 1;
-  // "" when the model can be set now.
-  string unavailable_reason = 2;
-}
-
-// Sets or, with model "", clears the definition's model override.
-message SetDefinitionModelRequest {
-  string definition = 1;
-  string model = 2;
-}
-
-message SetDefinitionModelResponse {}
-
-message ListDefinitionsResponse {
-  repeated AgentDefinition definitions = 1;
-  // The last sync's errors that have no row: bad paths, abstract parents,
-  // clients.
-  repeated string sync_errors = 2;
-}
-
 message ListReposRequest {}
 
 message ListReposResponse {
@@ -844,8 +778,6 @@ service DashboardService {
   // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
   // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
   rpc GetJournal(GetJournalRequest) returns (GetJournalResponse);
-  // Defined agents (docs/adr/0062). Admin-only like every method here.
-  rpc ListDefinitions(ListDefinitionsRequest) returns (ListDefinitionsResponse);
   rpc StartStanding(StartStandingRequest) returns (StartStandingResponse);
   rpc StopStanding(StopStandingRequest) returns (StopStandingResponse);
   rpc CloseStandingThread(CloseStandingThreadRequest) returns (CloseStandingThreadResponse);
@@ -853,7 +785,6 @@ service DashboardService {
   rpc SyncRepo(SyncRepoRequest) returns (SyncRepoResponse);
   rpc SetReposActive(SetReposActiveRequest) returns (SetReposActiveResponse);
   rpc SetInfraWrite(SetInfraWriteRequest) returns (SetInfraWriteResponse);
-  rpc SetDefinitionModel(SetDefinitionModelRequest) returns (SetDefinitionModelResponse);
 
   // docs/adr/0063. platform-admins only, like the rest of this service, until
   // the editor role's own ADR.

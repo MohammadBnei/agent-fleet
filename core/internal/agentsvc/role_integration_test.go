@@ -174,15 +174,11 @@ func TestRole_OpenAndInvoke(t *testing.T) {
 		{"no repo", &agentfleetv1.OpenRequest{Role: "dev"}, connect.CodeInvalidArgument},
 		{"model outside the ceiling", &agentfleetv1.OpenRequest{Role: "dev", Repo: "wird", Model: "gpt-9"}, connect.CodeInvalidArgument},
 		{"a Claude model on a gateway client", &agentfleetv1.OpenRequest{Role: "dev", Repo: "wird", Model: "claude-opus-5-5"}, connect.CodeInvalidArgument},
-		{"both", &agentfleetv1.OpenRequest{Role: "dev", Repo: "wird", Definition: "d"}, connect.CodeInvalidArgument},
 		{"neither", &agentfleetv1.OpenRequest{}, connect.CodeInvalidArgument},
 	} {
 		if _, err := open(bot, "bad-"+c.name, c.m); code(err) != c.want {
 			t.Errorf("%s: %v, want %v", c.name, err, c.want)
 		}
-	}
-	if _, err := inv(bot, "bad-inv", "MohammadBnei", &agentfleetv1.InvokeRequest{Role: "dev", Repo: "wird", Definition: "d"}); code(err) != connect.CodeInvalidArgument {
-		t.Errorf("invoke with both: %v", err)
 	}
 	if _, err := inv(bot, "bad-inv2", "MohammadBnei", &agentfleetv1.InvokeRequest{Role: "foreman", Repo: "wird"}); code(err) != connect.CodeInvalidArgument {
 		t.Errorf("invoke foreman: %v", err)
@@ -193,10 +189,6 @@ func TestRole_OpenAndInvoke(t *testing.T) {
 	}
 	if _, err := open(bot, "bot-gw", &agentfleetv1.OpenRequest{Role: "dev", Repo: "wird", Model: "kimi-k2-7-code", ThreadKey: "gw"}); err != nil {
 		t.Errorf("bot with a gateway model: %v", err)
-	}
-	// A definition-only caller is refused (ADR-0091 step 12), and a role call never needs a client's definitions.
-	if _, err := open(bot, "def-no", &agentfleetv1.OpenRequest{Definition: "d"}); code(err) != connect.CodeInvalidArgument {
-		t.Errorf("a definition-only open: %v", err)
 	}
 	if _, err := open(other, "other-role", &agentfleetv1.OpenRequest{Role: "dev", Repo: "wird"}); err != nil {
 		t.Errorf("any client may name a role: %v", err)
@@ -267,7 +259,7 @@ func TestRole_SpawnWorker(t *testing.T) {
 		return id
 	}
 	ab := start("AB")
-	id, err := s.SpawnWorker(ctx, ab, "", "dev", "ukubi-game", "", "do it", "s1")
+	id, err := s.SpawnWorker(ctx, ab, "dev", "ukubi-game", "", "do it", "s1")
 	if err != nil {
 		t.Fatalf("role spawn: %v", err)
 	}
@@ -275,20 +267,17 @@ func TestRole_SpawnWorker(t *testing.T) {
 	if run.TrustSet != "AB" || deref(run.Role, "") != "dev" || run.Repo != "ukubi-game" || deref(run.Invoker, "") != "standing:ops" || deref(run.Lifecycle, "") != singleShot {
 		t.Fatalf("the run is the character's, single-shot, with its set: %+v", run)
 	}
-	if again, err := s.SpawnWorker(ctx, ab, "", "dev", "ukubi-game", "", "do it", "s1"); err != nil || again != id {
+	if again, err := s.SpawnWorker(ctx, ab, "dev", "ukubi-game", "", "do it", "s1"); err != nil || again != id {
 		t.Fatalf("a retry returns the run: %v %v", again, err)
 	}
 	code := connect.CodeOf
-	if _, err := s.SpawnWorker(ctx, ab, "", "foreman", "wird", "", "x", "s2"); code(err) != connect.CodeInvalidArgument {
+	if _, err := s.SpawnWorker(ctx, ab, "foreman", "wird", "", "x", "s2"); code(err) != connect.CodeInvalidArgument {
 		t.Errorf("foreman: %v", err)
 	}
-	if _, err := s.SpawnWorker(ctx, ab, "", "dev", "", "", "x", "s3"); code(err) != connect.CodeInvalidArgument {
+	if _, err := s.SpawnWorker(ctx, ab, "dev", "", "", "x", "s3"); code(err) != connect.CodeInvalidArgument {
 		t.Errorf("no repo: %v", err)
 	}
-	if _, err := s.SpawnWorker(ctx, ab, "d", "dev", "wird", "", "x", "s4"); code(err) != connect.CodeInvalidArgument {
-		t.Errorf("both: %v", err)
-	}
-	if _, err := s.SpawnWorker(ctx, ab, "", "ops", "wird", "", "second", "s5"); err != nil {
+	if _, err := s.SpawnWorker(ctx, ab, "ops", "wird", "", "second", "s5"); err != nil {
 		t.Fatalf("second: %v", err)
 	}
 }

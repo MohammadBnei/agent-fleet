@@ -299,8 +299,8 @@ func TestKindLocalAdminOriginIsASurface(t *testing.T) {
 	}{
 		{game, agentfleetv1connect.AgentServiceStartCharacterProcedure, true, true},
 		{game, agentfleetv1connect.AgentServiceListCharactersProcedure, true, true},
-		{game, agentfleetv1connect.AgentServiceCreateThreadProcedure, true, false}, // outside surfaceCalls
-		{"http://localhost:8080", agentfleetv1connect.AgentServiceCreateThreadProcedure, false, true},
+		{game, agentfleetv1connect.AgentServiceGetStatusProcedure, true, false}, // outside surfaceCalls
+		{"http://localhost:8080", agentfleetv1connect.AgentServiceGetStatusProcedure, false, true},
 	} {
 		h := http.Header{}
 		h.Set("Origin", tc.origin)
