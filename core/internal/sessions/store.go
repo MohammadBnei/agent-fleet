@@ -22,7 +22,6 @@ import (
 	"log/slog"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -178,17 +177,13 @@ func (s *Session) StandingName() string {
 type Caps struct {
 	// MaxLive is the fleet's live-pod cap (MAX_IN_FLIGHT_TASKS).
 	MaxLive int
-	// MaxAgent is the agent pool INSIDE MaxLive (MAX_AGENT_SESSIONS): the role sessions, counted while they are
-	// live. Console sessions never count against it, so a full pool still leaves MaxLive-MaxAgent slots.
-	MaxAgent int
-	// MaxExternal is the pool INSIDE MaxAgent for sessions a member or
-	// client owns (docs/adr/0066 §8), and MaxPerMember a member's own share
-	// of it. Owner-less (console) sessions draw only on MaxAgent,
-	// so members and clients cannot take it from an admin.
+	// MaxAgent, MaxExternal and MaxPerMember (MAX_AGENT_SESSIONS, MAX_EXTERNAL_SESSIONS, MAX_SESSIONS_PER_MEMBER) are inert
+	// after ADR-0091 step 12: role sessions are bounded by MaxLive only, pending an owner decision on session quotas (step 9).
+	MaxAgent     int
 	MaxExternal  int
 	MaxPerMember int
 	// MaxStanding is the pool OUTSIDE MaxLive for standing characters (MAX_STANDING_SESSIONS, docs/adr/0084 §9):
-	// standing rows count only here, and never in MaxLive or MaxAgent.
+	// standing rows count only here, and never in MaxLive.
 	MaxStanding int
 }
 
@@ -887,34 +882,18 @@ func (s *Store) ReserveSlot(ctx context.Context, id string, caps Caps) (leaseID 
 		return "", fmt.Errorf("reserve slot: count: %w", err)
 	}
 
-	// Agent (role) sessions that a member, a client or a character owns also draw from the agent pool and, when a member or client owns them, the external
-	// pool (docs/adr/0066 §8), counted under the same lock.
 	var (
-		owner, invoker          *string
-		stopped, standing       bool
-		retired, agent          bool
-		poolLive                int
-		externalLive, ownerLive int
-		standingLive            int
+		stopped, standing, retired bool
+		standingLive               int
 	)
-	// externalLive counts only sessions a member or client owns: the external pool bounds them, never an admin's
-	// console session.
 	err = tx.QueryRow(ctx, `
-		SELECT s.definition_name IS NOT NULL, s.role IS NOT NULL, s.owner, s.invoker, s.stopped_at IS NOT NULL,
+		SELECT s.definition_name IS NOT NULL, s.stopped_at IS NOT NULL,
 		       s.lifecycle IS NOT DISTINCT FROM 'standing',
-		       (SELECT count(*) FROM sessions o WHERE o.pod_phase = ANY($2) AND o.archived_at IS NULL
-		                                          AND o.role IS NOT NULL AND o.lifecycle IS DISTINCT FROM 'standing'),
-		       (SELECT count(*) FROM sessions o WHERE o.pod_phase = ANY($2) AND o.archived_at IS NULL
-		                                          AND o.role IS NOT NULL AND o.owner IS NOT NULL
-		                                          AND o.owner NOT LIKE 'client:standing:%'
-		                                          AND o.lifecycle IS DISTINCT FROM 'standing'),
-		       (SELECT count(*) FROM sessions o WHERE o.pod_phase = ANY($2) AND o.archived_at IS NULL
-		                                          AND o.owner = s.owner AND o.lifecycle IS DISTINCT FROM 'standing'),
 		       (SELECT count(*) FROM sessions o WHERE o.pod_phase = ANY($2) AND o.archived_at IS NULL
 		                                          AND o.lifecycle = 'standing')
 		  FROM sessions s
 		 WHERE s.id = $1 AND s.archived_at IS NULL
-	`, id, livePhases).Scan(&retired, &agent, &owner, &invoker, &stopped, &standing, &poolLive, &externalLive, &ownerLive, &standingLive)
+	`, id, livePhases).Scan(&retired, &stopped, &standing, &standingLive)
 	if err == pgx.ErrNoRows {
 		return "", ErrNotFound
 	}
@@ -934,25 +913,6 @@ func (s *Store) ReserveSlot(ctx context.Context, id string, caps Caps) (leaseID 
 	} else if live >= caps.MaxLive {
 		return "", fmt.Errorf("%w (%d live sessions) — stop one first", ErrAtCapacity, live)
 	}
-	// A console session (no owner, no invoker) is an admin's own and stays outside the pools, as it always was.
-	if agent && !standing && (owner != nil || invoker != nil) {
-		if poolLive >= caps.MaxAgent {
-			return "", fmt.Errorf("%w: agent pool full (%d/%d)", ErrAtCapacity, poolLive, caps.MaxAgent)
-		}
-		// A character's spawned run draws from the agent pool, never from the clients' MaxExternal.
-		spawn := invoker != nil && strings.HasPrefix(*invoker, StandingPrefix)
-		if owner != nil && !spawn {
-			if externalLive >= caps.MaxExternal {
-				return "", fmt.Errorf("%w: member and client pool full (%d/%d)", ErrAtCapacity, externalLive, caps.MaxExternal)
-			}
-			// A client's sessions share MaxExternal only; a member also has
-			// their own share.
-			if !strings.HasPrefix(*owner, "client:") && ownerLive >= caps.MaxPerMember {
-				return "", fmt.Errorf("%w: you already have %d live session(s)", ErrAtCapacity, ownerLive)
-			}
-		}
-	}
-
 	err = tx.QueryRow(ctx, `
 		UPDATE sessions
 		SET lease_id = v.lease,

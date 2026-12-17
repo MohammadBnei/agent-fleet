@@ -861,7 +861,7 @@ cannot say.
 ### `core/`
 
 `core/internal/config/config.go`. `AGENTFLEET_DB_*` exist only here. Caps:
-`MAX_IN_FLIGHT_TASKS` (live pods) ⊃ `MAX_AGENT_SESSIONS` ⊃
+**Since ADR-0091 step 12 `MAX_AGENT_SESSIONS`, `MAX_EXTERNAL_SESSIONS` and `MAX_SESSIONS_PER_MEMBER` are inert** (role sessions are bounded by `MAX_IN_FLIGHT_TASKS` only), pending an owner decision on session quotas (step 9). `MAX_IN_FLIGHT_TASKS` (live pods) ⊃ `MAX_AGENT_SESSIONS` ⊃
 `MAX_EXTERNAL_SESSIONS` (members and clients); each pool must be smaller than
 the one around it (0 turns an inner pool off). A set of counts that breaks that
 logs a warning and falls back to all four defaults (5, 0, 0, 1), which turns the

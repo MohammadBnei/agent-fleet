@@ -323,3 +323,14 @@ func TestSetPodImages_StampsPodStart(t *testing.T) {
 		t.Fatalf("pod_started_at not stamped: %v %v", fresh, err)
 	}
 }
+
+// newRoleSession is a one-shot role session (docs/adr/0091 §1) on a repo.
+func newRoleSession(t *testing.T, s *Store) string {
+	t.Helper()
+	id, err := s.Create(context.Background(), CreateParams{TrustSet: "BC", Repo: "dream-analyst", PermissionMode: "default",
+		Role: "dev", AgentSpec: []byte("{}"), AgentSpecSHA: "sha-a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
