@@ -57,7 +57,7 @@ export function DefinitionBadge({ name }: { name: string }) {
   return (
     <span
       className="text-2xs text-dim2 border border-line px-1.5 py-px flex-none"
-      title={`defined agent ${name}`}
+      title={`standing character ${name}`}
     >
       def:{name}
     </span>

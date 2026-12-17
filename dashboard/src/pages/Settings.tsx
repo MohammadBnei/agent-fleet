@@ -27,7 +27,7 @@ const SECTIONS: readonly { value: Section; label: string; hint: string }[] = [
   {
     value: "grants",
     label: "Grants",
-    hint: "Approvals remembered for a definition",
+    hint: "Approvals remembered for a character",
   },
   { value: "repos", label: "Repos", hint: "Repos in the fleet" },
   {

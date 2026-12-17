@@ -336,7 +336,7 @@ function PackEditor({
             </span>
           ))}
           <select
-            aria-label="add an agent or repo"
+            aria-label="add agents or a repo"
             value=""
             onChange={(e) => {
               const [kind, ...rest] = e.target.value.split("/");
@@ -345,7 +345,7 @@ function PackEditor({
             }}
             className="select select-sm select-bordered"
           >
-            <option value="">+ add agent or repo</option>
+            <option value="">+ add agents or repo</option>
             <optgroup label="Agents">
               {!used.has(`definition/${ALL}`) && (
                 <option value={`definition/${ALL}`}>all agents</option>

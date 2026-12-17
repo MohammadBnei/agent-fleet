@@ -37,15 +37,15 @@ export function GrantsPanel() {
   return (
     <div>
       <p className="text-xs text-dim mb-3">
-        Approvals remembered for a whole definition. Running sessions keep a
+        Approvals remembered for a whole character. Running sessions keep a
         revoked rule until they next warm. To keep one, add it to the
-        definition's tools.allow and revoke it here.
+        character's tools.allow and revoke it here.
       </p>
       {error && <InlineError message={error} />}
       {grants === null ? (
         <div className="text-xs text-dim">loading…</div>
       ) : grants.length === 0 ? (
-        <div className="text-xs text-dim">No definition grants.</div>
+        <div className="text-xs text-dim">No grants.</div>
       ) : (
         grants.map((g) => (
           <div
