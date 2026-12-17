@@ -60,7 +60,7 @@ is stale → check code.**
 | `worker/` | Claude Code worker (TS/Bun; `src/session.ts`, was `planning.ts`). **Single-shot**: one pod per warm, one streaming-input session spanning plan+impl (resumable via `RESUME_SESSION_ID`), then exits. Talks only to own pod's `localhost` sidecar. A standing character's worker (`adr/0084` §4) runs one SDK session per thread, one running at a time, each resumed from its own cursor. Core rolls an idle character's pod onto a new release by itself (`adr/0084` A12, `FLEET_AUTO_ROLL_CHARACTERS=off` stops it) |
 | `foreman/`, `foremen/` | Village foremen on Hermes (`adr/0089`): image (`foreman/Dockerfile`, pinned Hermes digest), entrypoint, shared profile config (tool allow-list, no shell), the stdio `fleet` MCP bridge (`Invoke` path), and one `foremen/<village>/SOUL.md` per village. Deployed from `k8s/foreman/` |
 | `executor/` | Go. thot-executor (**read-only**: validates every call, RBAC read-only) + the remediation executor (`cmd/remediation`, `adr/0086` §3: pulls one approved `remediations` row by id, runs only catalogue actions with its own ServiceAccount). The two are the fleet's **only** processes holding cluster RBAC for an agent (`adr/0037`) → a thot session stays an ordinary worker pod with zero k8s creds. Identity from a ServiceAccount in `infra-bootstrap` gitops, never named by the provisioner (the exception: `fleet-read` for non-definition pods, `adr/0091` step 11a) |
-| `definitions/` | Retired (`adr/0091` step 12): no definition files, only a README so the provisioner's listing keeps its directory until slice 7. Clients are a Go table, `core/internal/definitions/clients.go` (`bridge`, `foreman`, `ukubi-game`, `mac`). Validated in CI by `core/internal/definitions/repo_test.go` |
+| `definitions/` | Retired (`adr/0091` step 12): no definition files, only a README so the provisioner's listing keeps its directory until slice 7. Clients are a Go table, `core/internal/agentsvc/clients.go` (`bridge`, `foreman`, `ukubi-game`, `mac`). `core/internal/definitions` is deleted (slice 12e); core no longer lists, syncs or stores definitions |
 | `packs/` | Reviewed context packs (`adr/0063`): `packs/fleet` (every pod) and `packs/repo` (repo sessions), `PACK.md` + `skills/`. Read by the provisioner at its release tag; core renders them, with live packs from Postgres, into each session's read-only `/genome` |
 | `fleet-shared/` | Git-tracked source of every repo pod's shared Claude Code context: `settings.json`, `skills/`, `CLAUDE.md` (the last two moving to `packs/`, `adr/0063` Decision 8, not yet removed). Provisioner clones; `SyncFleetShared` lays it into each session's `claude-home` (`adr/0032`). `"user"` half of `settingSources`; `"project"` half = target repo's own `CLAUDE.md`/`.claude/skills/`. What stops that repo's `permissions.allow` widening fleet authority is **not here** — it is `FLEET_ASK_RULES` in `worker/src/session.ts`, injected per-session via SDK `settings` (`adr/0052`, moving `adr/0049`'s `permissions.ask` out of this file). What an ask *means* is decided in `canUseTool`, not the rule: in `auto`, worker answers all but `sudo` (`adr/0053`) |
 | `proto/` | buf-managed schema: `CoreService`, `ProvisionerService`, `DashboardService`, `AgentService`, `ExecutorService`. Go codegen (`proto/gen/go`) for core/provisioner/sidecar/executor; TS (`dashboard/src/gen`) for the dashboard and islands. The worker has none: it speaks HTTP/JSON to its sidecar |
@@ -113,18 +113,7 @@ Condensed. Full detail + rationale in `agent-fleet/docs/DECISIONS.md` + `docs/ad
   installs run in the worker pod's own `Bash`, gated by `canUseTool`. `run_command`,
   `request_e2e_env`, `kill_env` deleted. Three ADRs went into repairing a second pod whose
   whole purpose was letting **one tool** skip a prompt; the fix was deleting the pod.
-- **Defined agents: reviewed files, effective-spec ceiling, `(name, sha)` pin** (`adr/0062`).
-  A definition only narrows the fleet ceiling (`core/internal/definitions/load.go`): modes
-  `auto`/`default`/`plan` only, where `auto` is the fleet's (the worker runs the SDK in `default`
-  so every non-auto-safe call reaches `canUseTool`, `adr/0076`); `acceptEdits`/`bypassPermissions`/
-  `dontAsk` are rejected. Its session's repo/model/mode come from the version at the synced
-  commit (invalid HEAD = fail closed, never an older row); the mode is the definition's
-  `mode.default`, written explicitly.
-  Pinned sha ≠ current → warm refused. Pool `MAX_AGENT_SESSIONS` sits **inside**
-  `MAX_IN_FLIGHT_TASKS` (must be `<`; a broken relation warns and falls back to the defaults, inner pools off), checked in `ReserveSlot` only
-  (a create provisions nothing; the insert + reserve tx is P4's `Open`). Mode guard lives in
-  `sessions.Store.SetPermissionMode` (both callers). Sync rides `sessions.Loop`, no second
-  scheduler.
+- **Defined agents are retired** (`adr/0091` step 12, slice 12e): core holds no definition loader, sync or table access; an agent is a role on a repo (`adr/0091`). Pool `MAX_AGENT_SESSIONS` sits **inside** `MAX_IN_FLIGHT_TASKS` (must be `<`; a broken relation warns and falls back to the defaults, inner pools off) and counts role sessions, checked in `ReserveSlot` only. Mode guard lives in `sessions.Store.SetPermissionMode` (both callers). The paragraphs below on definition pods describe the provisioner's still-live code until its slice 7 removes it.
 - **A definition pod is narrower, and only a profile-aware core can lease one** (`adr/0064`).
   No `LEASE_ID`/`GH_TOKEN` in its worker, its repo's subPath of the cache only, a clone that
   never contacts the remote (`EnsureRepoFetched` is load-bearing), identity from the file's

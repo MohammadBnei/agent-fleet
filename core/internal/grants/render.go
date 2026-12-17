@@ -28,7 +28,7 @@ const (
 // reads the same in every session.
 const worktree = "/workspace"
 
-// Mirrors core/internal/definitions/load.go's toolCeiling: a grant names only
+// The tool ceiling (the one core/internal/definitions held until slice 12e): a grant names only
 // these. Anything else is denied by the worker, never asked.
 var ceiling = map[string]bool{"Read": true, "Edit": true, "Write": true, "Glob": true, "Grep": true, "Bash": true, "TodoWrite": true}
 

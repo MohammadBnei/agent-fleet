@@ -1,6 +1,6 @@
 ---
 name: fleet-feature
-description: Checklist for adding functionality to agent-fleet itself (core/, provisioner/, sidecar/, worker/, definitions/) — new CoreService method or MCP tool, new AgentService method, new transcript entry type, new defined agent, or a change to the worker's session behavior. Use when the user wants to extend the fleet's own code, not a target repo it manages.
+description: Checklist for adding functionality to agent-fleet itself (core/, provisioner/, sidecar/, worker/, definitions/) — new CoreService method or MCP tool, new AgentService method, new transcript entry type, new role, or a change to the worker's session behavior. Use when the user wants to extend the fleet's own code, not a target repo it manages.
 user-invocable: true
 allowed-tools:
   - Read
@@ -53,9 +53,9 @@ Agent-facing tools live in `sidecar/internal/mcpserver/server.go` and proxy to
    `docs/adr/0053`). Two decisions remain yours:
    - A tool that acts outside the session (another pod, a URL, shared state)
      belongs in `PLAN_MODE_STILL_ASKS`, so `plan` mode still asks.
-   - A definition session sees only the sidecar tools its definition lists
-     (`sidecarTools`, bounded by `sidecarCeiling` in
-     `core/internal/definitions/load.go`).
+   - A role session sees only the sidecar tools its stored spec lists
+     (`sidecarTools`, bounded by `SidecarTools` in
+     `core/internal/roles/roles.go`).
 
 ## Adding a new wrapper-facing (non-agent) call
 
@@ -101,30 +101,11 @@ definition sessions through. Handlers live in `core/internal/agentsvc/`.
    (`docs/dashboard-spec.md` §3): a new kind belongs in a tier, not a grey
    log line (`docs/adr/0042`).
 
-## Adding a new defined agent
+## Adding a new agent
 
-Definitions are reviewed config, not code (`docs/adr/0062`, pod profile
-`0064`, credentials `0065`, modes and grants `0076`).
-
-1. `definitions/<name>.yaml` (`kind: AgentDefinition`), usually
-   `extends: workspace-base`. A child's top-level key **replaces** the
-   parent's; nothing deep-merges. The ceiling is in
-   `core/internal/definitions/load.go` (modes `auto`/`default`/`plan`, the
-   tool and sidecar-tool ceilings, models, audience groups, resources).
-2. A client that may open it: a row in `core/internal/definitions/clients.go`, and the definition must name the client too
-   (two-sided agreement).
-3. `go test ./internal/definitions/` in `core/` runs
-   `TestRepoDefinitions` (`repo_test.go`), the same validator core runs at
-   sync. CI fails on any invalid non-abstract definition.
-4. Its `workspace.repo` must be a row in `repos` (the bot user `ukubi-fleet` has read access
-   on it under Forgejo, or the App is installed on it under `FORGE=github`; `docs/adr/0074`/`0075`), and `credentials` key names must exist in
-   Infisical project `agent-vault`, folder `/agent-vault`: a missing one
-   fails the warm closed, naming it.
-5. It goes live at the next **release tag**, not on merge: the provisioner
-   reads `definitions/` at its own version (`FLEET_DEFINITIONS_REF`
-   overrides). No definition warms while `MAX_AGENT_SESSIONS` is 0, and
-   no member or client session while `MAX_EXTERNAL_SESSIONS` is 0
-   (`core/internal/config/config.go`).
+Definitions are gone (`docs/adr/0091` step 12). An agent is a role on a repo: add or change the preset in
+`core/internal/roles/roles.go`, and a character is a row (`characters` table). A client that may open sessions is a
+row in the Go table `core/internal/agentsvc/clients.go`.
 
 ## Changing the worker's session behavior
 

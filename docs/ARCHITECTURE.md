@@ -236,8 +236,8 @@ closed.
 | Surface | Port | Who | Credential |
 |---|---|---|---|
 | SPA + `DashboardService` | 8080 | a human in a browser | authentik OIDC → `__Host-fleet_session` cookie, signed by core; `platform-admins` only |
-| `AgentService` (members) | 8080 | a definition's audience member, from the console or an island (`adr/0068`) | the same cookie; any group in `KnownGroups` (`core/internal/definitions/load.go`) may log in, and reaches `AgentService` only |
-| `AgentService` (clients) | 9091 | a registered client (`core/internal/definitions/clients.go`) | a bearer per registration, compared in constant time; in-process clients (the bridge) have none |
+| `AgentService` (members) | 8080 | a console member (`adr/0068`) | the same cookie; any group in the known-groups list in `core/cmd/core/run.go` may log in, and reaches `AgentService` only |
+| `AgentService` (clients) | 9091 | a registered client (`core/internal/agentsvc/clients.go`) | a bearer per registration, compared in constant time; in-process clients (the bridge) have none |
 | `CoreService` | 9090 | a session's sidecar | that session's `lease_id`, verified against the `sessions` table |
 | `CoreService` | 9090 | the provisioner | `FLEET_PROVISIONER_TOKEN` (it holds no lease — it exists before any pod does) |
 | `ProvisionerService` | 9090 (provisioner) | core | `authorization: Bearer $FLEET_CORE_PROVISIONER_TOKEN`; the provisioner refuses to start without it (`adr/0069`) |
@@ -553,10 +553,7 @@ is the reason.
 - **Defined agents** ([`adr/0062`](adr/0062-defined-agents.md),
   [`0064`](adr/0064-definition-pod-profile.md), [`0065`](adr/0065-agent-vault-and-the-definition-egress-lock.md),
   [`0076`](adr/0076-definition-sessions-run-in-auto.md)): reviewed
-  `definitions/*.yaml` (all deleted in ADR-0091 step 12; `definitions/` keeps only its README until slice 7), validated by `core/internal/definitions` (CI:
-  `repo_test.go`), read by the provisioner at its release tag, synced into
-  `agent_definitions`, pinned per session by `(name, sha)`, run in a narrower
-  pod. Pool: `MAX_AGENT_SESSIONS` inside the global cap.
+  `definitions/*.yaml` (all deleted in ADR-0091 step 12; `definitions/` keeps only its README until slice 7). Retired in slice 12e: core deleted `core/internal/definitions`, no longer syncs `agent_definitions` (the table stays) and mints no definition lease. Pool: `MAX_AGENT_SESSIONS` inside the global cap.
 - **AgentService** ([`adr/0066`](adr/0066-agent-service.md),
   [`0067`](adr/0067-shared-and-private-sessions.md), `core/internal/agentsvc`):
   members on `:8080` and registered clients on `:9091` drive definition

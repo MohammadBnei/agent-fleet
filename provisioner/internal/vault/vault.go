@@ -115,7 +115,7 @@ func gitAuth(key string) auth {
 
 // The trust boundary: core's spec is re-checked here, so a buggy or
 // compromised core cannot point a credential at another host, another repo
-// or another vault's key. Ported from core/internal/definitions (separate
+// or another vault's key. Ported from the core definitions loader, since deleted (separate
 // module): anchored, exactly one trailing "/*", no "." / ".." segment (the
 // vault matches by prefix, unnormalised), one <owner>/<repo> per vault, and
 // a GitHub key bound to its vault by name (GitHubKey).

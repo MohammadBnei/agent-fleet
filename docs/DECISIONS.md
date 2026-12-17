@@ -244,7 +244,8 @@ Any doc, code, comment, or memory that contradicts this file or an
   `bypassPermissions` is deleted — it bought only `rm`/`sudo` over `auto`, and
   charged a launch profile for them. See
   [`adr/0053`](adr/0053-the-gate-is-canusetool-not-a-rule-list.md).
-- **Defined agents are reviewed files, judged on their effective spec**
+- **Defined agents are retired** (ADR-0091 step 12, slice 12e): core deleted `core/internal/definitions` and no longer loads, syncs or stores definitions; what follows is history that the provisioner's remaining code still reflects.
+- **Defined agents were reviewed files, judged on their effective spec**
   ([`adr/0062`](adr/0062-defined-agents.md)). `definitions/<name>.yaml` is
   strict-decoded, `extends` replaces whole top-level keys, and the resolved spec
   must sit inside the fleet ceiling in `core/internal/definitions` (modes
