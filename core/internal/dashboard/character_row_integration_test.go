@@ -147,9 +147,6 @@ func TestCharacterRowRefusesADefinitionSession(t *testing.T) {
 	s, _, store, pool := newServerPool(t)
 	ctx := auth.WithIdentity(context.Background(), auth.Identity{Sub: "root", Groups: []string{auth.RequiredGroup}})
 	s.gatewayModels = true
-	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES ('ghost', 'sha-one', '{}', '{}', true)`); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := pool.Exec(ctx, `INSERT INTO sessions (repo, definition_name, definition_sha, owner, invoker, thread_key, lifecycle, started_by, stopped_at)
 		VALUES ('dream-analyst', 'ghost', 'sha-one', 'client:standing:ghost', 'standing:ghost', 'main', 'standing', 'root', now())`); err != nil {
 		t.Fatal(err)

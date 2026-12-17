@@ -19,9 +19,6 @@ func TestStore_VersionsAttachRender(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO repos (name, url, github_id) VALUES ('wedding', 'https://github.com/o/wedding-2026', 42), ('legacy', 'https://github.com/o/legacy', NULL)`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, effective, valid) VALUES ('dev-notes', 'abc', '{}', true)`); err != nil {
-		t.Fatal(err)
-	}
 	if err := s.Create(ctx, "style", "platform-admins"); err != nil {
 		t.Fatal(err)
 	}
@@ -127,9 +124,6 @@ func TestStore_ReviewedPacks(t *testing.T) {
 	s := NewStore(pool)
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `INSERT INTO repos (name, url, github_id) VALUES ('wedding', 'https://github.com/o/wedding-2026', 42)`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, effective, valid) VALUES ('dev-notes', 'abc', '{}', true)`); err != nil {
 		t.Fatal(err)
 	}
 	paths := func(r Rendered) string {

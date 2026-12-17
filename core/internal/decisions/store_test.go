@@ -55,10 +55,6 @@ func (f fixture) session(t *testing.T) string {
 // thread has a key (sessions_thread_key_invoker).
 func (f fixture) thread(t *testing.T, owner, visibility, threadKey string) string {
 	t.Helper()
-	if _, err := f.pool.Exec(f.ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid)
-		VALUES ('d', 'sha', '{}', '{}', true) ON CONFLICT DO NOTHING`); err != nil {
-		t.Fatal(err)
-	}
 	var id string
 	if err := f.pool.QueryRow(f.ctx, `
 		INSERT INTO sessions (repo, definition_name, definition_sha, owner, invoker, thread_key, visibility)

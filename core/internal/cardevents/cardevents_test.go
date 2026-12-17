@@ -52,9 +52,6 @@ func TestCardStatesPublishOnce(t *testing.T) {
 	ctx := context.Background()
 	tr := transcript.NewPostgresStore(pool, decisions.OnAppend)
 	st := decisions.NewStore(pool)
-	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES ('d', 'sha', '{}', '{}', true)`); err != nil {
-		t.Fatal(err)
-	}
 	var session string
 	if err := pool.QueryRow(ctx, `INSERT INTO sessions (repo, definition_name, definition_sha, owner, invoker, thread_key, visibility)
 		VALUES ('r', 'd', 'sha', 'client:x', 'x', 'k', 'private') RETURNING id`).Scan(&session); err != nil {
@@ -154,9 +151,6 @@ func TestClosedFirstAndParking(t *testing.T) {
 	ctx := context.Background()
 	tr := transcript.NewPostgresStore(pool, decisions.OnAppend)
 	st := decisions.NewStore(pool)
-	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES ('d', 'sha', '{}', '{}', true)`); err != nil {
-		t.Fatal(err)
-	}
 	var session string
 	if err := pool.QueryRow(ctx, `INSERT INTO sessions (repo, definition_name, definition_sha, owner, invoker, thread_key, visibility)
 		VALUES ('r', 'd', 'sha', 'client:x', 'x', 'k', 'private') RETURNING id`).Scan(&session); err != nil {

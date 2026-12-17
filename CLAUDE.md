@@ -136,9 +136,7 @@ Condensed. Full detail + rationale in `agent-fleet/docs/DECISIONS.md` + `docs/ad
   both. A warm is refused without `vault_token_applied`, and `repos.url` must be the one GitHub
   repo the credentials name. `credentials.egress` (only `proxy.golang.org`, `sum.golang.org`, `registry.npmjs.org` and the name `forge-npm`, validated in code; `forge-npm` is the forge host's `/api/packages/MohammadBnei/npm/*` path, read-only because no token goes there) opens a host with no credential, a passthrough vault service so `go test` and `bun install` can fetch packages (`adr/0065` amendment 2026-12-08). `git.mode: push` pushes; pr mode holds no forge credential: a standing agent reads the forge only through `forge_list`/`forge_read`/`forge_ci`/`forge_comment`, which withhold every untrusted author's prose (`adr/0065` amendment 2026-12-08).
   A warm is torn down unless the create answers `definition_profile_applied` (older
-  provisioner or rollout overlap). A definition lease lives in `profile_lease_id`, never
-  `lease_id`, so an older core can neither mint nor verify one, and it counts only while
-  `pod_phase` is live, since an older core's teardown cannot clear it.
+  provisioner or rollout overlap). (`sessions.profile_lease_id` is dropped, migration 52: core verifies `lease_id` only.)
 - **A repo pod holds no real secret either** (`adr/0075` §7). Its owner's vault
   (`owner-<login>`, reserved prefix, skipped by `Prune`) maps all of `github.com:443` and
   `api.github.com:443` to an installation-wide App token (never `workflows`) and

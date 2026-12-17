@@ -13,9 +13,6 @@ func TestSetModelWritesRepoSessionsOnly(t *testing.T) {
 	ctx := context.Background()
 	pool := dbtest.NewPool(t)
 	store := NewStore(pool)
-	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES ('x', 'abc', '{}', '{}'::jsonb, true)`); err != nil {
-		t.Fatal(err)
-	}
 	var repo, def string
 	if err := pool.QueryRow(ctx, `INSERT INTO sessions (repo, description, model) VALUES ('r', 'd', 'claude-opus-5') RETURNING id::text`).Scan(&repo); err != nil {
 		t.Fatal(err)

@@ -25,9 +25,6 @@ func (r *recPub) Publish(_ context.Context, e *bridgev1.CloudEvent) error {
 func TestPublish(t *testing.T) {
 	ctx := context.Background()
 	pool := dbtest.NewPool(t)
-	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES ('d', 'sha', '{}', '{}', true)`); err != nil {
-		t.Fatal(err)
-	}
 	var sid string
 	if err := pool.QueryRow(ctx, `INSERT INTO sessions (repo, definition_name, definition_sha) VALUES ('r', 'd', 'sha') RETURNING id`).Scan(&sid); err != nil {
 		t.Fatal(err)

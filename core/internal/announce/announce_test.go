@@ -37,10 +37,6 @@ func (f *fakePub) Publish(_ context.Context, e *bridgev1.CloudEvent) error {
 func thread(t *testing.T, pool *pgxpool.Pool, invoker string) string {
 	t.Helper()
 	var id string
-	if _, err := pool.Exec(context.Background(), `INSERT INTO agent_definitions (name, sha, spec, effective, valid)
-		VALUES ('d', 'sha', '{}', '{}', true) ON CONFLICT DO NOTHING`); err != nil {
-		t.Fatal(err)
-	}
 	err := pool.QueryRow(context.Background(), `
 		INSERT INTO sessions (repo, definition_name, definition_sha, owner, invoker, thread_key, visibility)
 		VALUES ('r', 'd', 'sha', 'client:' || $1, $1, gen_random_uuid()::text, 'private') RETURNING id`, invoker).Scan(&id)
