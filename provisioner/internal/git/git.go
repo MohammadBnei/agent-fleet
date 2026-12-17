@@ -19,12 +19,10 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
-	"maps"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -847,7 +845,7 @@ func fetchedIsCheckedOut(ctx context.Context, m *Manager, path string) bool {
 }
 
 // packEntryProblem says why one packs/ entry is not read, or "" when it is
-// read. Its own budget, so packs never push definitions over theirs.
+// read.
 func packEntryProblem(rel string, f []string, packTotal int) string {
 	if rel == "packs" {
 		return "packs is not a directory"
@@ -859,38 +857,40 @@ func packEntryProblem(rel string, f []string, packTotal int) string {
 	switch {
 	case err != nil:
 		return rel + ": size " + f[3]
-	case size > maxDefinitionFile:
-		return fmt.Sprintf("%s is %d bytes, over %d", rel, size, maxDefinitionFile)
-	case packTotal+size > maxDefinitionTotal:
-		return fmt.Sprintf("packs/ is over %d bytes at %s", maxDefinitionTotal, rel)
+	case size > maxPackFile:
+		return fmt.Sprintf("%s is %d bytes, over %d", rel, size, maxPackFile)
+	case packTotal+size > maxPackTotal:
+		return fmt.Sprintf("packs/ is over %d bytes at %s", maxPackTotal, rel)
 	}
 	return ""
 }
 
-// definitionsSentinel keys ReadDefinitions' own lock, never fleet-shared's.
-const definitionsSentinel = "_definitions"
+// packsSentinel keys ReadPacks' own lock, never fleet-shared's.
+const packsSentinel = "_definitions"
 
 // Size bounds on ListDefinitionFiles (gRPC's default limit is 4 MiB).
 const (
-	maxDefinitionFile  = 64 << 10
-	maxDefinitionTotal = 1 << 20
+	maxPackFile  = 64 << 10
+	maxPackTotal = 1 << 20
 )
 
-// ReadDefinitions refreshes <root>/definitions-src to ref and returns every
-// regular file under its definitions/ and packs/ (keys relative to the clone root) and
-// the commit they were read at (docs/adr/0062).
+// ReadPacks refreshes <root>/definitions-src to ref and returns every regular
+// file under its packs/ (keys relative to the clone root) and the commit they
+// were read at (docs/adr/0062, 0063).
 //
-// Its own clone and its own lock: a slow GitHub fetch here never stalls
+// Its own clone and its own lock: a slow fetch here never stalls
 // CreateWorkerPod, which takes the fleet-shared lock blocking. Holding the lock
 // across fetch and read keeps the sha matched to the content.
 //
-// FAILS CLOSED: a missing directory, a symlink, a submodule, an oversize file
-// or a git failure is an error, never an empty list.
+// A bad entry becomes packs/<name>/.invalid.md carrying the reason, which core
+// turns into that pack's error; packs/.listed.md says this provisioner read
+// packs/ at all, so core can tell "deleted" from "older provisioner". A git
+// failure is an error, never an empty list.
 //
 // ponytail: a second full clone of the monorepo on the provisioner's disk;
 // `--depth 1` if disk ever matters.
-func (m *Manager) ReadDefinitions(ctx context.Context, repoURL, ref string) (map[string][]byte, string, error) {
-	lock := m.repoLock(definitionsSentinel)
+func (m *Manager) ReadPacks(ctx context.Context, repoURL, ref string) (map[string][]byte, string, error) {
+	lock := m.repoLock(packsSentinel)
 	if err := lockCtx(ctx, lock); err != nil {
 		return nil, "", err
 	}
@@ -904,7 +904,7 @@ func (m *Manager) ReadDefinitions(ctx context.Context, repoURL, ref string) (map
 	sha, err := m.run(ctx, path, "rev-parse", "HEAD")
 	if tag, tagErr := m.run(ctx, path, "rev-parse", "-q", "--verify", "refs/tags/"+ref+"^{commit}"); err != nil || tagErr != nil || tag != sha {
 		if err := m.refreshDetached(ctx, path, repoURL, ref, "--tags"); err != nil {
-			return nil, "", fmt.Errorf("definitions clone at %q: %w", ref, err)
+			return nil, "", fmt.Errorf("packs clone at %q: %w", ref, err)
 		}
 		if sha, err = m.run(ctx, path, "rev-parse", "HEAD"); err != nil {
 			return nil, "", err
@@ -913,51 +913,25 @@ func (m *Manager) ReadDefinitions(ctx context.Context, repoURL, ref string) (map
 	// Read from the commit, never the working tree: the sha is the pin, so
 	// the content must be exactly that commit's, whatever the checkout on
 	// this PVC looks like (the steady state above never resets it).
-	// packs/ rides along (docs/adr/0063): reviewed context packs are read at
-	// the same release tag, under the same caps.
-	ls, err := m.run(ctx, path, "ls-tree", "-r", "-l", "-z", sha, "--", "definitions", "packs")
+	ls, err := m.run(ctx, path, "ls-tree", "-r", "-l", "-z", sha, "--", "packs")
 	if err != nil {
 		return nil, "", err
 	}
-	// docs/adr/0063: packs/ never fails the definitions read. A bad entry
-	// there becomes packs/<name>/.invalid.md carrying the reason, which core
-	// turns into that pack's error; packs/.listed.md says this provisioner
-	// read packs/ at all, so core can tell "deleted" from "older provisioner".
-	// Both end in .md, which an older core's definitions loader skips.
 	files := map[string][]byte{"packs/.listed.md": nil}
-	total, packTotal := 0, 0
+	packTotal := 0
 	for _, entry := range strings.Split(ls, "\x00") {
 		meta, rel, ok := strings.Cut(entry, "\t")
 		if !ok {
 			continue
 		}
 		f := strings.Fields(meta) // mode type object size
-		if rel == "packs" || strings.HasPrefix(rel, "packs/") {
-			if reason := packEntryProblem(rel, f, packTotal); reason != "" {
-				name, _, _ := strings.Cut(strings.TrimPrefix(rel, "packs/"), "/")
-				files["packs/"+name+"/.invalid.md"] = []byte(reason)
-				continue
-			}
-			size, _ := strconv.Atoi(f[3])
-			packTotal += size
-		} else {
-			switch {
-			case rel == "definitions":
-				return nil, "", fmt.Errorf("definitions/ is not a directory at %s (%.7s)", ref, sha)
-			case len(f) != 4 || (f[0] != "100644" && f[0] != "100755"):
-				return nil, "", fmt.Errorf("read definitions: %s is not a regular file", rel)
-			}
-			size, err := strconv.Atoi(f[3])
-			if err != nil {
-				return nil, "", fmt.Errorf("read definitions: %s: size %q", rel, f[3])
-			}
-			if size > maxDefinitionFile {
-				return nil, "", fmt.Errorf("read definitions: %s is %d bytes, over %d", rel, size, maxDefinitionFile)
-			}
-			if total += size; total > maxDefinitionTotal {
-				return nil, "", fmt.Errorf("read definitions: definitions/ is over %d bytes", maxDefinitionTotal)
-			}
+		if reason := packEntryProblem(rel, f, packTotal); reason != "" {
+			name, _, _ := strings.Cut(strings.TrimPrefix(rel, "packs/"), "/")
+			files["packs/"+name+"/.invalid.md"] = []byte(reason)
+			continue
 		}
+		size, _ := strconv.Atoi(f[3])
+		packTotal += size
 		// Not m.run: that trims, and this is file content.
 		start, args := time.Now(), []string{"cat-file", "blob", f[2]}
 		cmd := exec.CommandContext(ctx, "git", args...)
@@ -965,12 +939,9 @@ func (m *Manager) ReadDefinitions(ctx context.Context, repoURL, ref string) (map
 		b, err := cmd.Output()
 		metrics.ObserveGit(args, start)
 		if err != nil {
-			return nil, "", fmt.Errorf("read definitions: %s: %w", rel, err)
+			return nil, "", fmt.Errorf("read packs: %s: %w", rel, err)
 		}
 		files[rel] = b
-	}
-	if !slices.ContainsFunc(slices.Collect(maps.Keys(files)), func(p string) bool { return strings.HasPrefix(p, "definitions/") }) {
-		return nil, "", fmt.Errorf("no definitions/ at %s (%.7s)", ref, sha)
 	}
 	return files, sha, nil
 }

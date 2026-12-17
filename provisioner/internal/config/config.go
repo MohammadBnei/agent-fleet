@@ -14,8 +14,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 )
 
-// Defaults the egress lock (k8s/provisioner/definition-egress.yaml) pins:
-// definition pods may dial exactly these two hosts (docs/adr/0065 §5).
+// Defaults for core's gRPC address and Agent Vault's proxy and API.
 const (
 	DefaultCoreGRPCAddr    = "agent-fleet-core.agent-fleet.svc.cluster.local:9090"
 	DefaultAgentVaultProxy = "agent-vault.agent-vault.svc.cluster.local:14322"
@@ -118,10 +117,10 @@ type Config struct {
 	// FLEET_SHARED_BRANCH).
 	FleetSharedRepoURL string
 	FleetSharedBranch  string
-	// FleetDefinitionsRef is the ref definitions/ is read at from
-	// FleetSharedRepoURL (docs/adr/0062, FLEET_DEFINITIONS_REF). Empty = this
-	// build's release tag; kind and dev set a branch.
-	FleetDefinitionsRef string
+	// FleetPacksRef is the ref packs/ is read at from FleetSharedRepoURL
+	// (docs/adr/0062, FLEET_PACKS_REF). Empty = this build's release tag;
+	// kind and dev set a branch.
+	FleetPacksRef string
 	// PostgresImage/RedisImage back the "postgres"/"redis" service
 	// ingredients' shared instances (docs/adr/0034; POSTGRES_IMAGE,
 	// REDIS_IMAGE) — operationally configurable (version/security-patch
@@ -324,7 +323,7 @@ func Load(getenv func(string) string) (Config, error) {
 		LogLevel:                  env("LOG_LEVEL", "info"),
 		Forge:                     env("FORGE", "github"),
 		FleetSharedBranch:         env("FLEET_SHARED_BRANCH", "main"),
-		FleetDefinitionsRef:       env("FLEET_DEFINITIONS_REF", ""),
+		FleetPacksRef:             env("FLEET_PACKS_REF", ""),
 		PostgresImage:             env("POSTGRES_IMAGE", "postgres:16-alpine"),
 		RedisImage:                env("REDIS_IMAGE", "redis:7-alpine"),
 		SharedInstancePVCSize:     pvcSize(),
