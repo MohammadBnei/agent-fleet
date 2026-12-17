@@ -143,14 +143,10 @@ value on the wire.
   (`127.0.0.1:9093`, `sidecar/internal/egress`): the forge's hosts and `api.anthropic.com` go to the vault; everything else
   goes direct. `git push`/`gh` failing with auth errors while other HTTPS
   works points here. Commits are authored `FLEET_GIT_AUTHOR_*` (`ukubi`).
-- **Definition pods** use their definition's vault, reconciled from
-  `definitions/` every sync (`ReconcileVaults`) and again at warm. A missing
-  credential key fails the warm closed, naming the key. Core also refuses a
-  definition warm when the provisioner did not apply the definition profile,
-  did not mint a vault token, or did not apply the context packs
-  (`core/internal/dashboard/server.go`, `WarmIfIdle`). Egress is locked by
-  `k8s/provisioner/definition-egress.yaml`: anything but the vault proxy,
-  core :9090 and DNS is dropped.
+- **Repo and role pods** use their owner's vault (`owner-<login>`), reconciled
+  at warm and on the provisioner's own tick. Core refuses a warm when the
+  provisioner did not mint a vault token or did not apply the context packs
+  (`core/internal/dashboard/server.go`, `WarmIfIdle`). Egress is open.
 - A token is per warm, capped at 12h with the pod (`activeDeadlineSeconds`),
   and revoked on teardown (`vault revoke failed` lines are bounded by its
   TTL).

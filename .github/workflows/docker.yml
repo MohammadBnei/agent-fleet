@@ -36,14 +36,13 @@ on:
     branches:
       - main
     # `paths` with negations rather than paths-ignore, because the last match
-    # wins: definitions/ and packs/ are mostly .md, and a merge touching only
-    # them must still cut a release.
+    # wins: packs/ is mostly .md, and a merge touching only
+    # it must still cut a release.
     paths:
       - '**'
       - '!**.md'
       - '!k8s/*'
       - '!package.json'
-      - 'definitions/**'
       - 'packs/**'
     tags-ignore:
       - '*'
@@ -123,7 +122,7 @@ jobs:
     with:
       runs-on: '["ukubi-build"]'
       ref: ${{ needs.release.outputs.tag }}
-      # Bakes the release into the core and provisioner images as FLEET_VERSION (their Dockerfiles): core reports it and rolls idle characters on it; the provisioner's definitions ref follows it.
+      # Bakes the release into the core and provisioner images as FLEET_VERSION (their Dockerfiles): core reports it and rolls idle characters on it; the provisioner's packs ref follows it.
       version: ${{ needs.release.outputs.version }}
       cancel-in-progress: false
       images: |
