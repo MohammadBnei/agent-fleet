@@ -276,18 +276,18 @@ func TestGetWorkerJob_ExistsAndVaultLabel(t *testing.T) {
 	if err != nil || !exists {
 		t.Fatalf("expected exists=true, got exists=%v err=%v", exists, err)
 	}
-	if job.TaskID != "task-1" || job.Definition != "" || job.VaultLabel != "" {
-		t.Errorf("repo job %+v, want no definition or vault label", job)
+	if job.TaskID != "task-1" || job.VaultLabel != "" {
+		t.Errorf("repo job %+v, want no vault label", job)
 	}
 
-	spec := definitionSpec()
+	spec := repoSpec()
 	spec.SessionID = "def-1"
-	spec.Definition.VaultLabel = "def-1.123"
+	spec.RepoVault.VaultLabel = "def-1.123"
 	if err := c.CreateWorkerPod(ctx, spec); err != nil {
 		t.Fatalf("CreateWorkerPod: %v", err)
 	}
-	if job, _, _ := c.GetWorkerJob(ctx, "def-1"); job.Definition != "dev-dream-analyst" || job.VaultLabel != "def-1.123" {
-		t.Errorf("definition job %+v", job)
+	if job, _, _ := c.GetWorkerJob(ctx, "def-1"); job.Vault() != "owner-o" || job.VaultLabel != "def-1.123" {
+		t.Errorf("vault job %+v", job)
 	}
 
 	_, exists, err = c.GetWorkerJob(ctx, "never-existed")

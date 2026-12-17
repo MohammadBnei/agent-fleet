@@ -11,10 +11,9 @@ import (
 // workers send https://github.com/ to the forge, as the session (the forge
 // records the user name as who pushed), after the entries already there.
 func TestCreateWorkerPod_GitURLRewrite(t *testing.T) {
-	repo := definitionSpec()
-	repo.SessionID, repo.Definition = "task-2", nil
-	repo.RepoVault = &RepoVault{Vault: "owner-o", ProxyURL: "http://tok@vault:1", DeadlineSeconds: 60, VaultLabel: "task-2.1"}
-	for name, spec := range map[string]WorkerPodSpec{"definition": definitionSpec(), "repo": repo} {
+	repo := repoSpec()
+	repo.SessionID = "task-2"
+	for name, spec := range map[string]WorkerPodSpec{"repo": repo} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", "oauth-token")
 			c := newTestClient()

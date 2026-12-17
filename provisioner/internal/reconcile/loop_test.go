@@ -221,17 +221,17 @@ func (o *order) Revoke(_ context.Context, vault, label string) error {
 	return nil
 }
 
-// A kept Failed definition Job holds its token in its pod env: a failed
+// A kept Failed Job holds its token in its pod env: a failed
 // revoke is retried each tick until it lands, then never again; the report
 // still goes out once.
 func TestGcTerminalWorkerJobs_RetriesFailedRevoke(t *testing.T) {
-	kc := &fakeK8s{jobs: []k8s.LiveWorkerJob{{TaskID: "def-1", JobName: "worker-1", Phase: "Failed", Definition: "dev-x", VaultLabel: "def-1.1"}}}
+	kc := &fakeK8s{jobs: []k8s.LiveWorkerJob{{TaskID: "def-1", JobName: "worker-1", Phase: "Failed", VaultOwner: "owner-x", VaultLabel: "def-1.1"}}}
 	o := &order{fail: 1}
 	l := New(kc, orderReporter{o}, o, time.Hour)
 	for range 3 {
 		l.gcTerminalWorkerJobs(context.Background())
 	}
-	want := []string{"revoke dev-x def-1.1", "report def-1 POD_PHASE_CRASHED worker job reached a terminal Failed phase", "revoke dev-x def-1.1"}
+	want := []string{"revoke owner-x def-1.1", "report def-1 POD_PHASE_CRASHED worker job reached a terminal Failed phase", "revoke owner-x def-1.1"}
 	if !slices.Equal(o.log, want) {
 		t.Errorf("log %q, want %q", o.log, want)
 	}
@@ -243,20 +243,20 @@ func (r orderReporter) ReportEvent(_ context.Context, e *agentfleetv1.PodEvent) 
 	r.o.log = append(r.o.log, "report "+e.GetSessionId()+" "+e.GetPhase().String()+" "+e.GetMessage())
 }
 
-// docs/adr/0065: a terminal definition Job's own token (exact label) is
+// docs/adr/0065: a terminal Job's own token (exact label) is
 // revoked before the report that could trigger a re-warm, a Job with no vault
 // label (created before docs/adr/0075) never calls the vault, and a lifetime-cap end is TERMINATED (an idle co-editor,
 // not a failing one) and reaped like a Succeeded Job.
 func TestGcTerminalWorkerJobs_RevokesFirstAndTimeoutIsTerminated(t *testing.T) {
 	kc := &fakeK8s{jobs: []k8s.LiveWorkerJob{
 		{TaskID: "running-1", JobName: "worker-1", Phase: "Running"},
-		{TaskID: "timed-out", JobName: "worker-2", Phase: "DeadlineExceeded", Definition: "dev-x", VaultLabel: "timed-out.1"},
+		{TaskID: "timed-out", JobName: "worker-2", Phase: "DeadlineExceeded", VaultOwner: "owner-x", VaultLabel: "timed-out.1"},
 		{TaskID: "repo-done", JobName: "worker-3", Phase: "Succeeded"},
 	}}
 	o := &order{}
 	l := New(kc, orderReporter{o}, o, time.Hour)
 	l.gcTerminalWorkerJobs(context.Background())
-	want := []string{"revoke dev-x timed-out.1", "report timed-out POD_PHASE_TERMINATED pod lifetime cap reached", "report repo-done POD_PHASE_TERMINATED worker job reached a terminal Succeeded phase"}
+	want := []string{"revoke owner-x timed-out.1", "report timed-out POD_PHASE_TERMINATED pod lifetime cap reached", "report repo-done POD_PHASE_TERMINATED worker job reached a terminal Succeeded phase"}
 	if !slices.Equal(o.log, want) {
 		t.Errorf("log %q, want %q", o.log, want)
 	}
