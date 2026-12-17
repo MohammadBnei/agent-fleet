@@ -135,8 +135,7 @@ Condensed. Full detail + rationale in `agent-fleet/docs/DECISIONS.md` + `docs/ad
   (`k8s/provisioner/definition-egress.yaml`) allows only the vault proxy, core :9090 and DNS for
   both. A warm is refused without `vault_token_applied`, and `repos.url` must be the one GitHub
   repo the credentials name. `credentials.egress` (only `proxy.golang.org`, `sum.golang.org`, `registry.npmjs.org` and the name `forge-npm`, validated in code; `forge-npm` is the forge host's `/api/packages/MohammadBnei/npm/*` path, read-only because no token goes there) opens a host with no credential, a passthrough vault service so `go test` and `bun install` can fetch packages (`adr/0065` amendment 2026-12-08). `git.mode: push` pushes; pr mode holds no forge credential: a standing agent reads the forge only through `forge_list`/`forge_read`/`forge_ci`/`forge_comment`, which withhold every untrusted author's prose (`adr/0065` amendment 2026-12-08).
-  A warm is torn down unless the create answers `definition_profile_applied` (older
-  provisioner or rollout overlap). Definition leases are retired (ADR-0091 step 12): core
+  `definition_profile_applied` is gone from the proto (ADR-0091 step 12, slice 12i). Definition leases are retired (ADR-0091 step 12): core
   verifies `lease_id` only, and the unread `profile_lease_id` column is dropped by the
   next release's migration.
 - **A repo pod holds no real secret either** (`adr/0075` §7). Its owner's vault
