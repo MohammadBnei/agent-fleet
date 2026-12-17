@@ -549,7 +549,7 @@ is the reason.
 - **Defined agents** ([`adr/0062`](adr/0062-defined-agents.md),
   [`0064`](adr/0064-definition-pod-profile.md), [`0065`](adr/0065-agent-vault-and-the-definition-egress-lock.md),
   [`0076`](adr/0076-definition-sessions-run-in-auto.md)): reviewed
-  `definitions/*.yaml` (all deleted in ADR-0091 step 12; the `definitions/` directory is gone). Retired in slice 12e: core deleted `core/internal/definitions`, no longer syncs `agent_definitions` (the table stays) and mints no definition lease. Slice 12f: the provisioner refuses a definition pod profile, builds no definition pod, has no egress lock, and lists only `packs/` (`ListDefinitionFiles` keeps its name; `FLEET_DEFINITIONS_REF` is now `FLEET_PACKS_REF`); `ReconcileVaults` only prunes the leftover definition vaults. The worker keeps its role gate (`definitionDecision`, `FLEET_DEFINITION=role:<role>`): role sessions carry an AgentSpec. Pool: `MAX_AGENT_SESSIONS` inside the global cap.
+  `definitions/*.yaml` (all deleted in ADR-0091 step 12; the `definitions/` directory is gone). Retired in slice 12e: core deleted `core/internal/definitions`, no longer syncs `agent_definitions` (migration 52 drops the table, `definition_model_overrides` and `sessions.profile_lease_id`) and mints no definition lease. Slice 12f: the provisioner refuses a definition pod profile, builds no definition pod, has no egress lock, and lists only `packs/` (`ListDefinitionFiles` keeps its name; `FLEET_DEFINITIONS_REF` is now `FLEET_PACKS_REF`); `ReconcileVaults` only prunes the leftover definition vaults. The worker keeps its role gate (`definitionDecision`, `FLEET_DEFINITION=role:<role>`): role sessions carry an AgentSpec. Pool: `MAX_AGENT_SESSIONS` inside the global cap.
 - **AgentService** ([`adr/0066`](adr/0066-agent-service.md),
   [`0067`](adr/0067-shared-and-private-sessions.md), `core/internal/agentsvc`):
   members on `:8080` and registered clients on `:9091` drive definition
@@ -830,7 +830,7 @@ Two different questions, answered from two different places:
 
 The schema is `db/migrations/` (golang-migrate, `adr/0030`); read the newest
 files there. Tables: `sessions`, `transcript`, `proposals`, `repos`, `schedules`,
-`knowledge_journal`, `agent_definitions`, `packs`/`pack_versions`/`pack_attachments`,
+`knowledge_journal`, `packs`/`pack_versions`/`pack_attachments`,
 `reviewed_packs`, `client_requests`, `session_grants`, `definition_grants`,
 `session_announcements`, `dispatch_decisions`, `published_events`.
 Invariants the files only imply: `sessions` has no status, lease-renewal or

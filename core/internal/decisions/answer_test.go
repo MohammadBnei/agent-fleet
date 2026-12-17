@@ -89,10 +89,6 @@ const bigInput = `{"command":"ls -la","n":12345678901234567890}`
 // names none, without a warm either.
 func TestAnswer_OnePathPerKind(t *testing.T) {
 	f := setup(t)
-	if _, err := f.pool.Exec(f.ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid)
-		VALUES ('p', 'sha', '{}', '{"mode":{"default":"plan","allow":["auto","default","plan"]}}', true)`); err != nil {
-		t.Fatal(err)
-	}
 	thread := func(mode string) string {
 		var id string
 		if err := f.pool.QueryRow(f.ctx, `INSERT INTO sessions (repo, definition_name, definition_sha, owner, permission_mode)

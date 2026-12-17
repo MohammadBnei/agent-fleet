@@ -283,8 +283,8 @@ Any doc, code, comment, or memory that contradicts this file or an
   and every lease caller authors `SendMessage` as `agent`/`worker` only. Core
   tears a definition warm down if the create does not confirm
   `definition_profile_applied`. Core now verifies leases on `lease_id` only (ADR-0091 step 12);
-  the `sessions.profile_lease_id` column stays, unread, until the next release's
-  migration drops it.
+  migration 52 drops the unread `sessions.profile_lease_id` column and the
+  `agent_definitions` and `definition_model_overrides` tables.
 
 ### Since 0065 (pointers; the ADR is the decision)
 

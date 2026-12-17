@@ -495,9 +495,6 @@ func endRunsFixture(t *testing.T) (*Store, transcript.Store, func(lifecycle stri
 	pool := dbtest.NewPool(t)
 	store := NewStore(pool)
 	tr := transcript.NewPostgresStore(pool, decisions.OnAppend)
-	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES ('d', 'sha1', '{}', '{}', true)`); err != nil {
-		t.Fatal(err)
-	}
 	return store, tr, func(lifecycle string) string {
 		t.Helper()
 		id, err := store.Create(ctx, CreateParams{TrustSet: "BC", Repo: "notes", DefinitionName: "d", DefinitionSHA: "sha1",

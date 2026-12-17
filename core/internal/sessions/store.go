@@ -64,8 +64,7 @@ type Session struct {
 	// LeaseID is minted per pod. Teardown is not synchronous and the
 	// workspace is shared, so a torn-down pod still finishing its shutdown
 	// must not be able to overwrite the resume identity of the pod that
-	// replaced it. See SaveAgentSessionID. lease_id only: a definition
-	// session's lease is never read back.
+	// replaced it. See SaveAgentSessionID.
 	LeaseID string `json:"-"`
 
 	// AgentSessionID is the Agent SDK's own session id, for `resume:`. Named

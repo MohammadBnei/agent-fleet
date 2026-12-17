@@ -200,9 +200,6 @@ func TestOnAppend_SupersedeAndBudget(t *testing.T) {
 	}
 	f.draft(t, sys)
 	// Another definition has its own budget.
-	if _, err := f.pool.Exec(f.ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES ('e', 'sha', '{}', '{}', true)`); err != nil {
-		t.Fatal(err)
-	}
 	var e string
 	if err := f.pool.QueryRow(f.ctx, `INSERT INTO sessions (repo, definition_name, definition_sha, owner) VALUES ('notes', 'e', 'sha', 'u1') RETURNING id`).Scan(&e); err != nil {
 		t.Fatal(err)

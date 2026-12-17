@@ -28,9 +28,6 @@ func TestPostToCharacterAndSpeak(t *testing.T) {
 	transcr := transcript.NewPostgresStore(pool, decisions.OnAppend)
 	dash := &noWarm{store: store, Server: dashboard.NewServer(store, nil, transcr, nil, repos.NewStore(pool), nil, nil, nil, sessions.Caps{MaxLive: 5}, nil, nil, nil, "test", "")}
 	s := &Server{dash: dash, sessions: store, transcr: transcr, hub: dashboard.NewHub(), decisions: decisions.NewStore(pool), speech: newSpeechHub()}
-	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid) VALUES ('ops', 'sha1', '{}', '{}', true), ('gone', 'sha1', '{}', '{}', true)`); err != nil {
-		t.Fatal(err)
-	}
 	start := func(name string) string {
 		id, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC",
 			Repo: "r", PermissionMode: "default", DefinitionName: name, DefinitionSHA: "sha1",

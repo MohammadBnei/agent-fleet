@@ -28,10 +28,6 @@ func TestGrants_RememberedAllow(t *testing.T) {
 	pool := dbtest.NewPool(t)
 	store := sessions.NewStore(pool)
 	transcr := transcript.NewPostgresStore(pool, decisions.OnAppend)
-	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid)
-		VALUES ('a', 'sha-a', '{}', '{"mode":{"default":"auto","allow":["auto","default"]}}', true)`); err != nil {
-		t.Fatal(err)
-	}
 	newDef := func() string {
 		id, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "dream-analyst", PermissionMode: "auto", DefinitionName: "a", DefinitionSHA: "sha-a"})
 		if err != nil {

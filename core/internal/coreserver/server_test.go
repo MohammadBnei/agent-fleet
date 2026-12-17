@@ -349,10 +349,6 @@ func TestPromptSession_IntoADefinitionSessionIsRefused(t *testing.T) {
 	pool := dbtest.NewPool(t)
 	store := sessions.NewStore(pool)
 	srv := New(transcript.NewPostgresStore(pool, decisions.OnAppend), store, journal.NewStore(pool), nil, nil, nil, nil)
-	if _, err := pool.Exec(ctx, `INSERT INTO agent_definitions (name, sha, spec, effective, valid)
-		VALUES ('a', 'sha-a', '{}', '{}', true)`); err != nil {
-		t.Fatal(err)
-	}
 	def, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "dream-analyst", PermissionMode: "default", DefinitionName: "a", DefinitionSHA: "sha-a"})
 	if err != nil {
 		t.Fatal(err)
