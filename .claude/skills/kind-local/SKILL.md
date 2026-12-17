@@ -91,23 +91,20 @@ warming a new session — see `local/kind/README.md`'s image-staleness caveat:
 worker/sidecar Jobs default to `imagePullPolicy: IfNotPresent`, so a
 forgotten reload silently reuses the old image.
 
-## 3. Namespace, CRD stubs, workspace volume, RBAC, egress lock
+## 3. Namespace, CRD stub, workspace volume, RBAC
 
 `05-traefik-crds.yaml` supplies the `IngressRoute` CRD: kind has no Traefik,
-and `expose()` creates one route per published session. `06-cilium-crd.yaml`
-lets the definition egress lock exist: the provisioner refuses a definition
-warm without the `CiliumNetworkPolicy` `definition-egress-lock`. kind has no
-Cilium, so **nothing enforces it**: pods here have open egress.
+and `expose()` creates one route per published session. Pods here have open
+egress.
 
 ```bash
 kubectl apply -f local/kind/00-namespace.yaml
-kubectl apply -f local/kind/05-traefik-crds.yaml -f local/kind/06-cilium-crd.yaml
+kubectl apply -f local/kind/05-traefik-crds.yaml
 kubectl apply -f local/kind/10-workspace-hostpath.yaml
 kubectl apply -n agent-fleet \
   -f k8s/provisioner/serviceaccount.yaml \
   -f k8s/provisioner/role.yaml \
-  -f k8s/provisioner/service.yaml \
-  -f k8s/provisioner/definition-egress.yaml
+  -f k8s/provisioner/service.yaml
 ```
 
 ## 4. Secrets, the vault, the forge

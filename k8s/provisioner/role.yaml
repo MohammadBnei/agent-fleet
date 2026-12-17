@@ -66,7 +66,7 @@ rules:
 - apiGroups: ["apps"]
   resources: ["replicasets"]
   verbs: ["list", "delete"]
-# docs/adr/0065: the Agent Vault CA ConfigMap (agent-vault-ca) definition pods
+# docs/adr/0065: the Agent Vault CA ConfigMap (agent-vault-ca) repo pods
 # mount. No delete: it is one object, rewritten in place. resourceNames cannot
 # restrict create, so create is its own rule; get/update reach only that one.
 - apiGroups: [""]
@@ -76,12 +76,6 @@ rules:
   resources: ["configmaps"]
   resourceNames: ["agent-vault-ca"]
   verbs: ["get", "update"]
-# docs/adr/0065 §5: a definition warm is refused unless the egress lock
-# exists. Read-only, that one object: ArgoCD owns it, never the provisioner.
-- apiGroups: ["cilium.io"]
-  resources: ["ciliumnetworkpolicies"]
-  resourceNames: ["definition-egress-lock"]
-  verbs: ["get"]
 - apiGroups: ["batch"]
   resources: ["jobs"]
   verbs: ["create", "get", "list", "watch", "delete"]
