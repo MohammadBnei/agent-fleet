@@ -1,4 +1,4 @@
-// Package egress is the HTTPS_PROXY of every pod, repo and definition (docs/adr/0075 §7): a CONNECT
+// Package egress is the HTTPS_PROXY of every repo pod (docs/adr/0075 §7): a CONNECT
 // router on loopback. The vault's hosts go on to Agent Vault, which injects
 // the real credential; every other host is tunnelled direct, untouched.
 //

@@ -499,7 +499,7 @@ func taskHandler(core *coreclient.Client) http.HandlerFunc {
 		if session.DefinitionSha != nil {
 			response["definitionSha"] = *session.DefinitionSha
 		}
-		// A definition session's spec (docs/adr/0067 §4), as protojson so the
+		// A role session's spec (docs/adr/0067 §4), as protojson so the
 		// worker reads the proto's own camelCase names, every field present.
 		if spec := resp.GetAgentSpec(); spec != nil {
 			b, err := protojson.MarshalOptions{EmitUnpopulated: true}.Marshal(spec)

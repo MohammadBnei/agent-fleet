@@ -1156,7 +1156,7 @@ func viewLogsHandler(core LogViewer) server.ToolHandlerFunc {
 	}
 }
 
-// grantFilter narrows tools/list to the definition's sidecarTools, so the model
+// grantFilter narrows tools/list to the role's sidecarTools, so the model
 // is never offered a tool it would only be denied (a weaker model calls whatever
 // is listed, and each denial costs a turn). mcp-go also runs the filter on
 // tools/call, so an ungranted tool is neither listed nor callable here; core's

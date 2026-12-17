@@ -232,11 +232,9 @@ export function matchesToolRule(
 // tools.allow matches runs (in `default` an Edit/Write still asks), anything
 // else in the tool ceiling asks, and a tool outside the ceiling is denied.
 // ExitPlanMode asks in every mode.
-// noGrant: the ask is the script-write one (docs/adr/0068 §4), which no
-// remembered grant can answer, so the request tells core not to offer one.
 export type DefinitionDecision =
   | { behavior: "allow" }
-  | { behavior: "ask"; noGrant?: true }
+  | { behavior: "ask" }
   | { behavior: "deny"; message: string };
 
 // The argument check docs/adr/0067 names as the first follow-up: a git prefix
@@ -487,53 +485,6 @@ function workspacePath(path: unknown, worktree: string): string | undefined {
   return segments.join("/");
 }
 
-// docs/adr/0068 §4: for a definition whose workspace an island host serves
-// (AgentSpec.scriptAsk, set from embed.origins). A SilverBullet space runs
-// what its pages carry, and an island on that host acts as whoever opens it. So a write asks a human,
-// in every mode and past any remembered grant, when the file is not a plain
-// type (SilverBullet serves space files from its own origin: an .html or .svg
-// would run there) or when the file as it would be AFTER the write holds any
-// active content at all: a space-* fence (lua, script, style...), a ${…}
-// expression, js.import / js.window, or raw HTML that runs script. Any edit to
-// such a file asks, not only one that adds a marker: changing an existing
-// script is as dangerous as adding one. Shared with core's grants.Render.
-// Entities count too: a browser decodes javas&#99;ript: in a link before it
-// runs it, so a link target or tag attribute holding one asks.
-export const ACTIVE_CONTENT =
-  /(?:`{3,}|~{3,})\s*space-|\$\{|\bjs\.(?:import|window)|<\s*(?:script|iframe|object|embed|svg|style|link|meta|base|a|form|button|math|area)\b|\bon[a-z]+\s*=|javascript:|data:text\/html|\]\([^)]*&#?[a-z0-9]+;/i;
-const INERT_FILE = /\.(?:md|txt|csv|pdf|png|jpe?g|gif|webp|avif)$/i;
-
-export function writesScript(
-  toolName: string,
-  input: Record<string, unknown>,
-  rel: string,
-  abs: string,
-): boolean {
-  if (!INERT_FILE.test(rel) || rel === "Library" || rel.startsWith("Library/"))
-    return true;
-  let before = "";
-  try {
-    before = readFileSync(abs, "utf8");
-  } catch {
-    // A new file.
-  }
-  let after: string;
-  if (toolName === "Write") {
-    after = typeof input.content === "string" ? input.content : "";
-  } else {
-    const oldS = typeof input.old_string === "string" ? input.old_string : "";
-    const newS = typeof input.new_string === "string" ? input.new_string : "";
-    // A function replacer: newS is literal text, never a $& pattern.
-    after =
-      oldS && before.includes(oldS)
-        ? input.replace_all === true
-          ? before.split(oldS).join(newS)
-          : before.replace(oldS, () => newS)
-        : before + newS;
-  }
-  return ACTIVE_CONTENT.test(after);
-}
-
 // The grant a call matches (docs/adr/0076 §3), or undefined. Core renders
 // grants as tools.allow's forms plus `Edit(<path>)` / `Edit(<dir>/**)` (and
 // Write), with paths relative to the worktree; `rel` is the call's resolved
@@ -596,24 +547,11 @@ export function definitionDecision(
   const rel = pathKey ? workspacePath(input[pathKey], worktree) : undefined;
   if (pathKey && rel === undefined)
     return { behavior: "deny", message: "outside this definition's workspace" };
-  if (
-    spec.scriptAsk &&
-    rel !== undefined &&
-    writesScript(toolName, input, rel, join(worktree, rel))
-  ) {
-    return ask.behavior === "ask" ? { behavior: "ask", noGrant: true } : ask;
-  }
   // docs/adr/0076 amendment 2026-12-08: in the fleet's auto a definition
   // answers as a repo session does (ADR-0053): everything but sudo. The
   // boundary is the ceiling above, the path checks, tools.deny, the egress
   // lock, the vault and core's grants, not an allow list a human must feed.
-  // An island definition (scriptAsk, ADR-0068 §4) keeps the allow-list logic
-  // for Bash: a shell redirect or `sed -i` writes a script with no path to check.
-  if (
-    mode === "auto" &&
-    !(spec.scriptAsk && toolName === "Bash") &&
-    !autoModeStillAsksCommand(toolName, input)
-  )
+  if (mode === "auto" && !autoModeStillAsksCommand(toolName, input))
     return allow;
   // A grant is matched on its own, not only when tools.allow misses: a listed
   // `Edit` that asks in `default`, or a listed prefix whose argument check
@@ -2128,7 +2066,6 @@ export async function runSession(): Promise<SessionResult> {
                 if (isDeepStrictEqual(approved, toolInput))
                   return { behavior: "allow", updatedInput: toolInput };
               }
-              let noGrant = false;
               if (isOwnTool(toolName)) {
                 if (ownToolRuns(toolName))
                   return { behavior: "allow", updatedInput: toolInput };
@@ -2149,7 +2086,6 @@ export async function runSession(): Promise<SessionResult> {
                 if (decision.behavior === "allow")
                   return { behavior: "allow", updatedInput: toolInput };
                 if (decision.behavior === "deny") return decision;
-                noGrant = decision.noGrant === true;
               }
               // toolInput passes through untouched, and that is the whole point:
               // what the permission_request below carries is what the resolver
@@ -2201,7 +2137,6 @@ export async function runSession(): Promise<SessionResult> {
                   JSON.stringify({
                     tool: toolName,
                     input: toolInput,
-                    ...(noGrant ? { noGrant: true } : {}),
                     ...(nonBlocking ? NON_BLOCKING_STAMP : {}),
                   }),
                   "permission_request",
