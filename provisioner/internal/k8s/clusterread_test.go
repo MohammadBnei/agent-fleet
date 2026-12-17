@@ -86,17 +86,3 @@ func TestWorkerWriteServiceAccount(t *testing.T) {
 		t.Errorf("serviceAccountName = %q, want %q", got, WriteServiceAccount)
 	}
 }
-
-// A definition pod never takes the write identity, whatever ClusterWrite says.
-func TestDefinitionPodIgnoresClusterWrite(t *testing.T) {
-	c := newTestClient()
-	ctx := context.Background()
-	if err := c.CreateWorkerPod(ctx, WorkerPodSpec{SessionID: "t5", Repo: "r", LeaseID: "l", ClusterWrite: true,
-		Definition: &DefinitionProfile{Name: "d", ProxyURL: "http://p", DeadlineSeconds: 60}}); err != nil {
-		t.Fatal(err)
-	}
-	job, _ := c.Core.BatchV1().Jobs("agent-fleet").Get(ctx, WorkerResourceName("t5"), metav1.GetOptions{})
-	if got := job.Spec.Template.Spec.ServiceAccountName; got != "" {
-		t.Errorf("definition pod serviceAccountName = %q", got)
-	}
-}

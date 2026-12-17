@@ -35,21 +35,14 @@ type LiveWorkerJob struct {
 	// status.phase, but kept as the same plain string so that comparison
 	// (and reconcile's own tests) didn't need to change shape.
 	Phase string
-	// Definition and VaultLabel are set on a definition session's Job only
-	// (docs/adr/0065): its vault, and its token's exact session label.
-	Definition string
+	// VaultLabel is the Job's token's exact session label (docs/adr/0065).
 	VaultLabel string
 	// VaultOwner is a repo session's owner vault (docs/adr/0075 §7).
 	VaultOwner string
 }
 
-// Vault is the vault the Job's token is on: its definition's or its owner's.
-func (j LiveWorkerJob) Vault() string {
-	if j.Definition != "" {
-		return j.Definition
-	}
-	return j.VaultOwner
-}
+// Vault is the vault the Job's token is on: its owner's.
+func (j LiveWorkerJob) Vault() string { return j.VaultOwner }
 
 // Terminal is every phase jobPhase reports for a finished Job.
 func (j LiveWorkerJob) Terminal() bool {
@@ -59,7 +52,7 @@ func (j LiveWorkerJob) Terminal() bool {
 func liveJob(job *batchv1.Job) LiveWorkerJob {
 	return LiveWorkerJob{
 		TaskID: job.Labels[TaskIDLabel], JobName: job.Name, UID: string(job.UID), Phase: jobPhase(job),
-		Definition: job.Labels[DefinitionLabel], VaultLabel: job.Annotations[VaultLabelAnnotation],
+		VaultLabel: job.Annotations[VaultLabelAnnotation],
 		VaultOwner: job.Labels[VaultOwnerLabel],
 	}
 }
@@ -86,7 +79,7 @@ func jobPhase(job *batchv1.Job) string {
 		case batchv1.JobComplete:
 			return "Succeeded"
 		case batchv1.JobFailed:
-			// docs/adr/0065: a definition pod's lifetime cap is a planned
+			// docs/adr/0065: a pod's lifetime cap is a planned
 			// end, not a crash.
 			if cond.Reason == batchv1.JobReasonDeadlineExceeded {
 				return "DeadlineExceeded"

@@ -58,19 +58,16 @@ func TestCreateWorkerPod_ResourcesWithinLimitRange(t *testing.T) {
 		}
 	}
 
-	// ADR-0084 §9: a definition's resources reach the pod as Guaranteed QoS.
-	// Worker, sidecar and clone all have requests == limits, the worker takes
-	// the definition's numbers, the sidecar 256Mi/100m, and every limit fits
-	// the LimitRange max (the largest definition load accepts is that max).
+	// ADR-0084 §9: a character's role pod is Guaranteed QoS. Worker, sidecar and clone all have requests == limits,
+	// the worker takes the character size, the sidecar 100m/256Mi, and every limit fits the LimitRange max.
 	for _, d := range []struct{ cpu, mem string }{
-		{"500m", "1536Mi"},
-		{values.LimitRange.Max["cpu"], values.LimitRange.Max["memory"]},
+		{characterCPU, characterMemory},
 	} {
 		c := newTestClient()
 		ctx := context.Background()
 		if err := c.CreateWorkerPod(ctx, WorkerPodSpec{
-			SessionID: "task-g", Repo: "r", LeaseID: "l",
-			Definition: &DefinitionProfile{Name: "d", ProxyURL: "http://p", DeadlineSeconds: 60, CPU: d.cpu, Memory: d.mem, Guaranteed: true},
+			SessionID: "task-g", Repo: "r", LeaseID: "l", Role: "ops", Memory: &MemoryProfile{Agent: "kai", Set: "BC"},
+			RepoVault: &RepoVault{Vault: "owner-o", ProxyURL: "http://tok@vault:1", DeadlineSeconds: 60, VaultLabel: "task-g.1"},
 		}); err != nil {
 			t.Fatalf("CreateWorkerPod: %v", err)
 		}

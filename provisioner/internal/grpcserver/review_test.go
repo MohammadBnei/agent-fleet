@@ -98,12 +98,6 @@ func TestPostReview_Codes(t *testing.T) {
 	}
 }
 
-func TestVaultSpec_CarriesReadOnly(t *testing.T) {
-	if !vaultSpec(&agentfleetv1.VaultSpec{Name: "x", ReadOnly: true}).ReadOnly {
-		t.Error("read_only dropped on the way to the vault")
-	}
-}
-
 func TestOpenPullRequest(t *testing.T) {
 	s, _, _ := newTestServer(t)
 	app := &fakeApp{}

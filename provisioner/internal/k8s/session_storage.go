@@ -188,7 +188,7 @@ git config --global --add safe.directory '*'
 		Command: []string{"sh", "-c", script},
 		VolumeMounts: []corev1.VolumeMount{
 			{Name: "session", MountPath: sessionWorkdir, SubPath: "tree"},
-			repoCacheMount(spec),
+			repoCacheMount(),
 		},
 		Resources: res,
 	}

@@ -104,8 +104,8 @@ func TestMemoryBadName(t *testing.T) {
 }
 
 func standingSpec(id string) WorkerPodSpec {
-	return WorkerPodSpec{SessionID: id, Repo: "r", LeaseID: "l", Memory: &MemoryProfile{Agent: "kai", Set: "BC"},
-		Definition: &DefinitionProfile{Name: "kai", ProxyURL: "http://p", DeadlineSeconds: 60, CPU: "500m", Memory: "1536Mi", Guaranteed: true}}
+	return WorkerPodSpec{SessionID: id, Repo: "r", LeaseID: "l", Role: "ops", Memory: &MemoryProfile{Agent: "kai", Set: "BC"},
+		RepoVault: &RepoVault{Vault: "owner-o", ProxyURL: "http://tok@vault:1", DeadlineSeconds: 60, VaultLabel: id + ".1"}}
 }
 
 // ADR-0084 §3: a standing character's volume is Longhorn RWO; an ordinary session keeps the session class.
