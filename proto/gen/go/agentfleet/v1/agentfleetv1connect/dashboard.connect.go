@@ -120,9 +120,6 @@ const (
 	// DashboardServiceGetJournalProcedure is the fully-qualified name of the DashboardService's
 	// GetJournal RPC.
 	DashboardServiceGetJournalProcedure = "/agentfleet.v1.DashboardService/GetJournal"
-	// DashboardServiceListDefinitionsProcedure is the fully-qualified name of the DashboardService's
-	// ListDefinitions RPC.
-	DashboardServiceListDefinitionsProcedure = "/agentfleet.v1.DashboardService/ListDefinitions"
 	// DashboardServiceStartStandingProcedure is the fully-qualified name of the DashboardService's
 	// StartStanding RPC.
 	DashboardServiceStartStandingProcedure = "/agentfleet.v1.DashboardService/StartStanding"
@@ -144,9 +141,6 @@ const (
 	// DashboardServiceSetInfraWriteProcedure is the fully-qualified name of the DashboardService's
 	// SetInfraWrite RPC.
 	DashboardServiceSetInfraWriteProcedure = "/agentfleet.v1.DashboardService/SetInfraWrite"
-	// DashboardServiceSetDefinitionModelProcedure is the fully-qualified name of the DashboardService's
-	// SetDefinitionModel RPC.
-	DashboardServiceSetDefinitionModelProcedure = "/agentfleet.v1.DashboardService/SetDefinitionModel"
 	// DashboardServiceListPacksProcedure is the fully-qualified name of the DashboardService's
 	// ListPacks RPC.
 	DashboardServiceListPacksProcedure = "/agentfleet.v1.DashboardService/ListPacks"
@@ -277,8 +271,6 @@ type DashboardServiceClient interface {
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	GetJournal(context.Context, *connect.Request[v1.GetJournalRequest]) (*connect.Response[v1.GetJournalResponse], error)
-	// Defined agents (docs/adr/0062). Admin-only like every method here.
-	ListDefinitions(context.Context, *connect.Request[v1.ListDefinitionsRequest]) (*connect.Response[v1.ListDefinitionsResponse], error)
 	StartStanding(context.Context, *connect.Request[v1.StartStandingRequest]) (*connect.Response[v1.StartStandingResponse], error)
 	StopStanding(context.Context, *connect.Request[v1.StopStandingRequest]) (*connect.Response[v1.StopStandingResponse], error)
 	CloseStandingThread(context.Context, *connect.Request[v1.CloseStandingThreadRequest]) (*connect.Response[v1.CloseStandingThreadResponse], error)
@@ -286,7 +278,6 @@ type DashboardServiceClient interface {
 	SyncRepo(context.Context, *connect.Request[v1.SyncRepoRequest]) (*connect.Response[v1.SyncRepoResponse], error)
 	SetReposActive(context.Context, *connect.Request[v1.SetReposActiveRequest]) (*connect.Response[v1.SetReposActiveResponse], error)
 	SetInfraWrite(context.Context, *connect.Request[v1.SetInfraWriteRequest]) (*connect.Response[v1.SetInfraWriteResponse], error)
-	SetDefinitionModel(context.Context, *connect.Request[v1.SetDefinitionModelRequest]) (*connect.Response[v1.SetDefinitionModelResponse], error)
 	// docs/adr/0063. platform-admins only, like the rest of this service, until
 	// the editor role's own ADR.
 	ListPacks(context.Context, *connect.Request[v1.ListPacksRequest]) (*connect.Response[v1.ListPacksResponse], error)
@@ -508,12 +499,6 @@ func NewDashboardServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(dashboardServiceMethods.ByName("GetJournal")),
 			connect.WithClientOptions(opts...),
 		),
-		listDefinitions: connect.NewClient[v1.ListDefinitionsRequest, v1.ListDefinitionsResponse](
-			httpClient,
-			baseURL+DashboardServiceListDefinitionsProcedure,
-			connect.WithSchema(dashboardServiceMethods.ByName("ListDefinitions")),
-			connect.WithClientOptions(opts...),
-		),
 		startStanding: connect.NewClient[v1.StartStandingRequest, v1.StartStandingResponse](
 			httpClient,
 			baseURL+DashboardServiceStartStandingProcedure,
@@ -554,12 +539,6 @@ func NewDashboardServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			httpClient,
 			baseURL+DashboardServiceSetInfraWriteProcedure,
 			connect.WithSchema(dashboardServiceMethods.ByName("SetInfraWrite")),
-			connect.WithClientOptions(opts...),
-		),
-		setDefinitionModel: connect.NewClient[v1.SetDefinitionModelRequest, v1.SetDefinitionModelResponse](
-			httpClient,
-			baseURL+DashboardServiceSetDefinitionModelProcedure,
-			connect.WithSchema(dashboardServiceMethods.ByName("SetDefinitionModel")),
 			connect.WithClientOptions(opts...),
 		),
 		listPacks: connect.NewClient[v1.ListPacksRequest, v1.ListPacksResponse](
@@ -704,7 +683,6 @@ type dashboardServiceClient struct {
 	transcribe          *connect.Client[v1.TranscribeRequest, v1.TranscribeResponse]
 	deleteSession       *connect.Client[v1.DeleteSessionRequest, v1.DeleteSessionResponse]
 	getJournal          *connect.Client[v1.GetJournalRequest, v1.GetJournalResponse]
-	listDefinitions     *connect.Client[v1.ListDefinitionsRequest, v1.ListDefinitionsResponse]
 	startStanding       *connect.Client[v1.StartStandingRequest, v1.StartStandingResponse]
 	stopStanding        *connect.Client[v1.StopStandingRequest, v1.StopStandingResponse]
 	closeStandingThread *connect.Client[v1.CloseStandingThreadRequest, v1.CloseStandingThreadResponse]
@@ -712,7 +690,6 @@ type dashboardServiceClient struct {
 	syncRepo            *connect.Client[v1.SyncRepoRequest, v1.SyncRepoResponse]
 	setReposActive      *connect.Client[v1.SetReposActiveRequest, v1.SetReposActiveResponse]
 	setInfraWrite       *connect.Client[v1.SetInfraWriteRequest, v1.SetInfraWriteResponse]
-	setDefinitionModel  *connect.Client[v1.SetDefinitionModelRequest, v1.SetDefinitionModelResponse]
 	listPacks           *connect.Client[v1.ListPacksRequest, v1.ListPacksResponse]
 	createPack          *connect.Client[v1.CreatePackRequest, v1.CreatePackResponse]
 	savePackVersion     *connect.Client[v1.SavePackVersionRequest, v1.SavePackVersionResponse]
@@ -878,11 +855,6 @@ func (c *dashboardServiceClient) GetJournal(ctx context.Context, req *connect.Re
 	return c.getJournal.CallUnary(ctx, req)
 }
 
-// ListDefinitions calls agentfleet.v1.DashboardService.ListDefinitions.
-func (c *dashboardServiceClient) ListDefinitions(ctx context.Context, req *connect.Request[v1.ListDefinitionsRequest]) (*connect.Response[v1.ListDefinitionsResponse], error) {
-	return c.listDefinitions.CallUnary(ctx, req)
-}
-
 // StartStanding calls agentfleet.v1.DashboardService.StartStanding.
 func (c *dashboardServiceClient) StartStanding(ctx context.Context, req *connect.Request[v1.StartStandingRequest]) (*connect.Response[v1.StartStandingResponse], error) {
 	return c.startStanding.CallUnary(ctx, req)
@@ -916,11 +888,6 @@ func (c *dashboardServiceClient) SetReposActive(ctx context.Context, req *connec
 // SetInfraWrite calls agentfleet.v1.DashboardService.SetInfraWrite.
 func (c *dashboardServiceClient) SetInfraWrite(ctx context.Context, req *connect.Request[v1.SetInfraWriteRequest]) (*connect.Response[v1.SetInfraWriteResponse], error) {
 	return c.setInfraWrite.CallUnary(ctx, req)
-}
-
-// SetDefinitionModel calls agentfleet.v1.DashboardService.SetDefinitionModel.
-func (c *dashboardServiceClient) SetDefinitionModel(ctx context.Context, req *connect.Request[v1.SetDefinitionModelRequest]) (*connect.Response[v1.SetDefinitionModelResponse], error) {
-	return c.setDefinitionModel.CallUnary(ctx, req)
 }
 
 // ListPacks calls agentfleet.v1.DashboardService.ListPacks.
@@ -1087,8 +1054,6 @@ type DashboardServiceHandler interface {
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	GetJournal(context.Context, *connect.Request[v1.GetJournalRequest]) (*connect.Response[v1.GetJournalResponse], error)
-	// Defined agents (docs/adr/0062). Admin-only like every method here.
-	ListDefinitions(context.Context, *connect.Request[v1.ListDefinitionsRequest]) (*connect.Response[v1.ListDefinitionsResponse], error)
 	StartStanding(context.Context, *connect.Request[v1.StartStandingRequest]) (*connect.Response[v1.StartStandingResponse], error)
 	StopStanding(context.Context, *connect.Request[v1.StopStandingRequest]) (*connect.Response[v1.StopStandingResponse], error)
 	CloseStandingThread(context.Context, *connect.Request[v1.CloseStandingThreadRequest]) (*connect.Response[v1.CloseStandingThreadResponse], error)
@@ -1096,7 +1061,6 @@ type DashboardServiceHandler interface {
 	SyncRepo(context.Context, *connect.Request[v1.SyncRepoRequest]) (*connect.Response[v1.SyncRepoResponse], error)
 	SetReposActive(context.Context, *connect.Request[v1.SetReposActiveRequest]) (*connect.Response[v1.SetReposActiveResponse], error)
 	SetInfraWrite(context.Context, *connect.Request[v1.SetInfraWriteRequest]) (*connect.Response[v1.SetInfraWriteResponse], error)
-	SetDefinitionModel(context.Context, *connect.Request[v1.SetDefinitionModelRequest]) (*connect.Response[v1.SetDefinitionModelResponse], error)
 	// docs/adr/0063. platform-admins only, like the rest of this service, until
 	// the editor role's own ADR.
 	ListPacks(context.Context, *connect.Request[v1.ListPacksRequest]) (*connect.Response[v1.ListPacksResponse], error)
@@ -1314,12 +1278,6 @@ func NewDashboardServiceHandler(svc DashboardServiceHandler, opts ...connect.Han
 		connect.WithSchema(dashboardServiceMethods.ByName("GetJournal")),
 		connect.WithHandlerOptions(opts...),
 	)
-	dashboardServiceListDefinitionsHandler := connect.NewUnaryHandler(
-		DashboardServiceListDefinitionsProcedure,
-		svc.ListDefinitions,
-		connect.WithSchema(dashboardServiceMethods.ByName("ListDefinitions")),
-		connect.WithHandlerOptions(opts...),
-	)
 	dashboardServiceStartStandingHandler := connect.NewUnaryHandler(
 		DashboardServiceStartStandingProcedure,
 		svc.StartStanding,
@@ -1360,12 +1318,6 @@ func NewDashboardServiceHandler(svc DashboardServiceHandler, opts ...connect.Han
 		DashboardServiceSetInfraWriteProcedure,
 		svc.SetInfraWrite,
 		connect.WithSchema(dashboardServiceMethods.ByName("SetInfraWrite")),
-		connect.WithHandlerOptions(opts...),
-	)
-	dashboardServiceSetDefinitionModelHandler := connect.NewUnaryHandler(
-		DashboardServiceSetDefinitionModelProcedure,
-		svc.SetDefinitionModel,
-		connect.WithSchema(dashboardServiceMethods.ByName("SetDefinitionModel")),
 		connect.WithHandlerOptions(opts...),
 	)
 	dashboardServiceListPacksHandler := connect.NewUnaryHandler(
@@ -1536,8 +1488,6 @@ func NewDashboardServiceHandler(svc DashboardServiceHandler, opts ...connect.Han
 			dashboardServiceDeleteSessionHandler.ServeHTTP(w, r)
 		case DashboardServiceGetJournalProcedure:
 			dashboardServiceGetJournalHandler.ServeHTTP(w, r)
-		case DashboardServiceListDefinitionsProcedure:
-			dashboardServiceListDefinitionsHandler.ServeHTTP(w, r)
 		case DashboardServiceStartStandingProcedure:
 			dashboardServiceStartStandingHandler.ServeHTTP(w, r)
 		case DashboardServiceStopStandingProcedure:
@@ -1552,8 +1502,6 @@ func NewDashboardServiceHandler(svc DashboardServiceHandler, opts ...connect.Han
 			dashboardServiceSetReposActiveHandler.ServeHTTP(w, r)
 		case DashboardServiceSetInfraWriteProcedure:
 			dashboardServiceSetInfraWriteHandler.ServeHTTP(w, r)
-		case DashboardServiceSetDefinitionModelProcedure:
-			dashboardServiceSetDefinitionModelHandler.ServeHTTP(w, r)
 		case DashboardServiceListPacksProcedure:
 			dashboardServiceListPacksHandler.ServeHTTP(w, r)
 		case DashboardServiceCreatePackProcedure:
@@ -1715,10 +1663,6 @@ func (UnimplementedDashboardServiceHandler) GetJournal(context.Context, *connect
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.DashboardService.GetJournal is not implemented"))
 }
 
-func (UnimplementedDashboardServiceHandler) ListDefinitions(context.Context, *connect.Request[v1.ListDefinitionsRequest]) (*connect.Response[v1.ListDefinitionsResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.DashboardService.ListDefinitions is not implemented"))
-}
-
 func (UnimplementedDashboardServiceHandler) StartStanding(context.Context, *connect.Request[v1.StartStandingRequest]) (*connect.Response[v1.StartStandingResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.DashboardService.StartStanding is not implemented"))
 }
@@ -1745,10 +1689,6 @@ func (UnimplementedDashboardServiceHandler) SetReposActive(context.Context, *con
 
 func (UnimplementedDashboardServiceHandler) SetInfraWrite(context.Context, *connect.Request[v1.SetInfraWriteRequest]) (*connect.Response[v1.SetInfraWriteResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.DashboardService.SetInfraWrite is not implemented"))
-}
-
-func (UnimplementedDashboardServiceHandler) SetDefinitionModel(context.Context, *connect.Request[v1.SetDefinitionModelRequest]) (*connect.Response[v1.SetDefinitionModelResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.DashboardService.SetDefinitionModel is not implemented"))
 }
 
 func (UnimplementedDashboardServiceHandler) ListPacks(context.Context, *connect.Request[v1.ListPacksRequest]) (*connect.Response[v1.ListPacksResponse], error) {

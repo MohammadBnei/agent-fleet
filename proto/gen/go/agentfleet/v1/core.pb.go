@@ -2687,17 +2687,15 @@ func (x *SubmitReviewResponse) GetEvent() string {
 	return ""
 }
 
-// SpawnWorkerRequest is a standing character starting one single-shot run of a definition on its spawns.allow list
-// (docs/adr/0084 §6). The run is T1, its owner is the character, and its depth is 1.
+// SpawnWorkerRequest is a standing character starting one single-shot run of a role on a repo (docs/adr/0084 §6). The run is T1, its owner is the character, and its depth is 1.
 type SpawnWorkerRequest struct {
-	state      protoimpl.MessageState `protogen:"open.v1"`
-	SessionId  string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	Definition string                 `protobuf:"bytes,2,opt,name=definition,proto3" json:"definition,omitempty"`
-	Input      string                 `protobuf:"bytes,3,opt,name=input,proto3" json:"input,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Input     string                 `protobuf:"bytes,3,opt,name=input,proto3" json:"input,omitempty"`
 	// A retry with the same key starts nothing new. Required.
 	IdempotencyKey string `protobuf:"bytes,4,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
-	// Instead of definition: a role preset (never foreman) on repo, with an optional model (docs/adr/0091 §1).
-	// The run keeps the character's trust set. Exactly one of definition and role is set.
+	// A role preset (never foreman) on repo, with an optional model (docs/adr/0091 §1). The run keeps the
+	// character's trust set.
 	Role          string `protobuf:"bytes,5,opt,name=role,proto3" json:"role,omitempty"`
 	Repo          string `protobuf:"bytes,6,opt,name=repo,proto3" json:"repo,omitempty"`
 	Model         string `protobuf:"bytes,7,opt,name=model,proto3" json:"model,omitempty"`
@@ -2738,13 +2736,6 @@ func (*SpawnWorkerRequest) Descriptor() ([]byte, []int) {
 func (x *SpawnWorkerRequest) GetSessionId() string {
 	if x != nil {
 		return x.SessionId
-	}
-	return ""
-}
-
-func (x *SpawnWorkerRequest) GetDefinition() string {
-	if x != nil {
-		return x.Definition
 	}
 	return ""
 }
@@ -5445,18 +5436,16 @@ const file_agentfleet_v1_core_proto_rawDesc = "" +
 	"\x14SubmitReviewResponse\x12\x1d\n" +
 	"\n" +
 	"review_url\x18\x01 \x01(\tR\treviewUrl\x12\x14\n" +
-	"\x05event\x18\x02 \x01(\tR\x05event\"\xd0\x01\n" +
+	"\x05event\x18\x02 \x01(\tR\x05event\"\xc2\x01\n" +
 	"\x12SpawnWorkerRequest\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x1e\n" +
-	"\n" +
-	"definition\x18\x02 \x01(\tR\n" +
-	"definition\x12\x14\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x14\n" +
 	"\x05input\x18\x03 \x01(\tR\x05input\x12'\n" +
 	"\x0fidempotency_key\x18\x04 \x01(\tR\x0eidempotencyKey\x12\x12\n" +
 	"\x04role\x18\x05 \x01(\tR\x04role\x12\x12\n" +
 	"\x04repo\x18\x06 \x01(\tR\x04repo\x12\x14\n" +
-	"\x05model\x18\a \x01(\tR\x05model\"2\n" +
+	"\x05model\x18\a \x01(\tR\x05modelJ\x04\b\x02\x10\x03R\n" +
+	"definition\"2\n" +
 	"\x13SpawnWorkerResponse\x12\x1b\n" +
 	"\tthread_id\x18\x01 \x01(\tR\bthreadId\"t\n" +
 	"\x13WaitForSpawnRequest\x12\x1d\n" +

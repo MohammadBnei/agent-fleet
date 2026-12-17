@@ -98,20 +98,15 @@ message CreateWorkerPodRequest {
   // sidecar stay on the fleet's own images: cloning is fleet-owned behavior
   // that needs git, and a repo-supplied image is not required to have it.
   string image = 12;
-  // docs/adr/0064. Set only for a definition session; its presence switches
-  // the pod to the definition profile. Absent, the pod is exactly as before.
-  DefinitionPodProfile definition = 13;
+  reserved 13;
+  reserved "definition";
   // docs/adr/0063: the session's rendered context packs. The provisioner
   // writes them to claude-home/<id>-genome, mounted read-only at /genome.
   // Empty is a valid genome (no packs), and still replaces the last one.
   repeated GenomeFile genome = 14;
-  // docs/adr/0088 amendment. Set by core only when the session row's model is a
-  // gateway id: a definition pod with no key of its own may then take the shared
-  // definitions key. Absent, a definition pod never gets the shared key (a Claude
-  // model has no use for it, and the shared budget is not theirs).
-  bool definition_shared_gateway_key = 15;
-  // docs/adr/0091 §4. A repo session's stored Rule of Two set and role (a definition session's set is
-  // definition.trust_set). The provisioner mints the repo pod's forge token on the write vault only when the set
+  reserved 15;
+  reserved "definition_shared_gateway_key";
+  // docs/adr/0091 §4. A repo session's stored Rule of Two set and role. The provisioner mints the repo pod's forge token on the write vault only when the set
   // holds C and the role is not "reviewer"; any other value, empty included, gets the read vault.
   string trust_set = 16;
   string role = 17;
@@ -129,42 +124,6 @@ message CreateWorkerPodRequest {
 message GenomeFile {
   string path = 1;
   string body = 2;
-}
-
-// docs/adr/0064: what a definition session's pod needs beyond the ordinary
-// request. Built by core from the pinned definition version.
-message DefinitionPodProfile {
-  // The definition's name: also the fleet.bnei.dev/definition label value.
-  string name = 1;
-  // git.identity, as GIT_AUTHOR_*/GIT_COMMITTER_* in the worker container.
-  string git_author_name = 2;
-  string git_author_email = 3;
-  // docs/adr/0065: the definition's vault (name == the definition's name) and
-  // the services the provisioner reconciles into it before minting this pod's
-  // token.
-  VaultSpec vault = 4;
-  // limits.timeout in seconds. Unread since limits.timeout became core's idle
-  // timeout (docs/adr/0065, amended); still sent because an older provisioner
-  // refuses a profile without it. The pod's lifetime is a fixed cap.
-  int64 timeout_seconds = 5;
-  // The definition's validated `resources` (ADR-0084 §9). With `guaranteed`
-  // the pod is Guaranteed QoS: worker = these, sidecar and clone requests == limits.
-  // Empty keeps the ordinary sizing.
-  string cpu = 6;
-  string memory = 7;
-  // Standing definitions only (ADR-0084 §9): cpu and memory then apply as
-  // Guaranteed QoS. Other definitions keep the ordinary sizing.
-  bool guaranteed = 8;
-  // The session's stored Rule of Two set (ADR-0086 §2), e.g. "AB". A standing definition's pod gets its memory repos
-  // from it (§5): quarantine write when it holds A, read-only memory when it holds B.
-  string trust_set = 9;
-  // The definition allows lifecycle "standing": a long-lived agent, so it has memory (ADR-0084).
-  bool standing = 10;
-  // The definition's `cluster.read` grant (ADR-0084 §6): the pod runs as the read ServiceAccount, its token mounted
-  // in the sidecar only.
-  bool cluster_read = 11;
-  // The namespaces the sidecar's kubectl_read may read pod logs in (ADR-0084 §6, the definition's cluster.logNamespaces).
-  repeated string cluster_log_namespaces = 12;
 }
 
 // A vault's desired state, from a definition's validated effective spec
@@ -195,12 +154,8 @@ message CreateWorkerPodResponse {
   // where reporting today's defaults would quietly lie.
   string worker_image = 2;
   string sidecar_image = 3;
-  // docs/adr/0064: true only when this pod got CreateWorkerPodRequest.definition.
-  // An older provisioner drops the request field and builds the ordinary pod
-  // without saying so, so core tears down a definition warm whose answer lacks
-  // this. It is the only check: it is the one answer from the replica that
-  // served the create (a rollout overlap can split two RPCs across replicas).
-  bool definition_profile_applied = 4;
+  reserved 4;
+  reserved "definition_profile_applied";
   // docs/adr/0065: true only from a provisioner that minted this pod's vault
   // token and built it with placeholders instead of real credentials. A
   // definition warm whose answer lacks it got a P1 (pre-vault) pod: core

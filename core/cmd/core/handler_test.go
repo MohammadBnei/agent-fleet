@@ -39,7 +39,7 @@ func TestHTTPHandler_CORSOutsideTheGate(t *testing.T) {
 		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) })
 	}
 	cors := auth.CORS(agent, "https://fleet.bnei.dev", func() []string { return []string{"https://opus.bnei.dev"} })
-	r := httptest.NewRequest(http.MethodPost, agent+"ListThreads", nil)
+	r := httptest.NewRequest(http.MethodPost, agent+"GetStatus", nil)
 	r.Header.Set("Origin", "https://opus.bnei.dev")
 	rec := httptest.NewRecorder()
 	httpHandler(mux, refuse, cors).ServeHTTP(rec, r)

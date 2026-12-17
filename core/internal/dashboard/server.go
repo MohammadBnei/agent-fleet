@@ -185,9 +185,6 @@ func (s *Server) CreateThread(ctx context.Context, title string, thread sessions
 
 func (s *Server) createSession(ctx context.Context, msg *agentfleetv1.CreateSessionRequest, thread sessions.CreateParams) (*sessions.Session, error) {
 	repo, model, mode, effort := msg.GetRepo(), msg.GetModel(), msg.GetPermissionMode(), msg.GetEffort()
-	if msg.GetDefinition() != "" {
-		return nil, errkeys.Connect(connect.CodeNotFound, errkeys.KeyDefinitionUnavailable, errors.New("definitions are retired (docs/adr/0091 step 12)"))
-	}
 	// A role session: the repo and model were judged by agentsvc; the mode is the column default, auto.
 	if thread.Role != "" {
 		repo, model = thread.Repo, thread.Model
@@ -250,17 +247,6 @@ func (s *Server) createSession(ctx context.Context, msg *agentfleetv1.CreateSess
 	}
 	slog.InfoContext(ctx, "dashboard CreateSession", "sessionId", id, "repo", repo)
 	return sess, nil
-}
-
-// ListDefinitions answers empty: definitions are retired (docs/adr/0091 step 12). Empty, not Unimplemented, so the
-// console, which is not changed in this slice, keeps rendering.
-func (s *Server) ListDefinitions(_ context.Context, _ *connect.Request[agentfleetv1.ListDefinitionsRequest]) (*connect.Response[agentfleetv1.ListDefinitionsResponse], error) {
-	return connect.NewResponse(&agentfleetv1.ListDefinitionsResponse{}), nil
-}
-
-// SetDefinitionModel answers NotFound: no definition is left to pick a model for (docs/adr/0091 step 12).
-func (s *Server) SetDefinitionModel(_ context.Context, _ *connect.Request[agentfleetv1.SetDefinitionModelRequest]) (*connect.Response[agentfleetv1.SetDefinitionModelResponse], error) {
-	return nil, errkeys.Connect(connect.CodeNotFound, errkeys.KeyDefinitionUnavailable, errors.New("definitions are retired (docs/adr/0091 step 12)"))
 }
 
 // ArchiveSession marks a session finished by a human — the only terminal
@@ -1471,7 +1457,7 @@ func (s *Server) warmStrict(ctx context.Context, sessionID string, answer bool) 
 	// docs/adr/0091 step 6b: a character row's pod gets that character's memory and resources, and is refused below
 	// unless the provisioner says it applied them (an older one drops the field and builds an ordinary role pod).
 	character := derefStr(t.Character)
-	pod, err := s.e2e.CreateWorkerPod(ctx, sessionID, t.Repo, repoCfg.URL, repoCfg.BaseBranch, leaseID, resumeAgentSessionID, resumeFromSeq, nil, repoCfg.Image, nil, genome, false, t.TrustSet, role, character, s.infraReadOnly(ctx))
+	pod, err := s.e2e.CreateWorkerPod(ctx, sessionID, t.Repo, repoCfg.URL, repoCfg.BaseBranch, leaseID, resumeAgentSessionID, resumeFromSeq, nil, repoCfg.Image, genome, t.TrustSet, role, character, s.infraReadOnly(ctx))
 	switch {
 	case err != nil && character != "":
 		// An error can come after the Job exists (the call's

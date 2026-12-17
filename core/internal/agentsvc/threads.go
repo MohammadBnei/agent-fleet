@@ -109,24 +109,6 @@ func timeOrEmpty(t *time.Time) string {
 	return transcript.RFC3339OrEmpty(*t)
 }
 
-// ListThreads answers empty: it listed the threads of the definitions a caller could use, and none is left
-// (docs/adr/0091 step 12). A client finds its role threads through Open and Invoke.
-func (s *Server) ListThreads(ctx context.Context, _ *connect.Request[agentfleetv1.ListThreadsRequest]) (*connect.Response[agentfleetv1.ListThreadsResponse], error) {
-	if _, err := principal(ctx); err != nil {
-		return nil, err
-	}
-	return connect.NewResponse(&agentfleetv1.ListThreadsResponse{}), nil
-}
-
-// CreateThread is refused: it opened a thread on a definition, and none is left (docs/adr/0091 step 12). A client
-// opens a role thread with Open.
-func (s *Server) CreateThread(ctx context.Context, _ *connect.Request[agentfleetv1.CreateThreadRequest]) (*connect.Response[agentfleetv1.CreateThreadResponse], error) {
-	if _, err := principal(ctx); err != nil {
-		return nil, err
-	}
-	return nil, errkeys.Connect(connect.CodeNotFound, errkeys.KeyDefinitionUnavailable, errors.New("definitions are retired (docs/adr/0091 step 12): open a role thread"))
-}
-
 // PostMessage keeps the console's warm-then-append with a server-minted key
 // (docs/adr/0066 §7). A thread whose definition changed is not moved: the
 // member decides to continue in a new one (§6).

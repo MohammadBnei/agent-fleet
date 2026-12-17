@@ -69,7 +69,7 @@ func TestWire(t *testing.T) {
 	mux.Handle(path, h)
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	_, err := agentfleetv1connect.NewAgentServiceClient(srv.Client(), srv.URL).ListThreads(context.Background(), connect.NewRequest(&agentfleetv1.ListThreadsRequest{}))
+	_, err := agentfleetv1connect.NewAgentServiceClient(srv.Client(), srv.URL).GetStatus(context.Background(), connect.NewRequest(&agentfleetv1.GetStatusRequest{}))
 	if connect.CodeOf(err) != connect.CodeUnimplemented || Of(err) != KeyInternal {
 		t.Errorf("connect: %v key %q", err, Of(err))
 	}
@@ -267,7 +267,7 @@ func TestOutermost(t *testing.T) {
 	mux.Handle(path, h)
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	_, err := agentfleetv1connect.NewAgentServiceClient(srv.Client(), srv.URL).ListThreads(context.Background(), connect.NewRequest(&agentfleetv1.ListThreadsRequest{}))
+	_, err := agentfleetv1connect.NewAgentServiceClient(srv.Client(), srv.URL).GetStatus(context.Background(), connect.NewRequest(&agentfleetv1.GetStatusRequest{}))
 	if Of(err) != KeyInternal || connect.CodeOf(err) != connect.CodeUnknown || !strings.Contains(err.Error(), "refused") {
 		t.Errorf("an interceptor's refusal: %v key %q", err, Of(err))
 	}

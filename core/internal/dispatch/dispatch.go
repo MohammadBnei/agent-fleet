@@ -1106,13 +1106,13 @@ func OpenProposal(ctx context.Context, agents Agents, p *proposals.Proposal, adm
 	}
 	sum := sha256.Sum256([]byte(p.Body + "\x00" + adminSub))
 	req := &agentfleetv1.OpenRequest{
-		Definition: p.Event.Definition, ThreadKey: p.Event.ThreadKey, Message: truncate(p.Body, maxMessage),
+		ThreadKey: p.Event.ThreadKey, Message: truncate(p.Body, maxMessage),
 		Lifecycle: "resident", Visibility: "shared",
 		IdempotencyKey: "proposal:" + p.ID + ":" + hex.EncodeToString(sum[:8]), CausationId: p.Event.CausationID,
 	}
-	// role@repo: a role proposal opens a role thread (a definition's name never holds an @).
+	// role@repo: a role proposal opens a role thread; any other name has no thread left to open.
 	if role, repo, ok := strings.Cut(p.Event.Definition, "@"); ok {
-		req.Definition, req.Role, req.Repo = "", role, repo
+		req.Role, req.Repo = role, repo
 	}
 	res, err := agents.OpenAsAdmin(ctx, Client, adminSub, proposalWakeSet(p.Payload), req)
 	if err != nil {

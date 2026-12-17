@@ -64,9 +64,6 @@ type access struct{ member, client bool }
 // table fails closed: a method missing from it is refused, and
 // TestAuthzTable_CoversEveryMethod fails when the proto gains one.
 var table = map[string]access{
-	agentfleetv1connect.AgentServiceListDefinitionsProcedure:     {member: true, client: true},
-	agentfleetv1connect.AgentServiceListThreadsProcedure:         {member: true, client: true},
-	agentfleetv1connect.AgentServiceCreateThreadProcedure:        {member: true},
 	agentfleetv1connect.AgentServicePostMessageProcedure:         {member: true},
 	agentfleetv1connect.AgentServiceGetTranscriptProcedure:       {member: true, client: true},
 	agentfleetv1connect.AgentServiceStreamTranscriptProcedure:    {member: true, client: true},

@@ -205,12 +205,12 @@ func TestGate_MemberRoutes(t *testing.T) {
 		groups []string
 		want   int
 	}{
-		{prefix + "ListThreads", []string{"shared-notes"}, http.StatusOK},
-		{prefix + "ListThreads", []string{RequiredGroup}, http.StatusOK},
-		{prefix + "ListThreads", []string{"opus-users"}, http.StatusForbidden},
+		{prefix + "GetStatus", []string{"shared-notes"}, http.StatusOK},
+		{prefix + "GetStatus", []string{RequiredGroup}, http.StatusOK},
+		{prefix + "GetStatus", []string{"opus-users"}, http.StatusForbidden},
 		{"/agentfleet.v1.DashboardService/ListSessions", []string{"shared-notes"}, http.StatusForbidden},
 		{"/", []string{"shared-notes"}, http.StatusForbidden},
-		{"/agentfleet.v1.AgentServiceX/ListThreads", []string{"shared-notes"}, http.StatusForbidden},
+		{"/agentfleet.v1.AgentServiceX/GetStatus", []string{"shared-notes"}, http.StatusForbidden},
 		{"/agentfleet.v1.DashboardService/ListSessions", []string{RequiredGroup}, http.StatusOK},
 	} {
 		if got := get(c.path, c.groups...); got != c.want {
