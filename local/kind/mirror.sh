@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# The local stack's definitions mirror (docs/adr/0080 §2, §5): a bare repo on
+# The local stack's mirror (docs/adr/0080 §2, §5): a bare repo on
 # the workspace hostPath, outside every worker pod's mounts, whose `game` branch
-# is the COMMITTED tree of HEAD (definitions/ holds only its README since
-# ADR-0091 step 12, so there is nothing to swap). The provisioner reads definitions, packs and
+# is the COMMITTED tree of HEAD. The provisioner reads packs and
 # fleet-shared from it (FLEET_SHARED_REPO_URL). Re-run after each commit.
 set -euo pipefail
 repo=$(git rev-parse --show-toplevel)
