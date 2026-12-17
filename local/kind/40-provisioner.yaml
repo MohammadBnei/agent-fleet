@@ -48,13 +48,13 @@ spec:
               value: agent-fleet-workspace
             - name: WORKSPACE_ROOT
               value: /workspace
-            # docs/adr/0080 §2, §5: definitions, packs and fleet-shared come from
+            # docs/adr/0080 §2, §5: packs and fleet-shared come from
             # a bare mirror on the workspace volume, outside every worker pod's
             # mounts, that /kind-local writes: the branch under test, on its
             # `game` branch. No pod can push to the source of its own authority.
             - name: FLEET_SHARED_REPO_URL
               value: /workspace/local-mirror/agent-fleet.git
-            - name: FLEET_DEFINITIONS_REF
+            - name: FLEET_PACKS_REF
               value: game
             - name: FLEET_SHARED_BRANCH
               value: game

@@ -7,7 +7,7 @@
 # A lane runs when its own files changed, or something it reads did:
 #   proto/          fans out to every Go module, buf and the dashboard (its
 #                   src/gen).
-#   core            also reads db/migrations (dbtest), definitions/ and
+#   core            also reads db/migrations (dbtest) and
 #                   packs/ (repo_test, packs), fleet-shared/ (buildguard),
 #                   (repo_test), k8s/ and local/kind (config manifests,
 #                   buildguard), every Dockerfile, workflow and logguard copy
@@ -35,7 +35,6 @@ if [ "${1:-}" = --selftest ]; then
   expect packs/repo/PACK.md                     'core'
   expect fleet-shared/skills/change-loop/SKILL.md 'core'
   expect sidecar/internal/mcpserver/server.go   'sidecar docs'
-  expect definitions/foreman.yaml               'core'
   expect worker/src/session.ts                  'worker biome docs'
   expect sidecar/Dockerfile                     'core sidecar dockerfiles'
   [ $rc -ne 0 ] || echo "ci-lanes selftest: ok"
@@ -60,7 +59,7 @@ lane() { # lane NAME REGEX [also-on-proto]
   if $all || { [ "${3:-}" = proto ] && $p; } || hit "$2"; then printf -v "on_$1" true; else printf -v "on_$1" false; fi
 }
 lane proto       '^proto/'                                                            proto
-lane core        '^(core/|db/migrations/|definitions/|packs/|fleet-shared/|k8s/|local/kind/|provisioner/go\.mod$|provisioner/internal/grpcserver/|([^/]+/)*[^/]*Dockerfile$|\.github/workflows/|[^/]+/internal/logguard/)' proto
+lane core        '^(core/|db/migrations/|packs/|fleet-shared/|k8s/|local/kind/|provisioner/go\.mod$|provisioner/internal/grpcserver/|([^/]+/)*[^/]*Dockerfile$|\.github/workflows/|[^/]+/internal/logguard/)' proto
 lane provisioner '^(provisioner/|k8s/)'                                               proto
 lane sidecar     '^sidecar/'                                                          proto
 lane executor    '^executor/'                                                         proto

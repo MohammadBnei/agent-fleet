@@ -4,7 +4,7 @@
 # judge run with -count=1, everything else may be served from the cache.
 #
 # Cannot judge: a test that reads files outside its module (the repo's
-# .github/, k8s/, definitions/, proto/ ...), or depends on state Go does not
+# .github/, k8s/, proto/ ...), or depends on state Go does not
 # track (the integration tests' database). A cached PASS survives edits to
 # those, so the guards would guard nothing (core/internal/buildguard records
 # verifying this live). Detected by what the test sources reference, so a new

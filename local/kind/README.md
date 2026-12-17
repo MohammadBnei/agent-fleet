@@ -23,9 +23,6 @@ stays online.
   `vault-bootstrap.sh` registers its owner and writes the provisioner's files
   (`provisioner-agent-vault`). Pods take production's vault path, with no real
   secret in a pod.
-- **The egress lock exists but is not enforced**: `06-cilium-crd.yaml` is a
-  stub CRD so `k8s/provisioner/definition-egress.yaml` can apply; kind has no
-  Cilium.
 - **GitHub URLs stay; git rewrites them.** `repos` rows keep
   `https://github.com/...`; the provisioner's own git and every worker's
   rewrite it to the forge (`FLEET_GIT_URL_REWRITE`, ConfigMap `local-forge`),
@@ -114,7 +111,6 @@ reload fails loudly (`ErrImageNeverPull`) rather than silently.
 |---|---|
 | `00-namespace.yaml` | `agent-fleet` namespace |
 | `05-traefik-crds.yaml` | the `IngressRoute` CRD, so `expose()` works |
-| `06-cilium-crd.yaml` | a stub `CiliumNetworkPolicy` CRD, so the egress lock can exist (unenforced) |
 | `10-workspace-hostpath.yaml` | hostPath PV + PVC named `agent-fleet-workspace` |
 | `15-agent-vault.yaml` | the real Agent Vault as `agent-vault-local` (image substituted by the skill) |
 | `20-postgres.yaml` | throwaway Postgres (emptyDir, same creds as `dashboard-e2e`) |
@@ -123,7 +119,7 @@ reload fails loudly (`ErrImageNeverPull`) rather than silently.
 | `vault-bootstrap.sh` | the local vault's bootstrap: owner, invite-only, the provisioner's token and files |
 | `mirror.sh` | the read-only definitions mirror (`game` branch) |
 
-`serviceaccount.yaml`/`role.yaml`/`service.yaml`/`definition-egress.yaml` for
+`serviceaccount.yaml`/`role.yaml`/`service.yaml` for
 the provisioner are applied straight from `k8s/provisioner/` — RBAC/Service shape is identical
 for local and prod, so nothing here duplicates them. `kind-config.yaml` is
 not a committed file — the skill generates it at cluster-create time (see
