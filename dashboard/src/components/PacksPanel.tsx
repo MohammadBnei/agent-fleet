@@ -12,7 +12,7 @@ import { InlineError } from "./InlineError";
 // changed, then the "used by" changes). Fleet-wide packs (packs/fleet,
 // packs/repo) change by pull request and are not shown here.
 
-type Targets = { definition: string[]; repo: string[] };
+type Targets = { repo: string[] };
 type SkillDraft = {
   id: number;
   name: string;
@@ -350,13 +350,6 @@ function PackEditor({
               {!used.has(`definition/${ALL}`) && (
                 <option value={`definition/${ALL}`}>all agents</option>
               )}
-              {targets.definition
-                .filter((t) => !used.has(`definition/${t}`))
-                .map((t) => (
-                  <option key={t} value={`definition/${t}`}>
-                    {t}
-                  </option>
-                ))}
             </optgroup>
             <optgroup label="Repos">
               {!used.has(`repo/${ALL}`) && (
@@ -412,7 +405,7 @@ function PackEditor({
 
 export function PacksPanel() {
   const [packs, setPacks] = useState<Pack[]>([]);
-  const [targets, setTargets] = useState<Targets>({ definition: [], repo: [] });
+  const [targets, setTargets] = useState<Targets>({ repo: [] });
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   // undefined = the list; null = a new pack; a name = that pack's editor.
@@ -420,15 +413,10 @@ export function PacksPanel() {
   const [pendingDelete, setPendingDelete] = useState<Pack | null>(null);
 
   function load() {
-    return Promise.all([
-      client.listPacks({}),
-      client.listDefinitions({}),
-      client.listRepos({}),
-    ])
-      .then(([p, d, r]) => {
+    return Promise.all([client.listPacks({}), client.listRepos({})])
+      .then(([p, r]) => {
         setPacks(p.packs);
         setTargets({
-          definition: d.definitions.map((x) => x.name),
           repo: activeRepos(r.repos).map((x) => x.name),
         });
       })
