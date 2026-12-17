@@ -57,9 +57,9 @@ type Server struct {
 	// config.Config.Version). Reported by GetVersion, and the default ref
 	// ListDefinitionFiles reads definitions at.
 	version string
-	// definitionsRef is FLEET_DEFINITIONS_REF: overrides version as the ref
+	// packsRef is FLEET_PACKS_REF: overrides version as the ref
 	// definitions are read at (kind and dev point it at a branch).
-	definitionsRef string
+	packsRef string
 	// vault is the Agent Vault client (docs/adr/0065); it fails closed on its
 	// own without an agent token.
 	vault *vault.Client
@@ -83,9 +83,9 @@ func (s *Server) SetForge(f forge.Forge, host string) { s.gh, s.forgeHost = f, h
 // SetGitIdentity sets the author of repo sessions' commits (docs/adr/0075 §8).
 func (s *Server) SetGitIdentity(name, email string) { s.gitName, s.gitEmail = name, email }
 
-// SetDefinitionsRef sets FLEET_DEFINITIONS_REF (docs/adr/0062). A setter
+// SetPacksRef sets FLEET_PACKS_REF (docs/adr/0062). A setter
 // rather than an eighth positional string on New, which already takes six.
-func (s *Server) SetDefinitionsRef(ref string) { s.definitionsRef = ref }
+func (s *Server) SetPacksRef(ref string) { s.packsRef = ref }
 
 // claudeHomeDir is no longer a parameter: fleet-shared is seeded into each
 // session's OWN claude-home (git.Manager.ClaudeHomePath), not into one shared
@@ -882,14 +882,14 @@ func (s *Server) ListDefinitionFiles(ctx context.Context, _ *agentfleetv1.ListDe
 	if s.fleetSharedRepoURL == "" {
 		return nil, status.Error(codes.FailedPrecondition, "FLEET_SHARED_REPO_URL is unset: no definitions source")
 	}
-	ref := s.definitionsRef
+	ref := s.packsRef
 	if ref == "" {
 		var ok bool
 		if ref, ok = releaseRef(s.version); !ok {
-			return nil, status.Error(codes.FailedPrecondition, "a dev build has no release tag to read definitions at: set FLEET_DEFINITIONS_REF")
+			return nil, status.Error(codes.FailedPrecondition, "a dev build has no release tag to read definitions at: set FLEET_PACKS_REF")
 		}
 	}
-	files, sha, err := s.git.ReadDefinitions(ctx, s.fleetSharedRepoURL, ref)
+	files, sha, err := s.git.ReadPacks(ctx, s.fleetSharedRepoURL, ref)
 	if err != nil {
 		// git.Manager.run puts git's own stderr in here: the whole diagnostic.
 		return nil, status.Error(codes.Unavailable, err.Error())

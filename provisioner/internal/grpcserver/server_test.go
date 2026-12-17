@@ -571,16 +571,16 @@ func TestSyncRepoCache_RejectsEmptyArguments(t *testing.T) {
 	}
 }
 
-func newDefinitionsOriginRepo(t *testing.T) string {
+func newPacksOriginRepo(t *testing.T) string {
 	t.Helper()
 	dir := newTestOriginRepo(t)
-	if err := os.MkdirAll(filepath.Join(dir, "definitions"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "packs", "fleet"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "definitions", "a.yaml"), []byte("a"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "packs", "fleet", "PACK.md"), []byte("a"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"add", "."}, {"commit", "-m", "defs"}, {"branch", "defs-branch"}, {"tag", "4.19.0"}} {
+	for _, args := range [][]string{{"add", "."}, {"commit", "-m", "packs"}, {"branch", "packs-branch"}, {"tag", "4.19.0"}} {
 		cmd := exec.Command("git", args...)
 		cmd.Dir = dir
 		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@test.com", "GIT_COMMITTER_NAME=test", "GIT_COMMITTER_EMAIL=test@test.com")
@@ -596,7 +596,7 @@ func TestListDefinitionFiles(t *testing.T) {
 	newServer := func(url, version string) *Server {
 		return New(newFakeK8sClient(), git.NewManager(t.TempDir()), &fakeEventReporter{}, nil, "e2e.bnei.dev", url, "main", version)
 	}
-	origin := newDefinitionsOriginRepo(t)
+	origin := newPacksOriginRepo(t)
 
 	t.Run("no source", func(t *testing.T) {
 		_, err := newServer("", "4.19.0").ListDefinitionFiles(ctx, &agentfleetv1.ListDefinitionFilesRequest{})
@@ -606,7 +606,7 @@ func TestListDefinitionFiles(t *testing.T) {
 	})
 	t.Run("dev build without an override", func(t *testing.T) {
 		_, err := newServer(origin, "dev").ListDefinitionFiles(ctx, &agentfleetv1.ListDefinitionFilesRequest{})
-		if status.Code(err) != codes.FailedPrecondition || !strings.Contains(err.Error(), "FLEET_DEFINITIONS_REF") {
+		if status.Code(err) != codes.FailedPrecondition || !strings.Contains(err.Error(), "FLEET_PACKS_REF") {
 			t.Fatalf("got %v", err)
 		}
 	})
@@ -617,13 +617,13 @@ func TestListDefinitionFiles(t *testing.T) {
 			paths[f.GetPath()] = true
 		}
 		// Plus packs/.listed.md (docs/adr/0063).
-		if err != nil || len(paths) != 2 || !paths["definitions/a.yaml"] || !paths["packs/.listed.md"] || resp.GetSha() == "" {
+		if err != nil || len(paths) != 2 || !paths["packs/fleet/PACK.md"] || !paths["packs/.listed.md"] || resp.GetSha() == "" {
 			t.Fatalf("resp %v err %v", resp, err)
 		}
 	})
 	t.Run("override wins over the version", func(t *testing.T) {
 		s := newServer(origin, "9.9.9") // no such tag: only the override can succeed
-		s.SetDefinitionsRef("defs-branch")
+		s.SetPacksRef("packs-branch")
 		if _, err := s.ListDefinitionFiles(ctx, &agentfleetv1.ListDefinitionFilesRequest{}); err != nil {
 			t.Fatal(err)
 		}

@@ -167,7 +167,7 @@ func main() {
 
 	// docs/adr/0065: the fleet's only Agent Vault client. Nothing is checked at
 	// boot: before infra-bootstrap's agent-vault-bootstrap.sh has run, every
-	// definition warm and reconcile fails closed with that script's name.
+	// warm and reconcile fails closed with that script's name.
 	vc := vault.New(cfg.AgentVaultAPI, cfg.AgentVaultProxy, cfg.AgentVaultSecretsDir)
 	// docs/adr/0075: with the App mounted, each vault's GitHub key is a token
 	// minted for its one repo; without it, the mounted file as before.
@@ -181,10 +181,10 @@ func main() {
 	case !configured():
 		slog.Warn("forgejo tokens not mounted yet: every forge vault key fails closed", "dir", cfg.ForgejoSecretsDir)
 	case cfg.Forge == "github" && len(app.Accounts) == 0:
-		slog.Error("github app mounted but FLEET_GITHUB_ACCOUNTS is empty: every definition GitHub token will fail closed")
+		slog.Error("github app mounted but FLEET_GITHUB_ACCOUNTS is empty: every GitHub token will fail closed")
 	}
 	provSvc := grpcserver.New(k8sc, gitMgr, core, vc, cfg.E2eHost, cfg.FleetSharedRepoURL, cfg.FleetSharedBranch, version)
-	provSvc.SetDefinitionsRef(cfg.FleetDefinitionsRef)
+	provSvc.SetPacksRef(cfg.FleetPacksRef)
 	provSvc.SetForge(fg, cfg.ForgeHost())
 	provSvc.SetGitIdentity(cfg.GitAuthorName, cfg.GitAuthorEmail)
 	agentfleetv1.RegisterProvisionerServiceServer(grpcSrv, provSvc)
