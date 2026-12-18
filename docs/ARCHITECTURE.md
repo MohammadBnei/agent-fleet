@@ -857,7 +857,7 @@ cannot say.
 ### `core/`
 
 `core/internal/config/config.go`. `AGENTFLEET_DB_*` exist only here. Caps:
-**Since ADR-0091 step 12 the only inner cap is `MAX_IN_FLIGHT_TASKS` (live pods; role sessions are bounded by it alone); the `MAX_AGENT_SESSIONS`, `MAX_DEFINITION_SESSIONS`, `MAX_EXTERNAL_SESSIONS` and `MAX_SESSIONS_PER_MEMBER` pools are removed and core ignores them if set**, pending an owner decision on session quotas (step 9). `MAX_STANDING_SESSIONS` (default 2) is a separate pool outside
+**Since ADR-0091 step 12 the only cap on role sessions is `MAX_IN_FLIGHT_TASKS` (live pods); the `MAX_AGENT_SESSIONS`, `MAX_DEFINITION_SESSIONS`, `MAX_EXTERNAL_SESSIONS` and `MAX_SESSIONS_PER_MEMBER` pools are removed and core ignores them if set**, pending an owner decision on session quotas (step 9). `MAX_STANDING_SESSIONS` (default 2) is a separate pool outside
 `MAX_IN_FLIGHT_TASKS`: standing characters count only there (`adr/0084` §9).
 
 **Validated once, at start.** `config.Load` reads every variable below and
@@ -911,7 +911,7 @@ the proxy variables) are theirs and not listed.
 | `AGENTFLEET_DB_NAME` | `agentfleetdb` | any | database |
 | `AGENTFLEET_DB_USER` | `dbuser_agentfleet` | any | role |
 | `AGENTFLEET_DB_PASSWORD` | none | any | secret |
-| `MAX_IN_FLIGHT_TASKS` | `5` | whole number; the pools' rule below | live pods, fleet-wide |
+| `MAX_IN_FLIGHT_TASKS` | `5` | whole number | live pods, fleet-wide |
 | `MAX_STANDING_SESSIONS` | `2` | whole number, `0` or more | standing characters' pool, outside `MAX_IN_FLIGHT_TASKS` (`adr/0084` §9) |
 | `STOP_GRACE_MS` | `30000` | whole milliseconds, above 0 | how long a Stop waits before a forced teardown |
 | `IDLE_TIMEOUT_MS` | `1800000` | whole milliseconds, above 0 | no transcript activity for this long tears the pod down |
