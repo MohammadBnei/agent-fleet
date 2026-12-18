@@ -451,8 +451,7 @@ export function ReposPanel() {
           To add a repo, invite <code>argocd-ukubi-bot</code> as a collaborator;
           it shows up within two minutes, active. Remove the bot to remove it.
           An inactive repo starts no new session; its existing sessions keep
-          working. Name, base branch and image are set in
-          infra-bootstrap's{" "}
+          working. Name, base branch and image are set in infra-bootstrap's{" "}
           <code>gitops/bootstrap/fleet-repo-overrides.yaml</code>.
         </p>
 
