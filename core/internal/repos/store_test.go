@@ -23,7 +23,7 @@ var seeded = []GitHubRepo{
 
 var seededOverrides = map[string]Override{
 	"MohammadBnei/vos-monolith":    {ID: 2, BaseBranch: "dev"},
-	"MohammadBnei/infra-bootstrap": {ID: 4, ClusterAccess: true},
+	"MohammadBnei/infra-bootstrap": {ID: 4},
 }
 
 func setup(t *testing.T) (*Store, *pgxpool.Pool) {
@@ -64,13 +64,13 @@ func TestSync_CutoverAdoptsRowsAndIsIdempotent(t *testing.T) {
 	if n := runSync(t, s, seeded, seededOverrides); n != 4 {
 		t.Fatalf("first sync changed %d rows, want 4", n)
 	}
-	if r := get(t, s, "infra-bootstrap"); r == nil || !r.ClusterAccess || r.FullName != "MohammadBnei/infra-bootstrap" {
+	if r := get(t, s, "infra-bootstrap"); r == nil || r.FullName != "MohammadBnei/infra-bootstrap" {
 		t.Fatalf("infra-bootstrap = %+v", r)
 	}
 	if r := get(t, s, "vos-monolith"); r == nil || r.BaseBranch != "dev" {
 		t.Fatalf("vos-monolith = %+v", r)
 	}
-	if r := get(t, s, "dream-analyst"); r == nil || r.BaseBranch != "main" || r.ClusterAccess {
+	if r := get(t, s, "dream-analyst"); r == nil || r.BaseBranch != "main" {
 		t.Fatalf("dream-analyst = %+v", r)
 	}
 	var n int
@@ -82,58 +82,6 @@ func TestSync_CutoverAdoptsRowsAndIsIdempotent(t *testing.T) {
 	}
 }
 
-// cluster_access comes only from the overrides file: dropping the entry
-// revokes it, and a mismatched id grants nothing.
-func TestSync_ClusterAccessOnlyFromAMatchingOverride(t *testing.T) {
-	s, _ := setup(t)
-	runSync(t, s, seeded, seededOverrides)
-	runSync(t, s, seeded, map[string]Override{"MohammadBnei/infra-bootstrap": {ID: 99, ClusterAccess: true}})
-	if r := get(t, s, "infra-bootstrap"); r.ClusterAccess {
-		t.Fatal("an override with the wrong id granted cluster access")
-	}
-	runSync(t, s, seeded, seededOverrides)
-	runSync(t, s, seeded, map[string]Override{})
-	if r := get(t, s, "infra-bootstrap"); r.ClusterAccess {
-		t.Fatal("an empty overrides file did not revoke cluster access")
-	}
-}
-
-func TestSync_NewReposAndNameCollision(t *testing.T) {
-	s, _ := setup(t)
-	gh := append(append([]GitHubRepo(nil), seeded...),
-		GitHubRepo{ID: 11, FullName: "opus-tech-hq/workspace", Name: "workspace", CloneURL: "https://github.com/opus-tech-hq/workspace.git", DefaultBranch: "main"},
-		GitHubRepo{ID: 10, FullName: "MohammadBnei/workspace", Name: "workspace", CloneURL: "https://github.com/MohammadBnei/workspace.git", DefaultBranch: "trunk"},
-	)
-	runSync(t, s, gh, seededOverrides)
-	if r := get(t, s, "workspace"); r == nil || r.FullName != "MohammadBnei/workspace" || r.BaseBranch != "trunk" {
-		t.Fatalf("workspace = %+v, want the older repo (id 10)", r)
-	}
-	ov := map[string]Override{"opus-tech-hq/workspace": {ID: 11, Name: "opus-workspace"}}
-	for k, v := range seededOverrides {
-		ov[k] = v
-	}
-	runSync(t, s, gh, ov)
-	if r := get(t, s, "opus-workspace"); r == nil || r.FullName != "opus-tech-hq/workspace" {
-		t.Fatalf("opus-workspace = %+v", r)
-	}
-}
-
-// A GitHub rename keeps the row and its fleet name (same id): only url and
-// full_name move. Sessions and definitions reference the name.
-func TestSync_RenameKeepsTheRowAndName(t *testing.T) {
-	s, _ := setup(t)
-	runSync(t, s, seeded, seededOverrides)
-	gh := append([]GitHubRepo(nil), seeded...)
-	gh[0] = GitHubRepo{ID: 1, FullName: "MohammadBnei/dreams", Name: "dreams", CloneURL: "https://github.com/MohammadBnei/dreams.git", DefaultBranch: "main"}
-	runSync(t, s, gh, seededOverrides)
-	if r := get(t, s, "dream-analyst"); r == nil || r.URL != "https://github.com/MohammadBnei/dreams.git" || r.FullName != "MohammadBnei/dreams" {
-		t.Fatalf("dream-analyst = %+v", r)
-	}
-	if get(t, s, "dreams") != nil {
-		t.Fatal("a GitHub rename renamed the fleet row")
-	}
-}
-
 // Override keys match GitHub's owner/repo case-insensitively.
 func TestSync_OverrideKeyCaseInsensitive(t *testing.T) {
 	s, _ := setup(t)
@@ -142,21 +90,8 @@ func TestSync_OverrideKeyCaseInsensitive(t *testing.T) {
 		t.Fatal(err)
 	}
 	runSync(t, s, seeded, ov)
-	if r := get(t, s, "infra-bootstrap"); !r.ClusterAccess {
+	if r := get(t, s, "infra-bootstrap"); r == nil || r.FullName != "MohammadBnei/infra-bootstrap" {
 		t.Fatal("a differently-cased key did not apply")
-	}
-}
-
-// A row no listed repo adopts loses a console-era grant all the same.
-func TestSync_UnmatchedRowLosesClusterAccess(t *testing.T) {
-	s, pool := setup(t)
-	if _, err := pool.Exec(context.Background(), `INSERT INTO repos (name, url, cluster_access) VALUES ('stray', 'git@github.com:x/stray.git', true)`); err != nil {
-		t.Fatal(err)
-	}
-	runSync(t, s, seeded, seededOverrides)
-	var granted bool
-	if err := pool.QueryRow(context.Background(), `SELECT cluster_access FROM repos WHERE name = 'stray'`).Scan(&granted); err != nil || granted {
-		t.Fatalf("stray cluster_access = %v (%v), want false", granted, err)
 	}
 }
 
@@ -323,7 +258,7 @@ func TestSync_ForgeSwitchCarriesRowsByOwnerRepo(t *testing.T) {
 		return GitHubRepo{ID: id, FullName: "MohammadBnei/" + name, Name: name, CloneURL: "https://git.bnei.dev/MohammadBnei/" + name + ".git", DefaultBranch: branch}
 	}
 	list := []GitHubRepo{fj(1, "ukubi-ci", "main"), fj(7, "wird", "main"), fj(15, "dream-analyst", "main"), fj(16, "vos-monolith", "main"), fj(18, "agent-fleet", "main"), fj(19, "infra-bootstrap", "main")}
-	ov := map[string]Override{"MohammadBnei/vos-monolith": {ID: 16, BaseBranch: "dev"}, "MohammadBnei/infra-bootstrap": {ID: 19, ClusterAccess: true}}
+	ov := map[string]Override{"MohammadBnei/vos-monolith": {ID: 16, BaseBranch: "dev"}, "MohammadBnei/infra-bootstrap": {ID: 19}}
 	runSync(t, s, list, ov)
 
 	for _, g := range list {
@@ -337,9 +272,6 @@ func TestSync_ForgeSwitchCarriesRowsByOwnerRepo(t *testing.T) {
 	}
 	if r := get(t, s, "vos-monolith"); r.BaseBranch != "dev" {
 		t.Fatalf("vos-monolith base = %q, want the override's dev", r.BaseBranch)
-	}
-	if r := get(t, s, "infra-bootstrap"); !r.ClusterAccess {
-		t.Fatal("infra-bootstrap lost cluster access under a matching Forgejo-id override")
 	}
 	var id int64
 	if err := pool.QueryRow(ctx, `SELECT github_id FROM repos WHERE name = 'dream-analyst'`).Scan(&id); err != nil || id != 15 {

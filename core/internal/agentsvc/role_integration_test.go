@@ -31,7 +31,7 @@ func newRoleServer(t *testing.T) (*Server, *sessions.Store, *noWarm, *pgxpool.Po
 	for _, q := range []string{
 		`INSERT INTO repos (name, url) VALUES ('ukubi-game', 'https://example.invalid/ukubi-game.git'), ('wird', 'https://example.invalid/wird.git') ON CONFLICT (name) DO NOTHING`,
 		`INSERT INTO repos (name, url, active) VALUES ('dormant', 'https://example.invalid/dormant.git', false)`,
-		`INSERT INTO repos (name, url, cluster_access) VALUES ('infra-bootstrap', 'https://example.invalid/infra.git', true) ON CONFLICT (name) DO UPDATE SET cluster_access = true, active = true`,
+		`INSERT INTO repos (name, url) VALUES ('infra-bootstrap', 'https://example.invalid/infra.git') ON CONFLICT (name) DO UPDATE SET active = true`,
 	} {
 		if _, err := pool.Exec(ctx, q); err != nil {
 			t.Fatal(err)

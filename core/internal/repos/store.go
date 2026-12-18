@@ -24,10 +24,6 @@ type Repo struct {
 	// generic — an init container copying a Go toolchain onto an emptyDir is
 	// an elaborate way of saying "this repo needs Go".
 	Image string
-	// ClusterAccess is inert: the kubectl shim it once granted retired in
-	// docs/adr/0091 step 11c, and no pod is built from it. Only the dashboard's
-	// refusal of definition sessions on such a repo still reads it.
-	ClusterAccess bool
 	// FullName is GitHub's owner/repo ("" until the first sync).
 	FullName string
 	// Active is whether the fleet uses this repo: the console's only write
@@ -37,10 +33,10 @@ type Repo struct {
 	CreatedAt time.Time
 }
 
-const cols = `name, url, base_branch, image, cluster_access, full_name, active, created_at`
+const cols = `name, url, base_branch, image, full_name, active, created_at`
 
 func scanDest(r *Repo) []any {
-	return []any{&r.Name, &r.URL, &r.BaseBranch, &r.Image, &r.ClusterAccess, &r.FullName, &r.Active, &r.CreatedAt}
+	return []any{&r.Name, &r.URL, &r.BaseBranch, &r.Image, &r.FullName, &r.Active, &r.CreatedAt}
 }
 
 type Store struct {
