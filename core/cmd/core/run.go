@@ -84,7 +84,6 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 		return err
 	}
 	defer spanSink.Close()
-	// The pools' rule (MAX_AGENT_SESSIONS < MAX_IN_FLIGHT_TASKS, ...) is config.Load's.
 	checkSchema(ctx, pool)
 	store := transcript.NewPostgresStore(pool, decisions.OnAppend)
 	sessionStore := sessions.NewStore(pool)
@@ -343,7 +342,7 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
-	dashboardSvc := dashboard.NewServer(sessionStore, proposalStore, activityStore, journalStore, repoStore, provisioner, files, hub, sessions.Caps{MaxLive: cfg.MaxInFlight, MaxAgent: cfg.MaxDefinitionSessions, MaxExternal: cfg.MaxExternalSessions, MaxPerMember: cfg.MaxSessionsPerMember, MaxStanding: cfg.MaxStandingSessions}, loki, prom, scheduleStore, version, cfg.ClaudeModel)
+	dashboardSvc := dashboard.NewServer(sessionStore, proposalStore, activityStore, journalStore, repoStore, provisioner, files, hub, sessions.Caps{MaxLive: cfg.MaxInFlight, MaxStanding: cfg.MaxStandingSessions}, loki, prom, scheduleStore, version, cfg.ClaudeModel)
 	dashboardSvc.SetPacks(packStore)
 	grantStore := grants.NewStore(pool)
 	dashboardSvc.SetGrants(grantStore)

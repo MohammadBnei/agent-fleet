@@ -76,16 +76,6 @@ type Config struct {
 	// and a session that cannot get a slot is refused outright rather than
 	// left pending.
 	MaxInFlight int
-	// MaxDefinitionSessions is the agent pool (MAX_AGENT_SESSIONS) INSIDE MaxInFlight: role sessions that are not
-	// standing characters draw from it (docs/adr/0062, 0091 step 12). 0 (the default) means none can warm;
-	// Load warns and turns the pools off (the defaults) unless it is >= 0 and < MaxInFlight.
-	MaxDefinitionSessions int
-	// MaxExternalSessions is the member and client pool INSIDE
-	// MaxDefinitionSessions, MaxSessionsPerMember one member's share of it
-	// (docs/adr/0066 §8). 0 (the default) means no member or client session
-	// can warm.
-	MaxExternalSessions  int
-	MaxSessionsPerMember int
 	// MaxStandingSessions is the standing characters' pool OUTSIDE MaxInFlight (docs/adr/0084 §9). Default 2; 0 turns
 	// characters off.
 	MaxStandingSessions int
@@ -355,22 +345,11 @@ func Load(getenv func(string) string) (Config, error) {
 	c.OIDCIssuerURL = l.urlWith("OIDC_ISSUER_URL", "", l.requiredIf(!c.AuthDisabled))
 	c.DashboardPublicURL = l.urlWith("DASHBOARD_PUBLIC_URL", "", l.requiredIf(!c.AuthDisabled))
 	c.TracesEndpoint = l.urlWith("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "", l.refuse)
-	// The three pools are one rule, checked on the values in use (a count that did not parse is its default).
 	c.MaxInFlight = l.count("MAX_IN_FLIGHT_TASKS", 5)
-	// MAX_DEFINITION_SESSIONS is the pool's old name (it bounded definition sessions); read for one release.
-	c.MaxDefinitionSessions = l.countAlias("MAX_AGENT_SESSIONS", "MAX_DEFINITION_SESSIONS", l.getenv("MAX_DEFINITION_SESSIONS"), 0)
-	c.MaxExternalSessions = l.count("MAX_EXTERNAL_SESSIONS", 0)
-	c.MaxSessionsPerMember = l.count("MAX_SESSIONS_PER_MEMBER", 1)
 	c.MaxStandingSessions = l.count("MAX_STANDING_SESSIONS", 2)
 	if c.MaxStandingSessions < 0 {
 		l.warn("MAX_STANDING_SESSIONS", strconv.Itoa(c.MaxStandingSessions), "must be 0 or more")
 		c.MaxStandingSessions = 2
-	}
-	if err := checkCapacity(c.MaxInFlight, c.MaxDefinitionSessions, c.MaxExternalSessions, c.MaxSessionsPerMember); err != nil {
-		// The relation is the pools' own rule, not one value's: a broken one turns the inner pools off (the defaults)
-		// rather than keep a cap the numbers contradict, and says why.
-		l.warns = append(l.warns, err.Error()+"; using the defaults (5, 0, 0, 1): the definition, member and client pools are off")
-		c.MaxInFlight, c.MaxDefinitionSessions, c.MaxExternalSessions, c.MaxSessionsPerMember = 5, 0, 0, 1
 	}
 	if c.DecisionWait > MaxDecisionWait {
 		l.warns = append(l.warns, fmt.Sprintf("DECISION_WAIT_MS=%d: must be at most %d; using %[2]d",
@@ -385,23 +364,6 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	c.Warnings = l.warns
 	return c, nil
-}
-
-// checkCapacity: the definition pool sits INSIDE the global cap so admins are
-// never locked out by defined agents (docs/adr/0062).
-func checkCapacity(maxInFlight, maxDef, maxExternal, perMember int) error {
-	if maxDef < 0 || maxDef >= maxInFlight {
-		return fmt.Errorf("MAX_AGENT_SESSIONS (%d) must be >= 0 and < MAX_IN_FLIGHT_TASKS (%d): definition sessions draw from a pool inside the global cap so admins are never locked out", maxDef, maxInFlight)
-	}
-	// docs/adr/0066 §8: the same rule one level down. With no definition
-	// pool, 0 is the only value.
-	if maxExternal < 0 || (maxExternal > 0 && maxExternal >= maxDef) {
-		return fmt.Errorf("MAX_EXTERNAL_SESSIONS (%d) must be >= 0 and < MAX_AGENT_SESSIONS (%d): member and client sessions draw from a pool inside the definition pool", maxExternal, maxDef)
-	}
-	if maxExternal > 0 && perMember < 1 {
-		return fmt.Errorf("MAX_SESSIONS_PER_MEMBER (%d) must be >= 1 when MAX_EXTERNAL_SESSIONS is set", perMember)
-	}
-	return nil
 }
 
 // loader reads typed values and collects what is wrong with them. Every reader returns its default when the
@@ -462,15 +424,6 @@ func (l *loader) count(key string, fallback int) int {
 		return fallback
 	}
 	return n
-}
-
-// countAlias is count(key), or, with key unset, count(old) and a warning that old is deprecated.
-func (l *loader) countAlias(key, old, oldValue string, fallback int) int {
-	if l.getenv(key) == "" && oldValue != "" {
-		l.warns = append(l.warns, fmt.Sprintf("%s is deprecated, use %s (the old name is read for one release)", old, key))
-		return l.count(old, fallback)
-	}
-	return l.count(key, fallback)
 }
 
 func (l *loader) dbPort(key string, fallback int) int {

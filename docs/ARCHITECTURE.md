@@ -549,13 +549,13 @@ is the reason.
 - **Defined agents** ([`adr/0062`](adr/0062-defined-agents.md),
   [`0064`](adr/0064-definition-pod-profile.md), [`0065`](adr/0065-agent-vault-and-the-definition-egress-lock.md),
   [`0076`](adr/0076-definition-sessions-run-in-auto.md)): reviewed
-  `definitions/*.yaml` (all deleted in ADR-0091 step 12; the `definitions/` directory is gone). Retired in slice 12e: core deleted `core/internal/definitions`, no longer syncs `agent_definitions` (migration 52 drops the table, `definition_model_overrides` and `sessions.profile_lease_id`) and mints no definition lease. Slice 12f: the provisioner refuses a definition pod profile, builds no definition pod, has no egress lock, and lists only `packs/` (`ListDefinitionFiles` keeps its name; `FLEET_DEFINITIONS_REF` is now `FLEET_PACKS_REF`); `ReconcileVaults` only prunes the leftover definition vaults. The worker keeps its role gate (`definitionDecision`, `FLEET_DEFINITION=role:<role>`): role sessions carry an AgentSpec. Pool: `MAX_AGENT_SESSIONS` inside the global cap.
+  `definitions/*.yaml` (all deleted in ADR-0091 step 12; the `definitions/` directory is gone). Retired in slice 12e: core deleted `core/internal/definitions`, no longer syncs `agent_definitions` (migration 52 drops the table, `definition_model_overrides` and `sessions.profile_lease_id`) and mints no definition lease. Slice 12f: the provisioner refuses a definition pod profile, builds no definition pod, has no egress lock, and lists only `packs/` (`ListDefinitionFiles` keeps its name; `FLEET_DEFINITIONS_REF` is now `FLEET_PACKS_REF`); `ReconcileVaults` only prunes the leftover definition vaults. The worker keeps its role gate (`definitionDecision`, `FLEET_DEFINITION=role:<role>`): role sessions carry an AgentSpec.
 - **AgentService** ([`adr/0066`](adr/0066-agent-service.md),
   [`0067`](adr/0067-shared-and-private-sessions.md), `core/internal/agentsvc`):
   members on `:8080` and registered clients on `:9091` drive definition
   sessions as threads — shared or private, with recorded authorship
   (no taint: [`adr/0082`](adr/0082-decision-cards.md) §3). `Invoke`/`WaitForResult` are in the proto but not built
-  ([`adr/0070`](adr/0070-headless-invoke.md)). Pool: `MAX_EXTERNAL_SESSIONS`.
+  ([`adr/0070`](adr/0070-headless-invoke.md)).
 - **Islands** ([`adr/0068`](adr/0068-islands.md)): deleted (ADR-0091 step 12); `embed.origins` in a definition is parsed and inert.
 - **Grants** ([`adr/0076`](adr/0076-definition-sessions-run-in-auto.md) §3,
   `core/internal/grants`): a permission answer on a definition session can
@@ -857,11 +857,7 @@ cannot say.
 ### `core/`
 
 `core/internal/config/config.go`. `AGENTFLEET_DB_*` exist only here. Caps:
-**Since ADR-0091 step 12 `MAX_AGENT_SESSIONS`, `MAX_EXTERNAL_SESSIONS` and `MAX_SESSIONS_PER_MEMBER` are inert** (role sessions are bounded by `MAX_IN_FLIGHT_TASKS` only), pending an owner decision on session quotas (step 9). `MAX_IN_FLIGHT_TASKS` (live pods) ⊃ `MAX_AGENT_SESSIONS` ⊃
-`MAX_EXTERNAL_SESSIONS` (members and clients); each pool must be smaller than
-the one around it (0 turns an inner pool off). A set of counts that breaks that
-logs a warning and falls back to all four defaults (5, 0, 0, 1), which turns the
-inner pools off; core still starts. `MAX_STANDING_SESSIONS` (default 2) is a separate pool outside
+**Since ADR-0091 step 12 the only inner cap is `MAX_IN_FLIGHT_TASKS` (live pods; role sessions are bounded by it alone); the `MAX_AGENT_SESSIONS`, `MAX_DEFINITION_SESSIONS`, `MAX_EXTERNAL_SESSIONS` and `MAX_SESSIONS_PER_MEMBER` pools are removed and core ignores them if set**, pending an owner decision on session quotas (step 9). `MAX_STANDING_SESSIONS` (default 2) is a separate pool outside
 `MAX_IN_FLIGHT_TASKS`: standing characters count only there (`adr/0084` §9).
 
 **Validated once, at start.** `config.Load` reads every variable below and
@@ -916,10 +912,6 @@ the proxy variables) are theirs and not listed.
 | `AGENTFLEET_DB_USER` | `dbuser_agentfleet` | any | role |
 | `AGENTFLEET_DB_PASSWORD` | none | any | secret |
 | `MAX_IN_FLIGHT_TASKS` | `5` | whole number; the pools' rule below | live pods, fleet-wide |
-| `MAX_AGENT_SESSIONS` | `0` | whole number, `0` to below `MAX_IN_FLIGHT_TASKS` | agent pool inside the cap: the sessions an agent runs as, not the owner's console ones (`adr/0062`; was `MAX_DEFINITION_SESSIONS`) |
-| `MAX_DEFINITION_SESSIONS` | none | as `MAX_AGENT_SESSIONS` | deprecated name of `MAX_AGENT_SESSIONS`, read for one release when it is unset; core warns |
-| `MAX_EXTERNAL_SESSIONS` | `0` | whole number, `0` to below `MAX_AGENT_SESSIONS` | member and client pool inside that (`adr/0066` §8) |
-| `MAX_SESSIONS_PER_MEMBER` | `1` | whole number, at least 1 when `MAX_EXTERNAL_SESSIONS` is above 0 | one member's share of it |
 | `MAX_STANDING_SESSIONS` | `2` | whole number, `0` or more | standing characters' pool, outside `MAX_IN_FLIGHT_TASKS` (`adr/0084` §9) |
 | `STOP_GRACE_MS` | `30000` | whole milliseconds, above 0 | how long a Stop waits before a forced teardown |
 | `IDLE_TIMEOUT_MS` | `1800000` | whole milliseconds, above 0 | no transcript activity for this long tears the pod down |

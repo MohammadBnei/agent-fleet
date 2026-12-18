@@ -23,7 +23,7 @@ func TestLoadDefaults(t *testing.T) {
 		PrometheusURL:       "http://platform-prometheus-kube-p-prometheus.monitoring.svc.cluster.local:9090",
 		ProvisionerGRPCAddr: "provisioner.agent-fleet.svc.cluster.local:9090",
 		STTAddr:             "ukubi-stt.ukubi-stt.svc.cluster.local:9090",
-		MaxInFlight:         5, MaxDefinitionSessions: 0, MaxExternalSessions: 0, MaxSessionsPerMember: 1, MaxStandingSessions: 2,
+		MaxInFlight:         5, MaxStandingSessions: 2,
 		StopGrace: 30 * time.Second, IdleTimeout: 30 * time.Minute, StartupStall: 3 * time.Minute, TurnStall: 90 * time.Second,
 		DecisionWait:     45 * time.Second,
 		SessionRetention: 240 * time.Hour,
@@ -149,11 +149,10 @@ func TestLoadDecisionWaitClamps(t *testing.T) {
 	}
 }
 
-// The pools: an int that does not parse warns and is its default; a relation that fails on the values in use warns and
-// turns all four back to the defaults (5, 0, 0, 1), which switches the inner pools off.
+// The pools: an int that does not parse warns and is its default.
 func TestLoadPoolsWarn(t *testing.T) {
 	defaults := defaultsFor(t, nil)
-	for _, k := range []string{"MAX_IN_FLIGHT_TASKS", "MAX_AGENT_SESSIONS", "MAX_EXTERNAL_SESSIONS", "MAX_SESSIONS_PER_MEMBER", "MAX_STANDING_SESSIONS"} {
+	for _, k := range []string{"MAX_IN_FLIGHT_TASKS", "MAX_STANDING_SESSIONS"} {
 		for _, v := range []string{"abc", "1.5", "2x", " 2"} {
 			c, err := Load(env(map[string]string{k: v}))
 			if err != nil || len(c.Warnings) != 1 || !strings.HasPrefix(c.Warnings[0], k+"=") {
@@ -166,55 +165,13 @@ func TestLoadPoolsWarn(t *testing.T) {
 			}
 		}
 	}
-	ok := map[string]string{"MAX_IN_FLIGHT_TASKS": "5", "MAX_AGENT_SESSIONS": "2", "MAX_EXTERNAL_SESSIONS": "1"}
-	if c := mustLoad(t, ok); c.MaxInFlight != 5 || c.MaxDefinitionSessions != 2 || c.MaxExternalSessions != 1 || c.MaxSessionsPerMember != 1 || c.Warnings != nil {
-		t.Errorf("pools: %+v", c) // the positive control: a valid relation is kept, with no warning
-	}
-	// The relation, through Load (the same cases as the standalone rule below, with the keys): each is one warning
-	// carrying checkCapacity's own message, and all four pools are the defaults whatever was set.
-	for _, m := range []map[string]string{
-		{"MAX_IN_FLIGHT_TASKS": "7", "MAX_AGENT_SESSIONS": "7"},
-		{"MAX_IN_FLIGHT_TASKS": "0"},
-		{"MAX_IN_FLIGHT_TASKS": "7", "MAX_AGENT_SESSIONS": "2", "MAX_EXTERNAL_SESSIONS": "2"},
-		{"MAX_IN_FLIGHT_TASKS": "7", "MAX_AGENT_SESSIONS": "2", "MAX_EXTERNAL_SESSIONS": "1", "MAX_SESSIONS_PER_MEMBER": "0"},
-		{"MAX_IN_FLIGHT_TASKS": "7", "MAX_AGENT_SESSIONS": "-1"},
-	} {
-		c, err := Load(env(m))
-		if err != nil || len(c.Warnings) != 1 || !strings.Contains(c.Warnings[0], "must be >= ") || !strings.HasSuffix(c.Warnings[0], "the definition, member and client pools are off") {
-			t.Errorf("%v: %q, %v; want the capacity warning", m, c.Warnings, err)
-		}
-		if c.MaxInFlight != 5 || c.MaxDefinitionSessions != 0 || c.MaxExternalSessions != 0 || c.MaxSessionsPerMember != 1 {
-			t.Errorf("%v: pools %d/%d/%d/%d, want the defaults 5/0/0/1", m, c.MaxInFlight, c.MaxDefinitionSessions, c.MaxExternalSessions, c.MaxSessionsPerMember)
-		}
-	}
-	// An unparsed count is its default, and the relation is checked on that: here MAX_IN_FLIGHT_TASKS is 5 and the
-	// definition pool 9 is outside it, so two warnings (the count, then the relation), and the defaults.
-	c, err := Load(env(map[string]string{"MAX_IN_FLIGHT_TASKS": "abc", "MAX_AGENT_SESSIONS": "9"}))
-	if err != nil || len(c.Warnings) != 2 || !strings.HasPrefix(c.Warnings[0], "MAX_IN_FLIGHT_TASKS=") || !strings.Contains(c.Warnings[1], "must be >= 0 and <") {
-		t.Errorf("unparsed cap: %q, %v", c.Warnings, err)
-	}
-	if c.MaxDefinitionSessions != 0 {
-		t.Errorf("the relation fell back to the defaults: definition pool %d, want 0", c.MaxDefinitionSessions)
-	}
 }
 
-// The definition pool sits inside the global cap (docs/adr/0062): a pool as large as the cap would let defined
-// agents lock admins out. (Moved from cmd/core with the rule; the cases are unchanged.)
-func TestCheckCapacity(t *testing.T) {
-	for _, c := range []struct {
-		inFlight, def, ext, perMember int
-		ok                            bool
-	}{
-		{5, 0, 0, 1, true}, {5, 2, 0, 1, true}, {5, 4, 0, 1, true},
-		{5, 5, 0, 1, false}, {5, 6, 0, 1, false}, {5, -1, 0, 1, false},
-		// docs/adr/0066 §8: the external pool sits inside the definition
-		// pool, and a member needs a share of it.
-		{5, 2, 1, 1, true}, {5, 2, 2, 1, false}, {5, 0, 1, 1, false}, {5, 2, -1, 1, false},
-		{5, 2, 1, 0, false}, {5, 2, 0, 0, true},
-	} {
-		if err := checkCapacity(c.inFlight, c.def, c.ext, c.perMember); (err == nil) != c.ok {
-			t.Errorf("checkCapacity(%d, %d, %d, %d) = %v, want ok=%v", c.inFlight, c.def, c.ext, c.perMember, err, c.ok)
-		}
+// The retired pool variables are not read: a manifest that still sets them loads as if they were absent.
+func TestLoadIgnoresRetiredPools(t *testing.T) {
+	c := mustLoad(t, map[string]string{"MAX_AGENT_SESSIONS": "9", "MAX_DEFINITION_SESSIONS": "x", "MAX_EXTERNAL_SESSIONS": "9", "MAX_SESSIONS_PER_MEMBER": "0"})
+	if c.Warnings != nil || c.MaxInFlight != 5 {
+		t.Errorf("retired pool variables had an effect: %+v", c)
 	}
 }
 
@@ -233,9 +190,6 @@ func TestLoadReportsEveryProblem(t *testing.T) {
 		}
 	}
 	m["STT_TOKEN_FLEET"] = "t" // STT_ADDR is checked only with a token
-	m["MAX_AGENT_SESSIONS"] = "x"
-	m["MAX_SESSIONS_PER_MEMBER"] = "x"
-	otherKeys = append(otherKeys, "MAX_AGENT_SESSIONS", "MAX_SESSIONS_PER_MEMBER") // pools: no rows of their own
 	_, err := Load(env(m))
 	if err == nil {
 		t.Fatal("loaded")
@@ -392,7 +346,7 @@ func TestRefusalsCoverEveryRule(t *testing.T) {
 	for _, r := range refusals {
 		covered[r.key] = true
 	}
-	for _, k := range []string{"MAX_IN_FLIGHT_TASKS", "MAX_AGENT_SESSIONS", "MAX_EXTERNAL_SESSIONS", "MAX_SESSIONS_PER_MEMBER", "MAX_STANDING_SESSIONS"} {
+	for _, k := range []string{"MAX_IN_FLIGHT_TASKS", "MAX_STANDING_SESSIONS"} {
 		covered[k] = true // TestLoadPoolsWarn
 	}
 	if !reflect.DeepEqual(validated, covered) {
@@ -492,18 +446,5 @@ func TestMaxStandingSessions(t *testing.T) {
 func TestForgeURLNormalized(t *testing.T) {
 	if c := mustLoad(t, map[string]string{"FORGE_URL": "https://Git.Bnei.dev/"}); c.ForgeURL != "https://git.bnei.dev" {
 		t.Errorf("ForgeURL %q", c.ForgeURL)
-	}
-}
-
-// MAX_DEFINITION_SESSIONS is MAX_AGENT_SESSIONS' old name: read for one release, with a warning, and only when
-// the new name is unset.
-func TestMaxAgentSessionsOldName(t *testing.T) {
-	c := mustLoad(t, map[string]string{"MAX_IN_FLIGHT_TASKS": "7", "MAX_DEFINITION_SESSIONS": "3"})
-	if c.MaxDefinitionSessions != 3 || len(c.Warnings) != 1 || !strings.Contains(c.Warnings[0], "MAX_DEFINITION_SESSIONS is deprecated, use MAX_AGENT_SESSIONS") {
-		t.Errorf("old name alone: %d, %v", c.MaxDefinitionSessions, c.Warnings)
-	}
-	c = mustLoad(t, map[string]string{"MAX_IN_FLIGHT_TASKS": "7", "MAX_DEFINITION_SESSIONS": "3", "MAX_AGENT_SESSIONS": "4"})
-	if c.MaxDefinitionSessions != 4 || c.Warnings != nil {
-		t.Errorf("both names: %d, %v", c.MaxDefinitionSessions, c.Warnings)
 	}
 }

@@ -96,7 +96,7 @@ func newServerPool(t *testing.T) (*Server, *fakeProvisioner, *sessions.Store, *p
 
 	store := sessions.NewStore(pool)
 	s := &Server{sessions: store, repos: repos.NewStore(pool), transcr: transcript.NewPostgresStore(pool, decisions.OnAppend), e2e: client,
-		caps: sessions.Caps{MaxLive: 5, MaxAgent: 5}}
+		caps: sessions.Caps{MaxLive: 5}}
 	return s, prov, store, pool
 }
 
