@@ -176,11 +176,6 @@ func (s *Session) StandingName() string {
 type Caps struct {
 	// MaxLive is the fleet's live-pod cap (MAX_IN_FLIGHT_TASKS).
 	MaxLive int
-	// MaxAgent, MaxExternal and MaxPerMember (MAX_AGENT_SESSIONS, MAX_EXTERNAL_SESSIONS, MAX_SESSIONS_PER_MEMBER) are inert
-	// after ADR-0091 step 12: role sessions are bounded by MaxLive only, pending an owner decision on session quotas (step 9).
-	MaxAgent     int
-	MaxExternal  int
-	MaxPerMember int
 	// MaxStanding is the pool OUTSIDE MaxLive for standing characters (MAX_STANDING_SESSIONS, docs/adr/0084 §9):
 	// standing rows count only here, and never in MaxLive.
 	MaxStanding int

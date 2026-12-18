@@ -35,7 +35,7 @@ func TestTrustSet_StoredAtCreateKeptByWarmAndOnlyNarrows(t *testing.T) {
 
 	// Re-warm: a fresh lease each time, the same set, read by the auth lookup.
 	for range 2 {
-		lease, err := store.ReserveSlot(ctx, id, Caps{MaxLive: 5, MaxAgent: 4})
+		lease, err := store.ReserveSlot(ctx, id, Caps{MaxLive: 5})
 		if err != nil {
 			t.Fatal(err)
 		}
