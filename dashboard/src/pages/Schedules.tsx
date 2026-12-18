@@ -340,7 +340,7 @@ function ScheduleForm({
                 targets: hiding it would silently retarget the schedule on save. */}
             {activeRepos(repos, schedule?.repo).map((r) => (
               <option key={r.name} value={r.name}>
-                {`${r.name}${r.clusterAccess ? " · cluster access" : ""}${r.active ? "" : " · inactive"}`}
+                {`${r.name}${r.active ? "" : " · inactive"}`}
               </option>
             ))}
           </select>

@@ -46,8 +46,8 @@ message ListSessionsResponse {
 // Fields 3 and 5 are reserved. snippet_ids used to be resolved server-side
 // into a hidden `guidance` column; prompt snippets are gone entirely now,
 // replaced by context packs (docs/adr/0063). `kind` was a UI label the dispatch path never
-// branched on; a thot session is distinguished by its repo carrying
-// cluster_access, which is the thing that is actually true about it.
+// branched on; a thot session was distinguished by its repo carrying
+// a cluster-access flag, which has since been removed.
 message CreateSessionRequest {
   reserved 3, 5;
   reserved "snippet_ids", "kind";
@@ -515,8 +515,8 @@ message GetJournalResponse {
 // `repos` table is projected from GitHub plus infra-bootstrap's
 // fleet-repo-overrides file; the console writes only `active`.
 message Repo {
-  reserved 4;
-  reserved "e2e_profile";
+  reserved 4, 6;
+  reserved "e2e_profile", "cluster_access";
 
   string name = 1;
   string url = 2;
@@ -526,13 +526,6 @@ message Repo {
   // system — an init container copying a Go toolchain onto an emptyDir was
   // an elaborate way of saying "this repo needs Go".
   string image = 5;
-  // Whether this repo's sessions get the kubectl shim that RPCs to
-  // thot-executor (docs/adr/0037). The one recipe ingredient that did NOT
-  // collapse into `image`, because it is a privilege grant rather than a
-  // toolchain — the pod still holds zero Kubernetes credentials either way,
-  // and which sessions may reach the cluster stays a human's decision,
-  // made only in infra-bootstrap's overrides file (docs/adr/0074).
-  bool cluster_access = 6;
   // GitHub's owner/repo, e.g. "opus-tech-hq/workspace".
   string full_name = 7;
   // Whether the fleet uses this repo. Inactive starts no new session;
@@ -622,9 +615,8 @@ message SyncRepoResponse {
 //                           because it needs cluster RBAC the agent has not
 //
 // The one tool_key that did NOT collapse is cluster-access, because it is a
-// privilege grant rather than a toolchain — it is repos.cluster_access now,
-// still data rather than code for docs/adr/0037's own reason: which sessions
-// may reach the cluster is a human's decision, editable without a redeploy.
+// privilege grant rather than a toolchain — it was a repo flag until the
+// kubectl shim retired (docs/adr/0091 step 11c), and the flag is gone.
 
 // --- context packs (docs/adr/0063) ---
 // A live pack: rules text and skills, versioned, attached to definitions and

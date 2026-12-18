@@ -87,7 +87,7 @@ Any doc, code, comment, or memory that contradicts this file or an
 - **`thot` is an ordinary worker session, not a special component**
   ([`adr/0037`](adr/0037-thot-is-a-worker-task.md), superseding
   `adr/0035`). A thot session is a worker session on a repo whose `repos`
-  row carries `cluster_access`; nothing in the create or provision path
+  row once carried `cluster_access` (since removed); nothing in the create or provision path
   knows it is special, and `Session.kind` is a reserved proto field with no
   writer. Cluster privilege lives in `thot-executor`, a standing service
   holding the ClusterRole — thot pods themselves hold **zero Kubernetes

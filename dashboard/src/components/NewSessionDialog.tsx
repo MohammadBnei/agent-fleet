@@ -197,7 +197,7 @@ export function NewSessionDialog({
             >
               {repos.map((r) => (
                 <option key={r.name} value={r.name}>
-                  {r.clusterAccess ? `${r.name} · cluster access` : r.name}
+                  {r.name}
                 </option>
               ))}
             </select>
