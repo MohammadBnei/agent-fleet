@@ -43,10 +43,8 @@ redeploy, no console form:
      Claude Code CLI (see `worker/Dockerfile` for the real list — it does
      *not* include `golangci-lint` or `buf`). Set it only when the repo needs
      a toolchain the default lacks (`docs/adr/0048` §6).
-   - `clusterAccess`: whether this repo's sessions get the `kubectl` shim
-     that RPCs to thot-executor (`docs/adr/0037`). A privilege grant, so it
-     exists only here, behind a reviewed infra-bootstrap PR. Currently true
-     for `infra-bootstrap` alone.
+   - `clusterAccess`: retired (the `kubectl` shim is gone, `docs/adr/0091`
+     step 11c). Core accepts the key and ignores it.
 
    An entry whose `id` does not match is ignored with an ERROR. An empty file
    revokes every override; a missing one changes nothing.
@@ -189,7 +187,7 @@ SELECT seq, "from", type, left(text, 200), created_at
 FROM transcript WHERE session_id = '<sessionId>' ORDER BY seq;
 
 -- the repos the fleet can reach, and which it uses (docs/adr/0074)
-SELECT name, url, base_branch, image, cluster_access, active FROM repos ORDER BY name;
+SELECT name, url, base_branch, image, active FROM repos ORDER BY name;
 ```
 
 Connect via the `AGENTFLEET_DB_*` credentials (Infisical, `agent-fleet-nygh` folder `/core`

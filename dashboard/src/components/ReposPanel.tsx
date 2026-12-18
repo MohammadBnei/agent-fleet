@@ -128,14 +128,6 @@ function RepoRow({
             new
           </span>
         )}
-        {repo.clusterAccess && (
-          <span
-            className="badge badge-sm badge-warning flex-none"
-            title="Sessions get the kubectl shim (docs/adr/0037)"
-          >
-            cluster
-          </span>
-        )}
         <span className="text-xs flex-none hidden sm:inline">
           {repo.baseBranch || "main"}
         </span>

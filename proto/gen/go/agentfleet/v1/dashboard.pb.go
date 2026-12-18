@@ -197,8 +197,8 @@ func (x *ListSessionsResponse) GetSessions() []*Session {
 // Fields 3 and 5 are reserved. snippet_ids used to be resolved server-side
 // into a hidden `guidance` column; prompt snippets are gone entirely now,
 // replaced by context packs (docs/adr/0063). `kind` was a UI label the dispatch path never
-// branched on; a thot session is distinguished by its repo carrying
-// cluster_access, which is the thing that is actually true about it.
+// branched on; a thot session was distinguished by its repo carrying
+// a cluster-access flag, which has since been removed.
 type CreateSessionRequest struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	Repo        string                 `protobuf:"bytes,1,opt,name=repo,proto3" json:"repo,omitempty"`
@@ -3170,13 +3170,6 @@ type Repo struct {
 	// system — an init container copying a Go toolchain onto an emptyDir was
 	// an elaborate way of saying "this repo needs Go".
 	Image string `protobuf:"bytes,5,opt,name=image,proto3" json:"image,omitempty"`
-	// Whether this repo's sessions get the kubectl shim that RPCs to
-	// thot-executor (docs/adr/0037). The one recipe ingredient that did NOT
-	// collapse into `image`, because it is a privilege grant rather than a
-	// toolchain — the pod still holds zero Kubernetes credentials either way,
-	// and which sessions may reach the cluster stays a human's decision,
-	// made only in infra-bootstrap's overrides file (docs/adr/0074).
-	ClusterAccess bool `protobuf:"varint,6,opt,name=cluster_access,json=clusterAccess,proto3" json:"cluster_access,omitempty"`
 	// GitHub's owner/repo, e.g. "opus-tech-hq/workspace".
 	FullName string `protobuf:"bytes,7,opt,name=full_name,json=fullName,proto3" json:"full_name,omitempty"`
 	// Whether the fleet uses this repo. Inactive starts no new session;
@@ -3244,13 +3237,6 @@ func (x *Repo) GetImage() string {
 		return x.Image
 	}
 	return ""
-}
-
-func (x *Repo) GetClusterAccess() bool {
-	if x != nil {
-		return x.ClusterAccess
-	}
-	return false
 }
 
 func (x *Repo) GetFullName() string {
@@ -5838,18 +5824,17 @@ const file_agentfleet_v1_dashboard_proto_rawDesc = "" +
 	"\x05limit\x18\x03 \x01(\x05R\x05limit\"d\n" +
 	"\x12GetJournalResponse\x125\n" +
 	"\aentries\x18\x01 \x03(\v2\x1b.agentfleet.v1.JournalEntryR\aentries\x12\x17\n" +
-	"\anext_id\x18\x02 \x01(\x03R\x06nextId\"\xf1\x01\n" +
+	"\anext_id\x18\x02 \x01(\x03R\x06nextId\"\xe0\x01\n" +
 	"\x04Repo\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x10\n" +
 	"\x03url\x18\x02 \x01(\tR\x03url\x12\x1f\n" +
 	"\vbase_branch\x18\x03 \x01(\tR\n" +
 	"baseBranch\x12\x14\n" +
-	"\x05image\x18\x05 \x01(\tR\x05image\x12%\n" +
-	"\x0ecluster_access\x18\x06 \x01(\bR\rclusterAccess\x12\x1b\n" +
+	"\x05image\x18\x05 \x01(\tR\x05image\x12\x1b\n" +
 	"\tfull_name\x18\a \x01(\tR\bfullName\x12\x16\n" +
 	"\x06active\x18\b \x01(\bR\x06active\x12\x1d\n" +
 	"\n" +
-	"created_at\x18\t \x01(\tR\tcreatedAtJ\x04\b\x04\x10\x05R\ve2e_profile\"\x12\n" +
+	"created_at\x18\t \x01(\tR\tcreatedAtJ\x04\b\x04\x10\x05J\x04\b\x06\x10\aR\ve2e_profileR\x0ecluster_access\"\x12\n" +
 	"\x10ListReposRequest\"w\n" +
 	"\x11ListReposResponse\x12)\n" +
 	"\x05repos\x18\x01 \x03(\v2\x13.agentfleet.v1.RepoR\x05repos\x12\x16\n" +

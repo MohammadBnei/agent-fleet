@@ -233,7 +233,7 @@ env:
       secretKeyRef:
         name: fleet-oidc
         key: session_keys
-  # docs/adr/0074: repo overrides (name, baseBranch, image, clusterAccess),
+  # docs/adr/0074: repo overrides (name, baseBranch, image),
   # owned by infra-bootstrap's gitops/bootstrap/fleet-repo-overrides.yaml.
   - name: FLEET_REPO_OVERRIDES
     value: /etc/fleet-repo-overrides/overrides.yaml

@@ -210,8 +210,8 @@ repo (the forge must hold `MohammadBnei/ukubi-game.git`):
 
 ```bash
 kubectl exec -n agent-fleet deploy/postgres -- psql -U agentfleet agentfleetdb -c \
-  "INSERT INTO repos (name, url, base_branch, cluster_access) VALUES
-   ('ukubi-game', 'https://github.com/MohammadBnei/ukubi-game.git', 'main', false)
+  "INSERT INTO repos (name, url, base_branch) VALUES
+   ('ukubi-game', 'https://github.com/MohammadBnei/ukubi-game.git', 'main')
    ON CONFLICT (name) DO UPDATE SET url = EXCLUDED.url;"
 ```
 
