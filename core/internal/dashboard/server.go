@@ -1732,14 +1732,13 @@ func (s *Server) SyncRepo(ctx context.Context, req *connect.Request[agentfleetv1
 
 func repoToProto(r repos.Repo) *agentfleetv1.Repo {
 	return &agentfleetv1.Repo{
-		Name:          r.Name,
-		Url:           r.URL,
-		BaseBranch:    r.BaseBranch,
-		Image:         r.Image,
-		ClusterAccess: r.ClusterAccess,
-		FullName:      r.FullName,
-		Active:        r.Active,
-		CreatedAt:     r.CreatedAt.UTC().Format(time.RFC3339),
+		Name:       r.Name,
+		Url:        r.URL,
+		BaseBranch: r.BaseBranch,
+		Image:      r.Image,
+		FullName:   r.FullName,
+		Active:     r.Active,
+		CreatedAt:  r.CreatedAt.UTC().Format(time.RFC3339),
 	}
 }
 
@@ -1793,9 +1792,8 @@ func (s *Server) SetReposActive(ctx context.Context, req *connect.Request[agentf
 // ingredients became request_service(kind) — which stays fleet-side only
 // because it needs cluster RBAC the agent does not have.
 //
-// cluster-access was the one key that did not collapse into an image. It is
-// repos.cluster_access now, and inert since docs/adr/0091 step 11c retired the
-// kubectl shim.
+// cluster-access was the one key that did not collapse into an image; it was
+// a repo flag until docs/adr/0091 step 11c retired the kubectl shim, and the flag is gone.
 
 // --- shared file space (docs/adr/0030) — core mints presigned URLs, the
 // dashboard's browser moves the actual bytes directly against Garage ---

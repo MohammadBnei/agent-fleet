@@ -54,8 +54,6 @@ type Server struct {
 	sessions *sessions.Store
 	journal  *journal.Store
 
-	// repos is the repo table; its cluster_access column is inert since
-	// docs/adr/0091 step 11c (the kubectl shim is gone).
 	repos       *repos.Store
 	provisioner *provisionerclient.Client
 	files       filestore.Store

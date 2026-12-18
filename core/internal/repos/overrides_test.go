@@ -40,19 +40,19 @@ func TestOverridesLoad(t *testing.T) {
 	if err := os.WriteFile(p, []byte("repos:\n  a/b: {id: 1, clusterAccess: true}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if m, ok := o.Load(); !ok || !m["a/b"].ClusterAccess {
+	if m, ok := o.Load(); !ok || m["a/b"].ID != 1 {
 		t.Fatalf("good file: (%v, %v)", m, ok)
 	}
 	if err := os.WriteFile(p, []byte("repos: ["), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if m, ok := o.Load(); !ok || !m["a/b"].ClusterAccess {
+	if m, ok := o.Load(); !ok || m["a/b"].ID != 1 {
 		t.Fatalf("broken file dropped the last good copy: (%v, %v)", m, ok)
 	}
 	if err := os.Remove(p); err != nil {
 		t.Fatal(err)
 	}
-	if m, ok := o.Load(); !ok || !m["a/b"].ClusterAccess {
+	if m, ok := o.Load(); !ok || m["a/b"].ID != 1 {
 		t.Fatalf("missing file dropped the last good copy: (%v, %v)", m, ok)
 	}
 	if err := os.WriteFile(p, nil, 0o600); err != nil {

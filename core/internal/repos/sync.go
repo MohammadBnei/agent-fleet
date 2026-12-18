@@ -35,11 +35,13 @@ type GitHubRepo struct {
 // file, keyed by owner/repo. ID must equal the live repo's GitHub id, so an
 // entry never follows a name someone else re-created.
 type Override struct {
-	ID            int64  `yaml:"id"`
-	Name          string `yaml:"name"`
-	BaseBranch    string `yaml:"baseBranch"`
-	Image         string `yaml:"image"`
-	ClusterAccess bool   `yaml:"clusterAccess"`
+	ID         int64  `yaml:"id"`
+	Name       string `yaml:"name"`
+	BaseBranch string `yaml:"baseBranch"`
+	Image      string `yaml:"image"`
+	// ClusterAccess is accepted and ignored: the kubectl shim it granted retired in docs/adr/0091 step 11c, and
+	// infra-bootstrap's overrides file may still carry the key.
+	ClusterAccess bool `yaml:"clusterAccess"`
 }
 
 // ParseOverrides decodes the overrides file. Empty is valid and means no
@@ -266,7 +268,7 @@ func (s *Store) Sync(ctx context.Context, gh []GitHubRepo, ov map[string]Overrid
 	}
 	changed := 0
 	seen := map[*row]bool{}
-	seenNames, granted := []string{}, []string{}
+	seenNames := []string{}
 	claimed := map[string]string{} // fleet name → full name, this tick
 	usedOverride := map[string]bool{}
 	for _, g := range gh {
@@ -303,7 +305,6 @@ func (s *Store) Sync(ctx context.Context, gh []GitHubRepo, ov map[string]Overrid
 		}
 		base := g.DefaultBranch
 		var image string
-		var cluster bool
 		if has {
 			if o.Name != "" {
 				name = o.Name
@@ -311,7 +312,7 @@ func (s *Store) Sync(ctx context.Context, gh []GitHubRepo, ov map[string]Overrid
 			if o.BaseBranch != "" {
 				base = o.BaseBranch
 			}
-			image, cluster = o.Image, o.ClusterAccess
+			image = o.Image
 		}
 		if (cur == nil || name != cur.name) && !fleetName.MatchString(name) {
 			slog.Error("repos: not a valid fleet name, add a name override", "repo", g.FullName, "name", name)
@@ -336,32 +337,29 @@ func (s *Store) Sync(ctx context.Context, gh []GitHubRepo, ov map[string]Overrid
 		if cur != nil {
 			t, err := tx.Exec(ctx, `
 				UPDATE repos SET name = $2, url = $3, github_id = $4, full_name = $5, base_branch = $6,
-				       image = $7, cluster_access = $8, gone_since = NULL, updated_at = now()
+				       image = $7, gone_since = NULL, updated_at = now()
 				WHERE name = $1
-				  AND (name, url, github_id, full_name, base_branch, image, cluster_access, gone_since)
-				      IS DISTINCT FROM ($2, $3, $4, $5, $6, $7, $8, NULL)`,
-				cur.name, name, url, g.ID, g.FullName, base, image, cluster)
+				  AND (name, url, github_id, full_name, base_branch, image, gone_since)
+				      IS DISTINCT FROM ($2, $3, $4, $5, $6, $7, NULL)`,
+				cur.name, name, url, g.ID, g.FullName, base, image)
 			if err != nil {
 				return 0, fmt.Errorf("repos sync: update %s: %w", g.FullName, err)
 			}
 			tag = t.RowsAffected()
 		} else {
 			t, err := tx.Exec(ctx, `
-				INSERT INTO repos (name, url, github_id, full_name, base_branch, image, cluster_access)
-				VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-				name, url, g.ID, g.FullName, base, image, cluster)
+				INSERT INTO repos (name, url, github_id, full_name, base_branch, image)
+				VALUES ($1, $2, $3, $4, $5, $6)`,
+				name, url, g.ID, g.FullName, base, image)
 			if err != nil {
 				return 0, fmt.Errorf("repos sync: insert %s: %w", g.FullName, err)
 			}
 			tag = t.RowsAffected()
 			added = append(added, name)
 		}
-		if cluster {
-			granted = append(granted, name)
-		}
 		if tag > 0 {
 			changed++
-			slog.Info("repos: synced", "name", name, "repo", g.FullName, "baseBranch", base, "image", image, "clusterAccess", cluster)
+			slog.Info("repos: synced", "name", name, "repo", g.FullName, "baseBranch", base, "image", image)
 		}
 	}
 	if len(added) > bigGrowth {
@@ -371,18 +369,6 @@ func (s *Store) Sync(ctx context.Context, gh []GitHubRepo, ov map[string]Overrid
 		if !usedOverride[k] {
 			slog.Warn("repos: override matches no repo the fleet App lists", "repo", k)
 		}
-	}
-
-	// cluster_access only from a matching override applied THIS tick: a row
-	// left unmatched (unadoptable URL, collision, shrink guard) never keeps a
-	// grant from the console era.
-	t, err := tx.Exec(ctx, `UPDATE repos SET cluster_access = false, updated_at = now() WHERE cluster_access AND NOT (name = ANY($1))`, granted)
-	if err != nil {
-		return 0, fmt.Errorf("repos sync: revoke: %w", err)
-	}
-	if n := t.RowsAffected(); n > 0 {
-		changed += int(n)
-		slog.Warn("repos: cluster access revoked, no matching override", "count", n)
 	}
 
 	// The previous forge's unmatched rows never share the shrink guard with
@@ -437,7 +423,7 @@ func (s *Store) Sync(ctx context.Context, gh []GitHubRepo, ov map[string]Overrid
 
 	// Never a row a listed repo matched this tick, even one skipped on a
 	// collision and so still marked gone.
-	t, err = tx.Exec(ctx, `
+	t, err := tx.Exec(ctx, `
 		DELETE FROM repos r
 		WHERE r.gone_since < now() - interval '7 days'
 		  AND NOT (r.name = ANY($1))
