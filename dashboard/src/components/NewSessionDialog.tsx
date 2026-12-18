@@ -67,8 +67,7 @@ export function NewSessionDialog({
 
   // Fetched from the repos table (docs/adr/0028), not a hardcoded list — a
   // repo the GitHub sync adds or removes (docs/adr/0074) shows up here
-  // without a redeploy. Kept whole rather than reduced to names: the
-  // option label marks the ones carrying cluster access.
+  // without a redeploy.
   useEffect(() => {
     if (!dialogOpen) return;
     client
