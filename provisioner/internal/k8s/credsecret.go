@@ -16,7 +16,7 @@ import (
 )
 
 // docs/adr/0086 §6: no credential in any pod's env. The per-warm lease, vault
-// session token and executor token live in one per-pod Secret, mounted as
+// session token and gateway key live in one per-pod Secret, mounted as
 // files (no subPath, so kubelet refreshes them), and env holds the paths.
 const (
 	credDir = "/run/fleet/cred"
@@ -25,7 +25,7 @@ const (
 	credKeyVaultProxy = "vault-proxy"
 	credKeyGateway    = "GATEWAY_KEY"
 
-	// Path env the sidecar and the kubectl shim read (the value is a path).
+	// Path env the sidecar reads (the value is a path).
 	LeaseIDFileEnv    = "LEASE_ID_FILE"
 	VaultProxyFileEnv = "FLEET_VAULT_PROXY_FILE"
 )
@@ -35,7 +35,7 @@ func CredSecretName(taskID string) string { return WorkerResourceName(taskID) + 
 
 // credVolume projects the named keys of the pod's Secret. One volume per
 // container, so the worker never sees the lease or the vault token and the
-// sidecar never sees the executor token.
+// sidecar never sees the worker's keys.
 func credVolume(name, secret string, keys ...string) (corev1.Volume, corev1.VolumeMount) {
 	items := make([]corev1.KeyToPath, len(keys))
 	for i, k := range keys {

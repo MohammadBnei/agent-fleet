@@ -64,7 +64,7 @@ holder and the only thing that ever calls this service — hub-and-spoke).
 - `service.yaml` — ClusterIP; `core`'s gRPC client reaches it at
   `provisioner.agent-fleet.svc.cluster.local:9090`.
 - `infisicalsecret.yaml` — syncs folder `/provisioner` of `agent-fleet-nygh`/`dev`
-  (`THOT_AUTH_TOKEN`, `LLM_GATEWAY_KEY_FLEET_*`, `CLAUDE_CODE_OAUTH_TOKEN`),
+  (`LLM_GATEWAY_KEY_FLEET_*`, `CLAUDE_CODE_OAUTH_TOKEN`),
   which imports `/shared` (both fleet tokens, `LOG_LEVEL`,
   `SESSION_RETENTION`). Core's `/core` keys (`AGENTFLEET_DB_*`, S3, Discord)
   are not readable by the provisioner's identity (infra-bootstrap ADR-0093

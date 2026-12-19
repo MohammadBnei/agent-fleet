@@ -54,7 +54,3 @@ var methodTags = map[string]string{
 	"/agentfleet.v1.CoreService/ConsumeGrant":        "",
 	"/agentfleet.v1.CoreService/DraftCard":           "",
 }
-
-// ponytail: ExecutorService/Exec is not tagged. Core never serves it; the executor authenticates with the shared
-// bearer and sees no lease or trust set, so nothing enforces a tag there. Until the executor slice (ADR-0086 §3)
-// moves the mutate verbs out and adds a core check, Exec's mutating path is B+C and runs unenforced.

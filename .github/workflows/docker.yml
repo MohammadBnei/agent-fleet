@@ -15,8 +15,8 @@ name: Build, Test and Deploy
 #    once with core and migration pinned together, so the PreSync migrate hook
 #    runs the new migration image. ArgoCD has to layer the pin files over
 #    k8s/core.yaml (infra-bootstrap's agent-fleet-core registry entry) before
-#    they deploy. executor has no pin: catalog.go floats on its `latest`,
-#    pushed here.
+#    they deploy. executor has no pin and nothing deploys it; its `latest`
+#    is pushed here.
 #  - k8s/provisioner/ stays plain manifests that a standalone Application syncs
 #    from main; its Chart.yaml is only a wrapper that swaps the provisioner,
 #    worker and sidecar pins into the manifests' image refs, so
