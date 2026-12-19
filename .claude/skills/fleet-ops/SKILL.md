@@ -106,14 +106,14 @@ On a push to `main` (Forgejo Actions, shared ukubi-ci workflows (release.yml v0.
    lanes changed since the last tag) and `provisioner-mint`) pushes an annotated `X.Y.Z` tag on the tested commit.
    Nothing is committed to `main`; `CHANGELOG.md` is history only.
 2. `images` (ukubi-ci `images.yml` v0.18.0, `ukubi-build` runner) builds the
-   tag's seven images (core, migration, executor, foreman, provisioner, worker,
+   tag's six images (core, migration, foreman, provisioner, worker,
    sidecar) one after another with `buildah` and pushes `<sha12>` tags to Zot at
-   `registry.bnei.lan:5000`; `executor` also pushes `latest`. One pin commit on
+   `registry.bnei.lan:5000`. One pin commit on
    the `deploy` branch holds every pin, one file each (`image-core.yaml`,
    `image-migration.yaml` for `.hooks.migrate.image.tag`, and `image-<name>.yaml`
    for `.images.<name>` of foreman, provisioner, worker and sidecar, under
    k8s/). ArgoCD layers them over `k8s/core.yaml` and the provisioner wrapper; one commit means one sync with core and migration
-   pinned together. `executor` has no pin (it floats on `latest`). The
+   pinned together. The
    provisioner's and core's `FLEET_VERSION` is baked into each image by `version-arg` (the
    release being built), so the provisioner's definitions ref follows each release with no
    hand bump; core's stays hand-set (display only). A PR builds no image.

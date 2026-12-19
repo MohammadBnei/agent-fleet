@@ -25,7 +25,7 @@ No Makefile: each component has its own commands, the same ones CI runs
 
 ```bash
 bun install --frozen-lockfile && bun run lint   # biome ci, repo root
-(cd core && go test ./...)                      # likewise provisioner, sidecar, executor
+(cd core && go test ./...)                      # likewise provisioner, sidecar
 (cd worker && bun install --frozen-lockfile && bun run typecheck && bun run test)
 (cd dashboard && bun install --frozen-lockfile && bun test src && bun run build)
 (cd proto && buf lint)                          # buf generate after editing .proto files
@@ -79,9 +79,6 @@ session when a trusted human caused them; untrusted machine-initiated work
   are reproduced through `canUseTool` and answered by a human in the
   dashboard. The agent itself commits and pushes its proposal to the forge as a PR
   (AGit on Forgejo, see `packs/repo/PACK.md`).
-- `executor/` — Go: the remediation executor, which runs one approved
-  remediation's catalogue actions under its own ServiceAccount
-  ([`docs/adr/0086`](./docs/adr/0086-rule-of-two.md)).
 - `dashboard/` — React SPA, built into the `core` binary.
 - `proto/` — buf-managed `.proto` schema for `CoreService`/
   `ProvisionerService`/`DashboardService`/`AgentService`

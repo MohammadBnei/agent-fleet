@@ -56,7 +56,6 @@ here written in the present tense about any of them is a bug in this file.
 | `db/migrations/` | Shared Postgres schema (`agentfleetdb`, Pigsty-managed) — sole source of truth, applied via golang-migrate by the dedicated `migration` image on a `PreSync` hook ([`adr/0030`](adr/0030-single-source-schema-via-golang-migrate.md)). The files are the schema; §6 lists the tables. |
 | `dashboard/` | React + Vite + TypeScript + Tailwind/DaisyUI SPA — the fleet's **primary** surface, rewritten as a console in [`adr/0042`](adr/0042-console-rewrite.md). Five full-width nav views (**sessions**, **schedules** — `?view=audits` still resolves —, **files**, **observability**, **settings**: repos' `active` toggle, context packs, definition grants), plus the session detail that replaces the list rather than sitting beside it — the 320px sidebar is gone. The list *is* the fleet overview: a live census, and a blocked session's pending decision rendered **and answerable inline** (an `Edit` as a real diff with allow/deny) off the same per-active-session transcript fetch the todo bars already used — no extra RPC. URL state is `?view=`/`?session=`; the pre-rename `?task=` is still read so links shared before v3.0.0 keep resolving. The detail view is feed · **decision dock** · composer, beside a fixed 266px panel column ([`adr/0043`](adr/0043-one-decision-surface.md) deleted the decision-spine rail: a pending decision now renders in the pinned dock and *only* there, on both form factors, via the shared `DecisionDock`); the feed ranks the twelve entry kinds into five visually distinct tiers (`SessionFeed`), gated by one three-way DENSITY control whose third mode deliberately differs between desktop and mobile (`feedVisibility`). **Mobile is designed, not ported** (`Agent Fleet Console Mobile.dc.html`): persistent top bar + bottom tab bar, bucket filter chips, ~44px targets, the blocking decision **docked above the composer**, and the panels as a bottom sheet — sharing `SessionFeed`/`SessionPanels`/`DecisionInline`/`DecisionDock`, plus the `bucketSessions` partition and the `sessionLabel` fallback, with desktop so the two can't drift. Two themes (`herd` dark default, `herd-light`) from the design tokens, applied pre-paint from `index.html`. **Session creation** (`NewSessionDialog.tsx`): repo alone is enough, title and first message are both optional, and an optional message is sent as a real `PostMessage` after `CreateSession` returns — which is what boots the pod (§4 below). Live transcript via a Connect server-streaming RPC; Warm/Interrupt/Kill/**Archive**, a mode picker showing `default`/`plan`/`acceptEdits`/`auto` with the real active mode highlighted, `AskUserQuestion`/`PermissionCard`/`PlanCard` answer forms (`adr/0018`/`0029`), a Loki log drawer, and the **proposals** gate on the schedules view — `ListProposals`/`OpenFromProposal`/`DismissProposal`, the human approval in front of every machine-initiated run. **observability** ([`adr/0047`](adr/0047-metrics-scoped-to-the-hubs.md)) is a live fleet topology plus a PromQL explorer: cells are the two hubs and one per live worker pod, coloured by status, and clicking one opens that session — the thing Grafana can't do, which is why the view is deliberately thin next to it and links to it. Hand-laid-out inline SVG, no `d3`/`cytoscape`: two fixed hubs and at most `MAX_IN_FLIGHT_TASKS` cells is a bounded shape whose positions are a loop. Talks to `core` via a generated `@connectrpc/connect-web` client. Built into and served by `core`'s binary — not deployed on its own. |
 | `k8s/` | This repo's own deploy manifests: `core.yaml` (Helm values for `common-app-chart`, zero RBAC) and `provisioner/` (a standalone plain-manifest directory — `Deployment`/`Service`/`ServiceAccount`/`Role`/`InfisicalSecret`/`NetworkPolicy` ([`adr/0069`](adr/0069-component-auth-and-network-fences.md) §3)/`PersistentVolumeClaim`, plus the definition pods' egress `CiliumNetworkPolicy` (`definition-egress.yaml`, `adr/0065`) — since it needs RBAC `common-app-chart` can't express). Both referenced from `infra-bootstrap`'s `gitops/` (see §9). |
-| `executor/` | Go — the remediation executor (`cmd/remediation`, `adr/0086` §3): pulls one approved `remediations` row by id and runs only catalogue actions through `kubectl`. Not deployed today: its ServiceAccount in infra-bootstrap was retired. thot-executor and its `ExecutorService` were removed in the `adr/0091` step 12 cleanup, after the `kubectl` shim (their last caller) retired in step 11c. |
 
 ## 2. End-to-end flow
 
@@ -695,15 +694,15 @@ On a push to `main` (Forgejo Actions, shared ukubi-ci v0.11.1 workflows):
    islands test jobs) pushes an annotated `X.Y.Z` tag on the tested commit.
    Nothing is committed to `main`; `CHANGELOG.md` is history only.
 2. `images` (ukubi-ci `images.yml` v0.18.0, `ukubi-build` runner) builds the
-   tag's seven images (core, migration, executor, foreman, provisioner, worker,
+   tag's six images (core, migration, foreman, provisioner, worker,
    sidecar) one after another with `buildah` and pushes `<sha12>` tags to Zot at
-   `registry.bnei.lan:5000`; `executor` also pushes `latest`. One pin commit on
+   `registry.bnei.lan:5000`. One pin commit on
    the `deploy` branch holds every pin, one file each: `k8s/image-core.yaml`,
    `k8s/image-migration.yaml` (`.hooks.migrate.image.tag`) and
    `k8s/image-<name>.yaml` (`.images.<name>`) for foreman, provisioner, worker
    and sidecar. ArgoCD layers them over `k8s/core.yaml` and the
    `k8s/provisioner` wrapper; one commit means one sync with core and migration
-   pinned together. `executor` has no pin (it floats on `latest`). The
+   pinned together. The
    provisioner's and core's `FLEET_VERSION` is baked into each image by `version-arg` (the
    release being built), so the provisioner's definitions ref follows each release with no
    hand bump; core's stays hand-set (display only). A PR builds no image.
@@ -799,7 +798,7 @@ Gaps, by design: nothing answering before the Connect interceptors has a span or
 raises itself (an undecodable body, a request over `ReadMaxBytes` on 9091, an unknown
 procedure, a bad content type). An island on another origin cannot read `Trace-Id`
 yet (no `Access-Control-Expose-Headers`). No context crosses a pod: the sidecar's,
-provisioner's and executor's traces, when they have an endpoint, are their own.
+provisioner's traces, when they have an endpoint, are their own.
 
 ### Which build is running
 
@@ -845,7 +844,7 @@ fix the cause, run `migrate force <n-1>` for the failed file `n`, and run the ho
 ## 7. Environment variables
 
 Each Go binary reads its environment once, in its `internal/config` package
-(`FromProcess`; the executor's is `RemediationFromProcess`),
+(`FromProcess`),
 and an AST test (`TestEnvBan`) fails on any other read, apart from the
 child-process pass-throughs and library reads each test names (git and kubectl
 run with the process's environment; the provisioner's genome staging directory
@@ -935,7 +934,7 @@ the proxy variables) are theirs and not listed.
 | `FLEET_CORE_PROVISIONER_TOKEN` | none | any | secret: core's bearer to `ProvisionerService` (`adr/0069`) |
 | `FLEET_CLIENT_TOKEN_<NAME>` | none | any | secret: a registered client's bearer; the name is its definition's `tokenRef`, read at match time (`adr/0066` §3) |
 | `FLEET_REPO_OVERRIDES` | none | any path | infra-bootstrap's overrides file; empty turns the repos sync off (`adr/0074`) |
-| `FLEET_REMEDIATION_TOKEN` | none | any secret | bearer the remediation executor presents to `/remediations/`; empty serves nothing (`adr/0086` §3) |
+| `FLEET_REMEDIATION_TOKEN` | none | any secret | bearer a remediation executor presents to `/remediations/`; empty serves nothing (`adr/0086` §3). No executor exists since the `executor/` module was removed (2026-12-19) |
 | `PROVISIONER_GRPC_ADDR` | `provisioner.agent-fleet.svc.cluster.local:9090` | `host:port` | where core commands the provisioner |
 | `STT_ADDR` | `ukubi-stt.ukubi-stt.svc.cluster.local:9090` | `host:port`; read only with `STT_TOKEN_FLEET` set | speech-to-text |
 | `STT_TOKEN_FLEET` | none | any | secret; unset disables dictation |
@@ -1000,11 +999,6 @@ start. `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` (read raw, `adr/0081`), set, spans
 the MCP and local-api listeners (not health) and exports there; unset, nothing
 is traced; malformed, the sidecar refuses to start. The provisioner does not
 pass it into pods yet, so in practice the sidecar runs untraced.
-
-### `executor/` (the remediation executor, `adr/0086` §3)
-
-`executor/internal/config/config.go`: `Remediation`, one field, `REMEDIATION_ID` (read raw): the
-approved row to run. thot-executor and its `THOT_AUTH_TOKEN` are gone (`adr/0091` step 12 cleanup).
 
 ### `worker/` (per worker pod, injected by the provisioner at pod creation)
 
