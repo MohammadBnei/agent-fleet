@@ -53,7 +53,6 @@ import (
 	"github.com/MohammadBnei/agent-fleet/core/internal/proposals"
 	"github.com/MohammadBnei/agent-fleet/core/internal/provisionerclient"
 	"github.com/MohammadBnei/agent-fleet/core/internal/ratings"
-	"github.com/MohammadBnei/agent-fleet/core/internal/remediations"
 	"github.com/MohammadBnei/agent-fleet/core/internal/repos"
 	"github.com/MohammadBnei/agent-fleet/core/internal/schedules"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessionevents"
@@ -478,22 +477,6 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 		dashboardSvc,
 		errkeys.WithInterceptors(connectInterceptors(tr, true, authInterceptors...)...),
 	)
-	remStore := remediations.NewStore(pool)
-	mux.Handle(remediations.Path, remediations.Handler(remStore, cfg.RemediationToken))
-	go func() { // a pulled row with no report in 15 min has an unknown outcome: mark it lost and say so
-		for t := time.NewTicker(time.Minute); ; {
-			select {
-			case <-ctx.Done():
-				return
-			case <-t.C:
-				if ids, err := remStore.SweepLost(ctx, 15*time.Minute); err != nil {
-					slog.Error("remediations: sweep failed", "error", err)
-				} else if len(ids) > 0 {
-					slog.Error("remediations: pulled but never reported, outcome unknown", "ids", ids)
-				}
-			}
-		}
-	}()
 	mux.Handle(dashboardPath, dashboardHandler)
 	// With FLEET_AUTH_DISABLED=1 the identity is devIdentity (above).
 	memberInterceptors = connectInterceptors(tr, true,
@@ -507,11 +490,8 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 	coreSvc.SetIssueFunc(provisioner.CreateIssue)
 	coreSvc.SetForgeProse(provisioner)
 	go agentSvc.RunSpawnReports(ctx, 15*time.Second)
-	remSvc := &remediations.Service{Store: remStore}
 	agentSvc.SetCardEffects(agentsvc.CardEffects{
-		Remediate: remSvc.Select,
-		Check:     remSvc.Check,
-		OpenPR:    provisioner.OpenPullRequest,
+		OpenPR: provisioner.OpenPullRequest,
 	})
 	// The confirm page for a card answer from a surface (docs/adr/0082 §7). Behind the gate, not exempt: it reads
 	// the gate's identity, and an unauthenticated visit is sent to login and back. Gate off: not mounted.

@@ -37,7 +37,6 @@ function subjectText(s: CardSubject | undefined): string {
 
 // Core-run verbs (docs/adr/0086 §4): the hash is what the approval binds to.
 const coreVerbText: Record<string, string> = {
-  catalogue: "Core runs the bound remediation",
   open_pr: "Core opens a pull request from the pushed branch",
   open_session: "Core starts a supervised session seeded with the typed brief",
   raise_budget: "Core lifts this character's daily turn hold for 24 hours",

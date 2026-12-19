@@ -934,7 +934,6 @@ the proxy variables) are theirs and not listed.
 | `FLEET_CORE_PROVISIONER_TOKEN` | none | any | secret: core's bearer to `ProvisionerService` (`adr/0069`) |
 | `FLEET_CLIENT_TOKEN_<NAME>` | none | any | secret: a registered client's bearer; the name is its definition's `tokenRef`, read at match time (`adr/0066` §3) |
 | `FLEET_REPO_OVERRIDES` | none | any path | infra-bootstrap's overrides file; empty turns the repos sync off (`adr/0074`) |
-| `FLEET_REMEDIATION_TOKEN` | none | any secret | bearer a remediation executor presents to `/remediations/`; empty serves nothing (`adr/0086` §3). No executor exists since the `executor/` module was removed (2026-12-19) |
 | `PROVISIONER_GRPC_ADDR` | `provisioner.agent-fleet.svc.cluster.local:9090` | `host:port` | where core commands the provisioner |
 | `STT_ADDR` | `ukubi-stt.ukubi-stt.svc.cluster.local:9090` | `host:port`; read only with `STT_TOKEN_FLEET` set | speech-to-text |
 | `STT_TOKEN_FLEET` | none | any | secret; unset disables dictation |

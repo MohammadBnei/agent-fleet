@@ -16,7 +16,6 @@ func eff(verb, payload string) *agentfleetv1.CardEffect {
 
 func TestBindEffect(t *testing.T) {
 	good := []*agentfleetv1.CardEffect{
-		eff(VerbCatalogue, `{"action":"restart","kind":"deployment","namespace":"game","name":"web"}`),
 		eff(VerbOpenPR, `{"repo":"o/r","branch":"fix/x","headSha":"`+sha40+`","title":"Fix x"}`),
 		eff(VerbOpenSession, `{"repo":"r","title":"Look","findings":[{"name":"restarts","value":4}]}`),
 		eff(VerbRaiseBudget, `{"character":"dream-keeper"}`),
@@ -38,8 +37,6 @@ func TestBindEffect(t *testing.T) {
 	}
 
 	bad := map[string]*agentfleetv1.CardEffect{
-		"denied target": eff(VerbCatalogue, `{"action":"restart","kind":"deployment","namespace":"kube-system","name":"web"}`),
-		"unknown field": eff(VerbCatalogue, `{"action":"restart","name":"web","extra":1}`),
 		"short sha":     eff(VerbOpenPR, `{"repo":"o/r","branch":"b","headSha":"abc","title":"T"}`),
 		"bad branch":    eff(VerbOpenPR, `{"repo":"o/r","branch":"-x","headSha":"`+sha40+`","title":"T"}`),
 		"long title":    eff(VerbOpenSession, `{"repo":"o/r","title":"`+strings.Repeat("a", 81)+`"}`),
@@ -87,8 +84,7 @@ func TestCheckCoreVerbs(t *testing.T) {
 		ok              bool
 	}{
 		{"handoff", "agent", "AB", true},
-		{VerbCatalogue, "core", "BC", true},
-		{VerbCatalogue, "agent", "BC", false},
+		{VerbOpenSession, "core", "BC", true},
 		{VerbOpenSession, "agent", "BC", false},
 		{VerbOpenPR, "core", "BC", true},
 		{VerbOpenPR, "core", "AB", false},
@@ -97,6 +93,16 @@ func TestCheckCoreVerbs(t *testing.T) {
 		if err := checkCoreVerbs(card(tc.verb), tc.by, tc.trust); (err == nil) != tc.ok {
 			t.Errorf("%+v: %v", tc, err)
 		}
+	}
+}
+
+// The catalogue verb is gone: a card naming it is refused.
+func TestNormalize_CatalogueRefused(t *testing.T) {
+	c := &agentfleetv1.Card{Ask: "x", Subject: &agentfleetv1.CardSubject{Kind: "alert_group", GroupKey: "0123456789abcdef"},
+		Options: []*agentfleetv1.CardOption{{Label: "a", Reversible: "yes", Effect: eff("catalogue", `{"action":"restart"}`)},
+			{Label: "b", Reversible: "yes", Effect: eff("handoff", "")}}}
+	if _, err := normalize(c); !errors.Is(err, ErrInvalid) {
+		t.Errorf("catalogue verb: %v", err)
 	}
 }
 

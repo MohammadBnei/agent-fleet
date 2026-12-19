@@ -37,8 +37,8 @@ func setup() (Config, *fake) {
 	card := &agentfleetv1.Card{Ask: "Close it?", WriteOwn: true, Subject: &agentfleetv1.CardSubject{Repo: "o/r", Kind: "pr", Number: 7}, Options: []*agentfleetv1.CardOption{
 		{Id: "1", Label: "keep", Reversible: "yes", Effect: &agentfleetv1.CardEffect{Verb: "handoff"}},
 		{Id: "2", Label: "close all", Reversible: "no", Effect: &agentfleetv1.CardEffect{Verb: "close_threads"}},
-		{Id: "3", Label: "restart", Reversible: "yes", Effect: &agentfleetv1.CardEffect{Verb: "catalogue", PayloadHash: "abcdef0123456789",
-			Payload: `{"action":"restart","kind":"deployment","namespace":"game","name":"web"}`}},
+		{Id: "3", Label: "restart", Reversible: "yes", Effect: &agentfleetv1.CardEffect{Verb: "open_session", PayloadHash: "abcdef0123456789",
+			Payload: `{"repo":"notes","title":"Look","findings":[{"name":"restarts","value":4}]}`}},
 		{Id: "4", Label: "open it", Reversible: "partial", Effect: &agentfleetv1.CardEffect{Verb: "open_pr", PayloadHash: "abcdef0123456789",
 			Payload: `{"repo":"o/r","branch":"fix/x","headSha":"` + strings.Repeat("a", 40) + `","title":"Fix x"}`}},
 	}}
@@ -350,9 +350,9 @@ func TestGetCoreVerbShowsPayload(t *testing.T) {
 	c, _ := setup()
 	w := get(c, owner, "id=d1&option=3&v=3")
 	b := w.Body.String()
-	for _, want := range []string{"action: restart", "name: web", "namespace: game", "hash abcdef012345"} {
+	for _, want := range []string{"repo: notes", "title (agent claim): Look", "findings: restarts = 4", "hash abcdef012345"} {
 		if w.Code != http.StatusOK || !strings.Contains(b, want) {
-			t.Errorf("catalogue lacks %q: %d %s", want, w.Code, b)
+			t.Errorf("open_session lacks %q: %d %s", want, w.Code, b)
 		}
 	}
 	w = get(c, owner, "id=d1&option=4&v=3")

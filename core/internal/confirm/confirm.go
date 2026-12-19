@@ -266,8 +266,6 @@ func effectText(o *agentfleetv1.CardOption, s *agentfleetv1.CardSubject) string 
 		return t
 	}
 	switch v {
-	case "catalogue":
-		return "Core runs the bound remediation, hash " + hashHead(o)
 	case "open_pr":
 		return "Core opens a pull request from the pushed branch, hash " + hashHead(o)
 	case "open_session":

@@ -10,14 +10,12 @@ import (
 	"strings"
 
 	"github.com/MohammadBnei/agent-fleet/core/internal/forge"
-	"github.com/MohammadBnei/agent-fleet/core/internal/remediations"
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
 )
 
 // Core-run card effect verbs (docs/adr/0086 §4). Only core files a card that carries one, and
 // answering runs exactly the bound payload.
 const (
-	VerbCatalogue    = "catalogue"
 	VerbOpenPR       = "open_pr"
 	VerbOpenSession  = "open_session"
 	VerbExecutorStep = "executor_step"
@@ -28,7 +26,7 @@ const (
 
 // IsCoreVerb: the verb carries a bound payload that core runs itself.
 func IsCoreVerb(v string) bool {
-	return v == VerbCatalogue || v == VerbOpenPR || v == VerbOpenSession || v == VerbExecutorStep || v == VerbRaiseBudget || v == VerbRaiseTrust
+	return v == VerbOpenPR || v == VerbOpenSession || v == VerbExecutorStep || v == VerbRaiseBudget || v == VerbRaiseTrust
 }
 
 // PRTarget is open_pr's payload: a branch a B.C session pushed, and the commit the owner approved.
@@ -112,15 +110,6 @@ func bindEffect(e *agentfleetv1.CardEffect) error {
 	switch e.GetVerb() {
 	case VerbExecutorStep:
 		return fmt.Errorf("%w: executor_step is declared but refused until ADR-0072's executor exists", ErrInvalid)
-	case VerbCatalogue:
-		sel, err := remediations.Parse([]byte(e.GetPayload()))
-		if err != nil {
-			return bad("%v", err)
-		}
-		if sel.Denied() {
-			return bad("%v", remediations.ErrDenied)
-		}
-		canon = sel
 	case VerbOpenPR:
 		var t PRTarget
 		if err := strictJSON(e.GetPayload(), &t); err != nil {

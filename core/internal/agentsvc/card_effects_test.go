@@ -17,7 +17,6 @@ import (
 	"github.com/MohammadBnei/agent-fleet/core/internal/dbtest"
 	"github.com/MohammadBnei/agent-fleet/core/internal/decisions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/errkeys"
-	"github.com/MohammadBnei/agent-fleet/core/internal/remediations"
 	"github.com/MohammadBnei/agent-fleet/core/internal/repos"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/transcript"
@@ -66,16 +65,16 @@ func TestAnswerDecision_CoreVerbs(t *testing.T) {
 	dash := &noWarm{store: store, Server: dashboard.NewServer(store, nil, transcr, nil, repos.NewStore(pool), nil, nil, nil, sessions.Caps{MaxLive: 5}, nil, nil, nil, "test", "")}
 	decs := decisions.NewStore(pool)
 	op := &fakeOpener{pool: pool}
-	var remRaw, prReq = "", (*agentfleetv1.OpenPullRequestRequest)(nil)
+	var prReq = (*agentfleetv1.OpenPullRequestRequest)(nil)
+	var prErr error
 	s := &Server{dash: dash, sessions: store, transcr: transcr,
 		hub: dashboard.NewHub(), decisions: decs, opener: op,
 		cardFx: CardEffects{
-			Remediate: func(_ context.Context, responder string, raw []byte, _ remediations.Bounds) (string, error) {
-				remRaw = responder + " " + string(raw)
-				return "rem1", nil
-			},
 			OpenPR: func(_ context.Context, r *agentfleetv1.OpenPullRequestRequest) (*agentfleetv1.OpenPullRequestResponse, error) {
 				prReq = r
+				if prErr != nil {
+					return nil, prErr
+				}
 				return &agentfleetv1.OpenPullRequestResponse{Url: "u"}, nil
 			},
 		}}
@@ -111,15 +110,8 @@ func TestAnswerDecision_CoreVerbs(t *testing.T) {
 	}
 	state := func(id string) string { r, _ := decs.Get(ctx, id); return r.State }
 
-	// catalogue: core runs the bound selection for the writer's definition.
-	id := draft("catalogue", `{"action":"restart","kind":"deployment","namespace":"game","name":"web"}`)
-	if err := answer(id); err != nil || state(id) != decisions.Answered ||
-		remRaw != ` {"action":"restart","kind":"deployment","namespace":"game","name":"web"}` {
-		t.Fatalf("catalogue: %v %s %q", err, state(id), remRaw)
-	}
-
 	// open_session: a supervised session, the brief an agent-authored entry with the title labelled.
-	id = draft("open_session", `{"repo":"notes","title":"Look at web","findings":[{"name":"restarts","value":4}]}`)
+	id := draft("open_session", `{"repo":"notes","title":"Look at web","findings":[{"name":"restarts","value":4}]}`)
 	if err := answer(id); err != nil || op.repo != "notes" || op.title != "Look at web" ||
 		!strings.Contains(op.body, "title (agent claim): Look at web") || !strings.Contains(op.body, "restarts: 4") {
 		t.Fatalf("open_session: %v %+v", err, op)
@@ -133,33 +125,23 @@ func TestAnswerDecision_CoreVerbs(t *testing.T) {
 	}
 
 	// The payload changed behind the owner's back: refused, keyed stale, nothing ran, card still open.
-	remRaw = ""
-	id = draft("catalogue", `{"action":"restart","kind":"deployment","namespace":"game","name":"web"}`)
-	if _, err := pool.Exec(ctx, `UPDATE decisions SET payload = replace(payload::text, 'web', 'db')::jsonb WHERE id = $1`, id); err != nil {
+	prReq = nil
+	id = draft("open_pr", `{"repo":"o/r","branch":"fix/x","headSha":"`+sha+`","title":"Fix x"}`)
+	if _, err := pool.Exec(ctx, `UPDATE decisions SET payload = replace(payload::text, 'fix/x', 'fix/y')::jsonb WHERE id = $1`, id); err != nil {
 		t.Fatal(err)
 	}
-	if err := answer(id); errkeys.Of(err) != errkeys.KeyDecisionStale || remRaw != "" || state(id) != decisions.Open {
-		t.Errorf("tampered payload: %v key %q ran %q state %s", err, errkeys.Of(err), remRaw, state(id))
+	if err := answer(id); errkeys.Of(err) != errkeys.KeyDecisionStale || prReq != nil || state(id) != decisions.Open {
+		t.Errorf("tampered payload: %v key %q ran %v state %s", err, errkeys.Of(err), prReq, state(id))
 	}
 
-	// A refusal the catalogue can foresee is raised before the approval is spent: the card stays open.
-	s.cardFx.Check = func(context.Context, string, []byte, remediations.Bounds) error { return remediations.ErrRateLimited }
-	s.cardFx.Remediate = func(context.Context, string, []byte, remediations.Bounds) (string, error) {
-		return "", remediations.ErrRateLimited
-	}
-	id = draft("catalogue", `{"action":"restart","kind":"deployment","namespace":"game","name":"api"}`)
-	if err := answer(id); err == nil || !strings.Contains(err.Error(), "rate limit") || state(id) != decisions.Open {
-		t.Errorf("a foreseen refusal: %v state %s", err, state(id))
-	}
-
-	// One it cannot foresee, after the answer stands, is reported and left on the card's thread.
-	s.cardFx.Check = nil
-	id = draft("catalogue", `{"action":"restart","kind":"deployment","namespace":"game","name":"api2"}`)
+	// A refusal core cannot foresee, after the answer stands, is reported and left on the card's thread.
+	prErr = fmt.Errorf("boom")
+	id = draft("open_pr", `{"repo":"o/r","branch":"fix/z","headSha":"`+sha+`","title":"Fix z"}`)
 	if err := answer(id); err == nil || state(id) != decisions.Answered {
 		t.Errorf("an unforeseen refusal: %v state %s", err, state(id))
 	}
 	var note string
-	if err := pool.QueryRow(ctx, `SELECT e.text FROM transcript e JOIN decisions d ON d.session_id = e.session_id WHERE d.id = $1 AND e.text LIKE '%did not run%'`, id).Scan(&note); err != nil || !strings.Contains(note, "catalogue") {
+	if err := pool.QueryRow(ctx, `SELECT e.text FROM transcript e JOIN decisions d ON d.session_id = e.session_id WHERE d.id = $1 AND e.text LIKE '%did not run%'`, id).Scan(&note); err != nil || !strings.Contains(note, "open_pr") {
 		t.Errorf("failed-effect note: %q %v", note, err)
 	}
 
@@ -169,12 +151,9 @@ func TestAnswerDecision_CoreVerbs(t *testing.T) {
 		t.Errorf("open_pr on another repo: %v state %s", err, state(id))
 	}
 
-	s.cardFx.Remediate = func(_ context.Context, responder string, raw []byte, _ remediations.Bounds) (string, error) {
-		remRaw = responder + " " + string(raw)
-		return "rem2", nil
-	}
+	prErr = nil
 	// A surface's page can click whatever it draws: a core verb is never answered in place, even reversible "yes".
-	remRaw = ""
+	prReq = nil
 	n++
 	sw, err := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "notes", Role: "dev", AgentSpec: []byte("{}"), AgentSpecSHA: "sha1",
 		Owner: "client:bridge", Visibility: "private", Invoker: "bridge", ThreadKey: "alert/zzzzzzzzzzzzzzzz"})
@@ -184,7 +163,7 @@ func TestAnswerDecision_CoreVerbs(t *testing.T) {
 	if _, err := decs.Draft(ctx, transcr, decisions.Draft{SessionID: sw, From: "system", Ask: "Run it?",
 		Subject: &agentfleetv1.CardSubject{Kind: "alert_group", GroupKey: "0123456789abcdef"},
 		Options: []*agentfleetv1.CardOption{
-			{Label: "Do it", Reversible: "yes", Effect: &agentfleetv1.CardEffect{Verb: "catalogue", Payload: `{"action":"restart","kind":"deployment","namespace":"game","name":"web"}`}},
+			{Label: "Do it", Reversible: "yes", Effect: &agentfleetv1.CardEffect{Verb: "open_pr", Payload: `{"repo":"o/r","branch":"fix/s","headSha":"` + sha + `","title":"Fix s"}`}},
 			{Label: "No", Reversible: "yes", Effect: &agentfleetv1.CardEffect{Verb: "handoff"}},
 		}}); err != nil {
 		t.Fatal(err)
@@ -198,8 +177,8 @@ func TestAnswerDecision_CoreVerbs(t *testing.T) {
 	sreq.Header().Set("X-Surface", "1")
 	// docs/adr/0082 §7 (amended 2026-12-08): a surface answers a core verb in place, and the effect runs.
 	if _, err := c.AnswerDecision(ctx, sreq); err != nil ||
-		remRaw != ` {"action":"restart","kind":"deployment","namespace":"game","name":"web"}` || state(surfaceID) != decisions.Answered {
-		t.Errorf("a surface answering a core verb: %v ran %q state %s", err, remRaw, state(surfaceID))
+		prReq.GetBranch() != "fix/s" || state(surfaceID) != decisions.Answered {
+		t.Errorf("a surface answering a core verb: %v ran %v state %s", err, prReq, state(surfaceID))
 	}
 
 	// executor_step is refused until ADR-0072's executor exists, at filing and at running.

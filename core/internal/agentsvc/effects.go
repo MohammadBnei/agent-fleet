@@ -12,7 +12,6 @@ import (
 	"encoding/json"
 	"github.com/MohammadBnei/agent-fleet/core/internal/decisions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/errkeys"
-	"github.com/MohammadBnei/agent-fleet/core/internal/remediations"
 	"github.com/MohammadBnei/agent-fleet/core/internal/repos"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
@@ -20,15 +19,11 @@ import (
 
 // CardEffects is what the core-run card verbs reach (docs/adr/0086 §4). A nil field refuses its verb.
 type CardEffects struct {
-	// Remediate is remediations.Service.Select: the schema, denylist and rate limits, then a pending row.
-	Remediate func(ctx context.Context, responder string, raw []byte, b remediations.Bounds) (string, error)
-	// Check is remediations.Service.Check: Select's refusals and rate limit, nothing written.
-	Check func(ctx context.Context, responder string, raw []byte, b remediations.Bounds) error
 	// OpenPR is the provisioner's OpenPullRequest.
 	OpenPR func(ctx context.Context, req *agentfleetv1.OpenPullRequestRequest) (*agentfleetv1.OpenPullRequestResponse, error)
 }
 
-// SetCardEffects wires the catalogue and open_pr verbs.
+// SetCardEffects wires the open_pr verb.
 func (s *Server) SetCardEffects(fx CardEffects) { s.cardFx = fx }
 
 // sessionOpener starts open_session's session (*dashboard.Server).
@@ -81,15 +76,9 @@ func (s *Server) checkEffect(ctx context.Context, r decisions.Record, e *agentfl
 }
 
 // preflight is what can fail in the effect, checked before the answer is recorded so a refusal spends no
-// approval: the catalogue's own checks and rate limit, the repo startable, the PR's repo the writer's own.
+// approval: the repo startable, the PR's repo the writer's own.
 func (s *Server) preflight(ctx context.Context, r decisions.Record, e *agentfleetv1.CardEffect) error {
 	switch e.GetVerb() {
-	case decisions.VerbCatalogue:
-		if s.cardFx.Check != nil {
-			if err := s.cardFx.Check(ctx, cardOf(r).GetWriterDefinition(), []byte(e.GetPayload()), remediations.Bounds{}); err != nil {
-				return refuse(err)
-			}
-		}
 	case decisions.VerbOpenSession:
 		var b decisions.Brief
 		if err := json.Unmarshal([]byte(e.GetPayload()), &b); err != nil {
@@ -182,18 +171,13 @@ func (s *Server) effectFailed(ctx context.Context, r decisions.Record, e *agentf
 }
 
 // runEffect runs exactly the bound payload, after the answer stands. The target is checked again here:
-// core by the catalogue's own checks and the writer's trust, the provisioner by the branch's head.
+// core by the writer's trust, the provisioner by the branch's head.
 func (s *Server) runEffect(ctx context.Context, r decisions.Record, e *agentfleetv1.CardEffect) error {
 	if err := s.checkEffect(ctx, r, e); err != nil {
 		return err
 	}
 	var err error
 	switch e.GetVerb() {
-	case decisions.VerbCatalogue:
-		if s.cardFx.Remediate == nil {
-			return refuse(errors.New("catalogue: no remediation service"))
-		}
-		_, err = s.cardFx.Remediate(ctx, cardOf(r).GetWriterDefinition(), []byte(e.GetPayload()), remediations.Bounds{})
 	case decisions.VerbOpenPR:
 		if s.cardFx.OpenPR == nil {
 			return refuse(errors.New("open_pr: no provisioner"))
