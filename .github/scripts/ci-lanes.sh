@@ -30,7 +30,7 @@ if [ "${1:-}" = --selftest ]; then
     [ "$got" = "$want" ] || { echo "ci-lanes selftest: $1 -> [$got], want [$want]"; rc=1; }
   }
   expect core/internal/sessions/store.go        'core'
-  expect proto/agentfleet/v1/agent.proto        'proto core provisioner sidecar executor dashboard'
+  expect proto/agentfleet/v1/agent.proto        'proto core provisioner sidecar dashboard'
   expect docs/ARCHITECTURE.md                   'docs'
   expect packs/repo/PACK.md                     'core'
   expect fleet-shared/skills/change-loop/SKILL.md 'core'
@@ -62,7 +62,7 @@ lane proto       '^proto/'                                                      
 lane core        '^(core/|db/migrations/|packs/|fleet-shared/|k8s/|local/kind/|provisioner/go\.mod$|provisioner/internal/grpcserver/|([^/]+/)*[^/]*Dockerfile$|\.github/workflows/|[^/]+/internal/logguard/)' proto
 lane provisioner '^(provisioner/|k8s/)'                                               proto
 lane sidecar     '^sidecar/'                                                          proto
-lane executor    '^executor/'                                                         proto
+lane executor    '^executor/'
 lane worker      '^worker/'
 lane dashboard   '^dashboard/'                                                        proto
 lane biome       '^(dashboard/|worker/|biome\.jsonc$|package\.json$|bun\.lock$)'

@@ -2,7 +2,6 @@
 #   docker build -f executor/Dockerfile -t <tag> .
 FROM golang:1.27 AS build
 WORKDIR /app
-COPY proto/gen/go ./proto/gen/go
 COPY executor ./executor
 # go.work.sum: checksums only the workspace needs. Today that is core's
 # google.golang.org/genproto (via golang-migrate); without the file every
@@ -10,22 +9,20 @@ COPY executor ./executor
 # builds on 2026-10-20. The other images copy it for the same guarantee.
 # Nothing checks it is current: a stale file only falls back to sumdb.
 COPY go.work.sum ./
-# `go work init` with just these two modules, rather than COPYing the
-# repo's own go.work — that file lists core/provisioner/sidecar/e2e-runner
-# too, none of which are in this build context, and go refuses to load a
-# workspace whose members are missing. Same pattern as sidecar/Dockerfile.
-RUN go work init ./proto/gen/go ./executor
+# `go work init` with just this module, rather than COPYing the repo's own
+# go.work — that file lists core/provisioner/sidecar/e2e-runner too, none of
+# which are in this build context, and go refuses to load a workspace whose
+# members are missing. Same pattern as sidecar/Dockerfile.
+RUN go work init ./executor
 WORKDIR /app/executor
 # Cache mounts: the Go build and module caches stay on the build box between
 # builds, outside the image. See docker.yml for what that costs.
 RUN --mount=type=cache,id=agent-fleet-gobuild,target=/root/.cache/go-build --mount=type=cache,id=agent-fleet-gomod,target=/go/pkg/mod \
-    CGO_ENABLED=0 go build -o /out/executor ./cmd/executor
-RUN --mount=type=cache,id=agent-fleet-gobuild,target=/root/.cache/go-build --mount=type=cache,id=agent-fleet-gomod,target=/go/pkg/mod \
     CGO_ENABLED=0 go build -o /out/remediation ./cmd/remediation
 
-# kubectl is the whole point of this image: the executor is the only
-# process in the fleet holding cluster RBAC, and it reaches the API server
-# as its own in-cluster ServiceAccount (auto-detected from the projected
+# kubectl is the whole point of this image: the remediation executor runs
+# catalogue actions through it, and it reaches the API server as its own
+# in-cluster ServiceAccount (auto-detected from the projected
 # token mount — no kubeconfig, no credential outside the cluster).
 FROM debian:bookworm-slim
 # Unpinned installs below: docker.yml passes the ISO week, so a cached layer
@@ -36,7 +33,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certifi
     && chmod +x /usr/local/bin/kubectl \
     && apt-get purge -y curl && apt-get autoremove -y \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=build /out/executor /usr/local/bin/executor
 COPY --from=build /out/remediation /usr/local/bin/remediation
 USER 65532:65532
-CMD ["executor"]
+CMD ["remediation"]

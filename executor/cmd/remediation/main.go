@@ -1,7 +1,7 @@
 // Command remediation is the remediation executor (ADR-0086 §3): it pulls one
 // approved remediation row by id from core and runs only catalogue actions,
-// under its own ServiceAccount. thot-executor is read-only; this is the only
-// agent-facing process that mutates.
+// under its own ServiceAccount. It is the only agent-facing process that
+// mutates.
 package main
 
 import (

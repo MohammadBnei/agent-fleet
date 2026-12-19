@@ -41,11 +41,6 @@ const MinTokenLen = 32
 // when unset" would come up wide open and look healthy (the ADR-0056
 // reasoning).
 //
-// ponytail: the bearer check is twinned in executor/cmd/executor/main.go
-// (newGRPCServer). They are separate go.work modules with no shared package,
-// so a fix to one must be made in the other; factor it out if a third gRPC
-// server needs it.
-//
 // opts are added after the chains: main passes its tracing's ServerOption.
 func NewGRPCServer(token string, opts ...grpc.ServerOption) (*grpc.Server, error) {
 	if len(strings.TrimSpace(token)) < MinTokenLen {

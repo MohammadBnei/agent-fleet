@@ -45,7 +45,7 @@ import (
 // to build: the positive control, so a parse that stops finding them fails
 // instead of passing on an empty set. Keyed by the last element of the module
 // path, so the file is the same in every module.
-var minServers = map[string]int{"core": 3, "provisioner": 1, "sidecar": 4, "executor": 1}
+var minServers = map[string]int{"core": 3, "provisioner": 1, "sidecar": 4, "executor": 0}
 
 // importName is the name a file gives the package at path ("" if not imported,
 // "." for a dot import, which the check refuses to follow).
