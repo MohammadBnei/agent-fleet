@@ -44,8 +44,8 @@ func buildIngredients(toolKeys []string, serviceIngredients []ServiceIngredientR
 			Image: def.CopyImage,
 			// Explicit, not left to Kubernetes' default — that default is
 			// per-tag: IfNotPresent for a pinned tag, but Always for
-			// `:latest`. Three of the catalog's images are `:latest`
-			// (golangci-lint, buf, agent-fleet-executor), so they were
+			// `:latest`. Catalog images on `:latest` (golangci-lint, buf,
+			// and once agent-fleet-executor) were
 			// re-pulled from Docker Hub on every single pod creation even
 			// though the layers were already on the node. That pull is
 			// serial and blocks the pod reaching Running, and it spends
