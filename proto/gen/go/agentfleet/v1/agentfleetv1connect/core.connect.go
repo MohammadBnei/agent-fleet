@@ -130,9 +130,6 @@ const (
 	CoreServiceForgeCommentProcedure = "/agentfleet.v1.CoreService/ForgeComment"
 	// CoreServiceForgeCIProcedure is the fully-qualified name of the CoreService's ForgeCI RPC.
 	CoreServiceForgeCIProcedure = "/agentfleet.v1.CoreService/ForgeCI"
-	// CoreServiceListResponderCardsProcedure is the fully-qualified name of the CoreService's
-	// ListResponderCards RPC.
-	CoreServiceListResponderCardsProcedure = "/agentfleet.v1.CoreService/ListResponderCards"
 	// CoreServiceQueryMetricsProcedure is the fully-qualified name of the CoreService's QueryMetrics
 	// RPC.
 	CoreServiceQueryMetricsProcedure = "/agentfleet.v1.CoreService/QueryMetrics"
@@ -258,8 +255,6 @@ type CoreServiceClient interface {
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	ForgeCI(context.Context, *connect.Request[v1.ForgeCIRequest]) (*connect.Response[v1.ReadForgeCIResponse], error)
-	// The first responders' cards and remediations, typed fields only.
-	ListResponderCards(context.Context, *connect.Request[v1.ListResponderCardsRequest]) (*connect.Response[v1.ListResponderCardsResponse], error)
 	// Read-only PromQL over core's promclient: a named exception to "no passthrough RPC" because the egress lock
 	// blocks a definition pod from Prometheus (docs/DECISIONS.md §2, docs/adr/0084 §6). Tagged B. The messages are
 	// Core-prefixed because DashboardService already owns QueryMetricsRequest/Response (the console's own shape).
@@ -504,12 +499,6 @@ func NewCoreServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(coreServiceMethods.ByName("ForgeCI")),
 			connect.WithClientOptions(opts...),
 		),
-		listResponderCards: connect.NewClient[v1.ListResponderCardsRequest, v1.ListResponderCardsResponse](
-			httpClient,
-			baseURL+CoreServiceListResponderCardsProcedure,
-			connect.WithSchema(coreServiceMethods.ByName("ListResponderCards")),
-			connect.WithClientOptions(opts...),
-		),
 		queryMetrics: connect.NewClient[v1.CoreQueryMetricsRequest, v1.CoreQueryMetricsResponse](
 			httpClient,
 			baseURL+CoreServiceQueryMetricsProcedure,
@@ -564,7 +553,6 @@ type coreServiceClient struct {
 	forgeRead            *connect.Client[v1.ForgeReadRequest, v1.ReadForgeItemResponse]
 	forgeComment         *connect.Client[v1.ForgeCommentRequest, v1.CommentForgeItemResponse]
 	forgeCI              *connect.Client[v1.ForgeCIRequest, v1.ReadForgeCIResponse]
-	listResponderCards   *connect.Client[v1.ListResponderCardsRequest, v1.ListResponderCardsResponse]
 	queryMetrics         *connect.Client[v1.CoreQueryMetricsRequest, v1.CoreQueryMetricsResponse]
 	speak                *connect.Client[v1.SpeakRequest, v1.SpeakResponse]
 }
@@ -754,11 +742,6 @@ func (c *coreServiceClient) ForgeCI(ctx context.Context, req *connect.Request[v1
 	return c.forgeCI.CallUnary(ctx, req)
 }
 
-// ListResponderCards calls agentfleet.v1.CoreService.ListResponderCards.
-func (c *coreServiceClient) ListResponderCards(ctx context.Context, req *connect.Request[v1.ListResponderCardsRequest]) (*connect.Response[v1.ListResponderCardsResponse], error) {
-	return c.listResponderCards.CallUnary(ctx, req)
-}
-
 // QueryMetrics calls agentfleet.v1.CoreService.QueryMetrics.
 func (c *coreServiceClient) QueryMetrics(ctx context.Context, req *connect.Request[v1.CoreQueryMetricsRequest]) (*connect.Response[v1.CoreQueryMetricsResponse], error) {
 	return c.queryMetrics.CallUnary(ctx, req)
@@ -887,8 +870,6 @@ type CoreServiceHandler interface {
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	ForgeCI(context.Context, *connect.Request[v1.ForgeCIRequest]) (*connect.Response[v1.ReadForgeCIResponse], error)
-	// The first responders' cards and remediations, typed fields only.
-	ListResponderCards(context.Context, *connect.Request[v1.ListResponderCardsRequest]) (*connect.Response[v1.ListResponderCardsResponse], error)
 	// Read-only PromQL over core's promclient: a named exception to "no passthrough RPC" because the egress lock
 	// blocks a definition pod from Prometheus (docs/DECISIONS.md §2, docs/adr/0084 §6). Tagged B. The messages are
 	// Core-prefixed because DashboardService already owns QueryMetricsRequest/Response (the console's own shape).
@@ -1129,12 +1110,6 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(coreServiceMethods.ByName("ForgeCI")),
 		connect.WithHandlerOptions(opts...),
 	)
-	coreServiceListResponderCardsHandler := connect.NewUnaryHandler(
-		CoreServiceListResponderCardsProcedure,
-		svc.ListResponderCards,
-		connect.WithSchema(coreServiceMethods.ByName("ListResponderCards")),
-		connect.WithHandlerOptions(opts...),
-	)
 	coreServiceQueryMetricsHandler := connect.NewUnaryHandler(
 		CoreServiceQueryMetricsProcedure,
 		svc.QueryMetrics,
@@ -1223,8 +1198,6 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 			coreServiceForgeCommentHandler.ServeHTTP(w, r)
 		case CoreServiceForgeCIProcedure:
 			coreServiceForgeCIHandler.ServeHTTP(w, r)
-		case CoreServiceListResponderCardsProcedure:
-			coreServiceListResponderCardsHandler.ServeHTTP(w, r)
 		case CoreServiceQueryMetricsProcedure:
 			coreServiceQueryMetricsHandler.ServeHTTP(w, r)
 		case CoreServiceSpeakProcedure:
@@ -1384,10 +1357,6 @@ func (UnimplementedCoreServiceHandler) ForgeComment(context.Context, *connect.Re
 
 func (UnimplementedCoreServiceHandler) ForgeCI(context.Context, *connect.Request[v1.ForgeCIRequest]) (*connect.Response[v1.ReadForgeCIResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.CoreService.ForgeCI is not implemented"))
-}
-
-func (UnimplementedCoreServiceHandler) ListResponderCards(context.Context, *connect.Request[v1.ListResponderCardsRequest]) (*connect.Response[v1.ListResponderCardsResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.CoreService.ListResponderCards is not implemented"))
 }
 
 func (UnimplementedCoreServiceHandler) QueryMetrics(context.Context, *connect.Request[v1.CoreQueryMetricsRequest]) (*connect.Response[v1.CoreQueryMetricsResponse], error) {

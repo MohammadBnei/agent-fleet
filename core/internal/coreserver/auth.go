@@ -151,9 +151,6 @@ var callerSessionOf = map[string]func(any) string{
 	"/agentfleet.v1.CoreService/ForgeComment": func(r any) string {
 		return r.(*agentfleetv1.ForgeCommentRequest).GetSessionId()
 	},
-	"/agentfleet.v1.CoreService/ListResponderCards": func(r any) string {
-		return r.(*agentfleetv1.ListResponderCardsRequest).GetSessionId()
-	},
 	"/agentfleet.v1.CoreService/QueryMetrics": func(r any) string {
 		return r.(*agentfleetv1.CoreQueryMetricsRequest).GetSessionId()
 	},
@@ -215,7 +212,6 @@ var sessionOnlyMethods = map[string]bool{
 	"/agentfleet.v1.CoreService/ForgeRead":            true,
 	"/agentfleet.v1.CoreService/ForgeCI":              true,
 	"/agentfleet.v1.CoreService/ForgeComment":         true,
-	"/agentfleet.v1.CoreService/ListResponderCards":   true,
 	"/agentfleet.v1.CoreService/QueryMetrics":         true,
 	"/agentfleet.v1.CoreService/Speak":                true,
 }

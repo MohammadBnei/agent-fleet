@@ -106,8 +106,8 @@ func TestAuth_AppendJournalQuarantineIsCoreDerived(t *testing.T) {
 	}
 }
 
-// docs/adr/0084 §6: SpawnWorker and OpenIssue are effects (C), ListResponderCards is a read of the owner's alert
-// history (B), WaitForSpawn is neither. An A·B session cannot spawn or open an issue; an A·C one cannot read cards.
+// docs/adr/0084 §6: SpawnWorker and OpenIssue are effects (C), WaitForSpawn is neither. An A·B session cannot
+// spawn or open an issue.
 func TestAuth_ReachMethodsFollowTheirTags(t *testing.T) {
 	for _, tc := range []struct {
 		set, method string
@@ -123,9 +123,7 @@ func TestAuth_ReachMethodsFollowTheirTags(t *testing.T) {
 		{"AB", "ForgeCI", &agentfleetv1.ForgeCIRequest{SessionId: "s1"}, false},
 		{"AB", "ForgeList", &agentfleetv1.ForgeListRequest{SessionId: "s1"}, false},
 		{"AC", "ForgeComment", &agentfleetv1.ForgeCommentRequest{SessionId: "s1"}, false},
-		{"AC", "ListResponderCards", &agentfleetv1.ListResponderCardsRequest{SessionId: "s1"}, true},
 		{"AC", "SpawnWorker", &agentfleetv1.SpawnWorkerRequest{SessionId: "s1"}, false},
-		{"AB", "ListResponderCards", &agentfleetv1.ListResponderCardsRequest{SessionId: "s1"}, false},
 		{"AB", "WaitForSpawn", &agentfleetv1.WaitForSpawnRequest{SessionId: "s1"}, false},
 		// ADR-0084 §7: Speak is an effect (C) too.
 		{"AB", "Speak", &agentfleetv1.SpeakRequest{SessionId: "s1"}, true},

@@ -473,12 +473,6 @@ func (s *Server) QueryMetrics(ctx context.Context, req *agentfleetv1.CoreQueryMe
 	return &agentfleetv1.CoreQueryMetricsResponse{ResultJson: string(data)}, nil
 }
 
-// ListResponderCards stays only while the RPC is in the proto (ADR-0091 step 6e deleted the responders): it always
-// answers Unavailable. ponytail: delete it with the RPC in the proto change that follows the #525 two-deploy order.
-func (s *Server) ListResponderCards(context.Context, *agentfleetv1.ListResponderCardsRequest) (*agentfleetv1.ListResponderCardsResponse, error) {
-	return nil, status.Error(codes.Unavailable, "responder cards are gone (ADR-0091 step 6e)")
-}
-
 // parseCreated reads a run's created field: RFC3339, or unix seconds.
 func parseCreated(s string) (time.Time, error) {
 	if t, err := time.Parse(time.RFC3339, s); err == nil {

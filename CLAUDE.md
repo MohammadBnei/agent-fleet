@@ -183,7 +183,7 @@ Condensed. Full detail + rationale in `agent-fleet/docs/DECISIONS.md` + `docs/ad
   (`adr/0082` §9). A standing character's reach (`adr/0084` §6) is granted the same way: `spawn_worker`
   (only `spawns.allow`, T1, under the principal `standing:<name>`, in the definition pool and the
   character's `limits.spawns.concurrent` sub-pool), `wait_for_result` (its own runs), `open_issue` (only
-  `owns.repos`, via the provisioner's `CreateIssue`), `list_responder_cards` (typed fields) and `view_logs`
+  `owns.repos`, via the provisioner's `CreateIssue`) and `view_logs`
   (a role session's CI log only; `cluster.logNamespaces` and `logJobs` went with `adr/0091` ruling 8). `query_metrics` (tagged B) is `CoreService.QueryMetrics`, a read-only PromQL
   instant or range query over core's `promclient`, range at most 24h, step at least 15s and at most 500 points per
   series (these bound the arguments only; the cost ceiling is core's 10s timeout, a 3MB response cap and Prometheus' own limits): the named exception to "no passthrough RPC", because the egress lock blocks the pod from Prometheus. `speak` (`adr/0084` §7, tagged C) sends a line to the owner's browser through

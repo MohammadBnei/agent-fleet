@@ -56,7 +56,6 @@ const (
 	CoreService_ForgeRead_FullMethodName            = "/agentfleet.v1.CoreService/ForgeRead"
 	CoreService_ForgeComment_FullMethodName         = "/agentfleet.v1.CoreService/ForgeComment"
 	CoreService_ForgeCI_FullMethodName              = "/agentfleet.v1.CoreService/ForgeCI"
-	CoreService_ListResponderCards_FullMethodName   = "/agentfleet.v1.CoreService/ListResponderCards"
 	CoreService_QueryMetrics_FullMethodName         = "/agentfleet.v1.CoreService/QueryMetrics"
 	CoreService_Speak_FullMethodName                = "/agentfleet.v1.CoreService/Speak"
 )
@@ -181,8 +180,6 @@ type CoreServiceClient interface {
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	ForgeCI(ctx context.Context, in *ForgeCIRequest, opts ...grpc.CallOption) (*ReadForgeCIResponse, error)
-	// The first responders' cards and remediations, typed fields only.
-	ListResponderCards(ctx context.Context, in *ListResponderCardsRequest, opts ...grpc.CallOption) (*ListResponderCardsResponse, error)
 	// Read-only PromQL over core's promclient: a named exception to "no passthrough RPC" because the egress lock
 	// blocks a definition pod from Prometheus (docs/DECISIONS.md §2, docs/adr/0084 §6). Tagged B. The messages are
 	// Core-prefixed because DashboardService already owns QueryMetricsRequest/Response (the console's own shape).
@@ -584,16 +581,6 @@ func (c *coreServiceClient) ForgeCI(ctx context.Context, in *ForgeCIRequest, opt
 	return out, nil
 }
 
-func (c *coreServiceClient) ListResponderCards(ctx context.Context, in *ListResponderCardsRequest, opts ...grpc.CallOption) (*ListResponderCardsResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ListResponderCardsResponse)
-	err := c.cc.Invoke(ctx, CoreService_ListResponderCards_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 func (c *coreServiceClient) QueryMetrics(ctx context.Context, in *CoreQueryMetricsRequest, opts ...grpc.CallOption) (*CoreQueryMetricsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(CoreQueryMetricsResponse)
@@ -734,8 +721,6 @@ type CoreServiceServer interface {
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	ForgeCI(context.Context, *ForgeCIRequest) (*ReadForgeCIResponse, error)
-	// The first responders' cards and remediations, typed fields only.
-	ListResponderCards(context.Context, *ListResponderCardsRequest) (*ListResponderCardsResponse, error)
 	// Read-only PromQL over core's promclient: a named exception to "no passthrough RPC" because the egress lock
 	// blocks a definition pod from Prometheus (docs/DECISIONS.md §2, docs/adr/0084 §6). Tagged B. The messages are
 	// Core-prefixed because DashboardService already owns QueryMetricsRequest/Response (the console's own shape).
@@ -865,9 +850,6 @@ func (UnimplementedCoreServiceServer) ForgeComment(context.Context, *ForgeCommen
 }
 func (UnimplementedCoreServiceServer) ForgeCI(context.Context, *ForgeCIRequest) (*ReadForgeCIResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ForgeCI not implemented")
-}
-func (UnimplementedCoreServiceServer) ListResponderCards(context.Context, *ListResponderCardsRequest) (*ListResponderCardsResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method ListResponderCards not implemented")
 }
 func (UnimplementedCoreServiceServer) QueryMetrics(context.Context, *CoreQueryMetricsRequest) (*CoreQueryMetricsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method QueryMetrics not implemented")
@@ -1544,24 +1526,6 @@ func _CoreService_ForgeCI_Handler(srv interface{}, ctx context.Context, dec func
 	return interceptor(ctx, in, info, handler)
 }
 
-func _CoreService_ListResponderCards_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ListResponderCardsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(CoreServiceServer).ListResponderCards(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: CoreService_ListResponderCards_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(CoreServiceServer).ListResponderCards(ctx, req.(*ListResponderCardsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 func _CoreService_QueryMetrics_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(CoreQueryMetricsRequest)
 	if err := dec(in); err != nil {
@@ -1744,10 +1708,6 @@ var CoreService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ForgeCI",
 			Handler:    _CoreService_ForgeCI_Handler,
-		},
-		{
-			MethodName: "ListResponderCards",
-			Handler:    _CoreService_ListResponderCards_Handler,
 		},
 		{
 			MethodName: "QueryMetrics",

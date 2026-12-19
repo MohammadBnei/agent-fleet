@@ -597,16 +597,6 @@ message ForgeCIRequest {
   string ref = 4;
 }
 
-// ListResponderCardsRequest reads the owner's alert cards and the remediations the first responders filed
-// (docs/adr/0084 §5). Never pushed: the character calls it.
-message ListResponderCardsRequest {
-  string session_id = 1;
-  // RFC3339; empty is the last 24 hours.
-  string since = 2;
-  // At most 50; 0 is 20.
-  int32 limit = 3;
-}
-
 // CoreQueryMetricsRequest is a read-only PromQL query for a standing character's query_metrics (docs/adr/0084 §6).
 // An instant query when start is empty, a range query otherwise. Core bounds the range and the step.
 message CoreQueryMetricsRequest {
@@ -625,23 +615,6 @@ message CoreQueryMetricsResponse {
   string result_json = 1;
 }
 
-// ResponderCard is core-resolved typed fields only: never the agent's claim, a free label, an annotation value or
-// alert text. ask is the card's own text, which core wrote from enums, numbers and object ids.
-message ResponderCard {
-  string id = 1;
-  // "card" or "remediation".
-  string kind = 2;
-  // A card: open | answered | withdrawn | expired | stale. A remediation: pending | pulled | done | refused | lost.
-  string state = 3;
-  // A card's text. Empty for a remediation.
-  string ask = 4;
-  // A remediation: the catalogue action and its target (<namespace>/<name>), the responder that selected it.
-  string action = 5;
-  string target = 6;
-  string responder = 7;
-  string created_at = 8;
-}
-
 // SpeakRequest is a standing character's line for the owner's browser (docs/adr/0084 §7).
 message SpeakRequest {
   string session_id = 1;
@@ -654,10 +627,6 @@ message SpeakRequest {
 message SpeakResponse {
   // False when no owner's browser was watching: the line is dropped, never stored.
   bool delivered = 1;
-}
-
-message ListResponderCardsResponse {
-  repeated ResponderCard cards = 1;
 }
 
 // HeartbeatRequest/Response and SetTaskStatusRequest/Response used to live
@@ -1035,8 +1004,6 @@ service CoreService {
   // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
   // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
   rpc ForgeCI(ForgeCIRequest) returns (ReadForgeCIResponse);
-  // The first responders' cards and remediations, typed fields only.
-  rpc ListResponderCards(ListResponderCardsRequest) returns (ListResponderCardsResponse);
   // Read-only PromQL over core's promclient: a named exception to "no passthrough RPC" because the egress lock
   // blocks a definition pod from Prometheus (docs/DECISIONS.md §2, docs/adr/0084 §6). Tagged B. The messages are
   // Core-prefixed because DashboardService already owns QueryMetricsRequest/Response (the console's own shape).
