@@ -6,7 +6,7 @@
 # standardize this repo's JS runtime on Bun.
 # The Go toolchain, from the official image rather than a go.dev download: a
 # lossy route from home to Google reset the 70 MB go.dev fetch mid-stream and
-# failed the v6.0.1 image build (2026-10-20). Same tag as core, executor,
+# failed the v6.0.1 image build (2026-10-20). Same tag as core,
 # provisioner and sidecar use, so the runner already has it cached and the
 # worker's Go matches the Go the components are built with.
 FROM golang:1.27 AS gotoolchain
