@@ -4,6 +4,7 @@
 **Date:** 2026-08-11
 **Supersedes:** ADR-0035
 **Amended 2026-11-23:** the alert to proposal step is superseded by [ADR-0087](0087-alerts-reach-the-fleet-only-through-responders.md)
+**Amended 2026-12-19:** thot-executor and `ExecutorService` are removed ([ADR-0091](0091-roles-and-a-repo-per-session.md) step 12 cleanup); session pods read the cluster with the `fleet-read` token (ADR-0091 step 11a)
 
 ## Context
 

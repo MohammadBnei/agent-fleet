@@ -40,8 +40,8 @@ What is deliberately NOT on it:
   are the actions a human is agreeing to when they approve, and every result
   is a PR. Approving them is the review.
 - **Anything destructive or unscoped.** No bare `rm`, no `sudo`, no
-  `kubectl` (a cluster-access session reaches the cluster through the
-  `thot-executor` shim, which is its own gate — docs/adr/0037).
+  mutating `kubectl` (a session's `kubectl` holds the read-only
+  `fleet-read` token — docs/adr/0091 step 11a).
 - **`curl` to anywhere but localhost.** Fetching from the internet mid-build
   is how a supply-chain surprise arrives un-prompted; the package managers
   above are allowed to do it because that is their job and their lockfiles

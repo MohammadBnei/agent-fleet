@@ -99,8 +99,10 @@ Any doc, code, comment, or memory that contradicts this file or an
   [`adr/0048`](adr/0048-one-session-one-pod-one-shared-home.md) there is no
   cross-pod dial left, and point 5's "one upstream channel" is once again
   literal — one outbound gRPC connection, MCP entirely on `localhost`.
-  `thot-executor` remains the one direct path, and it is ordinary because it
-  needs no `core` state.)
+  `thot-executor` remained the one direct path, and it was ordinary because it
+  needed no `core` state.) *2026-12-19: thot-executor is removed
+  ([`adr/0091`](adr/0091-roles-and-a-repo-per-session.md) step 12 cleanup);
+  session pods read the cluster with the `fleet-read` token (step 11a).*
 - **An RPC returns nothing, or the one thing the caller cannot already
   know.** A successful Connect/gRPC call already carries "it worked" in its
   error channel; a `status` field inside the response body is a second

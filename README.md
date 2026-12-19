@@ -79,13 +79,12 @@ session when a trusted human caused them; untrusted machine-initiated work
   are reproduced through `canUseTool` and answered by a human in the
   dashboard. The agent itself commits and pushes its proposal to the forge as a PR
   (AGit on Forgejo, see `packs/repo/PACK.md`).
-- `executor/` — Go: the cluster-access shim installed as `kubectl` in a
-  cluster-access session; the fleet's only process holding cluster RBAC on
-  an agent's behalf
-  ([`docs/adr/0037`](./docs/adr/0037-thot-is-a-worker-task.md)).
+- `executor/` — Go: the remediation executor, which runs one approved
+  remediation's catalogue actions under its own ServiceAccount
+  ([`docs/adr/0086`](./docs/adr/0086-rule-of-two.md)).
 - `dashboard/` — React SPA, built into the `core` binary.
 - `proto/` — buf-managed `.proto` schema for `CoreService`/
-  `ProvisionerService`/`DashboardService`/`AgentService`/`ExecutorService`
+  `ProvisionerService`/`DashboardService`/`AgentService`
   — the only inter-process
   protocol in the fleet (MCP is local-only, agent ↔ its own pod's
   sidecar).
