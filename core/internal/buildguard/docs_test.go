@@ -112,7 +112,7 @@ func TestDocsSkillPathsExist(t *testing.T) {
 	if err != nil || len(skills) == 0 {
 		t.Fatalf("no skills under .claude/skills (err %v)", err)
 	}
-	components := []string{"", "core", "provisioner", "sidecar", "worker", "dashboard", "executor"}
+	components := []string{"", "core", "provisioner", "sidecar", "worker", "dashboard"}
 	pathLike := regexp.MustCompile("`([A-Za-z0-9_.\\-/]+/[A-Za-z0-9_.\\-]+\\.(?:go|ts|tsx|md|ya?ml|sql|json|proto|sh|mjs))(?::\\d+(?:-\\d+)?)?`")
 
 	var missing []string

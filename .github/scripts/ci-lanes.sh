@@ -41,7 +41,7 @@ if [ "${1:-}" = --selftest ]; then
   exit $rc
 fi
 
-lanes=(proto core provisioner sidecar executor worker dashboard biome foreman dockerfiles docs)
+lanes=(proto core provisioner sidecar worker dashboard biome foreman dockerfiles docs)
 
 files=''
 [ "${1:-}" = --all ] || files=$(cat)
@@ -62,7 +62,6 @@ lane proto       '^proto/'                                                      
 lane core        '^(core/|db/migrations/|packs/|fleet-shared/|k8s/|local/kind/|provisioner/go\.mod$|provisioner/internal/grpcserver/|([^/]+/)*[^/]*Dockerfile$|\.github/workflows/|[^/]+/internal/logguard/)' proto
 lane provisioner '^(provisioner/|k8s/)'                                               proto
 lane sidecar     '^sidecar/'                                                          proto
-lane executor    '^executor/'
 lane worker      '^worker/'
 lane dashboard   '^dashboard/'                                                        proto
 lane biome       '^(dashboard/|worker/|biome\.jsonc$|package\.json$|bun\.lock$)'

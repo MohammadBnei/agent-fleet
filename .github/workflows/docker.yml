@@ -5,8 +5,8 @@ name: Build, Test and Deploy
 #  - release.yml cuts the version from Conventional Commits and pushes an
 #    annotated tag on the tested commit. Nothing is committed to main (no
 #    package.json bump, no CHANGELOG edit; CHANGELOG.md stays as history).
-#  - images.yml builds every image (core, migration, executor, provisioner,
-#    worker, sidecar, foreman) in one job on every release, on the build-runner
+#  - images.yml builds every image (core, migration, provisioner, worker,
+#    sidecar, foreman) in one job on every release, on the build-runner
 #    LXC (`ukubi-build`, buildah), pushes <sha12> tags to Zot, and pins them all
 #    in ONE commit on the `deploy` branch, one file per image:
 #    k8s/image-core.yaml (.image.tag), k8s/image-migration.yaml
@@ -15,8 +15,7 @@ name: Build, Test and Deploy
 #    once with core and migration pinned together, so the PreSync migrate hook
 #    runs the new migration image. ArgoCD has to layer the pin files over
 #    k8s/core.yaml (infra-bootstrap's agent-fleet-core registry entry) before
-#    they deploy. executor has no pin and nothing deploys it; its `latest`
-#    is pushed here.
+#    they deploy.
 #  - k8s/provisioner/ stays plain manifests that a standalone Application syncs
 #    from main; its Chart.yaml is only a wrapper that swaps the provisioner,
 #    worker and sidecar pins into the manifests' image refs, so
@@ -111,11 +110,11 @@ jobs:
     uses: MohammadBnei/ukubi-ci/.github/workflows/release.yml@9af316b5d779b2d5ef3f55b9f11e20b8bf3f6ce8 # v0.11.1
 
   # ONE images.yml call builds every image in one job and writes ONE pin commit on the deploy branch, each pin
-  # with its own values-key. Seven image.yml calls cost about 21 runner jobs and seven racing pin commits: on
+  # with its own values-key. Separate image.yml calls cost about three runner jobs and one racing pin commit each: on
   # 2026-12-13 Argo synced on core's pin before the migration hook's pin landed, and migration 000050 never applied.
   # Repo-root context for every image: each Dockerfile COPYs go.work, proto/gen/go or db/migrations as siblings of
-  # its own directory. Builds run one after another, within build-timeout-minutes (90); a broken build, executor's
-  # included, pins nothing.
+  # its own directory. Builds run one after another, within build-timeout-minutes (90); a broken build pins
+  # nothing.
   images:
     needs: release
     uses: MohammadBnei/ukubi-ci/.github/workflows/images.yml@afa7bef4d0d3a648731981e7d5ee60bdcdc11cfd # v0.18.0
@@ -131,8 +130,6 @@ jobs:
            "values-file": "k8s/image-core.yaml", "version-arg": true},
           {"image": "agent-fleet-migration", "dockerfile": "migration/Dockerfile",
            "values-file": "k8s/image-migration.yaml", "values-key": ".hooks.migrate.image.tag"},
-          {"image": "agent-fleet-executor", "dockerfile": "executor/Dockerfile",
-           "extra-tags": "latest"},
           {"image": "agent-fleet-foreman", "dockerfile": "foreman/Dockerfile",
            "values-file": "k8s/image-foreman.yaml", "values-key": ".images.foreman"},
           {"image": "agent-fleet-provisioner", "dockerfile": "provisioner/Dockerfile",

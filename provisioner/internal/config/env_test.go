@@ -25,10 +25,9 @@ import (
 // name is a selector on its import's name, or a dot import, which is refused;
 // cgo and go:linkname are refused too.
 //
-// ponytail: this file is twinned in provisioner/internal/config,
-// sidecar/internal/config and executor/internal/config: they are separate
-// go.work modules with no shared package, so a fix to the checker is made in all
-// three. core/internal/config/env_test.go is the older ancestor and differs: a
+// ponytail: this file is twinned in provisioner/internal/config and
+// sidecar/internal/config: they are separate go.work modules with no shared
+// package, so a fix to the checker is made in both. core/internal/config/env_test.go is the older ancestor and differs: a
 // map[string]bool allowlist, no exact-use pinning, and no MkdirTemp/CreateTemp
 // directory handling (it reports os.MkdirTemp("", ...) as plain "os.MkdirTemp").
 // Its list of names is the same. Porting the rest to core is a change of its own.

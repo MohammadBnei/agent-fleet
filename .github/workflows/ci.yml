@@ -247,13 +247,11 @@ jobs:
           CORE: ${{ steps.lanes.outputs.core }}
           PROVISIONER: ${{ steps.lanes.outputs.provisioner }}
           SIDECAR: ${{ steps.lanes.outputs.sidecar }}
-          EXECUTOR: ${{ steps.lanes.outputs.executor }}
         run: |
           m=''
           [ "$CORE" != true ] || m="$m core"
           [ "$PROVISIONER" != true ] || m="$m provisioner"
           [ "$SIDECAR" != true ] || m="$m sidecar"
-          [ "$EXECUTOR" != true ] || m="$m executor"
           echo "modules=${m# }" >> "$GITHUB_OUTPUT"
 
       # --- golangci-lint per touched module (govet is among its default linters: no separate go vet). Pinned:
