@@ -111,3 +111,14 @@ func TestAddressableRolesAreTheNoForemanPresets(t *testing.T) {
 		}
 	}
 }
+
+// The mac client's dispatch sends only "Take <owner>/<repo> #<n>", so how to work an issue must be in the dev preset.
+func TestDevPresetHoldsTheIssueRules(t *testing.T) {
+	_, dev, _ := mustSpec(t, Dev, "agent-fleet", "", "BC", "resident")
+	for _, want := range []string{"Take <owner>/<repo> #<n>", "forge_read (repo", "The issue is the spec", "Closes #<n>", "as soon as a first part works", "after every milestone",
+		"PR branch to continue on", "open no second PR", "Report the PR URL"} {
+		if !strings.Contains(dev, want) {
+			t.Errorf("the dev prompt lacks %q", want)
+		}
+	}
+}
