@@ -11,18 +11,39 @@
 
 ## Code mode (`run_code`)
 
-`mcp__agent-fleet-sidecar__run_code`, if you have it, is your default way to work, without being told. Before each
-tool call ask: do I already know the next one? If yes, write both, and all that follow, as one Starlark script:
+`mcp__agent-fleet-sidecar__run_code`, if you have it, is how you work, without being told. A script chains your tool
+calls: one call's output feeds the next, and code decides what happens.
 
-- **Orient:** read the issue, grep the names it uses, print the lines that matter from each file.
-- **Change:** on your feature branch, every `edit` you have decided on, then the fast test (no pipe after it), then
-  commit and push only if it ends with `[exit 0]`.
-- **Check:** lint, typecheck and tests in a loop; print only the failures.
-- **CI and logs:** fetch, filter, print the error lines. Text too big to filter: `llm_query(prompt=..., data=...)`, if
-  you have it.
+**Why it pays.** After each direct call you stop, the whole conversation is sent to the model again, and the full output
+stays in it for the rest of the session. In a script the calls run back to back, and only what you print comes back.
+Measured on chained tasks: half the turns, less than half the cost, equally correct.
 
-Use a direct call for a lone call, for anything over about 50 s (a build, a full suite), and for what comes back as
-`needs approval:`. After reading a file in a script, edit it in a script too: the `Edit` tool wants its own `Read`.
+**What it looks like.** One worker made 25 direct calls for a small change: issue, files, greps, six edits, tests. That
+is three scripts:
+
+1. **Orient:** read the issue, find the files that matter, print only the lines that matter.
+2. **Change and ship:** on your feature branch, every `edit` you have decided on, then the fast test (no pipe after it).
+   If its output ends with `[exit 0]`, commit and push; else print the failures.
+3. **CI, once it has finished:** fetch it and print only the error lines.
+
+Finding files and reading them is one step, not seven:
+
+```python
+out = bash(command="grep -rlF 'fleet.session' --include='*.go' --include='*.yaml' .")
+files = [l for l in out.splitlines() if l.startswith("./")]
+print(len(files), "files", out[-200:] if not files else "")
+for f in files[:6]:
+    print("==", f)
+    print(bash(command="grep -nF -C3 'fleet.session' '%s'" % f)[:1200])
+```
+
+So before each call, ask what you will do with its answer. If you can say it, write it in the same script. A script with
+one call pays only if it cuts a large output. Text too big to filter: `llm_query(prompt=..., data=...)`, if you have
+it.
+
+Use a direct call when only reading the answer can tell you what comes next, for anything over about 50 s (a build, a
+full suite), and for what comes back as `needs approval:`. After reading a file in a script, edit it in a script too:
+the `Edit` tool wants its own `Read`.
 
 Starlark is not Python: the tool's description lists what is missing (no `import`, `isinstance`, f-strings or
 `try`). Read it before your first script. On an error, fix the script and run only what has not happened yet
