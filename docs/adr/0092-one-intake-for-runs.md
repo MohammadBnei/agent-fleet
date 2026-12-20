@@ -60,8 +60,9 @@ goes through `Invoke`.
   write credential in the game and in a pod driven by a model.
 - **The `actor` string stops granting anything.** Today any service bearer that sends the owner's login gets `BC`
   (`mayClaim`, used by `Invoke` and `Open`). `foreman`, `ukubi-game` and `game` lose their actors and may not answer
-  gates. The `bridge` client keeps only the owner's login. `mac` keeps its own until the old path is retired.
-- **The held run.** A service or web request for a write run is stored with no pod and its title, body and note under one
+  gates. The `bridge` client keeps its own, but `agent:reviewer@agent-fleet` only wakes an
+  existing thread; a new write thread it asks for is held. `mac` keeps its own until the old path is retired.
+- **The held run.** Every write run that §1 or the infra-bootstrap rule below holds is stored with no pod and its title, body and note under one
   hash. Core files a card bound to the run id and the hash. The card shows the requester, the repo, the letters and the
   stored text as plain text, with invisible characters flagged.
 - **The tap** is one idempotent update from held to queued. It does not warm a pod, so a full fleet cannot waste it. A
@@ -169,5 +170,6 @@ hold on runs that agents start.
 - `/mcp` is a new public endpoint. A fault in its token check exposes the fleet, so its tests come first.
 - The forge, and from step 4 the ledger, become dependencies of dispatch. If either is down, dispatch refuses and says why.
 - Until step 3 ships, a service still claims the owner by name, as today.
-- One tap for each write run asked from the web, the phone, the game or the foreman.
+- One tap for each write run asked from the web, the phone, the game, the foreman or an agent, and for every one on
+  infra-bootstrap.
 - Software that controls the owner's signed-in browser can also tap. That risk is accepted.
