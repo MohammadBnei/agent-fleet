@@ -1190,17 +1190,26 @@ func (s *Server) AutoResume(ctx context.Context, sessionID string, turnSeq int64
 	}
 	key := sessions.AutoResumeKey(turnSeq)
 	if _, err := s.warm(ctx, sessionID, false); err != nil {
-		if connect.CodeOf(err) == connect.CodeResourceExhausted {
-			return err // a full fleet: listed again next tick
+		// Decide from state, not from the error: an ambiguous create (the provisioner
+		// timed out, core is shutting down) may have made a pod, and it is then live.
+		// It boots empty and holds a slot, so it gets the message like any sender's.
+		bg := context.WithoutCancel(ctx)
+		t, gerr := s.sessions.Get(bg, sessionID)
+		if gerr != nil {
+			return errors.Join(err, gerr)
 		}
-		// Any other refusal repeats until someone changes the session: consume the turn
-		// with a note the worker never takes (from system is not turn-starting).
-		reason := err.Error()
+		if sessions.IsPodPhaseLive(t.PodPhase) {
+			_, aerr := s.transcr.Append(bg, sessionID, "human", sessions.AutoResumeText, "discussion", key)
+			return aerr
+		}
+		// Only a definite refusal consumes the turn (the same one would come every tick),
+		// with a note the worker never takes (from system is not turn-starting). A full
+		// fleet, a database error or a cancelled ctx writes nothing: the next tick decides.
 		var ce *connect.Error
-		if errors.As(err, &ce) {
-			reason = ce.Message()
+		if !errors.As(err, &ce) || ce.Code() != connect.CodeFailedPrecondition {
+			return err
 		}
-		if _, aerr := s.transcr.Append(context.WithoutCancel(ctx), sessionID, "system", "auto-resume refused: "+reason, "discussion", key); aerr != nil {
+		if _, aerr := s.transcr.Append(bg, sessionID, "system", "auto-resume refused: "+ce.Message(), "discussion", key); aerr != nil {
 			return errors.Join(err, aerr)
 		}
 		return err
@@ -1423,7 +1432,7 @@ func (s *Server) warmStrict(ctx context.Context, sessionID string, answer bool) 
 		return "", errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 	}
 	if repoCfg == nil {
-		return "", errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, fmt.Errorf("unknown repo %q", t.Repo))
+		return "", errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, fmt.Errorf("unknown repo %q", t.Repo))
 	}
 	// A session still pinned to a definition cannot resume: definitions are retired (docs/adr/0091 step 12).
 	if t.DefinitionName != nil {

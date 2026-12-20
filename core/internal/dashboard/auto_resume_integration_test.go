@@ -10,6 +10,8 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 )
@@ -140,5 +142,42 @@ func TestAutoResume_CapacityRefusalWritesNothing(t *testing.T) {
 	}
 	if listed, _ := store.ListAutoResume(ctx); len(listed) != 1 {
 		t.Fatalf("listed %v, want the session again", listed)
+	}
+}
+
+func keyText(t *testing.T, pool *pgxpool.Pool, id, key string) (text, from string) {
+	t.Helper()
+	if err := pool.QueryRow(context.Background(), `SELECT text, "from" FROM transcript WHERE session_id = $1 AND idempotency_key = $2`, id, key).Scan(&text, &from); err != nil {
+		t.Fatal(err)
+	}
+	return
+}
+
+// An ambiguous create (the provisioner is unreachable mid-rollout) may have made a pod, which is live and
+// boots empty: it gets the resume message like any sender's, and no refusal note.
+func TestAutoResume_AmbiguousCreateGetsTheMessage(t *testing.T) {
+	ctx := context.Background()
+	s, prov, store, pool := newServerPool(t)
+	prov.set(func(p *fakeProvisioner) { p.createErr = status.Error(codes.Unavailable, "rolling") })
+	id, turn := crashed(t, s, store, pool)
+	if err := s.AutoResume(ctx, id, turn); err != nil {
+		t.Fatal(err)
+	}
+	if text, from := keyText(t, pool, id, sessions.AutoResumeKey(turn)); text != sessions.AutoResumeText || from != "human" {
+		t.Fatalf("entry %q from %q, want the resume message", text, from)
+	}
+}
+
+// A provisioner error that is no definite refusal of the session (Internal) writes no note.
+func TestAutoResume_InternalErrorWritesNoNote(t *testing.T) {
+	ctx := context.Background()
+	s, prov, store, pool := newServerPool(t)
+	prov.set(func(p *fakeProvisioner) { p.createErr = status.Error(codes.Internal, "boom") })
+	id, turn := crashed(t, s, store, pool)
+	if err := s.AutoResume(ctx, id, turn); err == nil {
+		t.Fatal("want the error returned")
+	}
+	if entries(t, pool, id, sessions.AutoResumeKey(turn)) != 0 {
+		t.Fatal("an internal error wrote an entry")
 	}
 }
