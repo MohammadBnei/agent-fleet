@@ -11,22 +11,22 @@
 
 ## Code mode (`run_code`)
 
-When you have `mcp__agent-fleet-sidecar__run_code`, work in flows, not single calls:
+`mcp__agent-fleet-sidecar__run_code`, if you have it, is your default way to work, without being told. Before each
+tool call ask: do I already know the next one? If yes, write both, and all that follow, as one Starlark script:
 
-- Plan the read as a pipeline: list, read each, filter, aggregate. Write it as ONE Starlark script.
-- Keep raw data in variables; print only what you need to decide. A run returns what it prints plus `result`.
-- Large text (logs, transcripts, manifests): pass it to `llm_query(prompt, data=...)` and print the answer, instead of
-  pulling it into your context. `llm_query` exists only in sessions with a gateway key.
-- The script reaches every tool the session has (`help()` lists them): the sidecar tools (at most 10 calls with an
-  effect a run: send, spawn, write, speak...; `prompt_agent`, `publish_event`, `expose` and the other tools plan mode asks for stay direct calls), `llm_query`, `json_encode`, and `bash`, `read`, `write`, `edit`,
-  `grep`, `glob`. So a whole workflow (run the tests, read the failures, fix, commit, push, report) can be one script,
-  git and repo work included.
-- The built-ins go through the same permission gate as a direct call. A call that would ask a human comes back as an
-  error starting `needs approval:` (in `auto`: `sudo`; in `default`/`plan`: most writes and commands). Do that one
-  call outside the script, where it can be approved, then carry on.
-- Read the counters line after each run. On a script error, fix the script and run it again; don't fall back to many
-  single calls.
-- One-off lookups are fine as direct calls; the gain is in chains.
+- **Orient:** read the issue, grep the names it uses, print the lines that matter from each file.
+- **Change:** on your feature branch, every `edit` you have decided on, then the fast test (no pipe after it), then
+  commit and push only if it ends with `[exit 0]`.
+- **Check:** lint, typecheck and tests in a loop; print only the failures.
+- **CI and logs:** fetch, filter, print the error lines. Text too big to filter: `llm_query(prompt=..., data=...)`, if
+  you have it.
+
+Use a direct call for a lone call, for anything over about 50 s (a build, a full suite), and for what comes back as
+`needs approval:`. After reading a file in a script, edit it in a script too: the `Edit` tool wants its own `Read`.
+
+Starlark is not Python: the tool's description lists what is missing (no `import`, `isinstance`, f-strings or
+`try`). Read it before your first script. On an error, fix the script and run only what has not happened yet
+(edits and messages before the error are done); do not fall back to single calls.
 
 ## Session title
 
