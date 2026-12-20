@@ -473,6 +473,7 @@ const {
   realmAgentName,
   scriptDecision,
   outputFormatFor,
+  systemPromptFor,
   gitArgsAreInert,
   sdkMode,
   playwrightMcpServer,
@@ -2473,6 +2474,21 @@ test.each([
   },
 );
 
+test("systemPromptFor: code mode opens the prompt wherever run_code is granted", () => {
+  const role = systemPromptFor({
+    sidecarTools: ["run_code"],
+    systemPromptAppend: "You review.",
+  });
+  expect(role).toStartWith("Work through mcp__agent-fleet-sidecar__run_code");
+  expect(role).toEndWith("\n\nYou review.");
+  expect(
+    systemPromptFor({ sidecarTools: [], systemPromptAppend: "You review." }),
+  ).toBe("You review.");
+  expect(
+    systemPromptFor({ sidecarTools: [], systemPromptAppend: "" }),
+  ).toBeUndefined();
+});
+
 test("outputFormatFor: a repo session (no spec) gets none", () => {
   expect(outputFormatFor(undefined)).toBeUndefined();
 });
@@ -2575,7 +2591,9 @@ test("repo session: no spec, so nothing of it reaches query() and the stream car
   ).toBeUndefined();
   expect(queryOptions?.effort).toBeUndefined();
   expect(queryOptions?.thinking).toBeUndefined();
-  expect(queryOptions?.systemPrompt).toBeUndefined();
+  expect(queryOptions?.systemPrompt).toStartWith(
+    "Work through mcp__agent-fleet-sidecar__run_code",
+  );
   expect(queryOptions && "tools" in queryOptions).toBe(false);
   expect(streamedSpecSha).toBe("");
 }, 10000);

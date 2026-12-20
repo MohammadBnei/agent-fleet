@@ -542,6 +542,26 @@ export const DEFINITION_BUILTIN_TOOLS = [
   "ExitPlanMode",
 ];
 
+// Opens the system prompt of every session that has run_code (docs/adr/0090).
+// The same rule in packs/fleet alone loads as a rules file beside the repo's own,
+// and workers did not follow it: up to 157 direct calls and no script. The pack
+// keeps the details and the example.
+const CODE_MODE_PROMPT = `Work through mcp__agent-fleet-sidecar__run_code: one Starlark script that chains your tool calls (bash, read, edit, write, grep, glob and most of your sidecar tools). Every direct call costs a full model turn and leaves its whole output in your context. A script runs many calls in one turn and returns only what you print.
+Start with it: your first script reads the job and prints the files and lines that matter. Use more reading scripts until you understand the code. If your role changes code, one script then makes the edits you have decided on and runs the fast test; if it passes, the same script commits and pushes the way your role and repo rules say, else it prints the failures. Commands named in your instructions run inside scripts too, as bash(command="...").
+A script has 60 seconds in total and prints at most 8 KB, so give each one a single step of the work. Call a tool directly only when its answer alone decides what comes next, when a command needs over about 50 seconds, when a script answers "needs approval", or when scripts do not have the tool (AskUserQuestion, publish_event).`;
+
+// A repo session (no spec) sees every sidecar tool, so it always has run_code.
+export function systemPromptFor(
+  spec: Pick<AgentSpec, "sidecarTools" | "systemPromptAppend"> | undefined,
+): string | undefined {
+  const codeMode = !spec || spec.sidecarTools.includes("run_code");
+  return (
+    [codeMode && CODE_MODE_PROMPT, spec?.systemPromptAppend]
+      .filter(Boolean)
+      .join("\n\n") || undefined
+  );
+}
+
 // docs/adr/0070 §3: query()'s outputFormat, for a single-shot session with a
 // schema only. A resident session (lifecycle "") and a repo session (no spec)
 // never get one. core validated the schema at load, so a parse failure is a
@@ -1637,6 +1657,7 @@ export async function runSession(): Promise<SessionResult> {
   // docs/adr/0067 §4: set for a definition session only. Everything below
   // that reads it narrows; a repo session (no spec) runs exactly as before.
   const spec = session.agentSpec;
+  const systemPrompt = systemPromptFor(spec);
   const effModel = session.model || MODEL;
   gatewayRoute = isGatewayModel(effModel);
   podModel = effModel ?? "";
@@ -2286,9 +2307,7 @@ export async function runSession(): Promise<SessionResult> {
         // `effort` is the repo session's pick or the definition's thinking
         // (see above). Unset, both are omitted and the CLI decides.
         ...(effort ? { effort, thinking: { type: "adaptive" as const } } : {}),
-        ...(spec?.systemPromptAppend
-          ? { systemPrompt: spec.systemPromptAppend }
-          : {}),
+        ...(systemPrompt ? { systemPrompt } : {}),
         abortController,
       },
     });
