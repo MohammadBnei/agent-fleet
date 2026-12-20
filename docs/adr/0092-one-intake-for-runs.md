@@ -3,12 +3,14 @@
 - **Status:** Accepted (owner, 2026-12-20)
 - **Date:** 2026-12-20
 - **Amends:** [ADR-0048](0048-one-session-one-pod-one-shared-home.md) §2 (core gains one waiting list),
-  [ADR-0066](0066-agent-service.md) §3 (static client bearers go), [ADR-0070](0070-headless-invoke.md) §1 and §4 (a full
-  fleet accepts), [ADR-0078](0078-core-on-the-bridge.md) §3 (one run event), [ADR-0082](0082-decision-cards.md),
+  [ADR-0066](0066-agent-service.md) §6 (a claimed `actor` grants nothing), [ADR-0070](0070-headless-invoke.md) §1 and §4
+  (a full fleet accepts), [ADR-0078](0078-core-on-the-bridge.md) §3 (one run event) and §5 (the click alone is not the
+  gate), [ADR-0082](0082-decision-cards.md), amendment of 2026-12-08 (infra-bootstrap needs a fresh sign-in),
   [ADR-0086](0086-rule-of-two.md) §4 and [ADR-0087](0087-alerts-reach-the-fleet-only-through-responders.md) (what the
-  `open_session` card does).
-- **Related:** [ADR-0056](0056-oidc-terminated-in-core.md), [ADR-0086](0086-rule-of-two.md),
-  [ADR-0091](0091-roles-and-a-repo-per-session.md) §4, infra-bootstrap ADR-0060 and ADR-0066 (the bridge).
+  `open_session` card does), [ADR-0089](0089-hermes-foremen.md) §2 and
+  [ADR-0091](0091-roles-and-a-repo-per-session.md) §4 (a client's `actor` no longer gives `BC`) and §5 (core keeps its live
+  cap and adds waiting limits).
+- **Related:** [ADR-0056](0056-the-console-gate-is-oidc-in-core.md), infra-bootstrap ADR-0060 and ADR-0066 (the bridge).
 
 ## Context
 
@@ -46,9 +48,11 @@ the run, and answers. The doors only authenticate and translate.
 | The owner on the Mac | MCP; `AgentService` on `:9091` until that ships | is queued at once |
 | The owner in Claude on the web or phone | MCP, `https://fleet.bnei.dev/mcp` | is held until the owner's tap |
 | A service: the game, the foreman | `AgentService` on `:9091` | is held until the owner's tap |
-| The owner on a forge thread | mention, through the bridge | starts as today; the webhook's signature proves the login |
+| The owner on a forge thread | mention, through the bridge | starts as today; the webhook's signature proves the login. On infra-bootstrap it is held (§2) |
+| An agent: a character's `SpawnWorker`, or a `PublishEvent` hand-off that opens a new thread | in-process | is held until the owner's tap |
 
-A read-only run needs no tap from any of them.
+A read-only run needs no tap from any of them. `Open` from a `:9091` client never creates or wakes a write thread: write
+goes through `Invoke`.
 
 ### 2. Identity and the tap
 
@@ -56,15 +60,16 @@ A read-only run needs no tap from any of them.
   write credential in the game and in a pod driven by a model.
 - **The `actor` string stops granting anything.** Today any service bearer that sends the owner's login gets `BC`
   (`mayClaim`, used by `Invoke` and `Open`). `foreman`, `ukubi-game` and `game` lose their actors and may not answer
-  gates. The `bridge` client keeps its own. `mac` keeps its own until the old path is retired.
+  gates. The `bridge` client keeps only the owner's login. `mac` keeps its own until the old path is retired.
 - **The held run.** A service or web request for a write run is stored with no pod and its title, body and note under one
   hash. Core files a card bound to the run id and the hash. The card shows the requester, the repo, the letters and the
   stored text as plain text, with invisible characters flagged.
 - **The tap** is one idempotent update from held to queued. It does not warm a pod, so a full fleet cannot waste it. A
   changed hash, an expired run or a second tap starts nothing. A tap in the game counts, as ruled on 2026-12-08.
 - **Nothing else starts a held run.** Every other warm path refuses it.
-- **Infra-bootstrap:** every write run the intake admits there is held, the Mac's included, since a bearer proves no
-  sign-in. The tap needs a sign-in less than 10 minutes old. `AnswerDecision` enforces it, so no surface can skip it.
+- **Infra-bootstrap:** every write run there is held, whatever its door: the Mac's, since a bearer proves no sign-in, and a
+  forge mention's too. The tap needs a sign-in less than 10 minutes old. `answerCard` enforces it, since both
+  `AnswerDecision` and the confirm page go through it.
 - **Two names per run:** requested by and approved by. The requester gains no power over the write run.
 - **The owner's Claude apps** sign in to authentik (authorization code with PKCE) through two pre-registered clients, one
   for the Mac and one for claude.ai. Core checks RS256, the exact issuer, the exact client id as audience, the expiry and
@@ -128,7 +133,8 @@ PR number, because workers open PRs themselves; that comes later.
 ### 7. From a finding to a change
 
 An `AB` run never gains write through the intake; ADR-0091 §4's one raise stands. Its finding becomes a held run, with its
-issue, and the tap of §2 starts it as a new `BC` run. This replaces, for runs, the rule that the admin's click alone is
+issue, and the tap of §2 starts it as a new `BC` run. The `open_session` card files a held run the same way and no longer starts
+a session itself. This replaces, for runs, the rule that the admin's click alone is
 the gate (`core/internal/dispatch/dispatch.go`). There are no standing permissions in this version.
 
 ## Alternatives
@@ -151,9 +157,11 @@ the gate (`core/internal/dispatch/dispatch.go`). There are no standing permissio
    existing `BC` threads are replaced.
 4. **The MCP.** A login spike first, with the owner signing in from web, phone and terminal. Then read tools, then
    `dispatch`, with the switch off until the owner turns it on. The goal check moves into core here.
-5. **Retire** the `mac` bearer, `dispatch.sh` and the LAN load balancer once the log shows 14 days without use.
+5. **Retire** the `mac` bearer, `dispatch.sh` and the LAN load balancer once the log shows 14 days without use. First
+   the Mac listener moves to a wait on `/mcp`.
 
-Forge mentions keep their own path for now.
+Forge mentions keep their own path for now, except the infra-bootstrap hold of §2, which ships in step 2. So does the
+hold on runs that agents start.
 
 ## Consequences
 
