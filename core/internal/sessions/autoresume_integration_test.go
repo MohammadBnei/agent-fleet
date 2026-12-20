@@ -20,10 +20,10 @@ func TestListAutoResume(t *testing.T) {
 	// mk makes a session that qualifies; the case then breaks one rule.
 	mk := func(lifecycle string) string {
 		t.Helper()
-		p := CreateParams{TrustSet: "BC", Repo: "notes", DefinitionName: "d", DefinitionSHA: "sha1",
-			Owner: "client:bot", Invoker: "bot", Visibility: "private", Lifecycle: lifecycle}
+		// A real resident session: a repo and a role, no definition (definitions are retired).
+		p := CreateParams{TrustSet: "BC", Repo: "notes", Role: "dev", Owner: "client:bot", Invoker: "bot", Visibility: "private", Lifecycle: lifecycle}
 		if lifecycle == Standing {
-			p.DefinitionName, p.Owner, p.Invoker, p.ThreadKey, p.StartedBy = "a", "client:standing:a", "standing:a", "main", "root"
+			p.DefinitionName, p.DefinitionSHA, p.Role, p.Owner, p.Invoker, p.ThreadKey, p.StartedBy = "a", "sha1", "", "client:standing:a", "standing:a", "main", "root"
 		}
 		id, err := store.Create(ctx, p)
 		if err != nil {
@@ -73,6 +73,23 @@ func TestListAutoResume(t *testing.T) {
 	got := list()
 	if len(got) != 2 || got[ok] != 0 || got[card] != 0 {
 		t.Fatalf("listed %v, want only %s and %s at turn 0", got, ok, card)
+	}
+
+	// AutoResumeTurn is the same rule for one session.
+	if s, listed, err := store.AutoResumeTurn(ctx, ok); err != nil || !listed || s != 0 {
+		t.Fatalf("AutoResumeTurn(ok) = %d %v %v, want 0 true", s, listed, err)
+	}
+	if _, listed, _ := store.AutoResumeTurn(ctx, bad["stopped"]); listed {
+		t.Fatal("AutoResumeTurn listed a stopped session")
+	}
+
+	// A turn its run already answered is not resumed, even if the Job failed after.
+	done := mk("resident")
+	if _, err := tr.Append(ctx, done, "agent", "done", "result", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, listed := list()[done]; listed {
+		t.Fatal("listed after the turn's result")
 	}
 
 	// The bound: one auto-resume entry per turn.

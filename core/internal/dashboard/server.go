@@ -1184,14 +1184,30 @@ func (s *Server) AutoResume(ctx context.Context, sessionID string, turnSeq int64
 		return err
 	}
 	defer release()
+	// The listing was a snapshot: a message, stop or decision may have landed since.
+	// The same rule, asked again under the lock, decides.
+	if seq, ok, err := s.sessions.AutoResumeTurn(ctx, sessionID); err != nil || !ok || seq != turnSeq {
+		return err
+	}
 	key := sessions.AutoResumeKey(turnSeq)
-	if done, err := s.sessions.HasEntryKey(ctx, sessionID, key); err != nil || done {
-		return err
-	}
 	if _, err := s.warm(ctx, sessionID, false); err != nil {
+		if connect.CodeOf(err) == connect.CodeResourceExhausted {
+			return err // a full fleet: listed again next tick
+		}
+		// Any other refusal repeats until someone changes the session: consume the turn
+		// with a note the worker never takes (from system is not turn-starting).
+		reason := err.Error()
+		var ce *connect.Error
+		if errors.As(err, &ce) {
+			reason = ce.Message()
+		}
+		if _, aerr := s.transcr.Append(context.WithoutCancel(ctx), sessionID, "system", "auto-resume refused: "+reason, "discussion", key); aerr != nil {
+			return errors.Join(err, aerr)
+		}
 		return err
 	}
-	_, err = s.transcr.Append(ctx, sessionID, "human", sessions.AutoResumeText, "discussion", key)
+	// Detached: a shutdown mid-tick must not leave a pod with no message.
+	_, err = s.transcr.Append(context.WithoutCancel(ctx), sessionID, "human", sessions.AutoResumeText, "discussion", key)
 	return err
 }
 

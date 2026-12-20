@@ -610,28 +610,36 @@ const AutoResumeText = "Your pod crashed. Pick up where you left off: check the 
 // is the whole bound, no counter.
 func AutoResumeKey(turnSeq int64) string { return fmt.Sprintf("auto-resume:%d", turnSeq) }
 
+// autoResumeSQL is the one statement of the auto-resume rule (docs/adr/0048 §2a). $1 is
+// CrashedJobMessage; $2 is a session id, or NULL for every session. ListAutoResume and
+// AutoResumeTurn run this same text, so the check under the send lock cannot drift from the
+// listing.
+const autoResumeSQL = `SELECT s.id::text, t.seq FROM sessions s
+	CROSS JOIN LATERAL (SELECT h.seq FROM transcript h
+	                     WHERE h.session_id = s.id AND ` + turnStarting + `
+	                       AND h.idempotency_key NOT LIKE 'auto-resume:%'
+	                     ORDER BY h.seq DESC LIMIT 1) t
+	WHERE s.pod_phase = 'POD_PHASE_CRASHED' AND s.pod_message = $1
+	  AND ($2::uuid IS NULL OR s.id = $2::uuid)
+	  AND (s.lifecycle IS NULL OR s.lifecycle = 'resident')
+	  AND s.archived_at IS NULL AND s.swept_at IS NULL AND s.stop_requested_at IS NULL
+	  AND s.agent_session_id IS NOT NULL
+	  AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.session_id = s.id AND d.state = 'open'
+	                     AND d.kind IN ('question', 'permission', 'plan'))
+	  AND NOT EXISTS (SELECT 1 FROM transcript r WHERE r.session_id = s.id AND r.type = 'result' AND r.seq > t.seq)
+	  AND NOT EXISTS (SELECT 1 FROM transcript k WHERE k.session_id = s.id
+	                     AND k.idempotency_key = 'auto-resume:' || t.seq)`
+
 // ListAutoResume lists the sessions core resumes by itself after a crash, with the seq
 // of the turn-starting entry each one was working on (docs/adr/0048 §2a): a Failed Job's
 // CRASHED phase, resident, live (not archived, swept or stopped), with an SDK session to
-// continue, no open question, permission or plan (cards do not count), and no
-// auto-resume entry for that turn yet. A session with no turn-starting entry has no
-// turn to resume and is not listed. The resume message itself is a human entry the
-// worker takes as input, but it is not the turn: counting it would re-arm the key
-// after every crash and make the bound a loop.
+// continue, no open question, permission or plan (cards do not count), no result after
+// the turn (its run already answered), and no auto-resume entry for that turn yet. A
+// session with no turn-starting entry has no turn to resume and is not listed. The
+// resume message itself is a human entry the worker takes as input, but it is not the
+// turn: counting it would re-arm the key after every crash and make the bound a loop.
 func (s *Store) ListAutoResume(ctx context.Context) (map[string]int64, error) {
-	rows, err := s.pool.Query(ctx, `SELECT s.id::text, t.seq FROM sessions s
-		CROSS JOIN LATERAL (SELECT h.seq FROM transcript h
-		                     WHERE h.session_id = s.id AND `+turnStarting+`
-		                       AND h.idempotency_key NOT LIKE 'auto-resume:%'
-		                     ORDER BY h.seq DESC LIMIT 1) t
-		WHERE s.pod_phase = 'POD_PHASE_CRASHED' AND s.pod_message = $1
-		  AND (s.lifecycle IS NULL OR s.lifecycle = 'resident')
-		  AND s.archived_at IS NULL AND s.swept_at IS NULL AND s.stop_requested_at IS NULL
-		  AND s.agent_session_id IS NOT NULL
-		  AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.session_id = s.id AND d.state = 'open'
-		                     AND d.kind IN ('question', 'permission', 'plan'))
-		  AND NOT EXISTS (SELECT 1 FROM transcript k WHERE k.session_id = s.id
-		                     AND k.idempotency_key = 'auto-resume:' || t.seq)`, CrashedJobMessage)
+	rows, err := s.pool.Query(ctx, autoResumeSQL, CrashedJobMessage, nil)
 	if err != nil {
 		return nil, fmt.Errorf("list auto resume: %w", err)
 	}
@@ -648,11 +656,18 @@ func (s *Store) ListAutoResume(ctx context.Context) (map[string]int64, error) {
 	return out, rows.Err()
 }
 
-// HasEntryKey reports whether the session's transcript holds an entry with this idempotency key.
-func (s *Store) HasEntryKey(ctx context.Context, sessionID, key string) (bool, error) {
-	var ok bool
-	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM transcript WHERE session_id = $1 AND idempotency_key = $2)`, sessionID, key).Scan(&ok)
-	return ok, err
+// AutoResumeTurn is ListAutoResume for one session: its turn seq, and whether it still
+// qualifies. The caller holds the send lock, so the answer holds until it appends.
+func (s *Store) AutoResumeTurn(ctx context.Context, id string) (seq int64, ok bool, err error) {
+	var got string
+	err = s.pool.QueryRow(ctx, autoResumeSQL, CrashedJobMessage, id).Scan(&got, &seq)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, fmt.Errorf("auto resume turn: %w", err)
+	}
+	return seq, true, nil
 }
 
 // ExitCursor is where a new pod of a single-shot session starts streaming
