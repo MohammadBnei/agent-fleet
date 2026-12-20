@@ -1,6 +1,10 @@
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { AUTO_MODE_WARNING } from "../approvePlan";
-import { BatchBar, useSelection } from "../components/BatchActions";
+import {
+  BatchBar,
+  ResumeCrashed,
+  useSelection,
+} from "../components/BatchActions";
 import { DecisionInline } from "../components/DecisionInline";
 import { NotchCard } from "../components/NotchCard";
 import { QuietControls } from "../components/QuietControls";
@@ -83,11 +87,14 @@ export function SectionHeading({
   title,
   tone = "dim",
   note,
+  action,
   className = "",
 }: {
   title: string;
   tone?: "pink" | "orange" | "green" | "dim";
   note?: string;
+  // A control for the whole section, after the rule.
+  action?: ReactNode;
   className?: string;
 }) {
   // orange: STUCK. Its rows are warning-orange, and a pink heading over them
@@ -111,6 +118,7 @@ export function SectionHeading({
       {note && (
         <span className="text-xs text-dim2 whitespace-nowrap">{note}</span>
       )}
+      {action}
     </div>
   );
 }
@@ -649,6 +657,7 @@ export function SessionList({
             title="DONE WHILE AWAY"
             tone="green"
             className="mt-4"
+            action={<ResumeCrashed sessions={finished} reload={reload} />}
           />
           {finished.map((t) => (
             <FinishedRow

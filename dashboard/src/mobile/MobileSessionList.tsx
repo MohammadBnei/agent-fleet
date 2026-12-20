@@ -4,6 +4,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { ResumeCrashed } from "../components/BatchActions";
 import { DecisionInline } from "../components/DecisionInline";
 import { NotchCard } from "../components/NotchCard";
 import { QuietControls } from "../components/QuietControls";
@@ -488,6 +489,7 @@ export function MobileSessionList({
               title="DONE WHILE AWAY"
               tone="green"
               className="mt-0.5"
+              action={<ResumeCrashed sessions={finished} reload={reload} />}
             />
             {finished.map((t) => (
               <FinishedCard

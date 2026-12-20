@@ -230,3 +230,61 @@ export function BatchBar({
     </>
   );
 }
+
+// The text a crashed session wakes to. A pod that died left no exit result, so
+// the agent resumes its saved session and reads this as the next human turn.
+export const RESUME_CRASHED_TEXT =
+  "Your pod crashed. Pick up where you left off: check the working tree and continue the task.";
+
+// Resumes every crashed session that can still resume, in one click: one
+// PostMessage each, which warms the pod before appending (docs/adr/0048 §1:
+// a human message is still what starts the pod). Pass only sessions from the
+// `finished` bucket: it already leaves out archived and swept ones.
+// ponytail: no batch RPC, same as BatchBar; one call per session is fine at fleet size.
+export function ResumeCrashed({
+  sessions,
+  reload,
+}: {
+  sessions: Session[];
+  reload: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<string | null>(null);
+  const crashed = sessions.filter((s) => s.podPhase === "POD_PHASE_CRASHED");
+  if (crashed.length === 0) return null;
+
+  async function resume() {
+    setBusy(true);
+    setResult(null);
+    const outcomes = await Promise.allSettled(
+      crashed.map((s) =>
+        client.postMessage({ sessionId: s.id, text: RESUME_CRASHED_TEXT }),
+      ),
+    );
+    const failed = outcomes.filter((o) => o.status === "rejected").length;
+    setBusy(false);
+    reload();
+    // A full fleet refuses the warm: say how many, so a retry is obvious.
+    if (failed > 0)
+      setResult(
+        `${crashed.length - failed} of ${crashed.length} resumed, ${failed} failed`,
+      );
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={resume}
+        title="Message every crashed session to continue"
+        className="border border-acc-line px-2 py-0.5 text-xs whitespace-nowrap hover:border-primary hover:text-primary disabled:opacity-40"
+      >
+        ↻ resume {crashed.length} crashed
+      </button>
+      {result && (
+        <InlineError message={result} onDismiss={() => setResult(null)} />
+      )}
+    </>
+  );
+}
