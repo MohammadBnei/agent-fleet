@@ -51,7 +51,7 @@ type builtin struct {
 }
 
 var builtins = []builtin{
-	{"bash", "Bash", "bash(command, timeout=60) - run a shell command in the workspace, as the Bash tool would; timeout in seconds (max 120, and never past the run's wall time); returns the output (64 KB at most) and the exit code",
+	{"bash", "Bash", "bash(command, timeout=60) - run a shell command in the workspace, as the Bash tool would; timeout in seconds, cut to what is left of the run's 60 s, so run anything longer with the Bash tool; returns the output (64 KB at most), ending with [exit N] or [timed out after N s]",
 		map[string]string{"command": "command", "timeout": "timeout"}},
 	{"read", "Read", "read(path, offset=None, limit=None) - a file's text from line offset (1-based), limit lines (64 KB at most)",
 		map[string]string{"path": "file_path", "offset": "offset", "limit": "limit"}},
@@ -87,8 +87,29 @@ func WithLLM(l *coderun.LLM) Option { return func(o *options) { o.llm = l } }
 // WithRelay replaces the relay to the worker (tests); the default is coderun.Worker.
 func WithRelay(r *coderun.Relay) Option { return func(o *options) { o.relay = r } }
 
-const runCodeDoc = `Run a Starlark (Python-like) script that calls this session's tools and returns only what it prints, plus a top-level variable named result (JSON). Use it to run a whole workflow (read, decide, act) in ONE call; print summaries, not raw data.
-Tool results arrive as dicts/lists when the tool returns JSON, else as a string. Integers beyond 64 bits are kept exact in the script but come out as strings in result and json_encode. Arguments are keyword-only, with the tool's own argument names. help() returns the names this run can call. bash, read, write, edit, grep and glob go through the session's own permission gate: a call that would ask a human fails with "needs approval: ..." instead; do that one outside the script. Limits per run: 60 s, 50 tool calls of which 10 with an effect (sending, spawning, publishing, writing through a sidecar tool), 8 KB printed output.
+// runCodeExample is in the description; TestRunCodeExampleRuns runs it.
+const runCodeExample = `edit(path="a.go", old="x := 1", new="x := 2")
+out = bash(command="rtk go test ./pkg/...")
+if out.endswith("[exit 0]"):
+    print(bash(command="git commit -qam 'fix: set x' && git push -u origin HEAD"))
+else:
+    print(out[-3000:])`
+
+const runCodeDoc = `Run a Starlark script that calls this session's tools, and get back only what it prints plus a top-level variable named result (as JSON). Use it whenever you can already name the next call: read, decide and act in ONE call. Example:
+
+` + runCodeExample + `
+
+Starlark looks like Python but is not. These do not exist; write the form after the colon:
+- import, so no re, json, time or os: "x" in s, s.split(), s.find(), json_encode(v), bash(command="sleep 10"); for a regex, grep() or bash
+- isinstance(v, str): type(v) == "string" (also "list", "dict", "int", "NoneType")
+- any(x in l for x in xs): any([x in l for x in xs]), always with the brackets
+- f-strings, and widths such as "%-10s" or "%.2f": "%s %d" % (a, b)
+- try, raise, with, class, is, sum, round, **, a < b < c, "a" "b" side by side: use == None, loops and +
+- for c in text: for line in text.splitlines()
+- "\d" or "\." in a plain string: r"\d"
+Calls take keyword arguments only: read(path="x"), never read("x").
+
+A tool result is a dict or list when it is JSON, else a string. bash does not fail the script: its output ends with "[exit N]" or "[timed out after N s]". After a pipe N is the last command's, so never pipe a command whose exit you check (no "| tail"): cut the output in the script, out[-3000:]. Any other tool error stops the script, and the calls before it have already happened, so rerun only the rest. A call that would ask a human fails with "needs approval: ..."; do that one outside the script. Limits per run: 60 s in total, 50 tool calls of which 10 with an effect (sending, spawning, publishing, writing through a sidecar tool), 8 KB printed. help() returns the names this run can call.
 Functions available to this session:`
 
 const llmDoc = "\n- llm_query(prompt, data=None, max_tokens=800) -> str: a cheap model reads prompt plus data (any value) and answers; at most 10 calls and 20k output tokens a run. Use it to summarise or classify large data without printing it.\n- json_encode(value) -> str"
@@ -130,9 +151,7 @@ func (rc *runCode) filter(ctx context.Context, tools []mcp.Tool) []mcp.Tool {
 		}
 		var b strings.Builder
 		b.WriteString(runCodeDoc)
-		for _, a := range rc.available(ctx) {
-			b.WriteString("\n- " + signature(a))
-		}
+		// Claude Code cuts a description at 4096 characters (TestRunCodeDescriptionFits), so what is documented only here comes first.
 		if rc.relay != nil {
 			for _, bi := range builtins {
 				b.WriteString("\n- " + bi.doc)
@@ -142,6 +161,12 @@ func (rc *runCode) filter(ctx context.Context, tools []mcp.Tool) []mcp.Tool {
 			b.WriteString(llmDoc)
 		} else {
 			b.WriteString("\n- json_encode(value) -> str")
+		}
+		if av := rc.available(ctx); len(av) > 0 {
+			b.WriteString("\nAnd these tools of yours, each described in your tool list:")
+			for _, a := range av {
+				b.WriteString("\n- " + signature(a))
+			}
 		}
 		tools[i].Description = b.String()
 	}
@@ -250,7 +275,7 @@ func resultText(res *mcp.CallToolResult) (string, error) {
 	return text, nil
 }
 
-// signature renders "name(arg, opt=...) - first sentence" from a tool's schema.
+// signature renders "name(arg, opt=None)" from a tool's schema.
 func signature(t mcp.Tool) string {
 	req := map[string]bool{}
 	for _, r := range t.InputSchema.Required {
@@ -271,6 +296,5 @@ func signature(t mcp.Tool) string {
 			keys[i] = k + "=None"
 		}
 	}
-	first, _, _ := strings.Cut(t.Description, ". ")
-	return fmt.Sprintf("%s(%s) - %s", t.Name, strings.Join(keys, ", "), first)
+	return fmt.Sprintf("%s(%s)", t.Name, strings.Join(keys, ", "))
 }

@@ -2,11 +2,18 @@ package mcpserver
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
+
+	"github.com/MohammadBnei/agent-fleet/sidecar/internal/coderun"
 )
 
 // fixture: a server with two fake read tools and run_code under a grant.
@@ -89,5 +96,69 @@ func TestRunCodeNotGrantedIsNotListed(t *testing.T) {
 func TestRunCodeRegisteredForRepoSession(t *testing.T) {
 	if _, ok := newMCPServer(nil, nil).ListTools()["run_code"]; !ok {
 		t.Fatal("run_code not registered")
+	}
+}
+
+// The description's example, with bash run by a real bash (git only recorded): it pushes when the test passes and
+// never when it fails. A pipe in the example would hide the failure.
+func TestRunCodeExampleRuns(t *testing.T) {
+	for code, want := range map[string]string{"0": "pushed", "1": "FAIL a"} {
+		r := coderun.NewRelay()
+		var git atomic.Int32
+		fakeWorkerFn(t, r, func(c coderun.Call) coderun.Answer {
+			cmd, _ := c.Input["command"].(string)
+			if c.Tool != "Bash" {
+				return coderun.Answer{Text: "edited"}
+			}
+			if strings.HasPrefix(cmd, "git") {
+				git.Add(1)
+				return coderun.Answer{Text: "pushed\n[exit 0]"}
+			}
+			x := exec.Command("bash", "-c", "rtk() { echo 'FAIL a'; return "+code+"; }; "+cmd)
+			out, _ := x.CombinedOutput()
+			return coderun.Answer{Text: fmt.Sprintf("%s[exit %d]", out, x.ProcessState.ExitCode())}
+		})
+		var calls []string
+		out, isErr := runScript(t, effectFixture([]string{"run_code"}, r, &calls), runCodeExample)
+		if isErr || !strings.Contains(out, want) || (git.Load() > 0) != (code == "0") {
+			t.Errorf("exit %s: git calls %d, %q", code, git.Load(), out)
+		}
+	}
+}
+
+// Claude Code cuts an MCP tool's description at 4096 characters. Every tool a session could be granted, plus llm_query.
+func TestRunCodeDescriptionFits(t *testing.T) {
+	key := filepath.Join(t.TempDir(), "key")
+	if err := os.WriteFile(key, []byte("k"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rc := &runCode{s: newMCPServer(nil, &fakeMem{}), llm: &coderun.LLM{KeyFile: key}, relay: coderun.NewRelay()}
+	d := rc.filter(context.Background(), []mcp.Tool{mcp.NewTool("run_code")})[0].Description
+	if len(d) > 4096 || !strings.Contains(d, "- llm_query(") || !strings.Contains(d, "- forge_read(") || !strings.Contains(d, "- glob(") {
+		t.Errorf("%d characters:\n%s", len(d), d)
+	}
+	t.Logf("%d characters", len(d))
+}
+
+// What the description says Starlark lacks fails, and the form it offers instead works.
+func TestRunCodeDialectClaims(t *testing.T) {
+	var calls []string
+	s := effectFixture([]string{"run_code", "list_sessions"}, nil, &calls)
+	for _, src := range []string{
+		"import re", "isinstance('a', str)", "any(x in 'a' for x in ['a'])", "a = 1\nprint(f'{a}')", "print('%-10s' % 'a')",
+		"print('%.2f' % 1.5)", "try:\n    pass\nexcept:\n    pass", "raise 1", "with a as b:\n    pass", "class A:\n    pass",
+		"print(1 is 1)", "sum([1])", "round(1.5)", "print(2 ** 3)", "print(1 < 2 < 3)", "print('a' 'b')",
+		"for c in 'ab':\n    pass", "list_sessions('x')", `print("\d")`, `print("\.")`,
+	} {
+		if out, isErr := runScript(t, s, src); !isErr {
+			t.Errorf("%q works now, the description says it does not: %q", src, out)
+		}
+	}
+	ok := `xs = ["a"]
+for line in "a\nb".splitlines():
+    if r"\d" != "" and any([x in line for x in xs]) and type(line) == "string" and not line == None:
+        print("%s %d" % (line, "ab".find("b")) + json_encode([type([]), type({}), type(1), type(None)]))`
+	if out, isErr := runScript(t, s, ok); isErr || !strings.Contains(out, `a 1["list","dict","int","NoneType"]`) {
+		t.Errorf("got %q", out)
 	}
 }
