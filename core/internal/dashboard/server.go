@@ -1446,6 +1446,34 @@ func (s *Server) warmStrict(ctx context.Context, sessionID string, answer bool) 
 		return "", errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 	}
 
+	// Every read the create needs, except the cursor, comes before the reservation: a failed read here leaves
+	// nothing to undo, where one after ReserveSlot would hold a slot until the startup-stall sweep.
+	//
+	// docs/adr/0070 §6, the exit window: input appended while a single-shot
+	// pod was leaving lies above its exit result's consumedSeq and below
+	// LatestSeq, so the next pod starts just past consumedSeq, whichever
+	// caller warms. It only ever lowers the cursor.
+	exitSeq, exitOK, err := s.sessions.ExitCursor(ctx, sessionID)
+	if err != nil {
+		return "", errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
+	}
+	// docs/adr/0084 §4: a standing character resumes each thread from its own cursor, so an entry appended while
+	// its pod was down is delivered after this warm, never skipped past LatestSeq. Only ever lowers the cursor.
+	var threadSeq int64
+	threadOK := false
+	if t.Lifecycle != nil && *t.Lifecycle == sessions.Standing {
+		if threadSeq, threadOK, err = s.sessions.ResumeFrom(ctx, sessionID); err != nil {
+			return "", errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
+		}
+	}
+	// Both from repoCfg, which is the row already read above. This used to
+	// re-fetch the same repo through a toolKeysFor helper — two reads of one
+	// row, which a concurrent "manage repos" edit could have straddled, so a
+	// pod could get one repo's privilege grant and another's image.
+	role, _, _, err := s.sessions.RoleSpec(ctx, sessionID)
+	if err != nil {
+		return "", errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
+	}
 	// The cap check and the lease mint happen together, under an advisory
 	// lock, inside ReserveSlot. Checking here and acting after would be the
 	// read-then-act race CI once observed as 4 tasks claimed with a cap of 2.
@@ -1470,36 +1498,18 @@ func (s *Server) warmStrict(ctx context.Context, sessionID string, answer bool) 
 	}
 	// Read AFTER reserving and BEFORE the caller appends: this cursor is what
 	// the new pod starts streaming from, so an entry written before the pod
-	// exists would land below it and never be delivered.
+	// exists would land below it and never be delivered. The one read after the
+	// reservation, so its failure releases the slot at once.
 	resumeFromSeq, err := s.transcr.LatestSeq(ctx, sessionID)
 	if err != nil {
+		s.releaseReservation(ctx, sessionID, err)
 		return "", errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 	}
-	// docs/adr/0070 §6, the exit window: input appended while a single-shot
-	// pod was leaving lies above its exit result's consumedSeq and below
-	// LatestSeq, so the next pod starts just past consumedSeq, whichever
-	// caller warms. It only ever lowers the cursor.
-	if fromSeq, ok, err := s.sessions.ExitCursor(ctx, sessionID); err != nil {
-		return "", errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
-	} else if ok && fromSeq < resumeFromSeq {
-		resumeFromSeq = fromSeq
+	if exitOK && exitSeq < resumeFromSeq {
+		resumeFromSeq = exitSeq
 	}
-	// docs/adr/0084 §4: a standing character resumes each thread from its own cursor, so an entry appended while
-	// its pod was down is delivered after this warm, never skipped past LatestSeq. Only ever lowers the cursor.
-	if t.Lifecycle != nil && *t.Lifecycle == sessions.Standing {
-		if fromSeq, ok, err := s.sessions.ResumeFrom(ctx, sessionID); err != nil {
-			return "", errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
-		} else if ok && fromSeq < resumeFromSeq {
-			resumeFromSeq = fromSeq
-		}
-	}
-	// Both from repoCfg, which is the row already read above. This used to
-	// re-fetch the same repo through a toolKeysFor helper — two reads of one
-	// row, which a concurrent "manage repos" edit could have straddled, so a
-	// pod could get one repo's privilege grant and another's image.
-	role, _, _, err := s.sessions.RoleSpec(ctx, sessionID)
-	if err != nil {
-		return "", errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
+	if threadOK && threadSeq < resumeFromSeq {
+		resumeFromSeq = threadSeq
 	}
 	// docs/adr/0091 step 6b: a character row's pod gets that character's memory and resources, and is refused below
 	// unless the provisioner says it applied them (an older one drops the field and builds an ordinary role pod).
