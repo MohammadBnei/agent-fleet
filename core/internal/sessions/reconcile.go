@@ -66,6 +66,9 @@ type Loop struct {
 	// wires it after Run has started.
 	rewarm atomic.Pointer[RewarmFunc]
 
+	// autoResume resumes a crashed session (SetAutoResume). Atomic like rewarm.
+	autoResume atomic.Pointer[AutoResumeFunc]
+
 	// alert and alerted serve a character's alerts (standing.go).
 	alert   func(ctx context.Context, sessionID, summary string)
 	alerted map[string]map[string]bool // session -> alert kind
@@ -81,6 +84,35 @@ type RewarmFunc func(ctx context.Context, sessionID string) error
 // SetRewarm wires the exit-window re-warm in (docs/adr/0070 §6). Unset, no
 // run is re-warmed, and one in the window stays open until it is.
 func (l *Loop) SetRewarm(f RewarmFunc) { l.rewarm.Store(&f) }
+
+// AutoResumeFunc resumes sessionID after a crash: under its send lock, check the
+// auto-resume key for turnSeq, warm, then append the resume message (dashboard.Server.AutoResume).
+type AutoResumeFunc func(ctx context.Context, sessionID string, turnSeq int64) error
+
+// SetAutoResume wires the automatic resume in (docs/adr/0048 §2a). Unset, a crashed
+// session waits for the console button or a message.
+func (l *Loop) SetAutoResume(f AutoResumeFunc) { l.autoResume.Store(&f) }
+
+// resumeCrashed resumes every session ListAutoResume names. An error is logged and never
+// fatal; a full fleet refuses the warm and the session is listed again next tick.
+func (l *Loop) resumeCrashed(ctx context.Context) {
+	f := l.autoResume.Load()
+	if f == nil {
+		return
+	}
+	turns, err := l.sessions.ListAutoResume(ctx)
+	if err != nil {
+		slog.Error("sessions loop: list auto resume failed", "error", err)
+		return
+	}
+	for id, seq := range turns {
+		if err := (*f)(ctx, id, seq); err != nil {
+			slog.Warn("sessions loop: auto resume failed", "sessionId", id, "turnSeq", seq, "error", err)
+			continue
+		}
+		slog.Info("sessions loop: resumed a crashed session", "sessionId", id, "turnSeq", seq)
+	}
+}
 
 // SetOnTick adds one more step to the loop's periodic pass, after the
 // sessions sweeps: the definitions sync (docs/adr/0062). Call before Run.
@@ -124,6 +156,7 @@ func (l *Loop) Run(ctx context.Context, interval time.Duration) {
 
 func (l *Loop) tick(ctx context.Context) {
 	l.reconcilePodPhases(ctx)
+	l.resumeCrashed(ctx)
 	l.expireRuns(ctx)
 	l.endRuns(ctx)
 	l.keepStanding(ctx)

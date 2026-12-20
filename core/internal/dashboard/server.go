@@ -1173,6 +1173,27 @@ func (s *Server) PostMessage(ctx context.Context, req *connect.Request[agentflee
 	return connect.NewResponse(&agentfleetv1.AppendResponse{Seq: seq}), nil
 }
 
+// AutoResume is the automatic half of the console's resume button (docs/adr/0048 §2a).
+// Under the session's send lock it checks that the turn was not already resumed, warms,
+// then appends the fixed message: the check comes first because a duplicate append writes
+// nothing and would leave an empty pod holding a slot.
+func (s *Server) AutoResume(ctx context.Context, sessionID string, turnSeq int64) error {
+	release, err := s.sends.lock(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	defer release()
+	key := sessions.AutoResumeKey(turnSeq)
+	if done, err := s.sessions.HasEntryKey(ctx, sessionID, key); err != nil || done {
+		return err
+	}
+	if _, err := s.warm(ctx, sessionID, false); err != nil {
+		return err
+	}
+	_, err = s.transcr.Append(ctx, sessionID, "human", sessions.AutoResumeText, "discussion", key)
+	return err
+}
+
 // MarkSeen records that a human opened this session's detail view, which
 // is what distinguishes `idle` from `done` (docs/adr/0040) — `done` being
 // a session that finished while nobody was looking, the state worth

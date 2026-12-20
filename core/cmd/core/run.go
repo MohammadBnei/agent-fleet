@@ -365,6 +365,10 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 		release()
 		return err
 	})
+	// docs/adr/0048 §2a: a crashed session resumes once per turn.
+	if cfg.AutoResume {
+		sessionLoop.SetAutoResume(dashboardSvc.AutoResume)
+	}
 	// One parking lot, both servers. The dashboard drops "diff this path" in;
 	// the sidecar's telemetry call — which lands on coreSvc, not here — is the
 	// only channel core has for asking a pod anything, so it is what carries
