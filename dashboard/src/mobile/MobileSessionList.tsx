@@ -4,7 +4,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { ResumeCrashed } from "../components/BatchActions";
+import { RESUME_CRASHED_TEXT, ResumeCrashed } from "../components/BatchActions";
 import { DecisionInline } from "../components/DecisionInline";
 import { NotchCard } from "../components/NotchCard";
 import { QuietControls } from "../components/QuietControls";
@@ -195,6 +195,17 @@ function FinishedCard({
             crashed{session.lastError ? ` · ${session.lastError}` : ""}
           </div>
           <div className="flex gap-2 mt-2.5">
+            <RowAction
+              label="resume"
+              action={() =>
+                client.postMessage({
+                  sessionId: session.id,
+                  text: RESUME_CRASHED_TEXT,
+                })
+              }
+              reload={reload}
+              className="border border-acc-line px-3 py-2 text-xs flex-1"
+            />
             <button
               type="button"
               onClick={onOpenLogs}
