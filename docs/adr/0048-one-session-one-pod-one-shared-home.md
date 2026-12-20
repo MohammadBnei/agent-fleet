@@ -2,7 +2,7 @@
 
 - **Status:** Accepted — §1 (the gate) amended by [ADR-0062](0062-defined-agents.md); §4 (the repo-cache mount) amended by [ADR-0064](0064-definition-pod-profile.md)
 - **Date:** 2026-08-14
-- **Proposed amendment 2026-12-20 (the owner accepts):** §2a, one automatic resume of a crashed session per human message.
+- **Proposed amendment 2026-12-20 (awaiting the owner):** §2a, one automatic resume of a crashed session per human message.
 - **Supersedes:**
   - [ADR-0016](0016-task-crash-recovery-and-retry.md) — entirely. The
     lease/heartbeat/retry machine is replaced by reconciling against Kubernetes.
@@ -194,7 +194,7 @@ finished session at `pod_phase = RUNNING` forever, and since `CountLivePods`
 counts exactly those phases, **the fleet wedges permanently after five
 successful sessions** — invisibly, until session six.
 
-### 2a. Amendment 2026-12-20 (proposed, the owner accepts): one automatic resume after a crash
+### 2a. Amendment 2026-12-20 (proposed, awaiting the owner): one automatic resume after a crash
 
 The owner asked for crashed sessions to recover on their own ("Both": a console button now, automatic
 resume behind this amendment). The console button shipped in agent-fleet #628. This amendment adds the
@@ -202,37 +202,48 @@ automatic half without bringing back what §2 deleted.
 
 **Rule.** On a reconcile tick, core resumes a session by itself when all of these hold:
 
-- its `pod_phase` is `POD_PHASE_CRASHED`;
-- it is neither archived nor swept, so its volume, and the unpushed work on it, is still there;
-- it is not a standing character, which already re-warms after a crash with its own backoff (ADR-0084 A12);
-- it has no open decision, because a session waiting on a human stays with the human;
-- no automatic resume has happened since its latest human message.
+- its `pod_phase` is `POD_PHASE_CRASHED` from a worker Job that reached Failed: `pod_message` is the
+  provisioner's Failed-Job message, with loss reason Evicted, Preempted or none. A warm that failed before
+  any pod ran (clone, vault, packs, pod create, core's own refusals) is never resumed. The message that
+  warm carried was never written, and the cause would just repeat;
+- its lifecycle is resident. A standing character already re-warms after a crash on its own backoff
+  (ADR-0084 A12), and a single-shot run that crashed has ended and been reported failed (ADR-0070 §7);
+- it is not archived, not swept, and no stop has been requested;
+- it has an `agent_session_id`, so the new pod continues the SDK session. Without one, the new pod would
+  start fresh, and the message it was working on would sit below its cursor;
+- it has no open question, permission or plan decision. Cards do not count;
+- no `auto-resume:` entry exists yet for its latest turn-starting entry. A turn-starting entry is what the
+  worker treats as input (`turnStarting` in `core/internal/sessions/store.go`): a `human` or `session`
+  message, an answer, or a permission response. An abort, an interrupt or a mode change is not one.
 
 Resuming means the same thing the console button does: warm the pod, then append the fixed "your pod
 crashed, pick up where you left off" message (warm-then-append, §1). The entry's idempotency key is
-`auto-resume:<seq of the latest human message>`. That key is the whole bound: the transcript's existing
-dedup allows one such entry per human message, so core checks for the key and skips the session when it
-is already there.
+`auto-resume:<seq of the latest turn-starting entry>`. The transcript's existing dedup (unique per session
+and key) allows one such entry per turn, and that is the whole bound. Under the session's send lock
+(`WarmForAppend`), core checks for the key, warms and appends. The check comes before the warm: a
+duplicate append writes nothing, and would leave an empty pod holding a slot.
 
 **Why this is not the retry counter §2 forbids.** §2 deleted `retry_count` because a counter on the row
 drifted from what actually happened and kept re-running work nobody had asked for again. Here nothing is
 counted and no column is added. The bound is a fact already in the transcript: has core resumed this
-session since a human last spoke? A crash loop therefore costs at most one extra run per human message,
-then the session stays crashed, shows in DONE WHILE AWAY, and waits for the button or a message.
+turn already? A crash loop therefore costs at most one extra run per turn. After that, the session stays
+crashed, shows in DONE WHILE AWAY, and waits for the button or a message.
 
-**Why the gate in §1 holds.** No session gets its first pod this way. Only a session that a human
-message already started can be resumed, and the resume continues that same piece of work. A session
-with no human message never qualifies, because the idempotency key needs a human message to exist.
+**Why the gate in §1 holds.** No session gets its first pod this way. Only a turn that a provisioning
+message already started, under §1 as amended by ADR-0062 (a member, a registered client, or an allowlisted
+event through one), can be resumed, and the resume continues that same turn. A session with no such entry
+never qualifies, because the idempotency key needs one to exist.
 
-**Capacity.** A resume goes through the same warm as a human message, so `MAX_IN_FLIGHT_TASKS` still
-applies. When the fleet is full, the session is simply considered again on the next tick. The decision
-comes from state each time, the same way reconcile works.
+**Capacity.** A resume goes through the same warm as a message, so `MAX_IN_FLIGHT_TASKS` still applies.
+When the fleet is full, the session is simply considered again on the next tick. The decision comes from
+state each time, the same way reconcile works. A client that posts often adds at most one resume per
+post, and each post already warms a pod of its own.
 
 **Switch.** `FLEET_AUTO_RESUME=off` turns it off, like `FLEET_AUTO_ROLL_CHARACTERS`. The default is on.
 
-**Not covered.** A pod that is evicted or deleted without its Job failing never reaches `CRASHED`: reconcile
-marks it `TERMINATED`, and it is not resumed. A swept session is never resumed, because it has nothing
-left to resume.
+**Not covered.** A Job deleted out of band, or a pod torn down by the startup-stall guard, is marked
+`TERMINATED` and is not resumed. An evicted or preempted pod fails its Job (`BackoffLimit` 0), reaches
+`CRASHED`, and is resumed. A swept session is never resumed.
 
 ### 3. Proposals are a separate table, not a status
 
