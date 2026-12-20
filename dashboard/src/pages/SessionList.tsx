@@ -2,6 +2,7 @@ import { type ReactNode, useMemo, useState } from "react";
 import { AUTO_MODE_WARNING } from "../approvePlan";
 import {
   BatchBar,
+  RESUME_CRASHED_TEXT,
   ResumeCrashed,
   useSelection,
 } from "../components/BatchActions";
@@ -357,13 +358,27 @@ function FinishedRow({
           <span className="ml-auto" />
         )}
         {failed ? (
-          <button
-            type="button"
-            onClick={onOpenLogs}
-            className="flex-none border border-acc-line px-3 py-1 text-sm hover:border-primary hover:text-primary"
-          >
-            read log
-          </button>
+          <>
+            {/* The same message the section's "resume N crashed" sends. */}
+            <RowAction
+              label="resume"
+              action={() =>
+                client.postMessage({
+                  sessionId: session.id,
+                  text: RESUME_CRASHED_TEXT,
+                })
+              }
+              reload={reload}
+              className="flex-none border border-acc-line px-3 py-1 text-sm hover:border-primary hover:text-primary"
+            />
+            <button
+              type="button"
+              onClick={onOpenLogs}
+              className="flex-none border border-acc-line px-3 py-1 text-sm hover:border-primary hover:text-primary"
+            >
+              read log
+            </button>
+          </>
         ) : null}
         {/*
           This row is exactly the "I'm done with this" moment, and until now
