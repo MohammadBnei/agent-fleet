@@ -111,3 +111,16 @@ func TestAddressableRolesAreTheNoForemanPresets(t *testing.T) {
 		}
 	}
 }
+
+// Every role's system prompt opens with code mode: in the fleet pack alone, workers did not follow it.
+func TestEveryRoleOpensWithCodeMode(t *testing.T) {
+	for role := range presets {
+		tools, prompt, _ := mustSpec(t, role, "agent-fleet", "", "BC", "resident")
+		if !strings.HasPrefix(prompt, codeMode) {
+			t.Errorf("%s: the prompt does not open with code mode", role)
+		}
+		if !slices.Contains(tools, "run_code") {
+			t.Errorf("%s is not granted run_code", role)
+		}
+	}
+}

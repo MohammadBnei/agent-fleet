@@ -51,6 +51,12 @@ type preset struct {
 	model  string
 }
 
+// codeMode opens every role's system prompt. The same rule in packs/fleet alone, which a session loads as a rules file, was not
+// followed: workers made up to 157 direct calls and no script until the owner told them to. The pack keeps the details.
+const codeMode = `Work through mcp__agent-fleet-sidecar__run_code: one Starlark script that chains your tool calls (bash, read, edit, write, grep, glob and your sidecar tools). Every direct call costs a full model turn and leaves its whole output in your context. A script runs many calls in one turn and returns only what you print.
+Start with it: your first tool call is a script that reads the job and prints the files and lines that matter. If your role changes code, the next script makes the edits on your feature branch, runs the fast test and, only if it passes, commits and pushes. Commands named below run inside scripts too, as bash(command="...").
+Call Bash, Read, Edit, Write, Grep or Glob directly only when one answer alone decides what comes next, when a command runs over about 50 seconds, or when a script returns "needs approval". Two direct calls in a row that you could have planned together belong in one script.`
+
 var presets = map[string]preset{
 	Dev: {
 		model: "deepseek-v4-1-flash", // today's worker model
@@ -109,7 +115,7 @@ func Spec(role, repo, model, trustSet, lifecycle string) (*agentfleetv1.AgentSpe
 			tools = append(tools, t)
 		}
 	}
-	prompt := p.prompt
+	prompt := codeMode + "\n\n" + p.prompt
 	if n := repoNotes[path.Base(repo)]; n != "" {
 		prompt += "\n\n" + n
 	}
