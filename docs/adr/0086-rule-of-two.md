@@ -1,7 +1,7 @@
 # ADR-0086 — Rule of Two: core sets each session's trust from its trigger
 
 - **Status:** Accepted (owner, 2026-11-16)
-- **2026-12-19:** the remediation executor (`executor/`, §3) and its image are removed: nothing deployed it after infra-bootstrap retired its write identity on 2026-11-24. Core's selection path and `/remediations/` endpoint remain, with no puller.
+- **2026-12-19:** the remediation catalogue (§3) is removed end to end: the executor and its image, core's `catalogue` card verb, the `/remediations/` endpoint, `FLEET_REMEDIATION_TOKEN` and the `ListResponderCards` RPC (its responders went in ADR-0091 step 6e). Nothing deployed the executor after infra-bootstrap retired its write identity on 2026-11-24. The `remediations` table is dropped one release later. A future write path needs a new decision.
 - **Date:** 2026-11-16
 - **Amended 2026-11-21 (owner):** verb kinds and `values.set`'s CI render check (§3, §4), AGit proposals (§4),
   probation for §5's protected paths, the Forgejo bot users
