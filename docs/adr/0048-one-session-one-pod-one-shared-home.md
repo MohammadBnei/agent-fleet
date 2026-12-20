@@ -228,11 +228,15 @@ session still qualifies for the same turn, because a message, a stop or a decisi
 listing and the lock. Then it warms and appends. The check comes before the warm: a duplicate append writes
 nothing, and would leave an empty pod holding a slot.
 
-A warm that is refused for any reason but a full fleet (a retired definition, a disabled model, an unknown
-repo, a stop) would be refused again on every tick. Core consumes the turn instead: it appends a note from
+After a failed warm, core decides from the session's state, not from the error. If the session now has a
+live pod, the create may have happened (the provisioner timed out, or core was shutting down), and a pod
+with no input would hold a slot: it gets the resume message under the key, like any sender's. Otherwise a
+note is written only for a definite refusal (a failed precondition: a retired definition, a disabled model,
+an unknown repo, a swept or stopped session), which would repeat on every tick. The note comes from
 `system`, which is not turn-starting and never reaches the worker, under the same key with the text
 "auto-resume refused: <reason>". The session leaves the list and stays visible as crashed, with the reason,
-for the human. A full fleet writes nothing and is tried again next tick.
+for the human. Any other error (a full fleet, a database error, a cancelled context) writes nothing and is
+tried again next tick.
 
 **Why this is not the retry counter §2 forbids.** §2 deleted `retry_count` because a counter on the row
 drifted from what actually happened and kept re-running work nobody had asked for again. Here nothing is
