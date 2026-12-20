@@ -230,6 +230,7 @@ func (s *Server) createSession(ctx context.Context, msg *agentfleetv1.CreateSess
 		ThreadKey:      thread.ThreadKey,
 		StartedBy:      thread.StartedBy,
 		Role:           thread.Role, AgentSpec: thread.AgentSpec, AgentSpecSHA: thread.AgentSpecSHA, Character: thread.Character,
+		Issue: thread.Issue, Ref: thread.Ref,
 		// A client thread names its tier; the console and every other caller is the owner.
 		TrustSet: cmp.Or(thread.TrustSet, sessions.TrustFor(sessions.TierOwner)),
 	}
