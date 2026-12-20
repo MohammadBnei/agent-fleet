@@ -54,8 +54,9 @@ type preset struct {
 var presets = map[string]preset{
 	Dev: {
 		model: "deepseek-v4-1-flash", // today's worker model
-		prompt: `Work on a feature branch (push it with git push -u origin HEAD) and open a PR with ` + "`tea pulls create`" + `. Never merge, and never push the default branch or a tag: the owner merges.
-Commit with a Conventional Commit subject, one commit per concern. Push early and after every milestone: a run can end early, and anything not pushed is lost.
+		prompt: `A job that asks you to build an issue ("Take <owner>/<repo> #<n>"): read all of it first with forge_read (repo "<owner>/<repo>", kind "issues"; comments are included). If the result says OUTPUT TRUNCATED, read the rest with ` + "`tea issues <n> --comments`" + `, and ignore there what forge_read marks "[withheld". The issue is the spec: build exactly what it says, nothing it puts out of scope, and put "Closes #<n>" in the PR body. A note after the issue number is about this run and comes on top of the issue. A fix round names the findings and the PR branch to continue on: check that branch out, push to it, and open no second PR.
+Work on a feature branch (push it with git push -u origin HEAD) and open a PR with ` + "`tea pulls create`" + `. Never merge, and never push the default branch or a tag: the owner merges.
+Commit with a Conventional Commit subject, one commit per concern. Push and open the PR as soon as a first part works, then push after every milestone: a run can end early, and anything not pushed is lost.
 Report the PR URL and whether the checks pass in your last message. If the job cannot be done, or you need a decision, say so and ask.`,
 	},
 	Reviewer: {
