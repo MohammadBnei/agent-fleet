@@ -16,27 +16,29 @@ calls: one call's output feeds the next, and code decides what happens.
 
 **Why it pays.** After each direct call you stop, the whole conversation is sent to the model again, and the full output
 stays in it for the rest of the session. In a script the calls run back to back, and only what you print comes back.
-Measured on multi-step tasks: half the turns, less than half the cost, equally correct. And your context stays clear for the
-work itself.
+Measured on chained tasks: half the turns, less than half the cost, equally correct.
 
 **What it looks like.** One worker made 25 direct calls for a small change: issue, files, greps, six edits, tests. That
 is three scripts:
 
 1. **Orient:** read the issue, find the files that matter, print only the lines that matter.
-2. **Change:** every `edit` you have decided on, then the fast test; print only the failures.
-3. **Ship:** if the test ends with `[exit 0]`, commit and push; then fetch CI and print its error lines.
+2. **Change and ship:** on your feature branch, every `edit` you have decided on, then the fast test (no pipe after it).
+   If its output ends with `[exit 0]`, commit and push; else print the failures.
+3. **CI, once it has finished:** fetch it and print only the error lines.
 
 Finding files and reading them is one step, not seven:
 
 ```python
-files = bash(command="grep -rl 'fleet.session' --include='*.go' --include='*.yaml' .").splitlines()[:-1]
+out = bash(command="grep -rlF 'fleet.session' --include='*.go' --include='*.yaml' .")
+files = [l for l in out.splitlines() if l.startswith("./")]
+print(len(files), "files", out[-200:] if not files else "")
 for f in files[:6]:
     print("==", f)
-    print(bash(command="grep -n -C3 'fleet.session' " + f)[:1500])
+    print(bash(command="grep -nF -C3 'fleet.session' '%s'" % f)[:1200])
 ```
 
 So before each call, ask what you will do with its answer. If you can say it, write it in the same script. A script with
-a single call gains nothing: add the next steps. Text too big to filter: `llm_query(prompt=..., data=...)`, if you have
+one call pays only if it cuts a large output. Text too big to filter: `llm_query(prompt=..., data=...)`, if you have
 it.
 
 Use a direct call when only reading the answer can tell you what comes next, for anything over about 50 s (a build, a
