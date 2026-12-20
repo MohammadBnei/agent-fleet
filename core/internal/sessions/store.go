@@ -595,6 +595,66 @@ func (s *Store) ListRewarmRuns(ctx context.Context) ([]string, error) {
 	return ids, nil
 }
 
+// CrashedJobMessage is the pod_message the provisioner reports for a worker Job that
+// reached Failed (provisioner/internal/reconcile/loop.go; an Evicted or Preempted loss
+// travels in its own field, not in the message). A warm that failed before any pod ran
+// stores other text, so equality on it is how ListAutoResume tells the two apart.
+const CrashedJobMessage = "worker job reached a terminal Failed phase"
+
+// AutoResumeText is what a crashed session wakes to, from the console button
+// (dashboard RESUME_CRASHED_TEXT) and from the automatic resume alike.
+const AutoResumeText = "Your pod crashed. Pick up where you left off: check the working tree and continue the task."
+
+// AutoResumeKey is the idempotency key of the one automatic resume of the turn whose
+// latest turn-starting entry is turnSeq (docs/adr/0048 §2a): the transcript's own dedup
+// is the whole bound, no counter.
+func AutoResumeKey(turnSeq int64) string { return fmt.Sprintf("auto-resume:%d", turnSeq) }
+
+// ListAutoResume lists the sessions core resumes by itself after a crash, with the seq
+// of the turn-starting entry each one was working on (docs/adr/0048 §2a): a Failed Job's
+// CRASHED phase, resident, live (not archived, swept or stopped), with an SDK session to
+// continue, no open question, permission or plan (cards do not count), and no
+// auto-resume entry for that turn yet. A session with no turn-starting entry has no
+// turn to resume and is not listed. The resume message itself is a human entry the
+// worker takes as input, but it is not the turn: counting it would re-arm the key
+// after every crash and make the bound a loop.
+func (s *Store) ListAutoResume(ctx context.Context) (map[string]int64, error) {
+	rows, err := s.pool.Query(ctx, `SELECT s.id::text, t.seq FROM sessions s
+		CROSS JOIN LATERAL (SELECT h.seq FROM transcript h
+		                     WHERE h.session_id = s.id AND `+turnStarting+`
+		                       AND h.idempotency_key NOT LIKE 'auto-resume:%'
+		                     ORDER BY h.seq DESC LIMIT 1) t
+		WHERE s.pod_phase = 'POD_PHASE_CRASHED' AND s.pod_message = $1
+		  AND (s.lifecycle IS NULL OR s.lifecycle = 'resident')
+		  AND s.archived_at IS NULL AND s.swept_at IS NULL AND s.stop_requested_at IS NULL
+		  AND s.agent_session_id IS NOT NULL
+		  AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.session_id = s.id AND d.state = 'open'
+		                     AND d.kind IN ('question', 'permission', 'plan'))
+		  AND NOT EXISTS (SELECT 1 FROM transcript k WHERE k.session_id = s.id
+		                     AND k.idempotency_key = 'auto-resume:' || t.seq)`, CrashedJobMessage)
+	if err != nil {
+		return nil, fmt.Errorf("list auto resume: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]int64{}
+	for rows.Next() {
+		var id string
+		var seq int64
+		if err := rows.Scan(&id, &seq); err != nil {
+			return nil, fmt.Errorf("list auto resume: %w", err)
+		}
+		out[id] = seq
+	}
+	return out, rows.Err()
+}
+
+// HasEntryKey reports whether the session's transcript holds an entry with this idempotency key.
+func (s *Store) HasEntryKey(ctx context.Context, sessionID, key string) (bool, error) {
+	var ok bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM transcript WHERE session_id = $1 AND idempotency_key = $2)`, sessionID, key).Scan(&ok)
+	return ok, err
+}
+
 // ExitCursor is where a new pod of a single-shot session starts streaming
 // (docs/adr/0070 §6): just past its latest exit result's consumedSeq while a
 // turn-starting entry lies above it, so the entry the leaving pod never took

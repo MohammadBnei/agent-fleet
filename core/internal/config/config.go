@@ -218,6 +218,8 @@ type Config struct {
 	// AutoRollCharacters (FLEET_AUTO_ROLL_CHARACTERS, default on; "off" disables) replaces an idle standing
 	// character's pod when it was built by an older release (docs/adr/0084 amendment A12).
 	AutoRollCharacters bool
+	// AutoResume (FLEET_AUTO_RESUME, default on; "off" disables) resumes a crashed session once per turn (docs/adr/0048 §2a).
+	AutoResume bool
 	// ClaudeModel is the operator's model override for a repo session whose creator named none (CLAUDE_MODEL,
 	// docs/adr/0077); "" stores NULL and Claude Code picks.
 	ClaudeModel string
@@ -274,6 +276,7 @@ func Load(getenv func(string) string) (Config, error) {
 	c := Config{
 		Version:               getenv("FLEET_VERSION"),
 		AutoRollCharacters:    getenv("FLEET_AUTO_ROLL_CHARACTERS") != "off",
+		AutoResume:            getenv("FLEET_AUTO_RESUME") != "off",
 		ClaudeModel:           getenv("CLAUDE_MODEL"),
 		GatewayModels:         getenv("FLEET_GATEWAY_MODELS") == "on",
 		TokenEnv:              getenv,

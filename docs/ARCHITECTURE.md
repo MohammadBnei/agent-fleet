@@ -928,6 +928,7 @@ the proxy variables) are theirs and not listed.
 | `FLEET_ADMIN_ORIGINS` | none | comma-separated exact origins `https://host[:port]` (refuses: malformed, a path, userinfo, a wildcard, or http with the gate on) | our app surfaces where an admin answers cards in place, with CORS on AgentService; anything not reversible "yes" goes through core's confirm page, which may return there (docs/adr/0082 §7). Checked before embed origins: never an island |
 | `FLEET_VERSION` | none | any | the release reported (`dev` without it) |
 | `FLEET_AUTO_ROLL_CHARACTERS` | on | `off` or anything else | `off` stops core replacing an idle standing character's pod when it was built by an older release (`adr/0084` A12) |
+| `FLEET_AUTO_RESUME` | on | `off` or anything else | `off` stops core resuming a crashed session by itself, once per turn (`adr/0048` §2a); the console button still does |
 | `CLAUDE_MODEL` | none | any | the operator's model override (`adr/0077`) |
 | `FLEET_GATEWAY_MODELS` | off | `on` or anything else | kill switch for non-Claude (llm-gateway) model ids: off hides and refuses them |
 | `FLEET_PROVISIONER_TOKEN` | none | any | secret: the provisioner's bearer to `CoreService` |
