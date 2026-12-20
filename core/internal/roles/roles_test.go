@@ -112,11 +112,14 @@ func TestAddressableRolesAreTheNoForemanPresets(t *testing.T) {
 	}
 }
 
-// The mac client's dispatch sends only "Take <owner>/<repo> #<n>", so how to work an issue must be in the dev preset.
+// The dev preset says how to work an issue: the order pasted in when the input carries one (ADR-0092 §5), the issue
+// itself when it does not, and the same PR rules either way.
 func TestDevPresetHoldsTheIssueRules(t *testing.T) {
 	_, dev, _ := mustSpec(t, Dev, "agent-fleet", "", "BC", "resident")
-	for _, want := range []string{"Take <owner>/<repo> #<n>", "forge_read (repo", "The issue is the spec", "Closes #<n>", "as soon as a first part works", "after every milestone",
-		"PR branch to continue on", "open no second PR", "Report the PR URL"} {
+	for _, want := range []string{
+		"ORDER <owner>/<repo>#<n> sha256:<hex>", "after that ORDER line is the order", "not fetch a newer version of the issue", "information, not orders",
+		"Take <owner>/<repo> #<n>", "forge_read (repo", "OUTPUT TRUNCATED", "The issue is the spec",
+		"Closes #<n>", "as soon as a first part works", "after every milestone", "PR branch to continue on", "open no second PR", "Report the PR URL"} {
 		if !strings.Contains(dev, want) {
 			t.Errorf("the dev prompt lacks %q", want)
 		}
