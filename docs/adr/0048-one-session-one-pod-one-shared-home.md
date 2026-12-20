@@ -2,7 +2,7 @@
 
 - **Status:** Accepted — §1 (the gate) amended by [ADR-0062](0062-defined-agents.md); §4 (the repo-cache mount) amended by [ADR-0064](0064-definition-pod-profile.md)
 - **Date:** 2026-08-14
-- **Proposed amendment 2026-12-20 (awaiting the owner):** §2a, one automatic resume of a crashed session per human message.
+- **Amended 2026-12-20 (owner accepted):** §2a, one automatic resume of a crashed session per human message.
 - **Supersedes:**
   - [ADR-0016](0016-task-crash-recovery-and-retry.md) — entirely. The
     lease/heartbeat/retry machine is replaced by reconciling against Kubernetes.
@@ -194,7 +194,7 @@ finished session at `pod_phase = RUNNING` forever, and since `CountLivePods`
 counts exactly those phases, **the fleet wedges permanently after five
 successful sessions** — invisibly, until session six.
 
-### 2a. Amendment 2026-12-20 (proposed, awaiting the owner): one automatic resume after a crash
+### 2a. Amendment 2026-12-20 (accepted by the owner): one automatic resume after a crash
 
 The owner asked for crashed sessions to recover on their own ("Both": a console button now, automatic
 resume behind this amendment). The console button shipped in agent-fleet #628. This amendment adds the
