@@ -548,6 +548,7 @@ message CloseThreadResponse {}
 // once: a retry returns the same thread_id, and the same key with another definition or input is FailedPrecondition.
 // A full fleet is ResourceExhausted carrying an InvokeCapacity detail with the thread_id; the claim stays pending, so
 // the retry with the same key runs on that thread.
+// The answer's state is "running" for a run that started (docs/adr/0092 §4).
 message InvokeRequest {
   reserved 1;
   reserved "definition";
@@ -562,10 +563,17 @@ message InvokeRequest {
   string role = 6;
   string repo = 7;
   string model = 8;
+  // The forge issue the run is for (docs/adr/0092 §5); 0 when the caller named none, never negative.
+  int32 issue = 9;
+  // The caller's own reference for the run (docs/adr/0092 §6), carried in the run's events; empty when it has none,
+  // at most 200 bytes, no NUL.
+  string ref = 10;
 }
 
 message InvokeResponse {
   string thread_id = 1;
+  // "running" when the run started, "queued" when the fleet took it but has not started it yet (docs/adr/0092 §4).
+  string state = 2;
 }
 
 // InvokeCapacity is the detail on Invoke's ResourceExhausted (the CAPACITY path, docs/adr/0070 §4).
@@ -581,7 +589,9 @@ message WaitForResultRequest {
 
 message WaitForResultResponse {
   // docs/adr/0070 §4: "done" or "failed" (the final result), "waiting" (a question, permission or plan is open;
-  // pending lists them), "expired" (a decision went unanswered past limits.answerTimeout; not reported yet), or
+  // pending lists them), "expired" (a decision went unanswered past limits.answerTimeout, or the run waited in the
+  // queue past its limit: QUEUE_EXPIRED), "cancelled" (a run that never started ended; docs/adr/0092 §4), "queued"
+  // (the fleet took the run but has not started it, which the wait keeps waiting on as it does on "running"), or
   // "running" (anything else, the wait running out included).
   string state = 1;
   // The final result's, as JSON; "" when the definition has no output.schema.

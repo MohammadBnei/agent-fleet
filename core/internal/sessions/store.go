@@ -152,6 +152,12 @@ type Session struct {
 	AgentSpecSHA *string `json:"agentSpecSha,omitempty"`
 	// Character names the characters row a standing role session runs (docs/adr/0091 step 6b-2); nil for any other.
 	Character *string `json:"character,omitempty"`
+
+	// QueuedAt and EndReason are a waiting run's (docs/adr/0092 §4). queued_at is set while the run waits and
+	// cleared only when it starts; it stays on a run that ended while queued, where end_reason says how
+	// (queue_expired, start_refused, anything else cancelled). Both nil for a run that started.
+	QueuedAt  *time.Time `json:"queuedAt,omitempty"`
+	EndReason *string    `json:"endReason,omitempty"`
 }
 
 // HasSpec is true for a session that runs on a pinned spec: a definition session or a role session. Every check
@@ -235,7 +241,7 @@ const selectCols = `
 	s.worker_image, s.sidecar_image, s.fleet_version,
 	s.definition_name, s.definition_sha,
 	s.owner, s.visibility, s.invoker, s.lifecycle, s.created_at, s.trust_set,
-	s.started_by, s.stopped_at, s.role, s.agent_spec_sha, s.character,
+	s.started_by, s.stopped_at, s.role, s.agent_spec_sha, s.character, s.queued_at, s.end_reason,
 	(SELECT count(*) FROM decisions d
 	   WHERE d.session_id = s.id AND d.state = 'open') AS pending_decisions,
 	(SELECT count(*) FROM decisions d
@@ -259,7 +265,7 @@ func scanSession(row pgx.Row) (*Session, error) {
 		&s.WorkerImage, &s.SidecarImage, &s.FleetVersion,
 		&s.DefinitionName, &s.DefinitionSHA,
 		&s.Owner, &s.Visibility, &s.Invoker, &s.Lifecycle, &s.CreatedAt, &s.TrustSet,
-		&s.StartedBy, &s.StoppedAt, &s.Role, &s.AgentSpecSHA, &s.Character,
+		&s.StartedBy, &s.StoppedAt, &s.Role, &s.AgentSpecSHA, &s.Character, &s.QueuedAt, &s.EndReason,
 		&s.PendingDecisions, &s.ParkDecisions, &s.BlockingDecisions, &s.EndedDecisions,
 	)
 	if err != nil {
@@ -324,6 +330,10 @@ type CreateParams struct {
 	AgentSpecSHA string
 	// Character is the characters row a standing role session runs; empty writes NULL.
 	Character string
+	// Issue and Ref are what a run is for and the caller's own reference (docs/adr/0092 §5-6): the forge issue
+	// number, 0 when none, and the reference, empty when none. Write-only for now.
+	Issue int32
+	Ref   string
 }
 
 func (s *Store) Create(ctx context.Context, p CreateParams) (string, error) {
@@ -352,14 +362,15 @@ func (s *Store) Create(ctx context.Context, p CreateParams) (string, error) {
 	defer tx.Rollback(ctx) //nolint:errcheck
 	err = tx.QueryRow(ctx, `
 		INSERT INTO sessions (repo, title, description, model, permission_mode, definition_name, definition_sha, effort,
-		                      owner, visibility, lifecycle, invoker, thread_key, trust_set, started_by, role, agent_spec, agent_spec_sha, character)
+		                      owner, visibility, lifecycle, invoker, thread_key, trust_set, started_by, role, agent_spec, agent_spec_sha, character,
+		                      issue, client_ref)
 		VALUES ($1, $2, $3, $4, COALESCE($5, 'auto'), NULLIF($6, ''), NULLIF($7, ''), NULLIF($8, ''),
 		        NULLIF($9, ''), NULLIF($10, ''), NULLIF($11, ''), NULLIF($12, ''), NULLIF($13, ''), $14, NULLIF($15, ''),
-		        NULLIF($16, ''), $17, NULLIF($18, ''), NULLIF($19, ''))
+		        NULLIF($16, ''), $17, NULLIF($18, ''), NULLIF($19, ''), NULLIF($20, 0), NULLIF($21, ''))
 		RETURNING id
 	`, p.Repo, titlePtr, p.Description, modelPtr, modePtr, p.DefinitionName, p.DefinitionSHA, p.Effort,
 		p.Owner, p.Visibility, p.Lifecycle, p.Invoker, p.ThreadKey, p.TrustSet, p.StartedBy,
-		p.Role, p.AgentSpec, p.AgentSpecSHA, p.Character).Scan(&id)
+		p.Role, p.AgentSpec, p.AgentSpecSHA, p.Character, p.Issue, p.Ref).Scan(&id)
 	if err != nil {
 		slog.Error("sessions Create", "repo", p.Repo, "error", err)
 		return "", fmt.Errorf("create session: %w", err)
@@ -506,8 +517,14 @@ const legacyFinal = `(SELECT r.text FROM transcript r
 // exit with none (NO_RESULT, which WaitForResult reports). An open decision
 // without a stop is a parked run, and input above the exit result waits for
 // its re-warm (ListRewarmRuns): neither is listed, so both keep their PVC.
+//
+// An unarchived run that has not started (queued_at set, docs/adr/0092 §4) is
+// not ended however its pod phase reads: a pod create refused before the run
+// was queued leaves a phase that would otherwise end it, and its own state is
+// the queue's, not this loop's.
 var endedRun = `s.lifecycle = 'single-shot' AND s.swept_at IS NULL
 	AND COALESCE(s.pod_phase, '') <> ALL($1)
+	AND (s.archived_at IS NOT NULL OR s.queued_at IS NULL)
 	AND (s.archived_at IS NOT NULL
 	     OR s.stop_requested_at IS NOT NULL
 	     OR ` + overParkCap + `

@@ -595,6 +595,15 @@ func TestEndRuns_TearDownThenSweepPerTerminalPath(t *testing.T) {
 	}
 	resident := create("resident")
 	result(resident)
+	// docs/adr/0092 §4: a run that has not started is the queue's, not this loop's, however its pod phase reads — a
+	// pod create refused before it was queued leaves it CRASHED with no result.
+	queued := create("single-shot")
+	if err := store.SetPodPhase(ctx, queued, "POD_PHASE_CRASHED", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.pool.Exec(ctx, `UPDATE sessions SET queued_at = now(), queued_input = 'go' WHERE id = $1`, queued); err != nil {
+		t.Fatal(err)
+	}
 
 	fake := &fakeProvisioner{}
 	loop := NewLoop(store, fake, time.Minute, time.Minute, time.Hour, 14*24*time.Hour, time.Minute)
@@ -635,14 +644,15 @@ func TestEndRuns_TearDownThenSweepPerTerminalPath(t *testing.T) {
 			t.Errorf("ended run %s: %+v %v, want archived and swept", id, s, err)
 		}
 	}
-	for _, id := range []string{interim, window, peer, parked, running, livePod, stopping, resident} {
+	for _, id := range []string{interim, window, peer, parked, running, livePod, stopping, resident, queued} {
 		s, err := store.Get(ctx, id)
 		if err != nil || s.ArchivedAt != nil || s.SweptAt != nil {
 			t.Errorf("session %s lost its PVC or row: %+v %v", id, s, err)
 		}
 	}
-	if n, err := store.UnfinishedRuns(ctx, "client:bot"); err != nil || n != 2 {
-		t.Errorf("unfinished runs = %d %v, want the running and the stopping one", n, err)
+	// A queued run has no result either, so it holds the cap (docs/adr/0092 §4).
+	if n, err := store.UnfinishedRuns(ctx, "client:bot"); err != nil || n != 3 {
+		t.Errorf("unfinished runs = %d %v, want the running, the stopping and the queued one", n, err)
 	}
 
 	// Ended runs are archived, so the next pass touches nothing.

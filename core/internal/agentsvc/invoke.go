@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -20,11 +21,20 @@ import (
 const (
 	singleShot = "single-shot"
 	maxWait    = 60 * time.Second
+	// maxRef bounds a run's own reference (docs/adr/0092 §6).
+	maxRef = 200
 )
 
 // endRecheck bounds how late WaitForResult sees an end that appends
 // nothing; a var for tests.
 var endRecheck = 5 * time.Second
+
+// The two states a run core holds reads (docs/adr/0092 §4): queued is a run the fleet took but has not started, and
+// the wait keeps waiting on it as it does on running.
+const (
+	stateRunning = "running"
+	stateQueued  = "queued"
+)
 
 // Invoke is Open with fixed choices (docs/adr/0070 §1): a private
 // single-shot thread the client owns, claimed on (invoker, idempotency_key)
@@ -46,6 +56,9 @@ func (s *Server) invoke(ctx context.Context, req *connect.Request[agentfleetv1.I
 		return nil, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("only clients may invoke"))
 	}
 	if err := checkInvokeBounds(m.GetIdempotencyKey(), m.GetInput()); err != nil {
+		return nil, err
+	}
+	if err := checkInvokeOrder(m.GetIssue(), m.GetRef()); err != nil {
 		return nil, err
 	}
 	if strings.ContainsRune(m.GetActor(), 0) {
@@ -80,6 +93,20 @@ func checkInvokeBounds(key, input string) error {
 	return nil
 }
 
+// checkInvokeOrder is Invoke's bound on what a run is for (docs/adr/0092 §5-6): a forge issue number, never negative,
+// and the caller's own reference.
+func checkInvokeOrder(issue int32, ref string) error {
+	switch {
+	case issue < 0:
+		return errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, errors.New("issue must not be negative"))
+	case len(ref) > maxRef:
+		return errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, fmt.Errorf("ref is at most %d bytes", maxRef))
+	case strings.ContainsRune(ref, 0):
+		return errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, errors.New("a NUL byte is not allowed in ref"))
+	}
+	return nil
+}
+
 // run is invoke after the role's spec is settled (resolveTarget).
 func (s *Server) run(ctx context.Context, p Principal, m *agentfleetv1.InvokeRequest, tg target, trustSet string) (*connect.Response[agentfleetv1.InvokeResponse], error) {
 	owner, key := p.owner(), m.GetIdempotencyKey()
@@ -90,7 +117,7 @@ func (s *Server) run(ctx context.Context, p Principal, m *agentfleetv1.InvokeReq
 		return nil, err
 	}
 	if delivered != "" {
-		return connect.NewResponse(&agentfleetv1.InvokeResponse{ThreadId: delivered}), nil
+		return connect.NewResponse(&agentfleetv1.InvokeResponse{ThreadId: delivered, State: stateRunning}), nil
 	}
 
 	var t *sessions.Session
@@ -143,7 +170,7 @@ func (s *Server) run(ctx context.Context, p Principal, m *agentfleetv1.InvokeReq
 		title = title[:n]
 		params := sessions.CreateParams{
 			Owner: owner, Visibility: "private", Lifecycle: singleShot, Invoker: p.Client,
-			TrustSet: trustSet,
+			TrustSet: trustSet, Issue: m.GetIssue(), Ref: m.GetRef(),
 		}
 		tg.apply(&params)
 		if t, err = s.dash.CreateThread(ctx, title, params); err != nil {
@@ -172,7 +199,7 @@ func (s *Server) run(ctx context.Context, p Principal, m *agentfleetv1.InvokeReq
 	} else if err != nil {
 		return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 	}
-	return connect.NewResponse(&agentfleetv1.InvokeResponse{ThreadId: t.ID}), nil
+	return connect.NewResponse(&agentfleetv1.InvokeResponse{ThreadId: t.ID, State: stateRunning}), nil
 }
 
 // maxParked is client's ParkedCap, or the default when the table does not list it.
@@ -241,7 +268,7 @@ func (s *Server) awaitResult(ctx context.Context, t *sessions.Session, wait time
 		if err != nil {
 			return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 		}
-		if out.GetState() != "running" {
+		if out.GetState() != stateRunning && out.GetState() != stateQueued {
 			return connect.NewResponse(out), nil
 		}
 		select {
@@ -282,6 +309,11 @@ type resultEntry struct {
 // AGENT_CRASHED, a clean exit with no result is NO_RESULT, a Stop is
 // failed; never running.
 func (s *Server) result(ctx context.Context, t *sessions.Session) (*agentfleetv1.WaitForResultResponse, error) {
+	// A run that has not started is judged by its own row before every other rule (docs/adr/0092 §4): a queued run
+	// has no pod and no result, so nothing below can read it.
+	if out, ok := queuedResult(t); ok {
+		return out, nil
+	}
 	sessionID := t.ID
 	ex, err := s.sessions.LastExitResult(ctx, sessionID)
 	if err != nil {
@@ -355,7 +387,36 @@ func (s *Server) result(ctx context.Context, t *sessions.Session) (*agentfleetv1
 	return out, nil
 }
 
+// queuedResult is the state of a run that has not started (docs/adr/0092 §4): queued while it waits, and — once it
+// ended while queued — expired, failed or cancelled by end_reason. ok is false for a run that started, which
+// queued_at nil means: it is cleared when a run starts.
+func queuedResult(t *sessions.Session) (*agentfleetv1.WaitForResultResponse, bool) {
+	if t.QueuedAt == nil {
+		return nil, false
+	}
+	if t.ArchivedAt == nil {
+		return &agentfleetv1.WaitForResultResponse{State: stateQueued}, true
+	}
+	switch deref(t.EndReason, "") {
+	case "queue_expired":
+		return &agentfleetv1.WaitForResultResponse{State: "expired", Error: &agentfleetv1.Status{
+			State: "error", Code: "QUEUE_EXPIRED", Message: "the run waited in the queue past its limit"}}, true
+	case "start_refused":
+		return &agentfleetv1.WaitForResultResponse{State: "failed", Error: &agentfleetv1.Status{
+			State: "error", Code: "START_REFUSED", Message: "the run could not start"}}, true
+	}
+	// Anything else, an empty end_reason included, is a run cancelled while it waited.
+	return &agentfleetv1.WaitForResultResponse{State: "cancelled"}, true
+}
+
 // invokeHashes: the hash a new claim stores, a role run's own shape (roleRequestSHA). A claim by definition is retired.
+// What the run is for joins the hash when the caller names it (docs/adr/0092 §5): both slots are appended, so issue 5
+// with no ref and ref "5" with no issue are two requests. With neither set the hash is unchanged, and the claims
+// stored before this are still this request's.
 func invokeHashes(m *agentfleetv1.InvokeRequest) []string {
-	return []string{roleRequestSHA(m.GetRole(), m.GetRepo(), m.GetModel(), "invoke", m.GetInput(), m.GetActor())}
+	rest := []string{"invoke", m.GetInput(), m.GetActor()}
+	if m.GetIssue() != 0 || m.GetRef() != "" {
+		rest = append(rest, strconv.Itoa(int(m.GetIssue())), m.GetRef())
+	}
+	return []string{roleRequestSHA(m.GetRole(), m.GetRepo(), m.GetModel(), rest...)}
 }

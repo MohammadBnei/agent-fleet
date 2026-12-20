@@ -3578,6 +3578,7 @@ func (*CloseThreadResponse) Descriptor() ([]byte, []int) {
 // once: a retry returns the same thread_id, and the same key with another definition or input is FailedPrecondition.
 // A full fleet is ResourceExhausted carrying an InvokeCapacity detail with the thread_id; the claim stays pending, so
 // the retry with the same key runs on that thread.
+// The answer's state is "running" for a run that started (docs/adr/0092 §4).
 type InvokeRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	Input          string                 `protobuf:"bytes,2,opt,name=input,proto3" json:"input,omitempty"`
@@ -3588,9 +3589,14 @@ type InvokeRequest struct {
 	// A missing actor runs AB: only an actor the client may claim runs BC.
 	Actor string `protobuf:"bytes,5,opt,name=actor,proto3" json:"actor,omitempty"`
 	// As OpenRequest: a role preset, the repo it works on and an optional model.
-	Role          string `protobuf:"bytes,6,opt,name=role,proto3" json:"role,omitempty"`
-	Repo          string `protobuf:"bytes,7,opt,name=repo,proto3" json:"repo,omitempty"`
-	Model         string `protobuf:"bytes,8,opt,name=model,proto3" json:"model,omitempty"`
+	Role  string `protobuf:"bytes,6,opt,name=role,proto3" json:"role,omitempty"`
+	Repo  string `protobuf:"bytes,7,opt,name=repo,proto3" json:"repo,omitempty"`
+	Model string `protobuf:"bytes,8,opt,name=model,proto3" json:"model,omitempty"`
+	// The forge issue the run is for (docs/adr/0092 §5); 0 when the caller named none, never negative.
+	Issue int32 `protobuf:"varint,9,opt,name=issue,proto3" json:"issue,omitempty"`
+	// The caller's own reference for the run (docs/adr/0092 §6), carried in the run's events; empty when it has none,
+	// at most 200 bytes, no NUL.
+	Ref           string `protobuf:"bytes,10,opt,name=ref,proto3" json:"ref,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3674,9 +3680,25 @@ func (x *InvokeRequest) GetModel() string {
 	return ""
 }
 
+func (x *InvokeRequest) GetIssue() int32 {
+	if x != nil {
+		return x.Issue
+	}
+	return 0
+}
+
+func (x *InvokeRequest) GetRef() string {
+	if x != nil {
+		return x.Ref
+	}
+	return ""
+}
+
 type InvokeResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ThreadId      string                 `protobuf:"bytes,1,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	ThreadId string                 `protobuf:"bytes,1,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
+	// "running" when the run started, "queued" when the fleet took it but has not started it yet (docs/adr/0092 §4).
+	State         string `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3714,6 +3736,13 @@ func (*InvokeResponse) Descriptor() ([]byte, []int) {
 func (x *InvokeResponse) GetThreadId() string {
 	if x != nil {
 		return x.ThreadId
+	}
+	return ""
+}
+
+func (x *InvokeResponse) GetState() string {
+	if x != nil {
+		return x.State
 	}
 	return ""
 }
@@ -3819,7 +3848,9 @@ func (x *WaitForResultRequest) GetWaitSeconds() int32 {
 type WaitForResultResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// docs/adr/0070 §4: "done" or "failed" (the final result), "waiting" (a question, permission or plan is open;
-	// pending lists them), "expired" (a decision went unanswered past limits.answerTimeout; not reported yet), or
+	// pending lists them), "expired" (a decision went unanswered past limits.answerTimeout, or the run waited in the
+	// queue past its limit: QUEUE_EXPIRED), "cancelled" (a run that never started ended; docs/adr/0092 §4), "queued"
+	// (the fleet took the run but has not started it, which the wait keeps waiting on as it does on "running"), or
 	// "running" (anything else, the wait running out included).
 	State string `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`
 	// The final result's, as JSON; "" when the definition has no output.schema.
@@ -4835,7 +4866,7 @@ const file_agentfleet_v1_agent_proto_rawDesc = "" +
 	"\x04role\x18\x03 \x01(\tR\x04role\x12\x12\n" +
 	"\x04repo\x18\x04 \x01(\tR\x04repoJ\x04\b\x01\x10\x02R\n" +
 	"definition\"\x15\n" +
-	"\x13CloseThreadResponse\"\xca\x01\n" +
+	"\x13CloseThreadResponse\"\xf2\x01\n" +
 	"\rInvokeRequest\x12\x14\n" +
 	"\x05input\x18\x02 \x01(\tR\x05input\x12'\n" +
 	"\x0fidempotency_key\x18\x03 \x01(\tR\x0eidempotencyKey\x12\x14\n" +
@@ -4843,10 +4874,14 @@ const file_agentfleet_v1_agent_proto_rawDesc = "" +
 	"\x05actor\x18\x05 \x01(\tR\x05actor\x12\x12\n" +
 	"\x04role\x18\x06 \x01(\tR\x04role\x12\x12\n" +
 	"\x04repo\x18\a \x01(\tR\x04repo\x12\x14\n" +
-	"\x05model\x18\b \x01(\tR\x05modelJ\x04\b\x01\x10\x02R\n" +
-	"definition\"-\n" +
+	"\x05model\x18\b \x01(\tR\x05model\x12\x14\n" +
+	"\x05issue\x18\t \x01(\x05R\x05issue\x12\x10\n" +
+	"\x03ref\x18\n" +
+	" \x01(\tR\x03refJ\x04\b\x01\x10\x02R\n" +
+	"definition\"C\n" +
 	"\x0eInvokeResponse\x12\x1b\n" +
-	"\tthread_id\x18\x01 \x01(\tR\bthreadId\"-\n" +
+	"\tthread_id\x18\x01 \x01(\tR\bthreadId\x12\x14\n" +
+	"\x05state\x18\x02 \x01(\tR\x05state\"-\n" +
 	"\x0eInvokeCapacity\x12\x1b\n" +
 	"\tthread_id\x18\x01 \x01(\tR\bthreadId\"V\n" +
 	"\x14WaitForResultRequest\x12\x1b\n" +

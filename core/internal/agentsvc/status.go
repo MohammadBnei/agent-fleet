@@ -12,6 +12,11 @@ import (
 // ponytail: error carries no code yet; the codes need pod_reason, which the
 // provisioner does not report until the client-listener PR.
 func status(t *sessions.Session) *agentfleetv1.Status {
+	// A run that has not started reads queued, whatever its pod phase says (docs/adr/0092 §4): it has no pod yet,
+	// and a refused pod create would otherwise read as an error.
+	if t.QueuedAt != nil && t.ArchivedAt == nil {
+		return &agentfleetv1.Status{State: stateQueued}
+	}
 	if !sessions.IsPodPhaseLive(t.PodPhase) {
 		// docs/adr/0070 §4: a single-shot run's unanswered decision reads
 		// waiting with or without a pod (a parked run holds none).
