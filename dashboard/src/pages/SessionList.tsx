@@ -108,7 +108,7 @@ export function SectionHeading({
           ? "text-success"
           : "text-dim2";
   return (
-    <div className={`flex items-center gap-2.5 ${className}`}>
+    <div className={`flex flex-wrap items-center gap-2.5 ${className}`}>
       <span className={`text-xs tracking-[0.14em] ${color} whitespace-nowrap`}>
         {title}
       </span>

@@ -261,14 +261,19 @@ export function ResumeCrashed({
         client.postMessage({ sessionId: s.id, text: RESUME_CRASHED_TEXT }),
       ),
     );
-    const failed = outcomes.filter((o) => o.status === "rejected").length;
+    const rejected = outcomes.filter(
+      (o): o is PromiseRejectedResult => o.status === "rejected",
+    );
     setBusy(false);
     reload();
-    // A full fleet refuses the warm: say how many, so a retry is obvious.
-    if (failed > 0)
+    // Say how many and why: a full fleet is worth a retry, a session that
+    // cannot resume (retired definition, park limit) is not.
+    if (rejected.length > 0) {
+      const why = rejected[0].reason;
       setResult(
-        `${crashed.length - failed} of ${crashed.length} resumed, ${failed} failed`,
+        `${crashed.length - rejected.length} of ${crashed.length} resumed, ${rejected.length} failed: ${why instanceof Error ? why.message : String(why)}`,
       );
+    }
   }
 
   return (
@@ -280,10 +285,13 @@ export function ResumeCrashed({
         title="Message every crashed session to continue"
         className="border border-acc-line px-2 py-0.5 text-xs whitespace-nowrap hover:border-primary hover:text-primary disabled:opacity-40"
       >
-        ↻ resume {crashed.length} crashed
+        <span aria-hidden="true">↻</span> resume {crashed.length} crashed
       </button>
+      {/* Its own line under the heading: the heading row wraps for it. */}
       {result && (
-        <InlineError message={result} onDismiss={() => setResult(null)} />
+        <div className="basis-full">
+          <InlineError message={result} onDismiss={() => setResult(null)} />
+        </div>
       )}
     </>
   );
