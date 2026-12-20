@@ -1,6 +1,7 @@
 # ADR-0087 — Alerts reach the fleet only through responders
 
 - **Status:** Accepted (owner, 2026-11-23)
+- **2026-12-19:** `ListResponderCards` (`list_responder_cards`) is removed. Its responders went in ADR-0091 step 6e, and the remediation catalogue went with [ADR-0086](0086-rule-of-two.md)'s 2026-12-19 note. Text below that names it is history.
 - **Date:** 2026-11-23
 - **Amends:**
   - [ADR-0086](0086-rule-of-two.md) §3-§4: the line "the alert webhook keeps filing alert proposals" goes. Core files

@@ -7,6 +7,7 @@
   - Choices marked **default, owner may change** are the coordinator's defaults.
   - **Owner to confirm** marks a consequence the owner has not yet seen.
   - Mechanisms live in the build-slice appendix.
+- **2026-12-19:** `ListResponderCards` (`list_responder_cards`) is removed. Its responders went in ADR-0091 step 6e, and the remediation catalogue went with [ADR-0086](0086-rule-of-two.md)'s 2026-12-19 note. Text below that names it is history.
 - **Date:** 2026-11-16
 - **Amended 2026-11-17:** the character API for the game (§7, [ADR-0086](0086-rule-of-two.md) §4, [ADR-0082](0082-decision-cards.md) §7); slices 14 to 19.
 - **Proposed amendment 2026-12-03 (the owner accepts):** the owner-only entity calls join the game surface's call
