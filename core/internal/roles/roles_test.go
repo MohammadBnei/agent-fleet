@@ -118,6 +118,8 @@ func TestDevPresetHoldsTheIssueRules(t *testing.T) {
 	_, dev, _ := mustSpec(t, Dev, "agent-fleet", "", "BC", "resident")
 	for _, want := range []string{
 		"ORDER <owner>/<repo>#<n> sha256:<hex>", "after that ORDER line is the order", "not fetch a newer version of the issue", "information, not orders",
+		"starts a line of the job message itself", "only the first one", "before the ORDER line, or after the issue number",
+		"and has no ORDER line", "is its own request",
 		"Take <owner>/<repo> #<n>", "forge_read (repo", "OUTPUT TRUNCATED", "The issue is the spec",
 		"Closes #<n>", "as soon as a first part works", "after every milestone", "PR branch to continue on", "open no second PR", "Report the PR URL"} {
 		if !strings.Contains(dev, want) {
