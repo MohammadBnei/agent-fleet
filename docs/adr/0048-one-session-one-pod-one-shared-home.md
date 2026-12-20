@@ -214,14 +214,25 @@ automatic half without bringing back what §2 deleted.
 - it has no open question, permission or plan decision. Cards do not count;
 - no `auto-resume:` entry exists yet for its latest turn-starting entry. A turn-starting entry is what the
   worker treats as input (`turnStarting` in `core/internal/sessions/store.go`): a `human` or `session`
-  message, an answer, or a permission response. An abort, an interrupt or a mode change is not one.
+  message, an answer, or a permission response. An abort, an interrupt or a mode change is not one. The auto-resume entry is not a turn either: it is a
+  human message too, and counting it would re-arm the bound after every crash;
+- its latest turn has no worker `result` after it. A run that already answered its turn and failed
+  afterwards has nothing left to continue, and "continue the task" would start work nobody asked for.
 
 Resuming means the same thing the console button does: warm the pod, then append the fixed "your pod
 crashed, pick up where you left off" message (warm-then-append, §1). The entry's idempotency key is
 `auto-resume:<seq of the latest turn-starting entry>`. The transcript's existing dedup (unique per session
-and key) allows one such entry per turn, and that is the whole bound. Under the session's send lock
-(`WarmForAppend`), core checks for the key, warms and appends. The check comes before the warm: a
-duplicate append writes nothing, and would leave an empty pod holding a slot.
+and key) allows one such entry per turn, and that is the whole bound. Under the session's send lock,
+core asks the same rule again for that one session (one SQL text, filtered by id) and does nothing unless the
+session still qualifies for the same turn, because a message, a stop or a decision can land between the
+listing and the lock. Then it warms and appends. The check comes before the warm: a duplicate append writes
+nothing, and would leave an empty pod holding a slot.
+
+A warm that is refused for any reason but a full fleet (a retired definition, a disabled model, an unknown
+repo, a stop) would be refused again on every tick. Core consumes the turn instead: it appends a note from
+`system`, which is not turn-starting and never reaches the worker, under the same key with the text
+"auto-resume refused: <reason>". The session leaves the list and stays visible as crashed, with the reason,
+for the human. A full fleet writes nothing and is tried again next tick.
 
 **Why this is not the retry counter §2 forbids.** §2 deleted `retry_count` because a counter on the row
 drifted from what actually happened and kept re-running work nobody had asked for again. Here nothing is
