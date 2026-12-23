@@ -139,8 +139,7 @@ type CreateWorkerPodRequest struct {
 	// writes them to claude-home/<id>-genome, mounted read-only at /genome.
 	// Empty is a valid genome (no packs), and still replaces the last one.
 	Genome []*GenomeFile `protobuf:"bytes,14,rep,name=genome,proto3" json:"genome,omitempty"`
-	// docs/adr/0091 §4. A repo session's stored Rule of Two set and role. The provisioner mints the repo pod's forge token on the write vault only when the set
-	// holds C and the role is not "reviewer"; any other value, empty included, gets the read vault.
+	// docs/adr/0091 §4. A repo session's Rule of Two set and role. What the pod may write is `write`, not these.
 	TrustSet string `protobuf:"bytes,16,opt,name=trust_set,json=trustSet,proto3" json:"trust_set,omitempty"`
 	Role     string `protobuf:"bytes,17,opt,name=role,proto3" json:"role,omitempty"`
 	// The infra-write switch OFF (docs/adr/0091 §2), set by core: a repo pod on infra-bootstrap gets the read vault
@@ -149,7 +148,10 @@ type CreateWorkerPodRequest struct {
 	// docs/adr/0091 step 6b. A character's name, for a repo pod that has a role: the pod gets that character's memory
 	// (agent-<name>-memory, by trust_set, as a standing definition's pod does) and Guaranteed resources. Empty (an
 	// older core) is the pod as before. Ignored without a role.
-	Character     string `protobuf:"bytes,19,opt,name=character,proto3" json:"character,omitempty"`
+	Character string `protobuf:"bytes,19,opt,name=character,proto3" json:"character,omitempty"`
+	// docs/adr/0091 §4: what this pod may write, decided by core from the session's set and role. Absent (an older
+	// core), it only reads.
+	Write         *WriteGrant `protobuf:"bytes,20,opt,name=write,proto3" json:"write,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -290,6 +292,68 @@ func (x *CreateWorkerPodRequest) GetCharacter() string {
 	return ""
 }
 
+func (x *CreateWorkerPodRequest) GetWrite() *WriteGrant {
+	if x != nil {
+		return x.Write
+	}
+	return nil
+}
+
+// WriteGrant is the two places a session pod can write.
+type WriteGrant struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The forge: the owner's write vault, else the read one.
+	Forge bool `protobuf:"varint,1,opt,name=forge,proto3" json:"forge,omitempty"`
+	// fleet-sandbox: the fleet-agent ServiceAccount, else fleet-read.
+	Cluster       bool `protobuf:"varint,2,opt,name=cluster,proto3" json:"cluster,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WriteGrant) Reset() {
+	*x = WriteGrant{}
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WriteGrant) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WriteGrant) ProtoMessage() {}
+
+func (x *WriteGrant) ProtoReflect() protoreflect.Message {
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WriteGrant.ProtoReflect.Descriptor instead.
+func (*WriteGrant) Descriptor() ([]byte, []int) {
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *WriteGrant) GetForge() bool {
+	if x != nil {
+		return x.Forge
+	}
+	return false
+}
+
+func (x *WriteGrant) GetCluster() bool {
+	if x != nil {
+		return x.Cluster
+	}
+	return false
+}
+
 // One file under /genome. path is relative and must be CLAUDE.md,
 // .claude/rules/<name>.md or .claude/skills/<name>/SKILL.md.
 type GenomeFile struct {
@@ -302,7 +366,7 @@ type GenomeFile struct {
 
 func (x *GenomeFile) Reset() {
 	*x = GenomeFile{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[1]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -314,7 +378,7 @@ func (x *GenomeFile) String() string {
 func (*GenomeFile) ProtoMessage() {}
 
 func (x *GenomeFile) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[1]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -327,7 +391,7 @@ func (x *GenomeFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GenomeFile.ProtoReflect.Descriptor instead.
 func (*GenomeFile) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{1}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *GenomeFile) GetPath() string {
@@ -360,7 +424,7 @@ type VaultSpec struct {
 
 func (x *VaultSpec) Reset() {
 	*x = VaultSpec{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[2]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -372,7 +436,7 @@ func (x *VaultSpec) String() string {
 func (*VaultSpec) ProtoMessage() {}
 
 func (x *VaultSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[2]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -385,7 +449,7 @@ func (x *VaultSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VaultSpec.ProtoReflect.Descriptor instead.
 func (*VaultSpec) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{2}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *VaultSpec) GetName() string {
@@ -422,7 +486,7 @@ type VaultService struct {
 
 func (x *VaultService) Reset() {
 	*x = VaultService{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[3]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -434,7 +498,7 @@ func (x *VaultService) String() string {
 func (*VaultService) ProtoMessage() {}
 
 func (x *VaultService) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[3]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -447,7 +511,7 @@ func (x *VaultService) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VaultService.ProtoReflect.Descriptor instead.
 func (*VaultService) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{3}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *VaultService) GetHost() string {
@@ -507,7 +571,7 @@ type CreateWorkerPodResponse struct {
 
 func (x *CreateWorkerPodResponse) Reset() {
 	*x = CreateWorkerPodResponse{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[4]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -519,7 +583,7 @@ func (x *CreateWorkerPodResponse) String() string {
 func (*CreateWorkerPodResponse) ProtoMessage() {}
 
 func (x *CreateWorkerPodResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[4]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -532,7 +596,7 @@ func (x *CreateWorkerPodResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkerPodResponse.ProtoReflect.Descriptor instead.
 func (*CreateWorkerPodResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{4}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *CreateWorkerPodResponse) GetPodName() string {
@@ -597,7 +661,7 @@ type ReconcileVaultsRequest struct {
 
 func (x *ReconcileVaultsRequest) Reset() {
 	*x = ReconcileVaultsRequest{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[5]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -609,7 +673,7 @@ func (x *ReconcileVaultsRequest) String() string {
 func (*ReconcileVaultsRequest) ProtoMessage() {}
 
 func (x *ReconcileVaultsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[5]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -622,7 +686,7 @@ func (x *ReconcileVaultsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReconcileVaultsRequest.ProtoReflect.Descriptor instead.
 func (*ReconcileVaultsRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{5}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ReconcileVaultsRequest) GetVaults() []*VaultSpec {
@@ -643,7 +707,7 @@ type ReconcileVaultsResponse struct {
 
 func (x *ReconcileVaultsResponse) Reset() {
 	*x = ReconcileVaultsResponse{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[6]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -655,7 +719,7 @@ func (x *ReconcileVaultsResponse) String() string {
 func (*ReconcileVaultsResponse) ProtoMessage() {}
 
 func (x *ReconcileVaultsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[6]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -668,7 +732,7 @@ func (x *ReconcileVaultsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReconcileVaultsResponse.ProtoReflect.Descriptor instead.
 func (*ReconcileVaultsResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{6}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ReconcileVaultsResponse) GetResults() []*VaultResult {
@@ -696,7 +760,7 @@ type VaultResult struct {
 
 func (x *VaultResult) Reset() {
 	*x = VaultResult{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[7]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -708,7 +772,7 @@ func (x *VaultResult) String() string {
 func (*VaultResult) ProtoMessage() {}
 
 func (x *VaultResult) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[7]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -721,7 +785,7 @@ func (x *VaultResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VaultResult.ProtoReflect.Descriptor instead.
 func (*VaultResult) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{7}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *VaultResult) GetName() string {
@@ -752,7 +816,7 @@ type GetVersionRequest struct {
 
 func (x *GetVersionRequest) Reset() {
 	*x = GetVersionRequest{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[8]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -764,7 +828,7 @@ func (x *GetVersionRequest) String() string {
 func (*GetVersionRequest) ProtoMessage() {}
 
 func (x *GetVersionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[8]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -777,7 +841,7 @@ func (x *GetVersionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetVersionRequest.ProtoReflect.Descriptor instead.
 func (*GetVersionRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{8}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{9}
 }
 
 type GetVersionResponse struct {
@@ -802,7 +866,7 @@ type GetVersionResponse struct {
 
 func (x *GetVersionResponse) Reset() {
 	*x = GetVersionResponse{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[9]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -814,7 +878,7 @@ func (x *GetVersionResponse) String() string {
 func (*GetVersionResponse) ProtoMessage() {}
 
 func (x *GetVersionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[9]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -827,7 +891,7 @@ func (x *GetVersionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetVersionResponse.ProtoReflect.Descriptor instead.
 func (*GetVersionResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{9}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *GetVersionResponse) GetVersion() string {
@@ -871,7 +935,7 @@ type ListDefinitionFilesRequest struct {
 
 func (x *ListDefinitionFilesRequest) Reset() {
 	*x = ListDefinitionFilesRequest{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[10]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -883,7 +947,7 @@ func (x *ListDefinitionFilesRequest) String() string {
 func (*ListDefinitionFilesRequest) ProtoMessage() {}
 
 func (x *ListDefinitionFilesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[10]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -896,7 +960,7 @@ func (x *ListDefinitionFilesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDefinitionFilesRequest.ProtoReflect.Descriptor instead.
 func (*ListDefinitionFilesRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{10}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{11}
 }
 
 type DefinitionFile struct {
@@ -910,7 +974,7 @@ type DefinitionFile struct {
 
 func (x *DefinitionFile) Reset() {
 	*x = DefinitionFile{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[11]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -922,7 +986,7 @@ func (x *DefinitionFile) String() string {
 func (*DefinitionFile) ProtoMessage() {}
 
 func (x *DefinitionFile) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[11]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -935,7 +999,7 @@ func (x *DefinitionFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DefinitionFile.ProtoReflect.Descriptor instead.
 func (*DefinitionFile) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{11}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *DefinitionFile) GetPath() string {
@@ -963,7 +1027,7 @@ type ListDefinitionFilesResponse struct {
 
 func (x *ListDefinitionFilesResponse) Reset() {
 	*x = ListDefinitionFilesResponse{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[12]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -975,7 +1039,7 @@ func (x *ListDefinitionFilesResponse) String() string {
 func (*ListDefinitionFilesResponse) ProtoMessage() {}
 
 func (x *ListDefinitionFilesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[12]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -988,7 +1052,7 @@ func (x *ListDefinitionFilesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDefinitionFilesResponse.ProtoReflect.Descriptor instead.
 func (*ListDefinitionFilesResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{12}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ListDefinitionFilesResponse) GetFiles() []*DefinitionFile {
@@ -1015,7 +1079,7 @@ type ListGitHubReposRequest struct {
 
 func (x *ListGitHubReposRequest) Reset() {
 	*x = ListGitHubReposRequest{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[13]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1027,7 +1091,7 @@ func (x *ListGitHubReposRequest) String() string {
 func (*ListGitHubReposRequest) ProtoMessage() {}
 
 func (x *ListGitHubReposRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[13]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1040,7 +1104,7 @@ func (x *ListGitHubReposRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGitHubReposRequest.ProtoReflect.Descriptor instead.
 func (*ListGitHubReposRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{13}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{14}
 }
 
 type GitHubRepo struct {
@@ -1059,7 +1123,7 @@ type GitHubRepo struct {
 
 func (x *GitHubRepo) Reset() {
 	*x = GitHubRepo{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[14]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1071,7 +1135,7 @@ func (x *GitHubRepo) String() string {
 func (*GitHubRepo) ProtoMessage() {}
 
 func (x *GitHubRepo) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[14]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1084,7 +1148,7 @@ func (x *GitHubRepo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitHubRepo.ProtoReflect.Descriptor instead.
 func (*GitHubRepo) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{14}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *GitHubRepo) GetId() int64 {
@@ -1131,7 +1195,7 @@ type ListGitHubReposResponse struct {
 
 func (x *ListGitHubReposResponse) Reset() {
 	*x = ListGitHubReposResponse{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[15]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1143,7 +1207,7 @@ func (x *ListGitHubReposResponse) String() string {
 func (*ListGitHubReposResponse) ProtoMessage() {}
 
 func (x *ListGitHubReposResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[15]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1156,7 +1220,7 @@ func (x *ListGitHubReposResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGitHubReposResponse.ProtoReflect.Descriptor instead.
 func (*ListGitHubReposResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{15}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ListGitHubReposResponse) GetRepos() []*GitHubRepo {
@@ -1182,7 +1246,7 @@ type TearDownSessionRequest struct {
 
 func (x *TearDownSessionRequest) Reset() {
 	*x = TearDownSessionRequest{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[16]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1194,7 +1258,7 @@ func (x *TearDownSessionRequest) String() string {
 func (*TearDownSessionRequest) ProtoMessage() {}
 
 func (x *TearDownSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[16]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1207,7 +1271,7 @@ func (x *TearDownSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TearDownSessionRequest.ProtoReflect.Descriptor instead.
 func (*TearDownSessionRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{16}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *TearDownSessionRequest) GetSessionId() string {
@@ -1233,7 +1297,7 @@ type TearDownSessionResponse struct {
 
 func (x *TearDownSessionResponse) Reset() {
 	*x = TearDownSessionResponse{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[17]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1245,7 +1309,7 @@ func (x *TearDownSessionResponse) String() string {
 func (*TearDownSessionResponse) ProtoMessage() {}
 
 func (x *TearDownSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[17]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1258,7 +1322,7 @@ func (x *TearDownSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TearDownSessionResponse.ProtoReflect.Descriptor instead.
 func (*TearDownSessionResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{17}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *TearDownSessionResponse) GetTornDown() bool {
@@ -1299,7 +1363,7 @@ type ListWorkerPodsRequest struct {
 
 func (x *ListWorkerPodsRequest) Reset() {
 	*x = ListWorkerPodsRequest{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[18]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1311,7 +1375,7 @@ func (x *ListWorkerPodsRequest) String() string {
 func (*ListWorkerPodsRequest) ProtoMessage() {}
 
 func (x *ListWorkerPodsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[18]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1324,7 +1388,7 @@ func (x *ListWorkerPodsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWorkerPodsRequest.ProtoReflect.Descriptor instead.
 func (*ListWorkerPodsRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{18}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{19}
 }
 
 type LiveWorkerPod struct {
@@ -1339,7 +1403,7 @@ type LiveWorkerPod struct {
 
 func (x *LiveWorkerPod) Reset() {
 	*x = LiveWorkerPod{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[19]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1351,7 +1415,7 @@ func (x *LiveWorkerPod) String() string {
 func (*LiveWorkerPod) ProtoMessage() {}
 
 func (x *LiveWorkerPod) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[19]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1364,7 +1428,7 @@ func (x *LiveWorkerPod) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LiveWorkerPod.ProtoReflect.Descriptor instead.
 func (*LiveWorkerPod) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{19}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *LiveWorkerPod) GetSessionId() string {
@@ -1397,7 +1461,7 @@ type ListWorkerPodsResponse struct {
 
 func (x *ListWorkerPodsResponse) Reset() {
 	*x = ListWorkerPodsResponse{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[20]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1409,7 +1473,7 @@ func (x *ListWorkerPodsResponse) String() string {
 func (*ListWorkerPodsResponse) ProtoMessage() {}
 
 func (x *ListWorkerPodsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[20]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1422,7 +1486,7 @@ func (x *ListWorkerPodsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWorkerPodsResponse.ProtoReflect.Descriptor instead.
 func (*ListWorkerPodsResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{20}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ListWorkerPodsResponse) GetPods() []*LiveWorkerPod {
@@ -1446,7 +1510,7 @@ type ExposeSessionRequest struct {
 
 func (x *ExposeSessionRequest) Reset() {
 	*x = ExposeSessionRequest{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[21]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1458,7 +1522,7 @@ func (x *ExposeSessionRequest) String() string {
 func (*ExposeSessionRequest) ProtoMessage() {}
 
 func (x *ExposeSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[21]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1471,7 +1535,7 @@ func (x *ExposeSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExposeSessionRequest.ProtoReflect.Descriptor instead.
 func (*ExposeSessionRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{21}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ExposeSessionRequest) GetSessionId() string {
@@ -1497,7 +1561,7 @@ type ExposeSessionResponse struct {
 
 func (x *ExposeSessionResponse) Reset() {
 	*x = ExposeSessionResponse{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[22]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1509,7 +1573,7 @@ func (x *ExposeSessionResponse) String() string {
 func (*ExposeSessionResponse) ProtoMessage() {}
 
 func (x *ExposeSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[22]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1522,7 +1586,7 @@ func (x *ExposeSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExposeSessionResponse.ProtoReflect.Descriptor instead.
 func (*ExposeSessionResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{22}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ExposeSessionResponse) GetUrl() string {
@@ -1541,7 +1605,7 @@ type UnexposeSessionRequest struct {
 
 func (x *UnexposeSessionRequest) Reset() {
 	*x = UnexposeSessionRequest{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[23]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1553,7 +1617,7 @@ func (x *UnexposeSessionRequest) String() string {
 func (*UnexposeSessionRequest) ProtoMessage() {}
 
 func (x *UnexposeSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[23]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1566,7 +1630,7 @@ func (x *UnexposeSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnexposeSessionRequest.ProtoReflect.Descriptor instead.
 func (*UnexposeSessionRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{23}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *UnexposeSessionRequest) GetSessionId() string {
@@ -1584,7 +1648,7 @@ type UnexposeSessionResponse struct {
 
 func (x *UnexposeSessionResponse) Reset() {
 	*x = UnexposeSessionResponse{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[24]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1596,7 +1660,7 @@ func (x *UnexposeSessionResponse) String() string {
 func (*UnexposeSessionResponse) ProtoMessage() {}
 
 func (x *UnexposeSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[24]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1609,7 +1673,7 @@ func (x *UnexposeSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnexposeSessionResponse.ProtoReflect.Descriptor instead.
 func (*UnexposeSessionResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{24}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{25}
 }
 
 // Provisions or reuses a shared backing service. Keyed by repo, not by
@@ -1628,7 +1692,7 @@ type ProvisionServiceRequest struct {
 
 func (x *ProvisionServiceRequest) Reset() {
 	*x = ProvisionServiceRequest{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[25]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1640,7 +1704,7 @@ func (x *ProvisionServiceRequest) String() string {
 func (*ProvisionServiceRequest) ProtoMessage() {}
 
 func (x *ProvisionServiceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[25]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1653,7 +1717,7 @@ func (x *ProvisionServiceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProvisionServiceRequest.ProtoReflect.Descriptor instead.
 func (*ProvisionServiceRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{25}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ProvisionServiceRequest) GetSessionId() string {
@@ -1686,7 +1750,7 @@ type ProvisionServiceResponse struct {
 
 func (x *ProvisionServiceResponse) Reset() {
 	*x = ProvisionServiceResponse{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[26]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1698,7 +1762,7 @@ func (x *ProvisionServiceResponse) String() string {
 func (*ProvisionServiceResponse) ProtoMessage() {}
 
 func (x *ProvisionServiceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[26]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1711,7 +1775,7 @@ func (x *ProvisionServiceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProvisionServiceResponse.ProtoReflect.Descriptor instead.
 func (*ProvisionServiceResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{26}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ProvisionServiceResponse) GetDsn() string {
@@ -1733,7 +1797,7 @@ type ReviewComment struct {
 
 func (x *ReviewComment) Reset() {
 	*x = ReviewComment{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[27]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1745,7 +1809,7 @@ func (x *ReviewComment) String() string {
 func (*ReviewComment) ProtoMessage() {}
 
 func (x *ReviewComment) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[27]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1758,7 +1822,7 @@ func (x *ReviewComment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewComment.ProtoReflect.Descriptor instead.
 func (*ReviewComment) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{27}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ReviewComment) GetPath() string {
@@ -1800,7 +1864,7 @@ type PostReviewRequest struct {
 
 func (x *PostReviewRequest) Reset() {
 	*x = PostReviewRequest{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[28]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1812,7 +1876,7 @@ func (x *PostReviewRequest) String() string {
 func (*PostReviewRequest) ProtoMessage() {}
 
 func (x *PostReviewRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[28]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1825,7 +1889,7 @@ func (x *PostReviewRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PostReviewRequest.ProtoReflect.Descriptor instead.
 func (*PostReviewRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{28}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *PostReviewRequest) GetRepo() string {
@@ -1883,7 +1947,7 @@ type PostReviewResponse struct {
 
 func (x *PostReviewResponse) Reset() {
 	*x = PostReviewResponse{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[29]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1895,7 +1959,7 @@ func (x *PostReviewResponse) String() string {
 func (*PostReviewResponse) ProtoMessage() {}
 
 func (x *PostReviewResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[29]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1908,7 +1972,7 @@ func (x *PostReviewResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PostReviewResponse.ProtoReflect.Descriptor instead.
 func (*PostReviewResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{29}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *PostReviewResponse) GetReviewUrl() string {
@@ -1948,7 +2012,7 @@ type OpenPullRequestRequest struct {
 
 func (x *OpenPullRequestRequest) Reset() {
 	*x = OpenPullRequestRequest{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[30]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1960,7 +2024,7 @@ func (x *OpenPullRequestRequest) String() string {
 func (*OpenPullRequestRequest) ProtoMessage() {}
 
 func (x *OpenPullRequestRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[30]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1973,7 +2037,7 @@ func (x *OpenPullRequestRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenPullRequestRequest.ProtoReflect.Descriptor instead.
 func (*OpenPullRequestRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{30}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *OpenPullRequestRequest) GetRepo() string {
@@ -2020,7 +2084,7 @@ type OpenPullRequestResponse struct {
 
 func (x *OpenPullRequestResponse) Reset() {
 	*x = OpenPullRequestResponse{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[31]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2032,7 +2096,7 @@ func (x *OpenPullRequestResponse) String() string {
 func (*OpenPullRequestResponse) ProtoMessage() {}
 
 func (x *OpenPullRequestResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[31]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2045,7 +2109,7 @@ func (x *OpenPullRequestResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenPullRequestResponse.ProtoReflect.Descriptor instead.
 func (*OpenPullRequestResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{31}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *OpenPullRequestResponse) GetUrl() string {
@@ -2067,7 +2131,7 @@ type CreateIssueRequest struct {
 
 func (x *CreateIssueRequest) Reset() {
 	*x = CreateIssueRequest{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[32]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2079,7 +2143,7 @@ func (x *CreateIssueRequest) String() string {
 func (*CreateIssueRequest) ProtoMessage() {}
 
 func (x *CreateIssueRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[32]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2092,7 +2156,7 @@ func (x *CreateIssueRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateIssueRequest.ProtoReflect.Descriptor instead.
 func (*CreateIssueRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{32}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *CreateIssueRequest) GetRepo() string {
@@ -2125,7 +2189,7 @@ type CreateIssueResponse struct {
 
 func (x *CreateIssueResponse) Reset() {
 	*x = CreateIssueResponse{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[33]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2137,7 +2201,7 @@ func (x *CreateIssueResponse) String() string {
 func (*CreateIssueResponse) ProtoMessage() {}
 
 func (x *CreateIssueResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[33]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2150,7 +2214,7 @@ func (x *CreateIssueResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateIssueResponse.ProtoReflect.Descriptor instead.
 func (*CreateIssueResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{33}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *CreateIssueResponse) GetUrl() string {
@@ -2176,7 +2240,7 @@ type ForgeItem struct {
 
 func (x *ForgeItem) Reset() {
 	*x = ForgeItem{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[34]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2188,7 +2252,7 @@ func (x *ForgeItem) String() string {
 func (*ForgeItem) ProtoMessage() {}
 
 func (x *ForgeItem) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[34]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2201,7 +2265,7 @@ func (x *ForgeItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForgeItem.ProtoReflect.Descriptor instead.
 func (*ForgeItem) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{34}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *ForgeItem) GetNumber() int64 {
@@ -2263,7 +2327,7 @@ type ForgeItemComment struct {
 
 func (x *ForgeItemComment) Reset() {
 	*x = ForgeItemComment{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[35]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2275,7 +2339,7 @@ func (x *ForgeItemComment) String() string {
 func (*ForgeItemComment) ProtoMessage() {}
 
 func (x *ForgeItemComment) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[35]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2288,7 +2352,7 @@ func (x *ForgeItemComment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForgeItemComment.ProtoReflect.Descriptor instead.
 func (*ForgeItemComment) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{35}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ForgeItemComment) GetAuthor() string {
@@ -2319,7 +2383,7 @@ type ListForgeItemsRequest struct {
 
 func (x *ListForgeItemsRequest) Reset() {
 	*x = ListForgeItemsRequest{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[36]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2331,7 +2395,7 @@ func (x *ListForgeItemsRequest) String() string {
 func (*ListForgeItemsRequest) ProtoMessage() {}
 
 func (x *ListForgeItemsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[36]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2344,7 +2408,7 @@ func (x *ListForgeItemsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListForgeItemsRequest.ProtoReflect.Descriptor instead.
 func (*ListForgeItemsRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{36}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *ListForgeItemsRequest) GetRepo() string {
@@ -2377,7 +2441,7 @@ type ListForgeItemsResponse struct {
 
 func (x *ListForgeItemsResponse) Reset() {
 	*x = ListForgeItemsResponse{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[37]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2389,7 +2453,7 @@ func (x *ListForgeItemsResponse) String() string {
 func (*ListForgeItemsResponse) ProtoMessage() {}
 
 func (x *ListForgeItemsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[37]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2402,7 +2466,7 @@ func (x *ListForgeItemsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListForgeItemsResponse.ProtoReflect.Descriptor instead.
 func (*ListForgeItemsResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{37}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *ListForgeItemsResponse) GetItems() []*ForgeItem {
@@ -2423,7 +2487,7 @@ type ReadForgeItemRequest struct {
 
 func (x *ReadForgeItemRequest) Reset() {
 	*x = ReadForgeItemRequest{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[38]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2435,7 +2499,7 @@ func (x *ReadForgeItemRequest) String() string {
 func (*ReadForgeItemRequest) ProtoMessage() {}
 
 func (x *ReadForgeItemRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[38]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2448,7 +2512,7 @@ func (x *ReadForgeItemRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadForgeItemRequest.ProtoReflect.Descriptor instead.
 func (*ReadForgeItemRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{38}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *ReadForgeItemRequest) GetRepo() string {
@@ -2481,7 +2545,7 @@ type ReadForgeItemResponse struct {
 
 func (x *ReadForgeItemResponse) Reset() {
 	*x = ReadForgeItemResponse{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[39]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2493,7 +2557,7 @@ func (x *ReadForgeItemResponse) String() string {
 func (*ReadForgeItemResponse) ProtoMessage() {}
 
 func (x *ReadForgeItemResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[39]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2506,7 +2570,7 @@ func (x *ReadForgeItemResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadForgeItemResponse.ProtoReflect.Descriptor instead.
 func (*ReadForgeItemResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{39}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *ReadForgeItemResponse) GetItem() *ForgeItem {
@@ -2527,7 +2591,7 @@ type CommentForgeItemRequest struct {
 
 func (x *CommentForgeItemRequest) Reset() {
 	*x = CommentForgeItemRequest{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[40]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2539,7 +2603,7 @@ func (x *CommentForgeItemRequest) String() string {
 func (*CommentForgeItemRequest) ProtoMessage() {}
 
 func (x *CommentForgeItemRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[40]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2552,7 +2616,7 @@ func (x *CommentForgeItemRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommentForgeItemRequest.ProtoReflect.Descriptor instead.
 func (*CommentForgeItemRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{40}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *CommentForgeItemRequest) GetRepo() string {
@@ -2585,7 +2649,7 @@ type CommentForgeItemResponse struct {
 
 func (x *CommentForgeItemResponse) Reset() {
 	*x = CommentForgeItemResponse{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[41]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2597,7 +2661,7 @@ func (x *CommentForgeItemResponse) String() string {
 func (*CommentForgeItemResponse) ProtoMessage() {}
 
 func (x *CommentForgeItemResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[41]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2610,7 +2674,7 @@ func (x *CommentForgeItemResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommentForgeItemResponse.ProtoReflect.Descriptor instead.
 func (*CommentForgeItemResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{41}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *CommentForgeItemResponse) GetUrl() string {
@@ -2633,7 +2697,7 @@ type ReadForgeCIRequest struct {
 
 func (x *ReadForgeCIRequest) Reset() {
 	*x = ReadForgeCIRequest{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[42]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2645,7 +2709,7 @@ func (x *ReadForgeCIRequest) String() string {
 func (*ReadForgeCIRequest) ProtoMessage() {}
 
 func (x *ReadForgeCIRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[42]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2658,7 +2722,7 @@ func (x *ReadForgeCIRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadForgeCIRequest.ProtoReflect.Descriptor instead.
 func (*ReadForgeCIRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{42}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *ReadForgeCIRequest) GetRepo() string {
@@ -2698,7 +2762,7 @@ type ForgeCIRun struct {
 
 func (x *ForgeCIRun) Reset() {
 	*x = ForgeCIRun{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[43]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2710,7 +2774,7 @@ func (x *ForgeCIRun) String() string {
 func (*ForgeCIRun) ProtoMessage() {}
 
 func (x *ForgeCIRun) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[43]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2723,7 +2787,7 @@ func (x *ForgeCIRun) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForgeCIRun.ProtoReflect.Descriptor instead.
 func (*ForgeCIRun) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{43}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *ForgeCIRun) GetId() int64 {
@@ -2795,7 +2859,7 @@ type ForgeCIStatus struct {
 
 func (x *ForgeCIStatus) Reset() {
 	*x = ForgeCIStatus{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[44]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2807,7 +2871,7 @@ func (x *ForgeCIStatus) String() string {
 func (*ForgeCIStatus) ProtoMessage() {}
 
 func (x *ForgeCIStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[44]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2820,7 +2884,7 @@ func (x *ForgeCIStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForgeCIStatus.ProtoReflect.Descriptor instead.
 func (*ForgeCIStatus) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{44}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *ForgeCIStatus) GetContext() string {
@@ -2868,7 +2932,7 @@ type ReadForgeCIResponse struct {
 
 func (x *ReadForgeCIResponse) Reset() {
 	*x = ReadForgeCIResponse{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[45]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2880,7 +2944,7 @@ func (x *ReadForgeCIResponse) String() string {
 func (*ReadForgeCIResponse) ProtoMessage() {}
 
 func (x *ReadForgeCIResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[45]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2893,7 +2957,7 @@ func (x *ReadForgeCIResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadForgeCIResponse.ProtoReflect.Descriptor instead.
 func (*ReadForgeCIResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{45}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *ReadForgeCIResponse) GetRuns() []*ForgeCIRun {
@@ -2919,7 +2983,7 @@ type SweepSessionRequest struct {
 
 func (x *SweepSessionRequest) Reset() {
 	*x = SweepSessionRequest{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[46]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2931,7 +2995,7 @@ func (x *SweepSessionRequest) String() string {
 func (*SweepSessionRequest) ProtoMessage() {}
 
 func (x *SweepSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[46]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2944,7 +3008,7 @@ func (x *SweepSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SweepSessionRequest.ProtoReflect.Descriptor instead.
 func (*SweepSessionRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{46}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *SweepSessionRequest) GetSessionId() string {
@@ -2962,7 +3026,7 @@ type SweepSessionResponse struct {
 
 func (x *SweepSessionResponse) Reset() {
 	*x = SweepSessionResponse{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[47]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2974,7 +3038,7 @@ func (x *SweepSessionResponse) String() string {
 func (*SweepSessionResponse) ProtoMessage() {}
 
 func (x *SweepSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[47]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2987,7 +3051,7 @@ func (x *SweepSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SweepSessionResponse.ProtoReflect.Descriptor instead.
 func (*SweepSessionResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{47}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{48}
 }
 
 type SyncRepoCacheRequest struct {
@@ -3000,7 +3064,7 @@ type SyncRepoCacheRequest struct {
 
 func (x *SyncRepoCacheRequest) Reset() {
 	*x = SyncRepoCacheRequest{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[48]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3012,7 +3076,7 @@ func (x *SyncRepoCacheRequest) String() string {
 func (*SyncRepoCacheRequest) ProtoMessage() {}
 
 func (x *SyncRepoCacheRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[48]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3025,7 +3089,7 @@ func (x *SyncRepoCacheRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncRepoCacheRequest.ProtoReflect.Descriptor instead.
 func (*SyncRepoCacheRequest) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{48}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *SyncRepoCacheRequest) GetRepo() string {
@@ -3072,7 +3136,7 @@ type SyncRepoCacheResponse struct {
 
 func (x *SyncRepoCacheResponse) Reset() {
 	*x = SyncRepoCacheResponse{}
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[49]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3084,7 +3148,7 @@ func (x *SyncRepoCacheResponse) String() string {
 func (*SyncRepoCacheResponse) ProtoMessage() {}
 
 func (x *SyncRepoCacheResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[49]
+	mi := &file_agentfleet_v1_provisioner_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3097,7 +3161,7 @@ func (x *SyncRepoCacheResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncRepoCacheResponse.ProtoReflect.Descriptor instead.
 func (*SyncRepoCacheResponse) Descriptor() ([]byte, []int) {
-	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{49}
+	return file_agentfleet_v1_provisioner_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *SyncRepoCacheResponse) GetCloned() bool {
@@ -3139,7 +3203,7 @@ var File_agentfleet_v1_provisioner_proto protoreflect.FileDescriptor
 
 const file_agentfleet_v1_provisioner_proto_rawDesc = "" +
 	"\n" +
-	"\x1fagentfleet/v1/provisioner.proto\x12\ragentfleet.v1\"\xdb\x04\n" +
+	"\x1fagentfleet/v1/provisioner.proto\x12\ragentfleet.v1\"\x8c\x05\n" +
 	"\x16CreateWorkerPodRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
@@ -3158,9 +3222,14 @@ const file_agentfleet_v1_provisioner_proto_rawDesc = "" +
 	"\ttrust_set\x18\x10 \x01(\tR\btrustSet\x12\x12\n" +
 	"\x04role\x18\x11 \x01(\tR\x04role\x12&\n" +
 	"\x0finfra_read_only\x18\x12 \x01(\bR\rinfraReadOnly\x12\x1c\n" +
-	"\tcharacter\x18\x13 \x01(\tR\tcharacterJ\x04\b\t\x10\n" +
+	"\tcharacter\x18\x13 \x01(\tR\tcharacter\x12/\n" +
+	"\x05write\x18\x14 \x01(\v2\x19.agentfleet.v1.WriteGrantR\x05writeJ\x04\b\t\x10\n" +
 	"J\x04\b\v\x10\fJ\x04\b\r\x10\x0eJ\x04\b\x0f\x10\x10R\bguidanceR\x13service_ingredientsR\n" +
-	"definitionR\x1ddefinition_shared_gateway_key\"4\n" +
+	"definitionR\x1ddefinition_shared_gateway_key\"<\n" +
+	"\n" +
+	"WriteGrant\x12\x14\n" +
+	"\x05forge\x18\x01 \x01(\bR\x05forge\x12\x18\n" +
+	"\acluster\x18\x02 \x01(\bR\acluster\"4\n" +
 	"\n" +
 	"GenomeFile\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x12\n" +
@@ -3380,118 +3449,120 @@ func file_agentfleet_v1_provisioner_proto_rawDescGZIP() []byte {
 }
 
 var file_agentfleet_v1_provisioner_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_agentfleet_v1_provisioner_proto_msgTypes = make([]protoimpl.MessageInfo, 50)
+var file_agentfleet_v1_provisioner_proto_msgTypes = make([]protoimpl.MessageInfo, 51)
 var file_agentfleet_v1_provisioner_proto_goTypes = []any{
 	(SessionKind)(0),                    // 0: agentfleet.v1.SessionKind
 	(*CreateWorkerPodRequest)(nil),      // 1: agentfleet.v1.CreateWorkerPodRequest
-	(*GenomeFile)(nil),                  // 2: agentfleet.v1.GenomeFile
-	(*VaultSpec)(nil),                   // 3: agentfleet.v1.VaultSpec
-	(*VaultService)(nil),                // 4: agentfleet.v1.VaultService
-	(*CreateWorkerPodResponse)(nil),     // 5: agentfleet.v1.CreateWorkerPodResponse
-	(*ReconcileVaultsRequest)(nil),      // 6: agentfleet.v1.ReconcileVaultsRequest
-	(*ReconcileVaultsResponse)(nil),     // 7: agentfleet.v1.ReconcileVaultsResponse
-	(*VaultResult)(nil),                 // 8: agentfleet.v1.VaultResult
-	(*GetVersionRequest)(nil),           // 9: agentfleet.v1.GetVersionRequest
-	(*GetVersionResponse)(nil),          // 10: agentfleet.v1.GetVersionResponse
-	(*ListDefinitionFilesRequest)(nil),  // 11: agentfleet.v1.ListDefinitionFilesRequest
-	(*DefinitionFile)(nil),              // 12: agentfleet.v1.DefinitionFile
-	(*ListDefinitionFilesResponse)(nil), // 13: agentfleet.v1.ListDefinitionFilesResponse
-	(*ListGitHubReposRequest)(nil),      // 14: agentfleet.v1.ListGitHubReposRequest
-	(*GitHubRepo)(nil),                  // 15: agentfleet.v1.GitHubRepo
-	(*ListGitHubReposResponse)(nil),     // 16: agentfleet.v1.ListGitHubReposResponse
-	(*TearDownSessionRequest)(nil),      // 17: agentfleet.v1.TearDownSessionRequest
-	(*TearDownSessionResponse)(nil),     // 18: agentfleet.v1.TearDownSessionResponse
-	(*ListWorkerPodsRequest)(nil),       // 19: agentfleet.v1.ListWorkerPodsRequest
-	(*LiveWorkerPod)(nil),               // 20: agentfleet.v1.LiveWorkerPod
-	(*ListWorkerPodsResponse)(nil),      // 21: agentfleet.v1.ListWorkerPodsResponse
-	(*ExposeSessionRequest)(nil),        // 22: agentfleet.v1.ExposeSessionRequest
-	(*ExposeSessionResponse)(nil),       // 23: agentfleet.v1.ExposeSessionResponse
-	(*UnexposeSessionRequest)(nil),      // 24: agentfleet.v1.UnexposeSessionRequest
-	(*UnexposeSessionResponse)(nil),     // 25: agentfleet.v1.UnexposeSessionResponse
-	(*ProvisionServiceRequest)(nil),     // 26: agentfleet.v1.ProvisionServiceRequest
-	(*ProvisionServiceResponse)(nil),    // 27: agentfleet.v1.ProvisionServiceResponse
-	(*ReviewComment)(nil),               // 28: agentfleet.v1.ReviewComment
-	(*PostReviewRequest)(nil),           // 29: agentfleet.v1.PostReviewRequest
-	(*PostReviewResponse)(nil),          // 30: agentfleet.v1.PostReviewResponse
-	(*OpenPullRequestRequest)(nil),      // 31: agentfleet.v1.OpenPullRequestRequest
-	(*OpenPullRequestResponse)(nil),     // 32: agentfleet.v1.OpenPullRequestResponse
-	(*CreateIssueRequest)(nil),          // 33: agentfleet.v1.CreateIssueRequest
-	(*CreateIssueResponse)(nil),         // 34: agentfleet.v1.CreateIssueResponse
-	(*ForgeItem)(nil),                   // 35: agentfleet.v1.ForgeItem
-	(*ForgeItemComment)(nil),            // 36: agentfleet.v1.ForgeItemComment
-	(*ListForgeItemsRequest)(nil),       // 37: agentfleet.v1.ListForgeItemsRequest
-	(*ListForgeItemsResponse)(nil),      // 38: agentfleet.v1.ListForgeItemsResponse
-	(*ReadForgeItemRequest)(nil),        // 39: agentfleet.v1.ReadForgeItemRequest
-	(*ReadForgeItemResponse)(nil),       // 40: agentfleet.v1.ReadForgeItemResponse
-	(*CommentForgeItemRequest)(nil),     // 41: agentfleet.v1.CommentForgeItemRequest
-	(*CommentForgeItemResponse)(nil),    // 42: agentfleet.v1.CommentForgeItemResponse
-	(*ReadForgeCIRequest)(nil),          // 43: agentfleet.v1.ReadForgeCIRequest
-	(*ForgeCIRun)(nil),                  // 44: agentfleet.v1.ForgeCIRun
-	(*ForgeCIStatus)(nil),               // 45: agentfleet.v1.ForgeCIStatus
-	(*ReadForgeCIResponse)(nil),         // 46: agentfleet.v1.ReadForgeCIResponse
-	(*SweepSessionRequest)(nil),         // 47: agentfleet.v1.SweepSessionRequest
-	(*SweepSessionResponse)(nil),        // 48: agentfleet.v1.SweepSessionResponse
-	(*SyncRepoCacheRequest)(nil),        // 49: agentfleet.v1.SyncRepoCacheRequest
-	(*SyncRepoCacheResponse)(nil),       // 50: agentfleet.v1.SyncRepoCacheResponse
+	(*WriteGrant)(nil),                  // 2: agentfleet.v1.WriteGrant
+	(*GenomeFile)(nil),                  // 3: agentfleet.v1.GenomeFile
+	(*VaultSpec)(nil),                   // 4: agentfleet.v1.VaultSpec
+	(*VaultService)(nil),                // 5: agentfleet.v1.VaultService
+	(*CreateWorkerPodResponse)(nil),     // 6: agentfleet.v1.CreateWorkerPodResponse
+	(*ReconcileVaultsRequest)(nil),      // 7: agentfleet.v1.ReconcileVaultsRequest
+	(*ReconcileVaultsResponse)(nil),     // 8: agentfleet.v1.ReconcileVaultsResponse
+	(*VaultResult)(nil),                 // 9: agentfleet.v1.VaultResult
+	(*GetVersionRequest)(nil),           // 10: agentfleet.v1.GetVersionRequest
+	(*GetVersionResponse)(nil),          // 11: agentfleet.v1.GetVersionResponse
+	(*ListDefinitionFilesRequest)(nil),  // 12: agentfleet.v1.ListDefinitionFilesRequest
+	(*DefinitionFile)(nil),              // 13: agentfleet.v1.DefinitionFile
+	(*ListDefinitionFilesResponse)(nil), // 14: agentfleet.v1.ListDefinitionFilesResponse
+	(*ListGitHubReposRequest)(nil),      // 15: agentfleet.v1.ListGitHubReposRequest
+	(*GitHubRepo)(nil),                  // 16: agentfleet.v1.GitHubRepo
+	(*ListGitHubReposResponse)(nil),     // 17: agentfleet.v1.ListGitHubReposResponse
+	(*TearDownSessionRequest)(nil),      // 18: agentfleet.v1.TearDownSessionRequest
+	(*TearDownSessionResponse)(nil),     // 19: agentfleet.v1.TearDownSessionResponse
+	(*ListWorkerPodsRequest)(nil),       // 20: agentfleet.v1.ListWorkerPodsRequest
+	(*LiveWorkerPod)(nil),               // 21: agentfleet.v1.LiveWorkerPod
+	(*ListWorkerPodsResponse)(nil),      // 22: agentfleet.v1.ListWorkerPodsResponse
+	(*ExposeSessionRequest)(nil),        // 23: agentfleet.v1.ExposeSessionRequest
+	(*ExposeSessionResponse)(nil),       // 24: agentfleet.v1.ExposeSessionResponse
+	(*UnexposeSessionRequest)(nil),      // 25: agentfleet.v1.UnexposeSessionRequest
+	(*UnexposeSessionResponse)(nil),     // 26: agentfleet.v1.UnexposeSessionResponse
+	(*ProvisionServiceRequest)(nil),     // 27: agentfleet.v1.ProvisionServiceRequest
+	(*ProvisionServiceResponse)(nil),    // 28: agentfleet.v1.ProvisionServiceResponse
+	(*ReviewComment)(nil),               // 29: agentfleet.v1.ReviewComment
+	(*PostReviewRequest)(nil),           // 30: agentfleet.v1.PostReviewRequest
+	(*PostReviewResponse)(nil),          // 31: agentfleet.v1.PostReviewResponse
+	(*OpenPullRequestRequest)(nil),      // 32: agentfleet.v1.OpenPullRequestRequest
+	(*OpenPullRequestResponse)(nil),     // 33: agentfleet.v1.OpenPullRequestResponse
+	(*CreateIssueRequest)(nil),          // 34: agentfleet.v1.CreateIssueRequest
+	(*CreateIssueResponse)(nil),         // 35: agentfleet.v1.CreateIssueResponse
+	(*ForgeItem)(nil),                   // 36: agentfleet.v1.ForgeItem
+	(*ForgeItemComment)(nil),            // 37: agentfleet.v1.ForgeItemComment
+	(*ListForgeItemsRequest)(nil),       // 38: agentfleet.v1.ListForgeItemsRequest
+	(*ListForgeItemsResponse)(nil),      // 39: agentfleet.v1.ListForgeItemsResponse
+	(*ReadForgeItemRequest)(nil),        // 40: agentfleet.v1.ReadForgeItemRequest
+	(*ReadForgeItemResponse)(nil),       // 41: agentfleet.v1.ReadForgeItemResponse
+	(*CommentForgeItemRequest)(nil),     // 42: agentfleet.v1.CommentForgeItemRequest
+	(*CommentForgeItemResponse)(nil),    // 43: agentfleet.v1.CommentForgeItemResponse
+	(*ReadForgeCIRequest)(nil),          // 44: agentfleet.v1.ReadForgeCIRequest
+	(*ForgeCIRun)(nil),                  // 45: agentfleet.v1.ForgeCIRun
+	(*ForgeCIStatus)(nil),               // 46: agentfleet.v1.ForgeCIStatus
+	(*ReadForgeCIResponse)(nil),         // 47: agentfleet.v1.ReadForgeCIResponse
+	(*SweepSessionRequest)(nil),         // 48: agentfleet.v1.SweepSessionRequest
+	(*SweepSessionResponse)(nil),        // 49: agentfleet.v1.SweepSessionResponse
+	(*SyncRepoCacheRequest)(nil),        // 50: agentfleet.v1.SyncRepoCacheRequest
+	(*SyncRepoCacheResponse)(nil),       // 51: agentfleet.v1.SyncRepoCacheResponse
 }
 var file_agentfleet_v1_provisioner_proto_depIdxs = []int32{
-	2,  // 0: agentfleet.v1.CreateWorkerPodRequest.genome:type_name -> agentfleet.v1.GenomeFile
-	4,  // 1: agentfleet.v1.VaultSpec.services:type_name -> agentfleet.v1.VaultService
-	3,  // 2: agentfleet.v1.ReconcileVaultsRequest.vaults:type_name -> agentfleet.v1.VaultSpec
-	8,  // 3: agentfleet.v1.ReconcileVaultsResponse.results:type_name -> agentfleet.v1.VaultResult
-	12, // 4: agentfleet.v1.ListDefinitionFilesResponse.files:type_name -> agentfleet.v1.DefinitionFile
-	15, // 5: agentfleet.v1.ListGitHubReposResponse.repos:type_name -> agentfleet.v1.GitHubRepo
-	0,  // 6: agentfleet.v1.TearDownSessionRequest.kind:type_name -> agentfleet.v1.SessionKind
-	20, // 7: agentfleet.v1.ListWorkerPodsResponse.pods:type_name -> agentfleet.v1.LiveWorkerPod
-	28, // 8: agentfleet.v1.PostReviewRequest.comments:type_name -> agentfleet.v1.ReviewComment
-	36, // 9: agentfleet.v1.ForgeItem.comments:type_name -> agentfleet.v1.ForgeItemComment
-	35, // 10: agentfleet.v1.ListForgeItemsResponse.items:type_name -> agentfleet.v1.ForgeItem
-	35, // 11: agentfleet.v1.ReadForgeItemResponse.item:type_name -> agentfleet.v1.ForgeItem
-	44, // 12: agentfleet.v1.ReadForgeCIResponse.runs:type_name -> agentfleet.v1.ForgeCIRun
-	45, // 13: agentfleet.v1.ReadForgeCIResponse.statuses:type_name -> agentfleet.v1.ForgeCIStatus
-	1,  // 14: agentfleet.v1.ProvisionerService.CreateWorkerPod:input_type -> agentfleet.v1.CreateWorkerPodRequest
-	17, // 15: agentfleet.v1.ProvisionerService.TearDownSession:input_type -> agentfleet.v1.TearDownSessionRequest
-	19, // 16: agentfleet.v1.ProvisionerService.ListWorkerPods:input_type -> agentfleet.v1.ListWorkerPodsRequest
-	9,  // 17: agentfleet.v1.ProvisionerService.GetVersion:input_type -> agentfleet.v1.GetVersionRequest
-	22, // 18: agentfleet.v1.ProvisionerService.ExposeSession:input_type -> agentfleet.v1.ExposeSessionRequest
-	24, // 19: agentfleet.v1.ProvisionerService.UnexposeSession:input_type -> agentfleet.v1.UnexposeSessionRequest
-	26, // 20: agentfleet.v1.ProvisionerService.ProvisionService:input_type -> agentfleet.v1.ProvisionServiceRequest
-	49, // 21: agentfleet.v1.ProvisionerService.SyncRepoCache:input_type -> agentfleet.v1.SyncRepoCacheRequest
-	47, // 22: agentfleet.v1.ProvisionerService.SweepSession:input_type -> agentfleet.v1.SweepSessionRequest
-	11, // 23: agentfleet.v1.ProvisionerService.ListDefinitionFiles:input_type -> agentfleet.v1.ListDefinitionFilesRequest
-	6,  // 24: agentfleet.v1.ProvisionerService.ReconcileVaults:input_type -> agentfleet.v1.ReconcileVaultsRequest
-	14, // 25: agentfleet.v1.ProvisionerService.ListGitHubRepos:input_type -> agentfleet.v1.ListGitHubReposRequest
-	29, // 26: agentfleet.v1.ProvisionerService.PostReview:input_type -> agentfleet.v1.PostReviewRequest
-	31, // 27: agentfleet.v1.ProvisionerService.OpenPullRequest:input_type -> agentfleet.v1.OpenPullRequestRequest
-	33, // 28: agentfleet.v1.ProvisionerService.CreateIssue:input_type -> agentfleet.v1.CreateIssueRequest
-	37, // 29: agentfleet.v1.ProvisionerService.ListForgeItems:input_type -> agentfleet.v1.ListForgeItemsRequest
-	39, // 30: agentfleet.v1.ProvisionerService.ReadForgeItem:input_type -> agentfleet.v1.ReadForgeItemRequest
-	41, // 31: agentfleet.v1.ProvisionerService.CommentForgeItem:input_type -> agentfleet.v1.CommentForgeItemRequest
-	43, // 32: agentfleet.v1.ProvisionerService.ReadForgeCI:input_type -> agentfleet.v1.ReadForgeCIRequest
-	5,  // 33: agentfleet.v1.ProvisionerService.CreateWorkerPod:output_type -> agentfleet.v1.CreateWorkerPodResponse
-	18, // 34: agentfleet.v1.ProvisionerService.TearDownSession:output_type -> agentfleet.v1.TearDownSessionResponse
-	21, // 35: agentfleet.v1.ProvisionerService.ListWorkerPods:output_type -> agentfleet.v1.ListWorkerPodsResponse
-	10, // 36: agentfleet.v1.ProvisionerService.GetVersion:output_type -> agentfleet.v1.GetVersionResponse
-	23, // 37: agentfleet.v1.ProvisionerService.ExposeSession:output_type -> agentfleet.v1.ExposeSessionResponse
-	25, // 38: agentfleet.v1.ProvisionerService.UnexposeSession:output_type -> agentfleet.v1.UnexposeSessionResponse
-	27, // 39: agentfleet.v1.ProvisionerService.ProvisionService:output_type -> agentfleet.v1.ProvisionServiceResponse
-	50, // 40: agentfleet.v1.ProvisionerService.SyncRepoCache:output_type -> agentfleet.v1.SyncRepoCacheResponse
-	48, // 41: agentfleet.v1.ProvisionerService.SweepSession:output_type -> agentfleet.v1.SweepSessionResponse
-	13, // 42: agentfleet.v1.ProvisionerService.ListDefinitionFiles:output_type -> agentfleet.v1.ListDefinitionFilesResponse
-	7,  // 43: agentfleet.v1.ProvisionerService.ReconcileVaults:output_type -> agentfleet.v1.ReconcileVaultsResponse
-	16, // 44: agentfleet.v1.ProvisionerService.ListGitHubRepos:output_type -> agentfleet.v1.ListGitHubReposResponse
-	30, // 45: agentfleet.v1.ProvisionerService.PostReview:output_type -> agentfleet.v1.PostReviewResponse
-	32, // 46: agentfleet.v1.ProvisionerService.OpenPullRequest:output_type -> agentfleet.v1.OpenPullRequestResponse
-	34, // 47: agentfleet.v1.ProvisionerService.CreateIssue:output_type -> agentfleet.v1.CreateIssueResponse
-	38, // 48: agentfleet.v1.ProvisionerService.ListForgeItems:output_type -> agentfleet.v1.ListForgeItemsResponse
-	40, // 49: agentfleet.v1.ProvisionerService.ReadForgeItem:output_type -> agentfleet.v1.ReadForgeItemResponse
-	42, // 50: agentfleet.v1.ProvisionerService.CommentForgeItem:output_type -> agentfleet.v1.CommentForgeItemResponse
-	46, // 51: agentfleet.v1.ProvisionerService.ReadForgeCI:output_type -> agentfleet.v1.ReadForgeCIResponse
-	33, // [33:52] is the sub-list for method output_type
-	14, // [14:33] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	3,  // 0: agentfleet.v1.CreateWorkerPodRequest.genome:type_name -> agentfleet.v1.GenomeFile
+	2,  // 1: agentfleet.v1.CreateWorkerPodRequest.write:type_name -> agentfleet.v1.WriteGrant
+	5,  // 2: agentfleet.v1.VaultSpec.services:type_name -> agentfleet.v1.VaultService
+	4,  // 3: agentfleet.v1.ReconcileVaultsRequest.vaults:type_name -> agentfleet.v1.VaultSpec
+	9,  // 4: agentfleet.v1.ReconcileVaultsResponse.results:type_name -> agentfleet.v1.VaultResult
+	13, // 5: agentfleet.v1.ListDefinitionFilesResponse.files:type_name -> agentfleet.v1.DefinitionFile
+	16, // 6: agentfleet.v1.ListGitHubReposResponse.repos:type_name -> agentfleet.v1.GitHubRepo
+	0,  // 7: agentfleet.v1.TearDownSessionRequest.kind:type_name -> agentfleet.v1.SessionKind
+	21, // 8: agentfleet.v1.ListWorkerPodsResponse.pods:type_name -> agentfleet.v1.LiveWorkerPod
+	29, // 9: agentfleet.v1.PostReviewRequest.comments:type_name -> agentfleet.v1.ReviewComment
+	37, // 10: agentfleet.v1.ForgeItem.comments:type_name -> agentfleet.v1.ForgeItemComment
+	36, // 11: agentfleet.v1.ListForgeItemsResponse.items:type_name -> agentfleet.v1.ForgeItem
+	36, // 12: agentfleet.v1.ReadForgeItemResponse.item:type_name -> agentfleet.v1.ForgeItem
+	45, // 13: agentfleet.v1.ReadForgeCIResponse.runs:type_name -> agentfleet.v1.ForgeCIRun
+	46, // 14: agentfleet.v1.ReadForgeCIResponse.statuses:type_name -> agentfleet.v1.ForgeCIStatus
+	1,  // 15: agentfleet.v1.ProvisionerService.CreateWorkerPod:input_type -> agentfleet.v1.CreateWorkerPodRequest
+	18, // 16: agentfleet.v1.ProvisionerService.TearDownSession:input_type -> agentfleet.v1.TearDownSessionRequest
+	20, // 17: agentfleet.v1.ProvisionerService.ListWorkerPods:input_type -> agentfleet.v1.ListWorkerPodsRequest
+	10, // 18: agentfleet.v1.ProvisionerService.GetVersion:input_type -> agentfleet.v1.GetVersionRequest
+	23, // 19: agentfleet.v1.ProvisionerService.ExposeSession:input_type -> agentfleet.v1.ExposeSessionRequest
+	25, // 20: agentfleet.v1.ProvisionerService.UnexposeSession:input_type -> agentfleet.v1.UnexposeSessionRequest
+	27, // 21: agentfleet.v1.ProvisionerService.ProvisionService:input_type -> agentfleet.v1.ProvisionServiceRequest
+	50, // 22: agentfleet.v1.ProvisionerService.SyncRepoCache:input_type -> agentfleet.v1.SyncRepoCacheRequest
+	48, // 23: agentfleet.v1.ProvisionerService.SweepSession:input_type -> agentfleet.v1.SweepSessionRequest
+	12, // 24: agentfleet.v1.ProvisionerService.ListDefinitionFiles:input_type -> agentfleet.v1.ListDefinitionFilesRequest
+	7,  // 25: agentfleet.v1.ProvisionerService.ReconcileVaults:input_type -> agentfleet.v1.ReconcileVaultsRequest
+	15, // 26: agentfleet.v1.ProvisionerService.ListGitHubRepos:input_type -> agentfleet.v1.ListGitHubReposRequest
+	30, // 27: agentfleet.v1.ProvisionerService.PostReview:input_type -> agentfleet.v1.PostReviewRequest
+	32, // 28: agentfleet.v1.ProvisionerService.OpenPullRequest:input_type -> agentfleet.v1.OpenPullRequestRequest
+	34, // 29: agentfleet.v1.ProvisionerService.CreateIssue:input_type -> agentfleet.v1.CreateIssueRequest
+	38, // 30: agentfleet.v1.ProvisionerService.ListForgeItems:input_type -> agentfleet.v1.ListForgeItemsRequest
+	40, // 31: agentfleet.v1.ProvisionerService.ReadForgeItem:input_type -> agentfleet.v1.ReadForgeItemRequest
+	42, // 32: agentfleet.v1.ProvisionerService.CommentForgeItem:input_type -> agentfleet.v1.CommentForgeItemRequest
+	44, // 33: agentfleet.v1.ProvisionerService.ReadForgeCI:input_type -> agentfleet.v1.ReadForgeCIRequest
+	6,  // 34: agentfleet.v1.ProvisionerService.CreateWorkerPod:output_type -> agentfleet.v1.CreateWorkerPodResponse
+	19, // 35: agentfleet.v1.ProvisionerService.TearDownSession:output_type -> agentfleet.v1.TearDownSessionResponse
+	22, // 36: agentfleet.v1.ProvisionerService.ListWorkerPods:output_type -> agentfleet.v1.ListWorkerPodsResponse
+	11, // 37: agentfleet.v1.ProvisionerService.GetVersion:output_type -> agentfleet.v1.GetVersionResponse
+	24, // 38: agentfleet.v1.ProvisionerService.ExposeSession:output_type -> agentfleet.v1.ExposeSessionResponse
+	26, // 39: agentfleet.v1.ProvisionerService.UnexposeSession:output_type -> agentfleet.v1.UnexposeSessionResponse
+	28, // 40: agentfleet.v1.ProvisionerService.ProvisionService:output_type -> agentfleet.v1.ProvisionServiceResponse
+	51, // 41: agentfleet.v1.ProvisionerService.SyncRepoCache:output_type -> agentfleet.v1.SyncRepoCacheResponse
+	49, // 42: agentfleet.v1.ProvisionerService.SweepSession:output_type -> agentfleet.v1.SweepSessionResponse
+	14, // 43: agentfleet.v1.ProvisionerService.ListDefinitionFiles:output_type -> agentfleet.v1.ListDefinitionFilesResponse
+	8,  // 44: agentfleet.v1.ProvisionerService.ReconcileVaults:output_type -> agentfleet.v1.ReconcileVaultsResponse
+	17, // 45: agentfleet.v1.ProvisionerService.ListGitHubRepos:output_type -> agentfleet.v1.ListGitHubReposResponse
+	31, // 46: agentfleet.v1.ProvisionerService.PostReview:output_type -> agentfleet.v1.PostReviewResponse
+	33, // 47: agentfleet.v1.ProvisionerService.OpenPullRequest:output_type -> agentfleet.v1.OpenPullRequestResponse
+	35, // 48: agentfleet.v1.ProvisionerService.CreateIssue:output_type -> agentfleet.v1.CreateIssueResponse
+	39, // 49: agentfleet.v1.ProvisionerService.ListForgeItems:output_type -> agentfleet.v1.ListForgeItemsResponse
+	41, // 50: agentfleet.v1.ProvisionerService.ReadForgeItem:output_type -> agentfleet.v1.ReadForgeItemResponse
+	43, // 51: agentfleet.v1.ProvisionerService.CommentForgeItem:output_type -> agentfleet.v1.CommentForgeItemResponse
+	47, // 52: agentfleet.v1.ProvisionerService.ReadForgeCI:output_type -> agentfleet.v1.ReadForgeCIResponse
+	34, // [34:53] is the sub-list for method output_type
+	15, // [15:34] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_agentfleet_v1_provisioner_proto_init() }
@@ -3505,7 +3576,7 @@ func file_agentfleet_v1_provisioner_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_agentfleet_v1_provisioner_proto_rawDesc), len(file_agentfleet_v1_provisioner_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   50,
+			NumMessages:   51,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

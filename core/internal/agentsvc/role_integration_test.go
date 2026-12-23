@@ -129,6 +129,18 @@ func TestRole_OpenAndInvoke(t *testing.T) {
 		t.Fatalf("a reviewer holds submit_review: %s", rraw)
 	}
 
+	// The game opens a mender for the owner at BC; a guest's mender is AB, so it cannot write the sandbox.
+	game := withPrincipal(ctx, Principal{Client: "ukubi-game"})
+	for key, c := range map[string]struct{ actor, repo, want string }{"m1": {"MohammadBnei", "ukubi-game", "BC"}, "m2": {"stranger", "wird", "AB"}} {
+		m, err := open(game, key, &agentfleetv1.OpenRequest{Role: "mender", Repo: c.repo, Actor: c.actor})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if th, _ := store.Get(ctx, m.GetThreadId()); th.TrustSet != c.want || deref(th.Role, "") != "mender" {
+			t.Fatalf("mender for %s: %+v", c.actor, th)
+		}
+	}
+
 	// Trust still applies: a guest actor opens AB, an owner BC; no actor on Invoke runs AB.
 	g, err := open(bot, "k5", &agentfleetv1.OpenRequest{Role: "ops", Repo: "ukubi-game", Actor: "stranger"})
 	if err != nil {

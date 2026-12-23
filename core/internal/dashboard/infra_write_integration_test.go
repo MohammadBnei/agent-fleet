@@ -46,6 +46,7 @@ func TestEndInfraWriters(t *testing.T) {
 	writer := mk("infra-bootstrap", "BC", "", true)
 	mk("infra-bootstrap", "AB", "", true)         // read vault already
 	mk("infra-bootstrap", "BC", "reviewer", true) // reviewer is read
+	mk("infra-bootstrap", "BC", "mender", true)   // so is a mender
 	mk("infra-bootstrap", "BC", "", false)        // no pod
 	mk("notes", "BC", "", true)                   // another repo
 	pods := &fakePods{}

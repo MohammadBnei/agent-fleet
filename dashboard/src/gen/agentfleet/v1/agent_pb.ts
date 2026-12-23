@@ -80,7 +80,7 @@ export const DeleteCharacterResponseSchema: GenMessage<DeleteCharacterResponse> 
  */
 export type CreateCharacterRequest = Message<"agentfleet.v1.CreateCharacterRequest"> & {
   /**
-   * Lowercase letters, digits and hyphens (a definition's name rule); not a role (dev, reviewer, ops, foreman) and not a
+   * Lowercase letters, digits and hyphens (a definition's name rule); not a role (dev, reviewer, ops, mender, foreman) and not a
    * definition's name.
    *
    * @generated from field: string name = 1;
@@ -88,7 +88,7 @@ export type CreateCharacterRequest = Message<"agentfleet.v1.CreateCharacterReque
   name: string;
 
   /**
-   * dev | reviewer | ops: the prompt preset the character's session runs on.
+   * dev | reviewer | ops: the prompt preset the character's session runs on. A mender ends with its job, so it is refused.
    *
    * @generated from field: string role = 2;
    */
@@ -1472,7 +1472,7 @@ export type OpenRequest = Message<"agentfleet.v1.OpenRequest"> & {
   causationId: string;
 
   /**
-   * A prompt preset in core (dev, reviewer or ops; never foreman), with the repo it works on and an optional model
+   * A prompt preset in core (dev, reviewer, ops or mender; never foreman), with the repo it works on and an optional model
    * (empty is the preset's default). Required (docs/adr/0091 §1).
    *
    * @generated from field: string role = 12;

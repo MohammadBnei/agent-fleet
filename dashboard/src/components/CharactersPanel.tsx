@@ -12,7 +12,8 @@ import { Modal } from "./Modal";
 // character is listed too, but it is a file: only its stopped session can be archived here, which frees its name
 // for a row. Core refuses what is wrong (a role's name, an unknown repo) and the form shows its words.
 
-// What core accepts as a row's role (core/internal/roles); foreman is not a row's.
+// The roles a character is made with (presets in core/internal/roles). A mender has one target and ends, so it is
+// not offered; foreman is a client.
 export const ROLES = ["dev", "reviewer", "ops"] as const;
 
 export type CharacterKind = "row" | "definition";

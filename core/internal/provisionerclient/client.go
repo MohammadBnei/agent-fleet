@@ -10,11 +10,13 @@ package provisionerclient
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
+	"github.com/MohammadBnei/agent-fleet/core/internal/roles"
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
 )
 
@@ -287,6 +289,7 @@ type WorkerPod struct {
 func (c *Client) CreateWorkerPod(ctx context.Context, sessionID, repo, repoURL, baseBranch, leaseID, resumeAgentSessionID string, resumeFromSeq int64, toolKeys []string, image string, genome []*agentfleetv1.GenomeFile, trustSet, role, character string, infraReadOnly bool) (WorkerPod, error) {
 	ctx, cancel := context.WithTimeout(ctx, sessionCallTimeout)
 	defer cancel()
+	write := roles.Writes(role, trustSet)
 	resp, err := c.rpc.CreateWorkerPod(ctx, &agentfleetv1.CreateWorkerPodRequest{
 		SessionId:       sessionID,
 		Repo:            repo,
@@ -298,8 +301,7 @@ func (c *Client) CreateWorkerPod(ctx context.Context, sessionID, repo, repoURL, 
 		ToolKeys:        toolKeys,
 		Image:           image,
 		Genome:          genome,
-		// docs/adr/0091 §4: a repo pod's forge vault follows the stored set and the role.
-		TrustSet: trustSet, Role: role, InfraReadOnly: infraReadOnly, Character: character,
+		TrustSet:        olderWall(trustSet, write), Write: write, Role: role, InfraReadOnly: infraReadOnly, Character: character,
 	})
 	if err != nil {
 		return WorkerPod{}, fmt.Errorf("CreateWorkerPod: %w", err)
@@ -313,6 +315,17 @@ func (c *Client) CreateWorkerPod(ctx context.Context, sessionID, repo, repoURL, 
 		GenomeApplied:     resp.GetGenomeApplied(),
 		CharacterApplied:  resp.GetCharacterApplied(),
 	}, nil
+}
+
+// olderWall is the set to send so that a provisioner from before WriteGrant, which reads one wall (C) for the forge and
+// the cluster, opens neither for a role that may write the cluster only. A current one reads the set for a
+// character's memory alone.
+// ponytail: send the set as stored once no release before WriteGrant can be rolled back to.
+func olderWall(trustSet string, write *agentfleetv1.WriteGrant) string {
+	if write.GetCluster() && !write.GetForge() {
+		return strings.ReplaceAll(trustSet, "C", "")
+	}
+	return trustSet
 }
 
 // ReconcileVaults pushes every valid definition's vault, the full set, to the

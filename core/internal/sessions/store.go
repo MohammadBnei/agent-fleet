@@ -28,6 +28,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/MohammadBnei/agent-fleet/core/internal/metrics"
+	"github.com/MohammadBnei/agent-fleet/core/internal/roles"
 )
 
 // capLockKey serializes the read-decide-provision sequence in ReserveSlot.
@@ -1158,24 +1159,25 @@ func IsPodPhaseLive(phase *string) bool {
 	return false
 }
 
-// LiveWriteSessions is the ids of the live repo-pod sessions on repo that hold the owner's write vault (a C set, not
-// a reviewer; docs/adr/0091 §4), the ones the infra-write switch going OFF must take down.
+// LiveWriteSessions is the ids of the live repo-pod sessions on repo that hold the owner's write vault
+// (roles.Writes), the ones the infra-write switch going OFF must take down.
 func (s *Store) LiveWriteSessions(ctx context.Context, repo string) ([]string, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT id FROM sessions
-		 WHERE repo = $1 AND definition_name IS NULL AND archived_at IS NULL AND pod_phase = ANY($2)
-		   AND trust_set LIKE '%C%' AND COALESCE(role, '') <> 'reviewer'`, repo, livePhases)
+		SELECT id, COALESCE(role, ''), trust_set FROM sessions
+		 WHERE repo = $1 AND definition_name IS NULL AND archived_at IS NULL AND pod_phase = ANY($2)`, repo, livePhases)
 	if err != nil {
 		return nil, fmt.Errorf("live write sessions: %w", err)
 	}
 	defer rows.Close()
 	var ids []string
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
+		var id, role, trustSet string
+		if err := rows.Scan(&id, &role, &trustSet); err != nil {
 			return nil, fmt.Errorf("live write sessions: %w", err)
 		}
-		ids = append(ids, id)
+		if roles.Writes(role, trustSet).GetForge() {
+			ids = append(ids, id)
+		}
 	}
 	return ids, rows.Err()
 }

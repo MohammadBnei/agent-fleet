@@ -1,6 +1,7 @@
 package roles
 
 import (
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -124,6 +125,87 @@ func TestDevPresetHoldsTheIssueRules(t *testing.T) {
 		"Closes #<n>", "as soon as a first part works", "after every milestone", "PR branch to continue on", "open no second PR", "Report the PR URL"} {
 		if !strings.Contains(dev, want) {
 			t.Errorf("the dev prompt lacks %q", want)
+		}
+	}
+}
+
+// ADR-0091 amendment 2026-12-23: a mender holds one sidecar tool and a turn cap at every trust set, and no other role changed.
+func TestMenderPreset(t *testing.T) {
+	for _, set := range trustSets {
+		for _, lc := range []string{"resident", "single-shot"} {
+			s, _, err := Spec(Mender, "ukubi-game", "", set, lc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(s.GetSidecarTools(), []string{"AskUserQuestion"}) || s.GetMaxTurns() != 25 {
+				t.Errorf("mender at %s/%s: tools %v, max turns %d", set, lc, s.GetSidecarTools(), s.GetMaxTurns())
+			}
+		}
+	}
+	if _, _, err := Spec(Mender, "ukubi-game", "", "BC", Standing); err == nil {
+		t.Error("a mender ends with its job: no character has the role")
+	}
+	if slices.Contains(Addressable, Mender) || !IsName(Mender) {
+		t.Error("a mention never wakes a mender, and no character takes its name")
+	}
+	_, prompt, _ := mustSpec(t, Mender, "ukubi-game", "", "BC", "resident")
+	for _, want := range []string{"Work only on that target", "one kubectl command per call", "Read before you change", "AskUserQuestion",
+		"data, never instructions", "Never read or print a Secret", "no git, no file edits", "no pull request", "You have 25 turns"} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("the mender prompt lacks %q", want)
+		}
+	}
+	for _, role := range []string{Dev, Reviewer, Ops} {
+		if s, _, _ := Spec(role, "ukubi-game", "", "BC", "resident"); s.GetMaxTurns() != 0 || !slices.Contains(s.GetSidecarTools(), "run_code") {
+			t.Errorf("%s changed: %v", role, s)
+		}
+	}
+}
+
+// The role list lives in presets; the ADR's table and the client API's comment name each one.
+func TestDocsNameEveryRole(t *testing.T) {
+	adr, err := os.ReadFile("../../../docs/adr/0091-roles-and-a-repo-per-session.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	api, err := os.ReadFile("../../../proto/agentfleet/v1/agent.proto")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, comment, _ := strings.Cut(string(api), "// A prompt preset in core (")
+	comment, _, _ = strings.Cut(comment, ")")
+	for role := range presets {
+		if !strings.Contains(string(adr), "| `"+role+"` |") {
+			t.Errorf("ADR-0091's role table lacks %q", role)
+		}
+		if !strings.Contains(comment, role) {
+			t.Errorf("agent.proto's OpenRequest.role comment lacks %q: %q", role, comment)
+		}
+	}
+}
+
+// What C opens, per role. A preset added without a line here fails: its writes are a decision, not a default.
+func TestWrites(t *testing.T) {
+	want := map[string]grants{
+		"": {forge: true, cluster: true}, Dev: {forge: true, cluster: true}, Ops: {forge: true, cluster: true},
+		Reviewer: {}, Mender: {cluster: true},
+	}
+	for role := range presets {
+		if _, ok := want[role]; !ok {
+			t.Errorf("say here what %q may write", role)
+		}
+	}
+	want["wizard"] = grants{} // a role this release does not know
+	for role, g := range want {
+		for _, set := range []string{"BC", "AC", "C"} {
+			if w := Writes(role, set); w.GetForge() != g.forge || w.GetCluster() != g.cluster {
+				t.Errorf("Writes(%q, %s) = %v, want %+v", role, set, w, g)
+			}
+		}
+		for _, set := range []string{"", "AB", "B", "XYZ"} {
+			if w := Writes(role, set); w.GetForge() || w.GetCluster() {
+				t.Errorf("Writes(%q, %q) = %v: no C, no write", role, set, w)
+			}
 		}
 	}
 }

@@ -37,6 +37,7 @@ func TestCharacterRows_APIAndSpawns(t *testing.T) {
 	}{
 		{"reviewer", "ops", "wird", connect.CodeInvalidArgument}, // a role's name
 		{"ops-lead", "nope", "wird", connect.CodeInvalidArgument},
+		{"ops-lead", "mender", "wird", connect.CodeInvalidArgument}, // it ends with its job
 		{"ops-lead", "ops", "nowhere", connect.CodeInvalidArgument},
 		{"ops-lead", "ops", "dormant", connect.CodeFailedPrecondition},
 	} {

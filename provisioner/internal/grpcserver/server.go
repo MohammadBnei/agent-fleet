@@ -319,7 +319,7 @@ func (s *Server) CreateWorkerPod(ctx context.Context, req *agentfleetv1.CreateWo
 	// refuses the warm here. The lock is held through the Job create, so a widening (the owner vault's first
 	// creation) runs wholly before this warm (whose reconcile then sees it) or wholly after (its revoke-all and Job
 	// delete then reach only pods minted before this one).
-	readOnly := repoReadOnly(req.GetRole(), req.GetTrustSet(), req.GetRepo(), req.GetInfraReadOnly())
+	readOnly := repoReadOnly(req.GetWrite(), req.GetRepo(), req.GetInfraReadOnly())
 	vaultName := ownerVaultFor(owner, readOnly)
 	defer s.lockVault(ctx, vaultName)()
 	s.reportEvent(ctx, req.GetSessionId(), agentfleetv1.SessionKind_SESSION_KIND_WORKER, agentfleetv1.PodPhase_POD_PHASE_PROVISIONING, "", "minting vault token")
@@ -352,7 +352,7 @@ func (s *Server) CreateWorkerPod(ctx context.Context, req *agentfleetv1.CreateWo
 		RepoVault:     repoVault,
 		Memory:        memory,
 		Role:          req.GetRole(),
-		ClusterWrite:  holdsWrite(req.GetRole(), req.GetTrustSet()),
+		ClusterWrite:  req.GetWrite().GetCluster(),
 	})
 	endPod(err)
 	if err != nil {
@@ -437,17 +437,11 @@ func (s *Server) mintRepoToken(ctx context.Context, sessionID, owner string, rea
 	return s.mintSessionToken(ctx, sessionID, ownerVaultFor(owner, readOnly))
 }
 
-// repoReadOnly is the one trust wall (docs/adr/0091 §4): a repo pod writes only with C, and never as a reviewer.
-// Fails closed: an empty or unknown set holds no C. The owner's infra-write switch OFF (infraReadOnly, set by core,
-// docs/adr/0091 §2) also makes every pod on infra-bootstrap read-only: that repo's work lands only as a PR.
-func repoReadOnly(role, trustSet, repo string, infraReadOnly bool) bool {
-	return !holdsWrite(role, trustSet) || infraReadOnly && repo == infraRepo
-}
-
-// holdsWrite is C in the stored set, never for a reviewer: the forge write vault and the fleet-agent ServiceAccount
-// (cluster write in fleet-sandbox) follow it. Empty or unknown fails closed.
-func holdsWrite(role, trustSet string) bool {
-	return role != "reviewer" && strings.Contains(trustSet, "C")
+// repoReadOnly is whether a repo pod gets the read vault (docs/adr/0091 §4): unless core granted it the forge. The
+// owner's infra-write switch OFF (infraReadOnly, set by core, docs/adr/0091 §2) also makes every pod on infra-bootstrap
+// read-only: that repo's work lands only as a PR.
+func repoReadOnly(write *agentfleetv1.WriteGrant, repo string, infraReadOnly bool) bool {
+	return !write.GetForge() || infraReadOnly && repo == infraRepo
 }
 
 // infraRepo is the cluster IaC repo the infra-write switch guards.

@@ -65,6 +65,7 @@ written by others. So the fleet needs a few walls the Mac does not. This ADR kee
 | `dev` | Work on a feature branch, open a PR with `tea`, never merge. | nothing |
 | `reviewer` | Read the PR, review it, post the verdict. | `submit_review`, the one tool that approves; always the read vault and `fleet-read`, whatever the wake (ADR-0086 D3, ADR-0082 slice 5) |
 | `ops` | Watch the cluster, find causes, open issues and PRs. | nothing |
+| `mender` | Repair the one workload it is given with `kubectl`; no repository work. | `AskUserQuestion` as its only sidecar tool, 25 turns; always the read vault, but `fleet-agent` when its set holds C (amendment 2026-12-23) |
 | `foreman` | Not a pod. A client that starts `dev` and `reviewer` sessions (ADR-0089 §2). | n/a |
 
 **The reviewer keeps `ukubi-review`.** On Forgejo, `ukubi-review`'s approval is the only agent approval that counts
@@ -329,3 +330,26 @@ A role session reads the CI log of trusted runs of its own repo, through `view_l
 withholds (a fork PR or an untrusted trigger user), and the log is read only inside the lifetime of the runs at that sha (their earliest creation to the latest plus six hours, which also bounds the query), and not at all when an untrusted run was created inside that window or up to six hours before it (such a run can still be writing). The task ids the
 logs live under (`actions_task`) come from a line filter on the sha, because this Forgejo's `actions/tasks` answers 500
 and a status URL names the run, not the task. Ceiling: the run list is the newest 30, and a trusted job that prints another job's text would be included.
+
+## Amendment 2026-12-23: the `mender` role
+
+The owner lets a game send an agent to repair one small app in `fleet-sandbox`. `dev` could do it, but `dev` also writes
+to the forge and is told to open PRs: too much power for that job. So `mender` is the second role, after `reviewer`,
+that differs in more than its prompt.
+
+- **Sidecar tools:** `AskUserQuestion` alone. No `run_code`: each `kubectl` command is its own call, so the client that
+  opened the session can show it.
+- **Turns:** 25, said in its prompt. This is a loop breaker for a small job, not a usage cap (§5). At the cap the turn
+  ends and the pod stays healthy, for every role: the result says `error_max_turns`.
+- **What it writes:** `fleet-sandbox` when its set holds C, never the forge. The preset says so, and `roles.Writes` is the
+  only place that turns a role and a set into writes, for every role. Core sends the answer (`WriteGrant`) to the
+  provisioner, which knows no role any more and reads without one; the infra-write switch asks the same function.
+- **Who opens it:** a client's `Open` or `Invoke`, or a character's `spawn_worker`. A forge mention never does
+  (`roles.Addressable`), and no character has the role: it ends with its job, so `CreateCharacter` refuses it.
+- **Mixed releases.** New core, older provisioner: a mender's set is sent without C, so it only reads. Older core, new
+  provisioner: no grant arrives, so every new pod only reads until core is on the release too; running pods keep what
+  they have. Both rolled back: an older core sends a stored mender as a plain C session, which is forge write, so
+  archive the mender threads before a rollback past this release.
+
+"Only the given target" is the prompt's rule. The wall is RBAC: `fleet-agent` can edit everything in `fleet-sandbox`,
+Secrets included, and nothing outside it.

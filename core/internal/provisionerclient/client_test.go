@@ -4,11 +4,13 @@ import (
 	"context"
 	"net"
 	"slices"
+	"strings"
 	"testing"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
 
+	"github.com/MohammadBnei/agent-fleet/core/internal/roles"
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
 )
 
@@ -65,4 +67,21 @@ func recordHeader(t *testing.T, token string) []string {
 		t.Fatal(err)
 	}
 	return <-rec.got
+}
+
+// A provisioner from before WriteGrant opens the forge on C for any role but the reviewer. Whatever core sends it, it
+// must open no more than the role's grant.
+func TestOlderProvisionerOpensNoMore(t *testing.T) {
+	for _, role := range []string{"", roles.Dev, roles.Ops, roles.Reviewer, roles.Mender} {
+		for _, set := range []string{"BC", "AC", "ABC", "AB", "B", ""} {
+			write := roles.Writes(role, set)
+			sent := olderWall(set, write)
+			if older := role != "reviewer" && strings.Contains(sent, "C"); older && !write.GetForge() {
+				t.Errorf("%q at %q: sent %q opens the forge on an older provisioner", role, set, sent)
+			}
+			if role != roles.Mender && sent != set {
+				t.Errorf("%q at %q: sent %q, want the set as stored", role, set, sent)
+			}
+		}
+	}
 }

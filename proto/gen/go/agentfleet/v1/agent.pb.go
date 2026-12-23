@@ -411,10 +411,10 @@ func (*DeleteCharacterResponse) Descriptor() ([]byte, []int) {
 
 type CreateCharacterRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Lowercase letters, digits and hyphens (a definition's name rule); not a role (dev, reviewer, ops, foreman) and not a
+	// Lowercase letters, digits and hyphens (a definition's name rule); not a role (dev, reviewer, ops, mender, foreman) and not a
 	// definition's name.
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	// dev | reviewer | ops: the prompt preset the character's session runs on.
+	// dev | reviewer | ops: the prompt preset the character's session runs on. A mender ends with its job, so it is refused.
 	Role string `protobuf:"bytes,2,opt,name=role,proto3" json:"role,omitempty"`
 	// The repo the session works on; a known, active fleet repo.
 	Repo string `protobuf:"bytes,3,opt,name=repo,proto3" json:"repo,omitempty"`
@@ -3293,7 +3293,7 @@ type OpenRequest struct {
 	IdempotencyKey string `protobuf:"bytes,9,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
 	Actor          string `protobuf:"bytes,10,opt,name=actor,proto3" json:"actor,omitempty"`
 	CausationId    string `protobuf:"bytes,11,opt,name=causation_id,json=causationId,proto3" json:"causation_id,omitempty"`
-	// A prompt preset in core (dev, reviewer or ops; never foreman), with the repo it works on and an optional model
+	// A prompt preset in core (dev, reviewer, ops or mender; never foreman), with the repo it works on and an optional model
 	// (empty is the preset's default). Required (docs/adr/0091 §1).
 	Role          string `protobuf:"bytes,12,opt,name=role,proto3" json:"role,omitempty"`
 	Repo          string `protobuf:"bytes,13,opt,name=repo,proto3" json:"repo,omitempty"`

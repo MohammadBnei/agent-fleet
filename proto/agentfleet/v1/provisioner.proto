@@ -106,8 +106,7 @@ message CreateWorkerPodRequest {
   repeated GenomeFile genome = 14;
   reserved 15;
   reserved "definition_shared_gateway_key";
-  // docs/adr/0091 §4. A repo session's stored Rule of Two set and role. The provisioner mints the repo pod's forge token on the write vault only when the set
-  // holds C and the role is not "reviewer"; any other value, empty included, gets the read vault.
+  // docs/adr/0091 §4. A repo session's Rule of Two set and role. What the pod may write is `write`, not these.
   string trust_set = 16;
   string role = 17;
   // The infra-write switch OFF (docs/adr/0091 §2), set by core: a repo pod on infra-bootstrap gets the read vault
@@ -117,6 +116,17 @@ message CreateWorkerPodRequest {
   // (agent-<name>-memory, by trust_set, as a standing definition's pod does) and Guaranteed resources. Empty (an
   // older core) is the pod as before. Ignored without a role.
   string character = 19;
+  // docs/adr/0091 §4: what this pod may write, decided by core from the session's set and role. Absent (an older
+  // core), it only reads.
+  WriteGrant write = 20;
+}
+
+// WriteGrant is the two places a session pod can write.
+message WriteGrant {
+  // The forge: the owner's write vault, else the read one.
+  bool forge = 1;
+  // fleet-sandbox: the fleet-agent ServiceAccount, else fleet-read.
+  bool cluster = 2;
 }
 
 // One file under /genome. path is relative and must be CLAUDE.md,

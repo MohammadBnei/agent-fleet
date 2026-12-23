@@ -59,7 +59,7 @@ func TestTearDownSession_RevokesBeforeDelete(t *testing.T) {
 	s, _, _ := newTestServer(t)
 	f := withVault(t, s, map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": "oauth"})
 	ctx := context.Background()
-	if _, err := s.CreateWorkerPod(ctx, &agentfleetv1.CreateWorkerPodRequest{SessionId: "repo-1", Repo: "repo-1", RepoUrl: newTestOriginRepo(t), BaseBranch: "main", TrustSet: "BC"}); err != nil {
+	if _, err := s.CreateWorkerPod(ctx, &agentfleetv1.CreateWorkerPodRequest{SessionId: "repo-1", Repo: "repo-1", RepoUrl: newTestOriginRepo(t), BaseBranch: "main", TrustSet: "BC", Write: &agentfleetv1.WriteGrant{Forge: true, Cluster: true}}); err != nil {
 		t.Fatal(err)
 	}
 	f.AddSession("owner-mohammadbnei", "repo-2.1")
@@ -150,7 +150,7 @@ func TestReconcileVaults_PrunesLeftoverDefinitionVaults(t *testing.T) {
 }
 
 func repoRequest(t *testing.T, id string) *agentfleetv1.CreateWorkerPodRequest {
-	return &agentfleetv1.CreateWorkerPodRequest{SessionId: id, Repo: id, RepoUrl: newTestOriginRepo(t), BaseBranch: "main", TrustSet: "BC"}
+	return &agentfleetv1.CreateWorkerPodRequest{SessionId: id, Repo: id, RepoUrl: newTestOriginRepo(t), BaseBranch: "main", TrustSet: "BC", Write: &agentfleetv1.WriteGrant{Forge: true, Cluster: true}}
 }
 
 func workerEnv(t *testing.T, k8sc *k8s.Client, id string) map[string]string {
@@ -304,21 +304,18 @@ func TestRepoOwner(t *testing.T) {
 	}
 }
 
-// docs/adr/0091 §4: the forge vault follows the stored set and the role. Write only with C and not as a
-// reviewer; an empty or unknown set fails closed to read.
-func TestCreateWorkerPod_VaultFollowsTheTrustSet(t *testing.T) {
+// docs/adr/0091 §4: the forge vault and the ServiceAccount follow core's grant, each its own half, and never the set or
+// the role: without a grant (an older core) a pod reads, whatever they say.
+func TestCreateWorkerPod_WritesWhatCoreGrants(t *testing.T) {
 	for _, tc := range []struct {
-		name, set, role, vault string
-		readOnly               bool
+		name, role, vault string
+		write             *agentfleetv1.WriteGrant
 	}{
-		{"BC writes", "BC", "dev", "owner-mohammadbnei", false},
-		{"AC writes", "AC", "dev", "owner-mohammadbnei", false},
-		{"C writes", "C", "dev", "owner-mohammadbnei", false},
-		{"AB reads", "AB", "dev", "ownerread-mohammadbnei", true},
-		{"B reads", "B", "dev", "ownerread-mohammadbnei", true},
-		{"reviewer with BC reads", "BC", "reviewer", "ownerread-mohammadbnei", true},
-		{"empty set reads", "", "", "ownerread-mohammadbnei", true},
-		{"unknown set reads", "XYZ", "", "ownerread-mohammadbnei", true},
+		{"both", "dev", "owner-mohammadbnei", &agentfleetv1.WriteGrant{Forge: true, Cluster: true}},
+		{"cluster only", "mender", "ownerread-mohammadbnei", &agentfleetv1.WriteGrant{Cluster: true}},
+		{"neither", "reviewer", "ownerread-mohammadbnei", &agentfleetv1.WriteGrant{}},
+		{"no grant", "dev", "ownerread-mohammadbnei", nil},
+		{"no grant, unknown role", "wizard", "ownerread-mohammadbnei", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, k8sc, _ := newTestServer(t)
@@ -333,17 +330,17 @@ func TestCreateWorkerPod_VaultFollowsTheTrustSet(t *testing.T) {
 			}
 			s.SetForge(forgejo.New("https://git.example", dir, []string{"mohammadbnei"}), "github.com")
 			req := repoRequest(t, "repo-1")
-			req.TrustSet, req.Role = tc.set, tc.role
+			req.TrustSet, req.Role, req.Write = "BC", tc.role, tc.write
 			if _, err := s.CreateWorkerPod(context.Background(), req); err != nil {
 				t.Fatal(err)
 			}
-			// ADR-0091 step 11b: the ServiceAccount follows the same wall as the vault.
+			// ADR-0091 step 11b: the ServiceAccount is the grant's other half.
 			job, err := k8sc.Core.BatchV1().Jobs("agent-fleet").Get(context.Background(), k8s.WorkerResourceName("repo-1"), metav1.GetOptions{})
 			if err != nil {
 				t.Fatal(err)
 			}
 			wantSA := k8s.WriteServiceAccount
-			if tc.readOnly {
+			if !tc.write.GetCluster() {
 				wantSA = k8s.ReadServiceAccount
 			}
 			if got := job.Spec.Template.Spec.ServiceAccountName; got != wantSA {
@@ -354,14 +351,14 @@ func TestCreateWorkerPod_VaultFollowsTheTrustSet(t *testing.T) {
 				t.Fatalf("no vault %s", tc.vault)
 			}
 			want := "fj-write"
-			if tc.readOnly {
+			if !tc.write.GetForge() {
 				want = "fj-read"
 			}
 			if got := v.Creds["GH_"+strings.ToUpper(strings.ReplaceAll(tc.vault, "-", "_"))]; got != want {
 				t.Errorf("forge key %q, want %q", got, want)
 			}
-			if _, has := v.Creds["FLEET_VAULT_READ_ONLY"]; has != tc.readOnly {
-				t.Errorf("read-only marker %v, want %v", has, tc.readOnly)
+			if _, has := v.Creds["FLEET_VAULT_READ_ONLY"]; has != !tc.write.GetForge() {
+				t.Errorf("read-only marker %v, want %v", has, !tc.write.GetForge())
 			}
 			if len(v.Sessions) != 1 {
 				t.Errorf("token minted on %s: %d sessions", tc.vault, len(v.Sessions))
