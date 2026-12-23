@@ -3,12 +3,10 @@ package agentsvc
 import (
 	"context"
 	"errors"
-	"slices"
 	"time"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/encoding/protojson"
-	"google.golang.org/protobuf/proto"
 
 	"github.com/MohammadBnei/agent-fleet/core/internal/dashboard"
 	"github.com/MohammadBnei/agent-fleet/core/internal/errkeys"
@@ -18,11 +16,7 @@ import (
 
 // The character API for the game (docs/adr/0084 amendment A1-A3): the owner reads every character, started or not.
 
-// characterPoll is how often WatchCharacters looks again. ponytail: a poll of every character's row, as WatchDecisions
-// polls its table; a handful of characters make it cheap, an event feed if they ever number in the hundreds.
-var characterPoll = 2 * time.Second
-
-var errOwnerOnly = errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("only the owner reads characters"))
+var errOwnerOnly = errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("only the owner reads the fleet"))
 
 // ownerOnly is A1's second half: the table lets a member in, and the handler refuses anyone but an admin on the
 // console or an admin origin. It is not Admin(), which is false on a surface.
@@ -54,39 +48,9 @@ func (s *Server) WatchCharacters(ctx context.Context, _ *connect.Request[agentfl
 	if err := ownerOnly(ctx); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, streamMaxAge)
-	defer cancel()
-	sent := map[string]*agentfleetv1.Character{}
-	tick := time.NewTicker(characterPoll)
-	defer tick.Stop()
-	for first := true; ; first = false {
-		cs, err := s.characters(ctx)
-		if ctx.Err() != nil {
-			return nil
-		}
-		if err != nil {
-			return errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
-		}
-		var changed []*agentfleetv1.Character
-		for _, c := range cs {
-			if old, ok := sent[c.GetName()]; !ok || !proto.Equal(old, c) {
-				changed = append(changed, c)
-				sent[c.GetName()] = c
-			}
-		}
-		removed := dropGone(sent, cs)
-		// The baseline always goes out, empty or not; a quiet poll sends nothing.
-		if first || len(changed) > 0 || len(removed) > 0 {
-			if err := stream.Send(&agentfleetv1.WatchCharactersResponse{Characters: changed, Removed: removed}); err != nil {
-				return err
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-tick.C:
-		}
-	}
+	return watchSet(ctx, (*agentfleetv1.Character).GetName, s.characters, func(changed []*agentfleetv1.Character, removed []string) error {
+		return stream.Send(&agentfleetv1.WatchCharactersResponse{Characters: changed, Removed: removed})
+	})
 }
 
 // characters is every characters row's character (docs/adr/0091 step 6b-2), started or not.
@@ -192,21 +156,4 @@ func characterState(started bool, rt sessions.CharacterRuntime, budgetHeld bool)
 		return "starting", ""
 	}
 	return "idle", ""
-}
-
-// dropGone forgets and names every sent character that is not in cs any more, in order.
-func dropGone(sent map[string]*agentfleetv1.Character, cs []*agentfleetv1.Character) []string {
-	now := map[string]bool{}
-	for _, c := range cs {
-		now[c.GetName()] = true
-	}
-	var gone []string
-	for n := range sent {
-		if !now[n] {
-			gone = append(gone, n)
-			delete(sent, n)
-		}
-	}
-	slices.Sort(gone)
-	return gone
 }

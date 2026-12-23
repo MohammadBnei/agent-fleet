@@ -107,8 +107,8 @@ func TestListAndWatchCharacters(t *testing.T) {
 	}
 
 	// The watch: a baseline of both, then only what changes.
-	characterPoll = 50 * time.Millisecond
-	t.Cleanup(func() { characterPoll = 2 * time.Second })
+	setPoll = 50 * time.Millisecond
+	t.Cleanup(func() { setPoll = 2 * time.Second })
 	wctx, stop := context.WithTimeout(ctx, 20*time.Second)
 	defer stop()
 	st, err := c.WatchCharacters(wctx, as("root", &agentfleetv1.WatchCharactersRequest{}))
@@ -157,7 +157,7 @@ func TestListAndWatchCharacters(t *testing.T) {
 	select {
 	case f, ok := <-frames:
 		t.Fatalf("frame with nothing written after running (ok=%v): %v", ok, f)
-	case <-time.After(6 * characterPoll):
+	case <-time.After(6 * setPoll):
 	}
 	// The turn ends.
 	add("chat", "worker", "result", `{"subtype":"success"}`)
