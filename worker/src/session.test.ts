@@ -370,6 +370,7 @@ mock.module("@anthropic-ai/claude-agent-sdk", () => ({
             content: [
               {
                 type: "tool_use",
+                id: "mock-tool-1",
                 name: "mcp__agent-fleet-sidecar__send_message",
                 input: { text: mockMessageText },
               },
@@ -384,6 +385,7 @@ mock.module("@anthropic-ai/claude-agent-sdk", () => ({
               content: [
                 {
                   type: "tool_result",
+                  tool_use_id: "mock-tool-1",
                   is_error: false,
                   content: "tool output",
                 },
@@ -1658,8 +1660,13 @@ test("tool_use, tool_result, and result messages are all relayed, not just assis
       (m) => m.type === "discussion" && m.text === "mock agent message",
     ),
   ).toBe(true);
-  expect(pushedMessages.some((m) => m.type === "assistant")).toBe(true); // tool_use
-  expect(pushedMessages.some((m) => m.type === "user")).toBe(true); // tool_result
+  // The exact heads core's liveRuns reads (core/internal/sessions/runs.go).
+  expect(
+    pushedMessages.find((m) => m.type === "assistant")?.text, // tool_use
+  ).toMatch(/^\{"id":"[^"]+","tool":"[^"]+","input":/);
+  expect(
+    pushedMessages.find((m) => m.type === "user")?.text, // tool_result
+  ).toMatch(/^\{"toolUseId":"[^"]+","isError":(true|false),"content":/);
   expect(pushedMessages.some((m) => m.type === "result")).toBe(true);
   expect(pushedMessages.some((m) => m.type === "system")).toBe(true); // session-init
 }, 10000);
@@ -4495,6 +4502,13 @@ test("run_code built-ins: auto runs bash in the worker and logs it; sudo and pla
     (m) => m.type === "user" && m.text.includes(JSON.parse(logged!.text).id),
   );
   expect(JSON.parse(result!.text).toolUseId).toBe(JSON.parse(logged!.text).id);
+  // The same heads as a direct call's, for core's liveRuns.
+  expect(logged!.text).toStartWith(
+    '{"id":"run_code-c1","tool":"Bash","input":',
+  );
+  expect(result!.text).toMatch(
+    /^\{"toolUseId":"run_code-c1","isError":(true|false),"content":/,
+  );
   const sudo = await scriptCallHandler!({
     id: "c2",
     tool: "Bash",

@@ -1135,6 +1135,21 @@ const EPHEMERAL_SYSTEM_SUBTYPES = new Set([
   "session_state_changed",
 ]);
 
+// A tool call's transcript row and its result's, for every writer. Core's
+// liveRuns (core/internal/sessions/runs.go) reads only the head of a row, so
+// the key order is part of the format: input and content come last.
+const toolCallRow = (
+  id: unknown,
+  tool: unknown,
+  input: unknown,
+  via?: "run_code",
+) => JSON.stringify({ id, tool, input, via });
+const toolResultRow = (
+  toolUseId: unknown,
+  isError: boolean,
+  content: unknown,
+) => JSON.stringify({ toolUseId, isError, content });
+
 // Relays every SDK message, tagged by its own raw type, to the transcript
 // (reliability-findings.md #0: "relay everything, let the UI decide, no
 // pre-filtering" — before this, only assistant text blocks ever left this
@@ -1371,16 +1386,7 @@ async function logSdkMessage(
           tool: block.name,
           input: block.input,
         });
-        // core reads the last action from the head of this row and of its
-        // result (core/internal/sessions/runs.go): keep id, tool first.
-        await push(
-          JSON.stringify({
-            id: block.id,
-            tool: block.name,
-            input: block.input,
-          }),
-          "assistant",
-        );
+        await push(toolCallRow(block.id, block.name, block.input), "assistant");
       }
     }
     return;
@@ -1404,17 +1410,12 @@ async function logSdkMessage(
           isError,
           content: resultContent,
         });
-        // toolUseId, isError first: see the tool_use push above.
         // toolUseId correlates back to the tool_use block's own `id` above —
         // the dashboard pairs call+output into one collapsible unit instead
         // of two unrelated-looking bubbles (standard Anthropic content-block
         // shape: tool_result always carries the originating tool_use's id).
         await push(
-          JSON.stringify({
-            toolUseId: block.tool_use_id,
-            isError,
-            content: resultContent,
-          }),
+          toolResultRow(block.tool_use_id, isError, resultContent),
           "user",
         );
       }
@@ -2608,15 +2609,7 @@ export async function runSession(): Promise<SessionResult> {
         .catch((err) =>
           log("warn", "pushMessage failed", { error: String(err) }),
         );
-    await push(
-      JSON.stringify({
-        id,
-        tool: call.tool,
-        input: call.input,
-        via: "run_code",
-      }),
-      "assistant",
-    );
+    await push(toolCallRow(id, call.tool, call.input, "run_code"), "assistant");
     const answer = await runBuiltin(
       call.tool,
       call.input,
@@ -2624,11 +2617,11 @@ export async function runSession(): Promise<SessionResult> {
       sdkEnv,
     );
     await push(
-      JSON.stringify({
-        toolUseId: id,
-        isError: answer.error !== undefined,
-        content: (answer.error ?? answer.text ?? "").slice(0, 2000),
-      }),
+      toolResultRow(
+        id,
+        answer.error !== undefined,
+        (answer.error ?? answer.text ?? "").slice(0, 2000),
+      ),
       "user",
     );
     return answer;
