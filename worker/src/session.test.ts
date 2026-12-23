@@ -1593,7 +1593,7 @@ test("a soft interrupt calls q.interrupt(), swallows the following non-success r
 // choice with no consequence.
 test("a non-success result fails the run, carrying the SDK's own reason", async () => {
   forceResult = {
-    subtype: "error_max_turns",
+    subtype: "error_during_execution",
     num_turns: 5,
     total_cost_usd: 0.42,
   };
@@ -1604,8 +1604,25 @@ test("a non-success result fails the run, carrying the SDK's own reason", async 
   // The message matters more than the type: it is what lands in last_error
   // and is the entirety of what a human has to go on from the dashboard.
   await expect(promise).rejects.toThrow(
-    "session stopped: error_max_turns after 5 turns, $0.42",
+    "session stopped: error_during_execution after 5 turns, $0.42",
   );
+}, 10000);
+
+test("the turn cap ends the turn, not the run: the session takes the next message", async () => {
+  forceResult = {
+    subtype: "error_max_turns",
+    num_turns: 25,
+    total_cost_usd: 0.42,
+  };
+  const promise = runSession();
+  await Bun.sleep(20);
+  pushHuman("start working", "discussion");
+  await Bun.sleep(20);
+  forceResult = null;
+  pushHuman("go on", "discussion");
+  await Bun.sleep(20);
+  pushHuman("", "abort");
+  expect((await promise).aborted).toBe(true);
 }, 10000);
 
 test("a 0-turn/$0 result fails the same way, with no special case", async () => {
@@ -4026,11 +4043,21 @@ describe("single-shot exit", () => {
 
   test("a non-success exit result still fails the pod", async () => {
     sessionAgentSpec = SINGLE;
+    forceResult = { ...done(0), subtype: "error_during_execution" };
+    const promise = runSession();
+    await Bun.sleep(20);
+    pushHuman("go", "discussion", undefined, 7060);
+    await expect(promise).rejects.toThrow("error_during_execution");
+    expect(results()[0].exit).toBe(true);
+  }, 10000);
+
+  test("a run stopped at its turn cap exits cleanly, its result says why", async () => {
+    sessionAgentSpec = SINGLE;
     forceResult = { ...done(0), subtype: "error_max_turns" };
     const promise = runSession();
     await Bun.sleep(20);
     pushHuman("go", "discussion", undefined, 7060);
-    await expect(promise).rejects.toThrow("error_max_turns");
+    expect((await promise).aborted).toBe(false);
     expect(results()[0].exit).toBe(true);
   }, 10000);
 

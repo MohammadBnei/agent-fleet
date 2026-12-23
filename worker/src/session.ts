@@ -1552,6 +1552,12 @@ async function pushResult(
   }
 }
 
+// A result that ends its turn and leaves the pod healthy. The turn cap is a limit the session was given, not a
+// failure: its result says so (subtype error_max_turns, which core judges), and a failed pod would only be resumed
+// for as many turns again.
+const endsCleanly = (subtype: string) =>
+  subtype === "success" || subtype === "error_max_turns";
+
 // docs/adr/0084 §4: one SDK session per thread of a standing character. A session that is not standing has
 // exactly one, "main", and every path below behaves as it did before threads.
 class SdkThread {
@@ -3282,7 +3288,7 @@ export async function runSession(): Promise<SessionResult> {
           // below); core judges the run on the exit result either way.
           // Checked before softInterrupted: an interrupt taken in during the
           // hold set it without a turn to stop, and no result follows.
-          if (msg.subtype === "success") break;
+          if (endsCleanly(msg.subtype)) break;
         } else if (softInterrupted) {
           softInterrupted = false;
           continue;
@@ -3295,11 +3301,11 @@ export async function runSession(): Promise<SessionResult> {
         // more approved/!approved branch split, since there's no longer a
         // fleet-imposed phase boundary to split on. A non-success result
         // at any point in the session is treated the same way.
-        if (msg.subtype === "success") {
+        if (endsCleanly(msg.subtype)) {
           // No automated completion detection at all (no PR_READY: text
           // match, no PR-existence check) — a session only ever ends via
           // aborted above (the human's own Stop) or a genuinely thrown
-          // error below. A success result just means this round is done;
+          // error below. Such a result just means this round is done;
           // the session pauses naturally, waiting for the next streamed
           // input, exactly like an idle terminal `claude` session.
           continue;
