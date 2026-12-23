@@ -165,6 +165,84 @@ service AgentService {
   rpc ArchiveCharacter(ArchiveCharacterRequest) returns (ArchiveCharacterResponse) {
     option (ukubi.errors.v1.keys) = "agent.character_not_found";
   }
+  // docs/adr/0082 amendment 2026-12-12, owner only (an admin, from the console or an admin origin): every live run,
+  // whoever opened it. Sends them all, then each run that changed (whole, never a diff). It ends after 90 s; the client
+  // reconnects and gets the baseline again, which replaces what it held.
+  rpc WatchRuns(WatchRunsRequest) returns (stream WatchRunsResponse);
+}
+
+message WatchRunsRequest {}
+
+message WatchRunsResponse {
+  // The first frame holds every live run, oldest first; a later one only those that changed since the last frame.
+  repeated Run runs = 1;
+  // Ids of runs that ended since the last frame; never in the baseline.
+  repeated string removed = 2;
+}
+
+// A session that holds a pod, waits for one, or is parked on a decision. title is agent- or caller-authored: show it as
+// text, never as markup.
+message Run {
+  // The session's id, the same as Decision.thread_id.
+  string id = 1;
+  string repo = 2;
+  // Empty for a console session, which has no role.
+  string role = 3;
+  // Empty until the session has one.
+  string model = 4;
+  // What the run is for: its title, or the key of the thread it was opened on. Empty when nobody named it.
+  string title = 5;
+  // Status.state: "queued", "loading", "working", "waiting" or "idle".
+  string state = 6;
+  // RFC 3339: when it was queued, booted, began this turn, asked, or went quiet. Empty when not known.
+  string state_since = 7;
+  // True on its own: no reader has to combine it with state. An idle run is not always the owner's.
+  RunMove move = 8;
+  // Unset before the run's first tool call.
+  RunAction last_action = 9;
+  // RFC 3339: the last sign of life. Core calls no run stale; the reader compares this with its own clock.
+  string last_event_at = 10;
+}
+
+// Who has to act for the run to go on.
+enum RunMove {
+  RUN_MOVE_UNSPECIFIED = 0;
+  RUN_MOVE_AGENT = 1;
+  // An answer or the next message: the owner's, or that of the client that opened the run.
+  RUN_MOVE_OWNER = 2;
+  // Core has to find a slot, boot the pod or close a finished single-shot run.
+  RUN_MOVE_FLEET = 3;
+  // Nobody: a character rests until someone talks to it.
+  RUN_MOVE_NONE = 4;
+}
+
+// The run's last tool call. Never its name, input or output.
+message RunAction {
+  RunActionKind kind = 1;
+  RunActionResult result = 2;
+  // RFC 3339: when the result came, or when the call was made while there is none.
+  string at = 3;
+}
+
+enum RunActionKind {
+  RUN_ACTION_KIND_UNSPECIFIED = 0;
+  // A tool with no kind of its own.
+  RUN_ACTION_KIND_OTHER = 1;
+  RUN_ACTION_KIND_READ = 2;
+  RUN_ACTION_KIND_EDIT = 3;
+  RUN_ACTION_KIND_COMMAND = 4;
+  RUN_ACTION_KIND_WEB = 5;
+  RUN_ACTION_KIND_DELEGATE = 6;
+  RUN_ACTION_KIND_ASK = 7;
+}
+
+enum RunActionResult {
+  // A result came and core could not read its outcome.
+  RUN_ACTION_RESULT_UNSPECIFIED = 0;
+  // No result in the transcript: the tool runs, waits on a decision, or was cut off. state says which.
+  RUN_ACTION_RESULT_OPEN = 1;
+  RUN_ACTION_RESULT_OK = 2;
+  RUN_ACTION_RESULT_FAILED = 3;
 }
 
 message ArchiveCharacterRequest {

@@ -233,6 +233,9 @@ const turnEndedSQL = `EXISTS (SELECT 1 FROM transcript t
 	                              WHERE t.session_id = d.session_id AND t.seq > d.request_seq
 	                                AND (t.type IN ('interrupt', 'abort') OR (d.kind = 'permission' AND d.payload->'nb' = '1'::jsonb AND t.type = 'result')))`
 
+// endedDecision is "d no longer says its session is waiting" (Session.EndedDecisions). NULL for a payload without "nb".
+const endedDecision = `d.kind = 'permission' AND d.payload -> 'nb' = '1'::jsonb AND ` + turnEndedSQL
+
 const selectCols = `
 	s.id, s.repo, s.title, COALESCE(s.description, ''),
 	s.pod_phase, s.pod_message, s.last_error, s.lease_id,
@@ -251,13 +254,13 @@ const selectCols = `
 	   WHERE d.session_id = s.id AND d.state = 'open' AND d.kind IN ('permission', 'plan')
 	     AND d.payload -> 'nb' IS DISTINCT FROM '1'::jsonb) AS blocking_decisions,
 	(SELECT count(*) FROM decisions d
-	   WHERE d.session_id = s.id AND d.state = 'open' AND d.kind = 'permission'
-	     AND d.payload -> 'nb' = '1'::jsonb AND ` + turnEndedSQL + `) AS ended_decisions`
+	   WHERE d.session_id = s.id AND d.state = 'open' AND ` + endedDecision + `) AS ended_decisions`
 
-func scanSession(row pgx.Row) (*Session, error) {
+// scanSession scans selectCols, then a query's own columns into extra.
+func scanSession(row pgx.Row, extra ...any) (*Session, error) {
 	var s Session
 	var leaseID *string
-	err := row.Scan(
+	err := row.Scan(append([]any{
 		&s.ID, &s.Repo, &s.Title, &s.Description,
 		&s.PodPhase, &s.PodMessage, &s.LastError, &leaseID,
 		&s.AgentSessionID, &s.Model, &s.PermissionMode, &s.Effort,
@@ -268,7 +271,7 @@ func scanSession(row pgx.Row) (*Session, error) {
 		&s.Owner, &s.Visibility, &s.Invoker, &s.Lifecycle, &s.CreatedAt, &s.TrustSet,
 		&s.StartedBy, &s.StoppedAt, &s.Role, &s.AgentSpecSHA, &s.Character, &s.QueuedAt, &s.EndReason,
 		&s.PendingDecisions, &s.ParkDecisions, &s.BlockingDecisions, &s.EndedDecisions,
-	)
+	}, extra...)...)
 	if err != nil {
 		return nil, err
 	}

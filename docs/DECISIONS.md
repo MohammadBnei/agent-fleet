@@ -335,7 +335,8 @@ Any doc, code, comment, or memory that contradicts this file or an
   built; no worker requests a grant yet). Amended 2026-12-12: the owner's
   surface gets the core roster (`ListAgents`/`WatchAgents`) and read, watch
   and post on threads owned by `client:ukubi-game`, browser → core, never
-  through the game server (Accepted; not built).
+  through the game server (Accepted; the live runs built as `WatchRuns`, the
+  rest not).
 - [`0083`](adr/0083-remote-mcp-for-definitions.md) — a definition may name remote MCP
   servers, through the vault, with an explicit tool list (Proposed 2026-11-15, waiting
   for a named user; not built).

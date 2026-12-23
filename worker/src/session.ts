@@ -1371,6 +1371,8 @@ async function logSdkMessage(
           tool: block.name,
           input: block.input,
         });
+        // core reads the last action from the head of this row and of its
+        // result (core/internal/sessions/runs.go): keep id, tool first.
         await push(
           JSON.stringify({
             id: block.id,
@@ -1402,6 +1404,7 @@ async function logSdkMessage(
           isError,
           content: resultContent,
         });
+        // toolUseId, isError first: see the tool_use push above.
         // toolUseId correlates back to the tool_use block's own `id` above —
         // the dashboard pairs call+output into one collapsible unit instead
         // of two unrelated-looking bubbles (standard Anthropic content-block

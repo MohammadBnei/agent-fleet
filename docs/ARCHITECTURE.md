@@ -553,7 +553,9 @@ is the reason.
   members on `:8080` and registered clients on `:9091` drive definition
   sessions as threads — shared or private, with recorded authorship
   (no taint: [`adr/0082`](adr/0082-decision-cards.md) §3). `Invoke`/`WaitForResult` are in the proto but not built
-  ([`adr/0070`](adr/0070-headless-invoke.md)).
+  ([`adr/0070`](adr/0070-headless-invoke.md)). `WatchRuns` streams every live
+  run to the owner's browser, the console or the game ([`adr/0082`](adr/0082-decision-cards.md),
+  amendment 2026-12-12).
 - **Islands** ([`adr/0068`](adr/0068-islands.md)): deleted (ADR-0091 step 12); `embed.origins` in a definition is parsed and inert.
 - **Grants** ([`adr/0076`](adr/0076-definition-sessions-run-in-auto.md) §3,
   `core/internal/grants`): a permission answer on a definition session can

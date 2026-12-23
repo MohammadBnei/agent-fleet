@@ -49,6 +49,7 @@ const (
 	AgentService_UpdateCharacter_FullMethodName      = "/agentfleet.v1.AgentService/UpdateCharacter"
 	AgentService_DeleteCharacter_FullMethodName      = "/agentfleet.v1.AgentService/DeleteCharacter"
 	AgentService_ArchiveCharacter_FullMethodName     = "/agentfleet.v1.AgentService/ArchiveCharacter"
+	AgentService_WatchRuns_FullMethodName            = "/agentfleet.v1.AgentService/WatchRuns"
 )
 
 // AgentServiceClient is the client API for AgentService service.
@@ -133,6 +134,10 @@ type AgentServiceClient interface {
 	// refuses a row while that session lives). FailedPrecondition when the session is not stopped or the name is a row's;
 	// NotFound when there is no such session.
 	ArchiveCharacter(ctx context.Context, in *ArchiveCharacterRequest, opts ...grpc.CallOption) (*ArchiveCharacterResponse, error)
+	// docs/adr/0082 amendment 2026-12-12, owner only (an admin, from the console or an admin origin): every live run,
+	// whoever opened it. Sends them all, then each run that changed (whole, never a diff). It ends after 90 s; the client
+	// reconnects and gets the baseline again, which replaces what it held.
+	WatchRuns(ctx context.Context, in *WatchRunsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchRunsResponse], error)
 }
 
 type agentServiceClient struct {
@@ -488,6 +493,25 @@ func (c *agentServiceClient) ArchiveCharacter(ctx context.Context, in *ArchiveCh
 	return out, nil
 }
 
+func (c *agentServiceClient) WatchRuns(ctx context.Context, in *WatchRunsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchRunsResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &AgentService_ServiceDesc.Streams[5], AgentService_WatchRuns_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[WatchRunsRequest, WatchRunsResponse]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type AgentService_WatchRunsClient = grpc.ServerStreamingClient[WatchRunsResponse]
+
 // AgentServiceServer is the server API for AgentService service.
 // All implementations must embed UnimplementedAgentServiceServer
 // for forward compatibility.
@@ -570,6 +594,10 @@ type AgentServiceServer interface {
 	// refuses a row while that session lives). FailedPrecondition when the session is not stopped or the name is a row's;
 	// NotFound when there is no such session.
 	ArchiveCharacter(context.Context, *ArchiveCharacterRequest) (*ArchiveCharacterResponse, error)
+	// docs/adr/0082 amendment 2026-12-12, owner only (an admin, from the console or an admin origin): every live run,
+	// whoever opened it. Sends them all, then each run that changed (whole, never a diff). It ends after 90 s; the client
+	// reconnects and gets the baseline again, which replaces what it held.
+	WatchRuns(*WatchRunsRequest, grpc.ServerStreamingServer[WatchRunsResponse]) error
 	mustEmbedUnimplementedAgentServiceServer()
 }
 
@@ -669,6 +697,9 @@ func (UnimplementedAgentServiceServer) DeleteCharacter(context.Context, *DeleteC
 }
 func (UnimplementedAgentServiceServer) ArchiveCharacter(context.Context, *ArchiveCharacterRequest) (*ArchiveCharacterResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ArchiveCharacter not implemented")
+}
+func (UnimplementedAgentServiceServer) WatchRuns(*WatchRunsRequest, grpc.ServerStreamingServer[WatchRunsResponse]) error {
+	return status.Error(codes.Unimplemented, "method WatchRuns not implemented")
 }
 func (UnimplementedAgentServiceServer) mustEmbedUnimplementedAgentServiceServer() {}
 func (UnimplementedAgentServiceServer) testEmbeddedByValue()                      {}
@@ -1196,6 +1227,17 @@ func _AgentService_ArchiveCharacter_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AgentService_WatchRuns_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(WatchRunsRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(AgentServiceServer).WatchRuns(m, &grpc.GenericServerStream[WatchRunsRequest, WatchRunsResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type AgentService_WatchRunsServer = grpc.ServerStreamingServer[WatchRunsResponse]
+
 // AgentService_ServiceDesc is the grpc.ServiceDesc for AgentService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1328,6 +1370,11 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			StreamName:    "WatchCharacterThread",
 			Handler:       _AgentService_WatchCharacterThread_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "WatchRuns",
+			Handler:       _AgentService_WatchRuns_Handler,
 			ServerStreams: true,
 		},
 	},

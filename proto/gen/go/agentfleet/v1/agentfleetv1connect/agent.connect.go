@@ -118,6 +118,8 @@ const (
 	// AgentServiceArchiveCharacterProcedure is the fully-qualified name of the AgentService's
 	// ArchiveCharacter RPC.
 	AgentServiceArchiveCharacterProcedure = "/agentfleet.v1.AgentService/ArchiveCharacter"
+	// AgentServiceWatchRunsProcedure is the fully-qualified name of the AgentService's WatchRuns RPC.
+	AgentServiceWatchRunsProcedure = "/agentfleet.v1.AgentService/WatchRuns"
 )
 
 // AgentServiceClient is a client for the agentfleet.v1.AgentService service.
@@ -192,6 +194,10 @@ type AgentServiceClient interface {
 	// refuses a row while that session lives). FailedPrecondition when the session is not stopped or the name is a row's;
 	// NotFound when there is no such session.
 	ArchiveCharacter(context.Context, *connect.Request[v1.ArchiveCharacterRequest]) (*connect.Response[v1.ArchiveCharacterResponse], error)
+	// docs/adr/0082 amendment 2026-12-12, owner only (an admin, from the console or an admin origin): every live run,
+	// whoever opened it. Sends them all, then each run that changed (whole, never a diff). It ends after 90 s; the client
+	// reconnects and gets the baseline again, which replaces what it held.
+	WatchRuns(context.Context, *connect.Request[v1.WatchRunsRequest]) (*connect.ServerStreamForClient[v1.WatchRunsResponse], error)
 }
 
 // NewAgentServiceClient constructs a client for the agentfleet.v1.AgentService service. By default,
@@ -385,6 +391,12 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(agentServiceMethods.ByName("ArchiveCharacter")),
 			connect.WithClientOptions(opts...),
 		),
+		watchRuns: connect.NewClient[v1.WatchRunsRequest, v1.WatchRunsResponse](
+			httpClient,
+			baseURL+AgentServiceWatchRunsProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("WatchRuns")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -420,6 +432,7 @@ type agentServiceClient struct {
 	updateCharacter      *connect.Client[v1.UpdateCharacterRequest, v1.UpdateCharacterResponse]
 	deleteCharacter      *connect.Client[v1.DeleteCharacterRequest, v1.DeleteCharacterResponse]
 	archiveCharacter     *connect.Client[v1.ArchiveCharacterRequest, v1.ArchiveCharacterResponse]
+	watchRuns            *connect.Client[v1.WatchRunsRequest, v1.WatchRunsResponse]
 }
 
 // PostMessage calls agentfleet.v1.AgentService.PostMessage.
@@ -572,6 +585,11 @@ func (c *agentServiceClient) ArchiveCharacter(ctx context.Context, req *connect.
 	return c.archiveCharacter.CallUnary(ctx, req)
 }
 
+// WatchRuns calls agentfleet.v1.AgentService.WatchRuns.
+func (c *agentServiceClient) WatchRuns(ctx context.Context, req *connect.Request[v1.WatchRunsRequest]) (*connect.ServerStreamForClient[v1.WatchRunsResponse], error) {
+	return c.watchRuns.CallServerStream(ctx, req)
+}
+
 // AgentServiceHandler is an implementation of the agentfleet.v1.AgentService service.
 type AgentServiceHandler interface {
 	// Threads (docs/adr/0067).
@@ -644,6 +662,10 @@ type AgentServiceHandler interface {
 	// refuses a row while that session lives). FailedPrecondition when the session is not stopped or the name is a row's;
 	// NotFound when there is no such session.
 	ArchiveCharacter(context.Context, *connect.Request[v1.ArchiveCharacterRequest]) (*connect.Response[v1.ArchiveCharacterResponse], error)
+	// docs/adr/0082 amendment 2026-12-12, owner only (an admin, from the console or an admin origin): every live run,
+	// whoever opened it. Sends them all, then each run that changed (whole, never a diff). It ends after 90 s; the client
+	// reconnects and gets the baseline again, which replaces what it held.
+	WatchRuns(context.Context, *connect.Request[v1.WatchRunsRequest], *connect.ServerStream[v1.WatchRunsResponse]) error
 }
 
 // NewAgentServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -833,6 +855,12 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(agentServiceMethods.ByName("ArchiveCharacter")),
 		connect.WithHandlerOptions(opts...),
 	)
+	agentServiceWatchRunsHandler := connect.NewServerStreamHandler(
+		AgentServiceWatchRunsProcedure,
+		svc.WatchRuns,
+		connect.WithSchema(agentServiceMethods.ByName("WatchRuns")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/agentfleet.v1.AgentService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AgentServicePostMessageProcedure:
@@ -895,6 +923,8 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 			agentServiceDeleteCharacterHandler.ServeHTTP(w, r)
 		case AgentServiceArchiveCharacterProcedure:
 			agentServiceArchiveCharacterHandler.ServeHTTP(w, r)
+		case AgentServiceWatchRunsProcedure:
+			agentServiceWatchRunsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1022,4 +1052,8 @@ func (UnimplementedAgentServiceHandler) DeleteCharacter(context.Context, *connec
 
 func (UnimplementedAgentServiceHandler) ArchiveCharacter(context.Context, *connect.Request[v1.ArchiveCharacterRequest]) (*connect.Response[v1.ArchiveCharacterResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.AgentService.ArchiveCharacter is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) WatchRuns(context.Context, *connect.Request[v1.WatchRunsRequest], *connect.ServerStream[v1.WatchRunsResponse]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.AgentService.WatchRuns is not implemented"))
 }

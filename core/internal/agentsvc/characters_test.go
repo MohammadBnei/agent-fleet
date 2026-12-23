@@ -18,8 +18,9 @@ import (
 )
 
 // The character API's calls (docs/adr/0084 amendment A1): each is owner only, so each is in both lists and never a
-// client's. Add a new character RPC here.
+// client's. WatchRuns is on the same terms. Add a new owner-only RPC here.
 var characterCalls = []string{
+	agentfleetv1connect.AgentServiceWatchRunsProcedure,
 	agentfleetv1connect.AgentServiceListCharactersProcedure,
 	agentfleetv1connect.AgentServiceWatchCharactersProcedure,
 	agentfleetv1connect.AgentServiceStartCharacterProcedure,

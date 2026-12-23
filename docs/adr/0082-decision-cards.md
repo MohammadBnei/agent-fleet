@@ -342,7 +342,8 @@ admin-origin list, and the page's CSP.
 
 ## Amendment 2026-12-12: the roster and resident threads join the surface list
 
-**Status: Accepted** (owner ruling 2026-12-12, "Amend both"; not built). Context: ukubi-docs
+**Status: Accepted** (owner ruling 2026-12-12, "Amend both"; W5's live runs built as `WatchRuns`, see "Built" at the
+end of this amendment; the rest not built). Context: ukubi-docs
 `plans/2026-12-09-fleet-first-class.md`, W5 and W6. This amends §7 (the surface's call list) and
 [ADR-0067](0067-shared-and-private-sessions.md) §2's read rule for one case.
 
@@ -408,4 +409,15 @@ game client nothing new.
 - No `Open` from a surface. `Open` stays client-only; a surface reads and posts on threads the client opened.
 - No roster or thread access for guests, islands or the game server.
 - No change to how cards are answered.
+
+**Built: W5's live runs, `WatchRuns` (2026-12-23).** One call, not two: a watch's first frame is the list.
+- A row is a session that holds a pod, waits for one, or is parked: id, repo, role, model, title, state
+  (`GetStatus`'s), since when, whose move it is, the last tool call, and the time of the last event. Core derives all
+  of it on each read (`sessions.LiveRuns`); there is no new column and no cache.
+- The last call is a kind (`toolKinds`, `core/internal/agentsvc/runs.go`) and a result. The name, the input and the
+  output of the tool stay in the database.
+- Core sends no `stuck`: it sends the time of the last event, and the reader decides what is stale.
+- Not in the row yet: `parent_id` (no column exists), `home`, `finished_at` (a run that ended leaves the set) and the
+  ids of open decisions (`WatchDecisions` names them). So the game keeps `WatchCharacters` and `WatchDecisions`.
+- Extending `WatchCharacters` was refused: its key is a character's name and its rows exist without a session.
 

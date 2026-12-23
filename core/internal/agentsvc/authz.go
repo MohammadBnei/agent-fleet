@@ -96,6 +96,8 @@ var table = map[string]access{
 	agentfleetv1connect.AgentServiceUpdateCharacterProcedure:      {member: true},
 	agentfleetv1connect.AgentServiceDeleteCharacterProcedure:      {member: true},
 	agentfleetv1connect.AgentServiceArchiveCharacterProcedure:     {member: true},
+	// Every live run (docs/adr/0082, amendment 2026-12-12): owner only on the same terms, never the game server's bearer.
+	agentfleetv1connect.AgentServiceWatchRunsProcedure: {member: true},
 }
 
 // surfaceCalls are all a surface may call (docs/adr/0082 §7, docs/adr/0084 §7).
@@ -119,6 +121,7 @@ var surfaceCalls = []string{
 	agentfleetv1connect.AgentServiceUpdateCharacterProcedure,
 	agentfleetv1connect.AgentServiceDeleteCharacterProcedure,
 	agentfleetv1connect.AgentServiceArchiveCharacterProcedure,
+	agentfleetv1connect.AgentServiceWatchRunsProcedure,
 }
 
 func allowed(procedure string, p Principal) bool {
