@@ -363,11 +363,16 @@ The owner decided: "I want agents to merge too if ci is green." This is ADR-0082
   a fresh review that did not come from the writer approves that commit. It merges with rebase, never with an override,
   and never pushes a default branch, a deploy branch or a tag.
 - **The review** is the one that exists: the `reviewer` role's `submit_review`, posted as `ukubi-review` (§1). The owner
-  starts it with `@reviewer` on the PR. The owner's own approval counts too.
+  starts it with `@reviewer` on the PR. The owner's own approval counts too. After the review the owner comments `@dev`
+  on the PR. The session that wakes may merge it: a `dev` session's own pull request includes one an earlier `dev`
+  session of the fleet opened.
 - **Where.** `ukubi-fleet` is on the merge whitelist of tinker, agent-fleet, ukubi-game, voconsteroid, ukubi-ci, ukubi-go
-  and ukubi-ui; dreamer-v2 and ci-spike already allowed it. The push whitelist stays the owner's.
-- **Still the owner's:** infra-bootstrap, any repo without required checks, and ADR-0086's owner-only
-  paths. The infra-write switch (§2) is unchanged: it picks the vault a pod gets, and a session does not merge there in
-  either position.
+  and ukubi-ui; dreamer-v2 and ci-spike already allowed it. ci-spike has no required checks, so the forge allows a merge there
+  but this rule does not use it. The push whitelist stays the owner's.
+- **Still the owner's:** infra-bootstrap, any repo without required checks, and any PR that changes an owner-only
+  path: packs/, fleet-shared/, .claude/, definitions/, db/migrations/, .forgejo/, .github/workflows/,
+  .github/CODEOWNERS, the secrets, vault, egress and RBAC files, and the forge, trust and enforcement code of core and
+  the provisioner (agent-fleet ADR-0086, section 5 and Invariants). The owner has not lifted these. The infra-write
+  switch (§2) is unchanged: it picks the vault a pod gets, and a session does not merge there in either position.
 - **Unchanged:** a session raised from an alert opens the PR and does not merge. A session that may not or cannot merge
   reports the PR as before.

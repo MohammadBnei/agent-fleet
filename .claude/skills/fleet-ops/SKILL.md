@@ -26,7 +26,7 @@ fleet while the bot user `ukubi-fleet` is a **read** collaborator on it and its 
 ERROR log line, not in the fleet (`provisioner/internal/forgejo/forgejo.go`). No manifest, no
 redeploy, no console form:
 
-1. **Forgejo**: add `ukubi-fleet` as a write collaborator on the repo (ADR-0086, 2026-12-07) and keep the default branch's push and merge whitelists on the owner, no force push. Core's 60s tick inserts the
+1. **Forgejo**: add `ukubi-fleet` as a write collaborator on the repo (ADR-0086, 2026-12-07) and keep the default branch's push whitelist on the owner; merge whitelist also `ukubi-fleet`, once checks are required (ADR-0091, 2026-12-24); no force push. Core's 60s tick inserts the
    row; the base branch is the repo's default branch. The repo arrives **active**; to keep the
    fleet off it, switch it off in the console's Settings → Repos (an inactive repo starts no
    new session; open ones keep working). OPEN: whether the reviewer bot `ukubi-review` needs a

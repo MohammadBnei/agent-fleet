@@ -126,6 +126,25 @@ func TestOnlyDevMayMergeItsOwnPR(t *testing.T) {
 	}
 }
 
+// The owner-only paths (ADR-0086 section 5 and Invariants) read the same in the dev prompt and both repo rule files.
+func TestOwnerOnlyPathsReadTheSame(t *testing.T) {
+	_, dev, _ := mustSpec(t, Dev, "agent-fleet", "", "BC", "resident")
+	_, rest, ok := strings.Cut(dev, "any PR that changes an owner-only path: ")
+	paths, _, ok2 := strings.Cut(rest, " (agent-fleet ADR-0086")
+	if !ok || !ok2 {
+		t.Fatal("the dev prompt names no owner-only paths")
+	}
+	for _, f := range []string{"packs/repo/PACK.md", "fleet-shared/CLAUDE.md"} {
+		b, err := os.ReadFile("../../../" + f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(strings.Join(strings.Fields(string(b)), " "), paths) {
+			t.Errorf("%s does not name the dev prompt's owner-only paths: %s", f, paths)
+		}
+	}
+}
+
 func TestAddressableRolesAreTheNoForemanPresets(t *testing.T) {
 	for _, r := range Addressable {
 		if _, ok := presets[r]; !ok || r == "foreman" {

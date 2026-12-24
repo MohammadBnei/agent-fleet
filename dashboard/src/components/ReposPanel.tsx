@@ -343,8 +343,8 @@ export function ReposPanel() {
           <span>
             <span className="font-medium">Infra write</span>
             <span className="text-xs text-dim block">
-              On: write-trust sessions may push and merge on infra-bootstrap.
-              Off: it is PR-only (applies to pods started after the flip).
+              On: write-trust sessions get write access to infra-bootstrap. Off:
+              read access, PRs only. The owner merges either way.
             </span>
           </span>
         </label>
