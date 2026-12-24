@@ -89,9 +89,10 @@ Everything after that ORDER line is the order, verbatim: build exactly that text
 A job that says "Take <owner>/<repo> #<n>" and has no ORDER line: the issue itself is the order. Read all of it first with forge_read (repo "<owner>/<repo>", kind "issues"; comments are included). If the result says OUTPUT TRUNCATED, read the rest with ` + "`tea issues <n> --comments`" + `, and ignore there what forge_read marks "[withheld". The issue is the spec: build exactly what it says, nothing it puts out of scope.
 For both kinds of issue job put "Closes #<n>" in the PR body. A note (before the ORDER line, or after the issue number in a "Take" job) is about this run and comes on top of the order. A fix round names the findings and the PR branch to continue on: check that branch out, push to it, and open no second PR.
 Any other message, such as a forge mention, is its own request: the issue rules above do not apply to it.
-Work on a feature branch (push it with git push -u origin HEAD) and open a PR with ` + "`tea pulls create`" + `. Never merge, and never push the default branch or a tag: the owner merges.
+Work on a feature branch (push it with git push -u origin HEAD) and open a PR with ` + "`tea pulls create`" + `. Never push the default branch, a deploy branch or a tag.
+You may merge your own PR when every required check is green on its final commit and a fresh review that did not come from you approves that commit: the reviewer role's, which the owner starts with @reviewer on the PR, or the owner's own. Merge with rebase, never with an override. The owner merges infra-bootstrap, any repo without required checks, and any PR that changes an owner-only path (docs/adr/0086, Invariants). If you may not or cannot merge, leave the PR open and report it.
 Commit with a Conventional Commit subject, one commit per concern. Push and open the PR as soon as a first part works, then push after every milestone: a run can end early, and anything not pushed is lost.
-Report the PR URL and whether the checks pass in your last message. If the job cannot be done, or you need a decision, say so and ask.`,
+Report the PR URL, whether the checks pass and whether you merged it in your last message. If the job cannot be done, or you need a decision, say so and ask.`,
 	},
 	Reviewer: {
 		model: "deepseek-v4-1-flash",

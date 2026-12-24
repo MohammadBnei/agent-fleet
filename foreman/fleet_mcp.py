@@ -57,7 +57,7 @@ S, I = {"type": "string"}, {"type": "integer"}
 
 # What list_roles returns. Fixed: the roles are core's presets (core/internal/roles), not a list core serves.
 ROLES = {
-    "dev": "Builds a change on any fleet repo: works on a feature branch and opens a PR; never merges. invoke runs this role.",
+    "dev": "Builds a change on any fleet repo: works on a feature branch and opens a PR; merges it only when the required checks are green and a fresh review approves it. invoke runs this role.",
     "reviewer": "Reads a PR and posts the verdict. The owner's review path starts it, not this foreman; invoke does not offer it.",
 }
 

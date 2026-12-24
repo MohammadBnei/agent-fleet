@@ -62,7 +62,7 @@ written by others. So the fleet needs a few walls the Mac does not. This ADR kee
 
 | Role | Prompt says | What differs beyond the prompt |
 |---|---|---|
-| `dev` | Work on a feature branch, open a PR with `tea`, never merge. | nothing |
+| `dev` | Work on a feature branch, open a PR with `tea`, merge it only as the 2026-12-24 amendment says. | nothing |
 | `reviewer` | Read the PR, review it, post the verdict. | `submit_review`, the one tool that approves; always the read vault and `fleet-read`, whatever the wake (ADR-0086 D3, ADR-0082 slice 5) |
 | `ops` | Watch the cluster, find causes, open issues and PRs. | nothing |
 | `mender` | Repair the one workload it is given with `kubectl`; no repository work. | `AskUserQuestion` as its only sidecar tool, 25 turns; always the read vault, but `fleet-agent` when its set holds C (amendment 2026-12-23) |
@@ -89,6 +89,7 @@ repo. The owner creates and starts it in the console (ADR-0084). It is not a fil
   repo sessions use today.
 - **The merge gate is the forge.** Branch protection keeps each default branch for the owner: push and merge whitelist
   the owner, no force push (ADR-0086, amendment 2026-12-07). Merges follow the existing merge rules.
+  *(Amended 2026-12-24, owner: a `dev` session may merge its own PR; see the amendment.)*
 - **ukubi-ci:** normal write, branch push and PR.
 - **infra-bootstrap write is an owner switch in the fleet (ruling 2026-12-12).** ON (the default) lets write-trust sessions push and merge there; OFF makes it PR only (fail-safe): every repo pod on infra-bootstrap gets the read vault. It is one row in core's `fleet_switches` table, flipped in the console's Repos panel by platform-admins, read by core at each warm and passed to the provisioner. A running pod keeps its token until it restarts. The rest of this bullet is the OFF behaviour, and the target once the project below exists.
 - **infra-bootstrap: PR only, no push.** A future project will apply Pigsty, Ansible and maybe Terraform on merge to
@@ -353,3 +354,20 @@ that differs in more than its prompt.
 
 "Only the given target" is the prompt's rule. The wall is RBAC: `fleet-agent` can edit everything in `fleet-sandbox`,
 Secrets included, and nothing outside it.
+
+## Amendment 2026-12-24: a `dev` session merges on green
+
+The owner decided: "I want agents to merge too if ci is green." This is ADR-0082 §9's merge right, in use.
+
+- **The rule.** A `dev` session may merge its own pull request when every required check is green on the final commit and
+  a fresh review that did not come from the writer approves that commit. It merges with rebase, never with an override,
+  and never pushes a default branch, a deploy branch or a tag.
+- **The review** is the one that exists: the `reviewer` role's `submit_review`, posted as `ukubi-review` (§1). The owner
+  starts it with `@reviewer` on the PR. The owner's own approval counts too.
+- **Where.** `ukubi-fleet` is on the merge whitelist of tinker, agent-fleet, ukubi-game, voconsteroid, ukubi-ci, ukubi-go
+  and ukubi-ui; dreamer-v2 and ci-spike already allowed it. The push whitelist stays the owner's.
+- **Still the owner's:** infra-bootstrap, any repo without required checks, and ADR-0086's owner-only
+  paths. The infra-write switch (§2) is unchanged: it picks the vault a pod gets, and a session does not merge there in
+  either position.
+- **Unchanged:** a session raised from an alert opens the PR and does not merge. A session that may not or cannot merge
+  reports the PR as before.

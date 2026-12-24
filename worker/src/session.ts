@@ -90,7 +90,8 @@ const FLEET_ASK_RULES = [
   // tea (gh's Forgejo twin) is NOT asked since 2026-12-07 (owner: every tea
   // call parked on the owner's card, and a foreman cannot answer it). What
   // bounds it is Forgejo and the vault, not this list: default branches allow
-  // push and merge by the owner only and no force push, and deploy-branch repos
+  // push by the owner only and no force push, merges follow docs/adr/0091's
+  // 2026-12-24 amendment, and deploy-branch repos
   // keep the bot read-only (docs/adr/0086 2026-12-07 amendment). A definition
   // pod's vault carries the bot token on its own repo paths only; a repo pod's
   // owner vault carries it on every /<owner>/* path, so `tea api` there reaches

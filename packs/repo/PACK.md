@@ -136,9 +136,23 @@ tea pr edit <n> --description-file body.md
   reviews and comments, `tea pr review-comments <n>` the line comments, and
   `tea api '/repos/{owner}/{repo}/…'` the rest. Outside a `git.bnei.dev` clone,
   add `--repo <owner>/<repo>`.
-- `tea pr edit` on your own PR (title, body) is the one write you make with
-  `tea`. Never approve or merge with it: an approval from the fleet's account
-  does not count, the reviewer agent's is the only one that does.
+- `tea pr edit` on your own PR (title, body) and the merge below are the only writes you make with
+  `tea`. Never approve with it: an approval from the fleet's account does not count, the reviewer agent's is the only
+  agent approval that does.
+- **Merging.** A `dev` session may merge its own pull request when every required check is green on the final commit and
+  a fresh review that did not come from the writer approves that commit: the reviewer role's (`ukubi-review`), which
+  the owner starts by mentioning the reviewer on the PR, or the owner's own. A subagent of yours is not that review.
+  `tea api '/repos/{owner}/{repo}/branches/<default branch>'` names the required checks (`status_check_contexts`). Merge
+  with rebase, pinned to the reviewed commit, never with an override:
+
+  ```
+  tea api -X POST '/repos/{owner}/{repo}/pulls/<n>/merge' -f Do=rebase -f head_commit_id=<40-hex sha>
+  ```
+
+  The owner merges infra-bootstrap, any repo without required checks, and any PR that changes an owner-only path
+  (`agent-fleet/docs/adr/0086`, Invariants: `db/migrations/**`, the secrets, vault, egress and RBAC files,
+  `.forgejo/**`, `.github/workflows/**`). Every other session stops at the PR. If you may not or cannot merge, leave the
+  PR open and report it.
 - The vault adds the fleet's Forgejo credential on the wire. If the push or
   `tea` still fails authentication, say so in your result rather than retrying.
 - CI on an AGit PR (a read collaborator) may sit in `waiting` (Forgejo's `need_approval`) until Mohammad approves

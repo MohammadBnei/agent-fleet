@@ -5,7 +5,7 @@ description: How a change is made in ukubi's repos (pick the light or full loop 
 
 # How a change is made: the ukubi dev rules
 
-A mirror of mountain `plan/16-dev-rules.md` (revision 2, 2026-11-23) for pods that have no mountain checkout, re-synced by hand when plan/16 changes; plan/16 is authoritative. Pod deltas: **a fleet pod stops at the PR** (its Forgejo account is read-only: a laptop or main-thread session merges after the fresh review and green CI, or the owner where the repo says so; see the repo pack's Forgejo section), and a pod has no worktrees (one clone on its own PVC). The target repo's own CLAUDE.md wins on its conventions (test commands, gates, who merges).
+A mirror of mountain `plan/16-dev-rules.md` (revision 2, 2026-11-23) for pods that have no mountain checkout, re-synced by hand when plan/16 changes; plan/16 is authoritative. Pod deltas: **in a fleet pod only a `dev` session merges, and only its own PR**, after green required checks and a fresh review on the final commit (the repo pack's "Merging" rule); any other pod stops at the PR, and a laptop or main-thread session, or the owner, merges it. A pod also has no worktrees (one clone on its own PVC). The target repo's own CLAUDE.md wins on its conventions (test commands, gates, who merges).
 
 ## 1. Pick the loop by size
 | Change | Loop |
@@ -18,7 +18,7 @@ The size decides the tool: a workflow is only for a large fan-out build. A chang
 ## 2. Light loop
 1. A short plan in your head or the PR: what changes, what stays, each claim about today's code checked.
 2. Edit, run the fast checks (typecheck, unit tests, `go test` on the touched packages), commit.
-3. Open the PR and stop. A fresh review of its diff (section 3 step 9); a laptop or main-thread session, or the owner, merges it (section 4).
+3. Open the PR. A fresh review of its diff (section 3 step 9), then the merge (section 4).
 
 No workflow, no doubt agent, no interview. Anything the owner will see or feel still gets a hands-on look first (section 3 step 9).
 
@@ -37,14 +37,14 @@ Workflow (only when the build fans out):
 Main thread:
 8. **Open the PR,** one per repo per batch, with one Conventional Commit per concern, each revertable alone.
 9. **A fresh review of the PR diff,** by an agent that did not build the change; it reads the diff with the repo, not a builder's report. Every finding is fixed or answered in the PR. For anything the owner will see or feel, look at it yourself on the final commit.
-10. **Stop at the PR.** A laptop or main-thread session merges it after the fresh review and green CI (section 4); infra-bootstrap is merged by the owner only.
+10. **Merge** after the fresh review and green CI (section 4); infra-bootstrap is merged by the owner only.
 
 ## 4. Checks, CI and merging
 - **Tests guard disasters only** (no crash, the page boots, the world builds valid, the sim is deterministic): the whole net runs in under 60 s, in virtual time, and red means a real bug. No browser or GPU gate runs, no snapshot goldens of the world. Feel and UI detail are the owner's playthrough.
 - **Builders run fast suites,** the full list runs once per round, mutations on new guards only. Check `uptime` before a fan-out: the host is shared.
 - **Every new test gets a mutation:** disable the code it guards and see it fail for that reason. A test needs a positive control (a gate that only checks refusals passes on one that refuses everything).
 - **CI** is Forgejo Actions; workflow files still live in `.github/workflows/`. PR checks run on `k8s-ubuntu-latest` (Talos, ib:ADR-0089). A job that needs `services:`, `container:` or root runs on `ubuntu-latest` (LXC podman runners, ib:ADR-0082), and image builds and deploys run on `ukubi-build` (the build-runner LXC). Watch CI with a deadline of 15 minutes or less (see the portable rules in PACK.md), never wait on an image build.
-- **Merge (laptop and main-thread sessions only; a pod does not merge):** `POST /repos/<owner>/<repo>/pulls/<n>/merge` with `{"Do":"rebase"}`, pinning the PR's full 40-character head sha (`head_commit_id`, never a short one). A rebase merge keeps each concern's commit, so each stays revertable.
+- **Merge (laptop and main-thread sessions; in a pod, a `dev` session as the repo pack's "Merging" rule says):** `POST /repos/<owner>/<repo>/pulls/<n>/merge` with `{"Do":"rebase"}`, pinning the PR's full 40-character head sha (`head_commit_id`, never a short one). A rebase merge keeps each concern's commit, so each stays revertable.
 - **Commits:** Conventional Commit subjects, one commit per concern. Add no trailers and no AI attribution yourself. In a pod, `worker/git-hooks/commit-msg` stamps the fleet identity (`Co-Authored-By: ukubi-agent`, `Agent-Session`); leave it alone and add nothing.
 - **A CI red for a reason outside the PR** (a runner down, an unset secret) is named in the PR and the PR is verified locally instead.
 

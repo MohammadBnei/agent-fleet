@@ -105,6 +105,27 @@ func TestReviewerPresetHoldsTheProcedure(t *testing.T) {
 	}
 }
 
+// ADR-0091, amendment 2026-12-24: a dev merges its own PR on green checks and a fresh review; no other role is told to.
+func TestOnlyDevMayMergeItsOwnPR(t *testing.T) {
+	const may = "You may merge your own PR when every required check is green on its final commit and a fresh review that did not come from you approves that commit"
+	for role := range presets {
+		_, prompt, _ := mustSpec(t, role, "agent-fleet", "", "BC", "single-shot")
+		if got := strings.Contains(prompt, may); got != (role == Dev) {
+			t.Errorf("%s: told it may merge = %v", role, got)
+		}
+	}
+	_, dev, _ := mustSpec(t, Dev, "agent-fleet", "", "BC", "resident")
+	for _, want := range []string{"Merge with rebase, never with an override", "Never push the default branch, a deploy branch or a tag",
+		"The owner merges infra-bootstrap, any repo without required checks", "leave the PR open and report it"} {
+		if !strings.Contains(dev, want) {
+			t.Errorf("the dev prompt lacks %q", want)
+		}
+	}
+	if strings.Contains(dev, "Never merge") {
+		t.Error("the dev prompt still forbids merging")
+	}
+}
+
 func TestAddressableRolesAreTheNoForemanPresets(t *testing.T) {
 	for _, r := range Addressable {
 		if _, ok := presets[r]; !ok || r == "foreman" {

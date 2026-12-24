@@ -703,7 +703,8 @@ notes).
   are the owner alone, and force push is off. The bot can push any other branch and cannot touch the default branch
   or merge.
 - Agents push a feature branch (`fleet/<topic>-<session id prefix>`) and open a PR with `tea`. Merges stay the
-  owner's, or a future merge card's. AGit stays possible and is no longer required.
+  owner's, or a future merge card's *(amended 2026-12-24, owner: a `dev` session may merge its own PR on green required
+  checks and a fresh review; see [ADR-0091](0091-roles-and-a-repo-per-session.md)'s amendment)*. AGit stays possible and is no longer required.
 - The provisioner's repo listing no longer refuses a repo where the bot holds push; admin is still refused.
 
 **Accepted risk, stated plainly.** A push of a bot branch runs that branch's own workflow files without approval,
