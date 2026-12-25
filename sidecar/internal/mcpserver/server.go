@@ -142,7 +142,7 @@ func newMCPServer(core *coreclient.Client, mem MemoryWriter, optFns ...Option) *
 	if o.relay == nil {
 		o.relay = coderun.Worker
 	}
-	rc := &runCode{llm: o.llm, relay: o.relay, note: o.note}
+	rc := &runCode{llm: o.llm, relay: o.relay, note: o.note, voice: grantedBy(core, "arrange")}
 	if core != nil {
 		rc.base = grantFilter(func(ctx context.Context) ([]string, bool, error) {
 			resp, err := core.GetTask(ctx)

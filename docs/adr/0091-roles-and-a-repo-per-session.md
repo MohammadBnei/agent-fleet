@@ -400,9 +400,12 @@ owner creates and starts from the game, `ownerOnly`), and for nothing else.
   series, and the time and number of its last sample. For `view_logs` the owner reads raw logs to operate, so a find
   carries the lines its answer rests on, raw (only hidden characters are taken out), newest last, bounded for size alone
   (200 rows, 20000 bytes; `more` says how many older rows were left out and `cut` that the tool cut its own answer). The
-  lines are whole (up to 4000 characters), while the model's own answer cuts a line at 500 and says so, with `full=true`
+  lines are in the voice's records alone (another role's find keeps the counts, the span and the selector, and says how
+  many rows it left out), and one `run_code` holds at most 60000 bytes of them in all. A call the voice makes inside a
+  script is recorded once, by the script. The lines are whole (up to 4000 characters), while the model's own answer cuts a line at 500 and says so, with `full=true`
   one call away (before this, core cut every line at 80 characters, to spare the model's context, and an error or a
-  stack trace came out a stump; this holds for every role that uses `view_logs`, and `ViewLogsResponse.full_text` and
+  stack trace came out a stump; the notice of how many lines were cut comes first in the answer and counts every CI task;
+  an answer of whole lines and the twin are each held under 256 KiB, below gRPC's 4 MiB; this holds for every role that uses `view_logs`, and `ViewLogsResponse.full_text` and
   `ViewLogsRequest.full` are additive, so an older core or sidecar simply keeps the old behaviour),
   with the entry count, the pod and date when the answer names them, the time of the first and last row, the selector the
   call was made with and the time it was read, so the whole log can be opened again. A title the forge withheld stays its

@@ -22,12 +22,12 @@ func recordDirect(open OpenNote, g granted, name string, h server.ToolHandlerFun
 		return h
 	}
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		if g.refuses(ctx) {
-			return h(ctx, req)
+		if _, inScript := ctx.Value(wholeKey{}).(*wholeBox); inScript || g.refuses(ctx) {
+			return h(ctx, req) // run_code records the call itself, once, and with the whole lines
 		}
 		box := &wholeBox{}
 		ctx = withWholeBox(ctx, box)
-		obs, stop := open(ctx).observer(viaDirect, box)
+		obs, stop := open(ctx).observer(viaDirect, box, true)
 		defer stop()
 		var b [6]byte
 		_, _ = rand.Read(b[:])

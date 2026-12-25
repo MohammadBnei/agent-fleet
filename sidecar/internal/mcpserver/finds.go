@@ -74,9 +74,10 @@ var now = time.Now
 
 // factsOf is the facts of a found answer, or nil when the answer is not what the tool says it is (a cut or foreign text).
 // args are the call's own arguments: a log find names the selector the owner opens the whole log with.
-func factsOf(tool, answer string, args map[string]any) map[string]any {
+// logBytes is how many bytes of log lines the find may carry: 0 for a record that may hold none.
+func factsOf(tool, answer string, args map[string]any, logBytes int) map[string]any {
 	if tool == "view_logs" {
-		return logFacts(answer, args)
+		return logFacts(answer, args, logBytes)
 	}
 	var v any
 	if json.Unmarshal([]byte(strings.TrimSpace(answer)), &v) != nil {
@@ -173,7 +174,7 @@ func rawLine(s string) string {
 // "== CI task 7 ==" before each CI task's block): how many entries, where, when, and the newest rows the answer rests on,
 // oldest first so the newest is last, raw. The rows are bounded for size alone and "more" says how many were left out.
 // selector is the call's own arguments, enough to open the whole log again, and at is when it was read.
-func logFacts(answer string, args map[string]any) map[string]any {
+func logFacts(answer string, args map[string]any, logBytes int) map[string]any {
 	var rows []string // rows and task headers, in the order the answer gave them
 	entries, cut := 0, false
 	out := map[string]any{}
@@ -211,18 +212,20 @@ func logFacts(answer string, args map[string]any) map[string]any {
 	if len(stamped) > 1 && stamped[0][:len(logRow.FindString(stamped[0]))] > stamped[len(stamped)-1][:len(logRow.FindString(stamped[len(stamped)-1]))] {
 		slices.Reverse(rows)
 	}
+	if len(stamped) > 0 { // the span of the whole answer, whatever lines are kept
+		out["from"] = strings.TrimSpace(logRow.FindString(firstStamped(rows)))
+		out["to"] = strings.TrimSpace(logRow.FindString(lastStamped(rows)))
+	}
 	keep, size := 0, 0
-	for i := len(rows) - 1; i >= 0 && keep < maxLogLines && size+len(rows[i]) <= maxLogBytes; i-- {
+	for i := len(rows) - 1; i >= 0 && keep < maxLogLines && size+len(rows[i]) <= min(maxLogBytes, logBytes); i-- {
 		size += len(rows[i])
 		keep++
 	}
 	more := len(rows) - keep
-	rows = rows[more:]
-	if len(stamped) > 0 {
-		out["from"] = strings.TrimSpace(logRow.FindString(firstStamped(rows)))
-		out["to"] = strings.TrimSpace(logRow.FindString(lastStamped(rows)))
+	if keep > 0 {
+		out["lines"] = rows[more:]
 	}
-	out["lines"], out["entries"] = rows, entries
+	out["entries"] = entries
 	if more > 0 {
 		out["more"] = more
 	}

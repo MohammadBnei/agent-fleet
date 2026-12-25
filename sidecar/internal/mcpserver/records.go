@@ -31,6 +31,9 @@ const (
 	// the queue never fills and no row is dropped for being many.
 	noteQueue = 2 * (coderun.MaxInnerCalls + coderun.MaxLLMCalls)
 	maxField  = 128 // runes in a place or source string
+	// maxRunLogBytes is the most log lines the records of one run_code hold in all: fifty reads of a log cannot write a
+	// megabyte. A find past it keeps its counts and selector and says how many rows it left out.
+	maxRunLogBytes = 60000
 )
 
 // place is where a call read, from its own arguments: never from anything the model says about itself. A nil place
@@ -193,7 +196,10 @@ const (
 // never holds the script for more than drainWait. It keeps nothing of the prompt, the data or the output: only what,
 // where, state and source. stop closes every call still open with an error row (a killed script leaves none open for
 // ever) and waits up to drainWait for the rows to land, so they come before run_code's result, not after.
-func (n Note) observer(via string, whole *wholeBox) (observe func(coderun.Event), stop func()) {
+// lines says whether a log find may carry the log's lines: the voice's records only. A run as a whole holds at most
+// maxRunLogBytes of them.
+func (n Note) observer(via string, whole *wholeBox, lines bool) (observe func(coderun.Event), stop func()) {
+	logLeft := maxRunLogBytes
 	type began struct {
 		place  place
 		source string
@@ -257,7 +263,16 @@ func (n Note) observer(via string, whole *wholeBox) (observe func(coderun.Event)
 			state = "empty"
 		case b.source != "":
 			state, src = "found", b.source
-			facts = factsOf(e.Name, e.Text, b.args)
+			allow := 0
+			if lines {
+				allow = min(maxLogBytes, logLeft)
+			}
+			facts = factsOf(e.Name, e.Text, b.args, allow)
+			if ls, ok := facts["lines"].([]string); ok {
+				for _, l := range ls {
+					logLeft -= len(l)
+				}
+			}
 		}
 		result(e.ID, state, src, facts)
 	}

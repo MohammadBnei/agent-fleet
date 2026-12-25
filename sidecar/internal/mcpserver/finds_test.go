@@ -5,17 +5,20 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/mark3labs/mcp-go/server"
 
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
+	"github.com/MohammadBnei/agent-fleet/sidecar/internal/coderun"
 )
 
 func facts(t *testing.T, tool, answer string) string {
 	t.Helper()
-	b, err := json.Marshal(factsOf(tool, answer, nil))
+	b, err := json.Marshal(factsOf(tool, answer, nil, maxLogBytes))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,18 +83,18 @@ func TestFindFactsOfLogs(t *testing.T) {
 	defer func() { now = time.Now }()
 	args := map[string]any{"component": "app", "app_name": "wird", "namespace": "default", "duration": "1h", "limit": 50.0}
 	// as core answers: a header with the count, the pod and the date, then a row each; a token in a line stays as written
-	got, _ := json.Marshal(factsOf("view_logs", "3 entries · wird-7d9 · 2026-12-25\n12:00:01 info listening\n12:00:02 error token=abc123 refused\n12:00:03 info done\n", args))
+	got, _ := json.Marshal(factsOf("view_logs", "3 entries · wird-7d9 · 2026-12-25\n12:00:01 info listening\n12:00:02 error token=abc123 refused\n12:00:03 info done\n", args, maxLogBytes))
 	want := `{"at":"2026-12-25T13:00:00Z","date":"2026-12-25","entries":3,"from":"12:00:01","lines":["12:00:01 info listening","12:00:02 error token=abc123 refused","12:00:03 info done"],"pod":"wird-7d9","selector":{"app_name":"wird","component":"app","duration":"1h","namespace":"default"},"to":"12:00:03"}`
 	if string(got) != want {
 		t.Errorf("log facts:\n got %s\nwant %s", got, want)
 	}
 	// newest first is turned round, so the newest is last; a hidden character goes, nothing else
-	got, _ = json.Marshal(factsOf("view_logs", "2 entries\n12:00:09 info b\u202Eb\n12:00:01 info a", nil))
+	got, _ = json.Marshal(factsOf("view_logs", "2 entries\n12:00:09 info b\u202Eb\n12:00:01 info a", nil, maxLogBytes))
 	if !strings.Contains(string(got), `"lines":["12:00:01 info a","12:00:09 info bb"]`) {
 		t.Errorf("order or cleaning: %s", got)
 	}
 	// a CI answer: task headers stay among the rows
-	got, _ = json.Marshal(factsOf("view_logs", "== CI task 7 ==\n2 entries\n12:00:01 info a\n12:00:02 info b\n", map[string]any{"job": "forgejo-actions", "actions_task": "abc"}))
+	got, _ = json.Marshal(factsOf("view_logs", "== CI task 7 ==\n2 entries\n12:00:01 info a\n12:00:02 info b\n", map[string]any{"job": "forgejo-actions", "actions_task": "abc"}, maxLogBytes))
 	if !strings.Contains(string(got), `"lines":["== CI task 7 ==","12:00:01 info a","12:00:02 info b"]`) || !strings.Contains(string(got), `"actions_task":"abc"`) {
 		t.Errorf("a CI answer: %s", got)
 	}
@@ -105,11 +108,11 @@ func TestFindFactsOfLogs(t *testing.T) {
 		More  int      `json:"more"`
 		Cut   bool     `json:"cut"`
 	}
-	b, _ := json.Marshal(factsOf("view_logs", "250 entries\n"+strings.Join(rows, "\n")+"\n\n[OUTPUT TRUNCATED - first 15000 of 20000 bytes shown] Narrow", nil))
+	b, _ := json.Marshal(factsOf("view_logs", "250 entries\n"+strings.Join(rows, "\n")+"\n\n[OUTPUT TRUNCATED - first 15000 of 20000 bytes shown] Narrow", nil, maxLogBytes))
 	if err := json.Unmarshal(b, &out); err != nil || len(out.Lines) != maxLogLines || out.More != 50 || !out.Cut || out.Lines[maxLogLines-1] != rows[249] {
 		t.Errorf("a long log: %d lines, more %d, cut %v, %v", len(out.Lines), out.More, out.Cut, err)
 	}
-	if factsOf("view_logs", "No logs found.", nil) != nil {
+	if factsOf("view_logs", "No logs found.", nil, maxLogBytes) != nil {
 		t.Error("an empty log has no facts")
 	}
 }
@@ -181,5 +184,66 @@ func TestLogFindKeepsWhatTheModelsAnswerCut(t *testing.T) {
 	}
 	if len(rows) != 2 || !strings.Contains(rows[1], "xxx END") || strings.Contains(rows[1], "cut at 500") {
 		t.Errorf("the find: %v", rows)
+	}
+}
+
+// A read of the voice inside run_code is recorded once, by run_code, and with the whole lines: the handler it calls is
+// the one recordDirect wraps, and must stand aside.
+func TestRunCodeReadIsRecordedOnce(t *testing.T) {
+	var mu sync.Mutex
+	var rows []string
+	note := Note(func(_ context.Context, text string, _ agentfleetv1.TranscriptEntryType) {
+		mu.Lock()
+		rows = append(rows, text)
+		mu.Unlock()
+	})
+	open := func(context.Context) Note { return note }
+	rc := &runCode{llm: &coderun.LLM{}, note: open}
+	s := server.NewMCPServer("t", "0")
+	s.AddTool(mcp.NewTool("view_logs"), recordDirect(open, nil, "view_logs", viewLogsHandler(&wholeCore{})))
+	rc.register(s)
+	out, isErr := runScript(t, s, `x = view_logs(component="app", app_name="wird")`)
+	if isErr {
+		t.Fatal(out)
+	}
+	time.Sleep(200 * time.Millisecond)
+	mu.Lock()
+	defer mu.Unlock()
+	if len(rows) != 2 || !strings.Contains(rows[0], `"via":"run_code"`) || !strings.Contains(rows[1], "xxx END") {
+		t.Errorf("want one begin and one end, by run_code, with the whole line: %d rows %v", len(rows), rows)
+	}
+}
+
+// Log lines are in the voice's records alone, and one run as a whole holds a bounded amount of them.
+func TestLogLinesBelongToTheVoiceAndAreBoundedForARun(t *testing.T) {
+	var rows []string
+	note := Note(func(_ context.Context, text string, _ agentfleetv1.TranscriptEntryType) { rows = append(rows, text) })
+	big := "9 entries\n"
+	for i := 0; i < 200; i++ {
+		big += fmt.Sprintf("12:00:%02d info %s\n", i%60, strings.Repeat("y", 90))
+	}
+	run := func(lines bool) (total int) {
+		rows = nil
+		obs, stop := note.observer(viaRunCode, nil, lines)
+		for i := 0; i < 50; i++ {
+			id := fmt.Sprintf("run_code-%d", i)
+			obs(coderun.Event{ID: id, Name: "view_logs", Args: map[string]any{"component": "app"}})
+			obs(coderun.Event{ID: id, Name: "view_logs", End: true, Text: big})
+		}
+		stop()
+		for _, r := range rows {
+			total += len(r)
+		}
+		return total
+	}
+	if got := run(true); got > maxRunLogBytes*3 {
+		t.Errorf("50 reads in one script wrote %d bytes, over the run's bound %d", got, maxRunLogBytes)
+	}
+	joined := strings.Join(rows, "")
+	if !strings.Contains(joined, "yyyy") {
+		t.Error("the voice's records hold its lines")
+	}
+	if got := run(false); got > 50*2000 || strings.Contains(strings.Join(rows, ""), "yyyy") {
+		t.Errorf("another role's records hold log lines: %d bytes", got)
 	}
 }

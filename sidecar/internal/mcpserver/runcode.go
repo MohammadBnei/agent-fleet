@@ -125,6 +125,7 @@ type runCode struct {
 	llm   *coderun.LLM
 	relay *coderun.Relay // nil: no built-ins
 	note  OpenNote       // nil: no records of its own
+	voice granted        // whether the session is the voice: only its records carry log lines (nil grants, as in a test)
 }
 
 // available is the sidecar tools this session's scripts may call, from the same filter tools/list uses.
@@ -215,7 +216,7 @@ func (rc *runCode) register(s *server.MCPServer) {
 		if rc.note != nil {
 			box := &wholeBox{}
 			ctx = withWholeBox(ctx, box)
-			obs, stop := rc.note(ctx).observer(viaRunCode, box)
+			obs, stop := rc.note(ctx).observer(viaRunCode, box, !rc.voice.refuses(ctx))
 			defer stop()
 			ctx = coderun.WithObserver(ctx, obs)
 		}
