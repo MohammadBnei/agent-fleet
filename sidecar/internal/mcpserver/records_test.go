@@ -42,7 +42,7 @@ func TestRunCodeRecords(t *testing.T) {
 	rc := &runCode{llm: &coderun.LLM{BaseURL: gw.URL, Model: "m", KeyFile: key}, note: func(context.Context) Note { return note }}
 	s := server.NewMCPServer("t", "0")
 	reply := map[string]string{
-		"forge_read": "{\"number\":12,\"title\":\"PR BODY TEXT\"}", "forge_list": `{"items":null}`, "forge_ci": "{}",
+		"forge_read": `{"number":12,"title":"Fix the thing","author":"anna","state":"open","body":"PR BODY TEXT","comments":[{"author":"ben","body":"COMMENT TEXT"}]}`, "forge_list": `{"items":null}`, "forge_ci": "{}",
 		"view_logs": "No logs found.", "query_metrics": `{"status":"success","data":{"resultType":"vector","result":[]}}`,
 	}
 	for n := range reply {
@@ -76,14 +76,14 @@ x = llm_query(prompt="PRIVATE PROMPT", data="PRIVATE DATA")`)
 		t.Fatalf("want 6 calls x 2 rows, got %d: %v", len(rows), rows)
 	}
 	joined := strings.Join(rows, "\n")
-	for _, secret := range []string{"PRIVATE", "SECRET MODEL OUTPUT", "PR BODY TEXT"} {
+	for _, secret := range []string{"PRIVATE", "SECRET MODEL OUTPUT", "PR BODY TEXT", "COMMENT TEXT", "ben"} {
 		if strings.Contains(joined, secret) {
 			t.Errorf("a record carries %q", secret)
 		}
 	}
 	wants := []string{
 		`"tool":"forge_read","input":{"place":{"kind":"pulls","number":12,"repo":"o/r"}},"via":"run_code"}`,
-		`"content":"{\"state\":\"found\",\"source\":\"forge/o/r/pr/12\"}"}`,
+		`"content":"{\"state\":\"found\",\"source\":\"forge/o/r/pr/12\",\"facts\":{\"author\":\"anna\",\"number\":12,\"state\":\"open\",\"title\":\"Fix the thing\"}}"}`,
 		`"tool":"forge_list","input":{"place":{"kind":"issues","repo":"o/r"}},"via":"run_code"}`,
 		`"content":"{\"state\":\"empty\",\"source\":\"\"}"}`,
 		`"tool":"forge_ci","input":{"place":{"kind":"runs","repo":"o/r"}},"via":"run_code"}`,

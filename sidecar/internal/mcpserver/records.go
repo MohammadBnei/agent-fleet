@@ -51,7 +51,7 @@ type callRow struct {
 type resultRow struct {
 	ToolUseID string `json:"toolUseId"`
 	IsError   bool   `json:"isError"`
-	Content   string `json:"content"` // JSON: {"state": found|empty|done|error, "source": ref}
+	Content   string `json:"content"` // JSON: {"state": found|empty|done|error, "source": ref, "facts": {...} on a find}
 }
 
 func capField(s string) string {
@@ -121,8 +121,11 @@ func isEmpty(tool, text string) bool {
 	}
 	if tool == "query_metrics" {
 		if m, ok := v.(map[string]any); ok {
-			if d, ok := m["data"].(map[string]any); ok {
+			if d, ok := m["data"].(map[string]any); ok { // a full Prometheus answer
 				return nothing(d["result"])
+			}
+			if r, ok := m["result"]; ok { // core's QueryMetrics: the data envelope alone
+				return nothing(r)
 			}
 		}
 	}
@@ -207,11 +210,12 @@ func (n Note) observer() (observe func(coderun.Event), stop func()) {
 			slog.Warn("run_code record dropped: the writer is behind")
 		}
 	}
-	result := func(id, state, src string) {
+	result := func(id, state, src string, facts map[string]any) {
 		content, _ := json.Marshal(struct {
-			State  string `json:"state"`
-			Source string `json:"source"`
-		}{state, src})
+			State  string         `json:"state"`
+			Source string         `json:"source"`
+			Facts  map[string]any `json:"facts,omitempty"`
+		}{state, src, facts})
 		out, _ := json.Marshal(resultRow{ToolUseID: id, IsError: state == "error", Content: string(content)})
 		send(string(out), agentfleetv1.TranscriptEntryType_TRANSCRIPT_ENTRY_TYPE_USER)
 	}
@@ -232,6 +236,7 @@ func (n Note) observer() (observe func(coderun.Event), stop func()) {
 		delete(open, e.ID)
 		// found needs a source: a call that read nothing it can point to is done, never a find.
 		state, src := "done", ""
+		var facts map[string]any
 		switch {
 		case e.Err:
 			state = "error"
@@ -239,12 +244,13 @@ func (n Note) observer() (observe func(coderun.Event), stop func()) {
 			state = "empty"
 		case b.source != "":
 			state, src = "found", b.source
+			facts = factsOf(e.Name, e.Text)
 		}
-		result(e.ID, state, src)
+		result(e.ID, state, src, facts)
 	}
 	stop = func() {
 		for id := range open { // the script ended or was killed inside these
-			result(id, "error", "")
+			result(id, "error", "", nil)
 		}
 		close(rows)
 		select {

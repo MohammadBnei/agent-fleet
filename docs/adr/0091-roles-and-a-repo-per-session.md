@@ -393,7 +393,15 @@ owner creates and starts from the game, `ownerOnly`), and for nothing else.
   written in order by one goroutine with a 3 s timeout each; a full queue or a failed write drops the row with a log
   line and never holds the script. The running turn's thread is taken once, at the start of the script, so every row
   lands in the thread that called `run_code`. The writer's queue holds the most one run can make; `run_code` waits up
-  to 3 s for the rows before it returns, and a call still open then is closed with an `error` row.
+  to 3 s for the rows before it returns, and a call still open then is closed with an `error` row. A `found` result also carries `facts`, taken from
+  the very answer the call got, so the page can say what was found: for a forge item its number, title, author and state
+  (the forge gives no date for an issue or pull request), for a list the count and the first five, for a CI run its id,
+  workflow, title, status and time, for a status its name and state, for a metric the first series' name, the number of
+  series and the time of its sample. Never a log line, a body, a comment or a metric value; a title the forge withheld
+  stays its own marker; every string is cleaned of hidden characters and capped at 80 characters, every list at five.
+  A direct call of the voice has its whole answer in the thread (the worker keeps up to 2000 characters of the text, no
+  cleaning), so the page reads a run's record and a direct call differently until the sidecar writes the same record
+  for a direct call too.
 
 - **`show(name, world)`:** the voice's way to show a small moving diagram instead of explaining in words
   (what Tinker is for: an agent drawing what it means). Also no effect of its own. The world is Tinker's own JSON, checked
