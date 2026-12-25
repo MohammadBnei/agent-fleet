@@ -112,6 +112,11 @@ func TestManifestsLoad(t *testing.T) {
 	if strings.Contains(core["FLEET_ADMIN_ORIGINS"], "127.0.0.1") || strings.Contains(core["FLEET_ADMIN_ORIGINS"], "http://") {
 		t.Errorf("k8s/core.yaml FLEET_ADMIN_ORIGINS = %q: the dev origin is kind-local only", core["FLEET_ADMIN_ORIGINS"])
 	}
+	// The land's own address is an admin origin in production: CORS, the member check, the sign-in return and the confirm
+	// page's form-action all read this list.
+	if cc, err := Load(env(core)); err != nil || !slices.Equal(cc.AdminOrigins, []string{"https://game.bnei.dev", "https://mountain.bnei.dev", "https://naqsh.bnei.dev"}) {
+		t.Errorf("k8s/core.yaml FLEET_ADMIN_ORIGINS loads as %v (%v)", cc.AdminOrigins, err)
+	}
 	// The positive control: the reader sees a value, and Load refuses a bad required one in the same map.
 	bad := map[string]string{}
 	for k, v := range core {
