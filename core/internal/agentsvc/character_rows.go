@@ -10,6 +10,8 @@ import (
 
 	"github.com/MohammadBnei/agent-fleet/core/internal/dashboard"
 	"github.com/MohammadBnei/agent-fleet/core/internal/errkeys"
+	"github.com/MohammadBnei/agent-fleet/core/internal/models"
+	"github.com/MohammadBnei/agent-fleet/core/internal/roles"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
 )
@@ -19,8 +21,13 @@ const maxPrompt = 16 << 10
 
 // characterRow checks a create or update's fields and builds the row: the role and the prompt must make a spec, the
 // repo a startable fleet repo. The name is checked by the caller (create and start check it too).
-func (s *Server) characterRow(ctx context.Context, name, role, repo, prompt string, persona *agentfleetv1.CharacterPersona) (sessions.CharacterRow, error) {
-	c := sessions.CharacterRow{Name: name, Role: role, Repo: repo, Prompt: prompt, Persona: []byte("{}")}
+func (s *Server) characterRow(ctx context.Context, name, role, repo, prompt, model string, persona *agentfleetv1.CharacterPersona) (sessions.CharacterRow, error) {
+	c := sessions.CharacterRow{Name: name, Role: role, Repo: repo, Prompt: prompt, Model: model, Persona: []byte("{}")}
+	// The owner's own path may name a Claude model for the voice alone (docs/adr/0091 amendment 2026-12-25); the
+	// ceiling is roles.Spec's, run just below.
+	if _, gateway := models.Gateway(model); model != "" && !gateway && role != roles.Voice {
+		return c, invalid(fmt.Errorf("model %q is a Claude model; only the voice may take one", model))
+	}
 	if len(prompt) > maxPrompt {
 		return c, invalid(fmt.Errorf("the prompt is at most %d bytes", maxPrompt))
 	}
@@ -56,7 +63,7 @@ func (s *Server) CreateCharacter(ctx context.Context, req *connect.Request[agent
 	if err := s.dash.CheckCharacterName(m.GetName()); err != nil {
 		return nil, err
 	}
-	c, err := s.characterRow(ctx, m.GetName(), m.GetRole(), m.GetRepo(), m.GetPrompt(), m.GetPersona())
+	c, err := s.characterRow(ctx, m.GetName(), m.GetRole(), m.GetRepo(), m.GetPrompt(), m.GetModel(), m.GetPersona())
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +84,7 @@ func (s *Server) CreateCharacter(ctx context.Context, req *connect.Request[agent
 	return connect.NewResponse(&agentfleetv1.CreateCharacterResponse{Character: view}), nil
 }
 
-// UpdateCharacter replaces a row's role, repo, prompt and persona, owner only. A started character keeps the version
+// UpdateCharacter replaces a row's role, repo, prompt, model and persona, owner only. A started character keeps the version
 // it runs until its next Start.
 func (s *Server) UpdateCharacter(ctx context.Context, req *connect.Request[agentfleetv1.UpdateCharacterRequest]) (*connect.Response[agentfleetv1.UpdateCharacterResponse], error) {
 	if err := ownerOnly(ctx); err != nil {
@@ -89,7 +96,7 @@ func (s *Server) UpdateCharacter(ctx context.Context, req *connect.Request[agent
 	} else if err != nil {
 		return nil, errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 	}
-	c, err := s.characterRow(ctx, m.GetName(), m.GetRole(), m.GetRepo(), m.GetPrompt(), m.GetPersona())
+	c, err := s.characterRow(ctx, m.GetName(), m.GetRole(), m.GetRepo(), m.GetPrompt(), m.GetModel(), m.GetPersona())
 	if err != nil {
 		return nil, err
 	}

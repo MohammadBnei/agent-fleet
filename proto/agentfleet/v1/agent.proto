@@ -261,7 +261,7 @@ message CreateCharacterRequest {
   // Lowercase letters, digits and hyphens (a definition's name rule); not a role (dev, reviewer, ops, mender, foreman) and not a
   // definition's name.
   string name = 1;
-  // dev | reviewer | ops: the prompt preset the character's session runs on. A mender ends with its job, so it is refused.
+  // dev | reviewer | ops | voice: the prompt preset the character's session runs on. A mender ends with its job, so it is refused.
   string role = 2;
   // The repo the session works on; a known, active fleet repo.
   string repo = 3;
@@ -269,6 +269,9 @@ message CreateCharacterRequest {
   string prompt = 4;
   // Optional.
   CharacterPersona persona = 5;
+  // Empty takes the role's default. Else a model in the fleet's ceiling, and a Claude model only for the voice
+  // (docs/adr/0091 amendment 2026-12-25). It takes effect at the character's next Start.
+  string model = 6;
 }
 
 message CreateCharacterResponse {
@@ -281,6 +284,8 @@ message UpdateCharacterRequest {
   string repo = 3;
   string prompt = 4;
   CharacterPersona persona = 5;
+  // As CreateCharacterRequest.model; empty goes back to the role's default.
+  string model = 6;
 }
 
 message UpdateCharacterResponse {
@@ -390,6 +395,8 @@ message CharacterRowSpec {
   string role = 1;
   string repo = 2;
   string prompt = 3;
+  // Empty is the role's default.
+  string model = 4;
 }
 
 message CharacterDefinition {
@@ -599,7 +606,7 @@ message OpenRequest {
   string idempotency_key = 9;
   string actor = 10;
   string causation_id = 11;
-  // A prompt preset in core (dev, reviewer, ops or mender; never foreman), with the repo it works on and an optional model
+  // A prompt preset in core (dev, reviewer, ops, mender or voice; never foreman), with the repo it works on and an optional model
   // (empty is the preset's default). Required (docs/adr/0091 §1).
   string role = 12;
   string repo = 13;

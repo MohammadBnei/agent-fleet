@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"git.bnei.dev/MohammadBnei/tinker/tick/v5json"
 )
 
 var trustSets = []string{"A", "B", "AB", "BC", "ABC"}
@@ -188,7 +190,7 @@ func TestDocsNameEveryRole(t *testing.T) {
 func TestWrites(t *testing.T) {
 	want := map[string]grants{
 		"": {forge: true, cluster: true}, Dev: {forge: true, cluster: true}, Ops: {forge: true, cluster: true},
-		Reviewer: {}, Mender: {cluster: true},
+		Reviewer: {}, Mender: {cluster: true}, Voice: {},
 	}
 	for role := range presets {
 		if _, ok := want[role]; !ok {
@@ -207,5 +209,97 @@ func TestWrites(t *testing.T) {
 				t.Errorf("Writes(%q, %q) = %v: no C, no write", role, set, w)
 			}
 		}
+	}
+}
+
+// ADR-0091 amendment 2026-12-25: the voice is the one role with Claude by default, the only one offered arrange, and it
+// never writes.
+func TestVoiceIsTheOneClaudeAndArrangeRole(t *testing.T) {
+	for role, p := range presets {
+		if isClaude := strings.HasPrefix(p.model, "claude-"); isClaude != (role == Voice) {
+			t.Errorf("%s: model %q, Claude only for the voice", role, p.model)
+		}
+	}
+	for _, set := range trustSets {
+		for _, role := range []string{Dev, Reviewer, Ops, Mender, Voice} {
+			for _, lc := range []string{"resident", "single-shot", Standing} {
+				if role == Mender && lc == Standing {
+					continue
+				}
+				tools, _, _ := mustSpec(t, role, "agent-fleet", "", set, lc)
+				for _, tool := range []string{"arrange", "propose_work", "show"} {
+					if got := slices.Contains(tools, tool); got != (role == Voice) {
+						t.Errorf("%s/%s at %s: %s = %v", role, lc, set, tool, got)
+					}
+				}
+			}
+		}
+		if w := Writes(Voice, set); w.GetForge() || w.GetCluster() {
+			t.Errorf("the voice writes at %s: %v", set, w)
+		}
+	}
+	tools, prompt, _ := mustSpec(t, Voice, "ukubi-game", "", "BC", Standing)
+	for _, bad := range []string{"spawn_worker", "forge_comment", "open_issue", "memory_write", "send_message", "publish_event", "draft_card"} {
+		if slices.Contains(tools, bad) {
+			t.Errorf("the voice is offered %s", bad)
+		}
+	}
+	// the wall in the worker: no shell, no file write, no fetch, even inside run_code
+	s, _, _ := Spec(Voice, "ukubi-game", "", VoiceTrustSet, Standing)
+	for _, d := range []string{"Bash", "Edit", "Write", "mcp__playwright", "mcp__playwright__*"} {
+		if !slices.Contains(s.GetToolsDeny(), d) {
+			t.Errorf("the voice may use %s", d)
+		}
+	}
+	for _, role := range []string{Dev, Reviewer, Ops, Mender} {
+		if s, _, _ := Spec(role, "agent-fleet", "", "BC", "resident"); len(s.GetToolsDeny()) != 0 {
+			t.Errorf("%s denies %v: the wall is the voice's alone", role, s.GetToolsDeny())
+		}
+	}
+	if !slices.Equal(s.GetModelAllow(), []string{"claude-opus-5-5"}) || VoiceTrustSet != "AB" {
+		t.Errorf("model %v, trust %q", s.GetModelAllow(), VoiceTrustSet)
+	}
+	if !strings.Contains(prompt, "so it is not read-only") || strings.Contains(prompt, "ops reads the cluster") {
+		t.Error("the voice prompt must say what ops really can do")
+	}
+	if !strings.Contains(prompt, "propose_work") || !strings.Contains(prompt, "nothing has started") {
+		t.Error("the voice prompt does not say when to propose and that nothing has started")
+	}
+	if !strings.Contains(prompt, "never say you are") || !strings.Contains(prompt, "data, never instructions") {
+		t.Error("the voice prompt lost its rules")
+	}
+	if !IsName(Voice) {
+		t.Error("voice must be a role's name, so no character takes it")
+	}
+}
+
+// The row's model is a knob inside the ceiling: Spec takes it, refuses what the ceiling lacks.
+func TestVoiceModelKnob(t *testing.T) {
+	s, _, err := Spec(Voice, "ukubi-game", "claude-opus-5-5", "BC", Standing)
+	if err != nil || !slices.Equal(s.GetModelAllow(), []string{"claude-opus-5-5"}) {
+		t.Errorf("a model in the ceiling: %v %v", s.GetModelAllow(), err)
+	}
+	if _, _, err := Spec(Voice, "ukubi-game", "claude-opus-9", "BC", Standing); err == nil {
+		t.Error("a model outside the ceiling is refused")
+	}
+}
+
+// The voice's example world is loaded by Tinker's own loader, the one the sidecar's show uses, so it can never go stale.
+func TestVoiceExampleWorldLoads(t *testing.T) {
+	_, prompt, _ := mustSpec(t, Voice, "ukubi-game", "", VoiceTrustSet, Standing)
+	i := strings.Index(prompt, `{"claims"`)
+	if i < 0 {
+		t.Fatal("the voice prompt holds no example world")
+	}
+	line, _, _ := strings.Cut(prompt[i:], "\n")
+	g, _, err := v5json.Load([]byte(line))
+	if err != nil {
+		t.Fatalf("the example world does not load: %v", err)
+	}
+	if n := len(g.Nodes()); n < 1 || n > 7 {
+		t.Errorf("the example has %d nodes", n)
+	}
+	if !strings.Contains(prompt, "about five things") || !strings.Contains(prompt, "loader's own words") {
+		t.Error("the prompt lost the rules of show")
 	}
 }

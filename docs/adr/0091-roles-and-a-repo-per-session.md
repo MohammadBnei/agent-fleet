@@ -66,6 +66,7 @@ written by others. So the fleet needs a few walls the Mac does not. This ADR kee
 | `reviewer` | Read the PR, review it, post the verdict. | `submit_review`, the one tool that approves; always the read vault and `fleet-read`, whatever the wake (ADR-0086 D3, ADR-0082 slice 5) |
 | `ops` | Watch the cluster, find causes, open issues and PRs. | nothing |
 | `mender` | Repair the one workload it is given with `kubectl`; no repository work. | `AskUserQuestion` as its only sidecar tool, 25 turns; always the read vault, but `fleet-agent` when its set holds C (amendment 2026-12-23) |
+| `voice` | The one mind the owner talks with in the land: reads, answers, never changes (amendment 2026-12-25). | Claude by default; never writes, no shell; the only role offered `arrange` and `propose_work` |
 | `foreman` | Not a pod. A client that starts `dev` and `reviewer` sessions (ADR-0089 §2). | n/a |
 
 **The reviewer keeps `ukubi-review`.** On Forgejo, `ukubi-review`'s approval is the only agent approval that counts
@@ -353,3 +354,68 @@ that differs in more than its prompt.
 
 "Only the given target" is the prompt's rule. The wall is RBAC: `fleet-agent` can edit everything in `fleet-sandbox`,
 Secrets included, and nothing outside it.
+
+## Amendment 2026-12-25: the `voice` role
+
+The owner ruled on 2026-12-25 that the land counts as one of their own clients under ruling S3: the one mind they talk
+with inside the game runs on Claude. The widening is for this one role, on the owner's own talk path (a characters row the
+owner creates and starts from the game, `ownerOnly`), and for nothing else.
+
+- **Role:** `voice`. Default model `claude-opus-5-5`, changeable on the row. Every other role keeps its gateway default (a test fails when one
+  gets a Claude default). A client that names the role through `Open`/`Invoke` is still refused a Claude model unless it
+  is the Mac (`claudeClient`, unchanged): the voice's model is the row's, set by the owner.
+- **Writes:** none. The preset grants no forge and no cluster (`roles.Writes` is false at every set), and the worker refuses
+  it `Bash`, `Edit`, `Write`, `NotebookEdit`, `WebFetch` and `WebSearch` (`ToolsDeny`, inside `run_code` too): it reads
+  untrusted text with open egress, so a shell or a fetch would let that text send things out or forge rows. `Read`,
+  `Grep` and `Glob` stay. The row starts with set `AB` (the column allows only BC, AB, AC, ABC): it holds A, never C, so
+  core refuses it `Expose`, `RequestService`, `PromptSession` and `AppendJournal`'s trust. Nothing but the owner's talk path
+  (`PostToCharacter`) wakes it: the bridge's hand-off query skips the role, so no session that can publish starts a
+  Claude turn by @mentioning the row. A row's set is never changed (`RestartStanding` only narrows), so `Start` refuses a
+  row whose stored set differs from what its role gives (a dev row edited to voice, or the reverse) and says to archive
+  the session or delete the row first. The worker also refuses the voice the playwright MCP tools.
+- **A change:** the voice never makes one. It calls `propose_work(role, repo, brief)`; the page shows all three on a tile;
+  after the owner's yes the game server opens the run with the `Invoke` it already uses. No `spawn_worker`, no
+  `draft_card` for the voice.
+- **Tools:** `forge_list`, `forge_read`, `forge_ci`, `view_logs`, `query_metrics`, `run_code` (wide questions: `llm_query`
+  readers on the gateway, ADR-0090) `arrange`, `propose_work` and `show`. Hands that search and work never speak to the owner: only the voice does.
+- **`arrange(verb, target)` and `propose_work(role, repo, brief)`:** sidecar tools with no effect of their own, two
+  tools because their shapes differ. Each validates its arguments and returns; the page reads the call from the
+  character's thread. First verb of `arrange`: `path` (light the way to a place). `propose_work` takes a role of dev,
+  reviewer or ops, a repo and the exact brief (at most 4000 characters). Offered to the voice alone, in `notInScript`
+  (direct calls only), and each handler refuses when the session's spec does not grant it, also when the spec cannot be
+  read.
+- **The knob:** a character row has an optional `model` (`UpdateCharacter`, taken at the next `Start`), inside
+  `ModelCeiling`, so the owner moves it without a release. A Claude model on a row is accepted for the voice only.
+- **Run records:** inside `run_code`, each sidecar-tool call and each `llm_query` writes a begin row and an end row to the
+  transcript, the shape of a built-in's (`via: "run_code"`), with the place and the source it really read and nothing
+  of the prompt, data or output. A built-in is the worker's to record. State is `found` (only with a source),
+  `empty` (judged on each tool's real answer), `done` (an answer with no source, as `llm_query`'s) or `error`. Rows are
+  written in order by one goroutine with a 3 s timeout each; a full queue or a failed write drops the row with a log
+  line and never holds the script. The running turn's thread is taken once, at the start of the script, so every row
+  lands in the thread that called `run_code`. The writer's queue holds the most one run can make; `run_code` waits up
+  to 3 s for the rows before it returns, and a call still open then is closed with an `error` row.
+
+- **`show(name, world)`:** the voice's way to show a small moving diagram instead of explaining in words
+  (what Tinker is for: an agent drawing what it means). Also no effect of its own. The world is Tinker's own JSON, checked
+  by Tinker's Go loader (`tick/v5json`, which pulls in only tinker's `graph` and `tick`, nothing outside the standard
+  library; the version `ukubi-game` pins, v0.5.0). A world the loader refuses comes back in the loader's own words so the
+  mind can mend it and call again. The cap fits about five things: at most 7 nodes and 6000 bytes. The prompt says when to
+  show (a thing with parts that move or wait), to prefer `arrange` path when the drawing would be of the land itself, and
+  carries one valid world that a core test loads with the same loader. The page runs the world with Tinker's engine and
+  the game server checks it again with its own copy of the loader; nothing of the land goes into Tinker.
+- **What each role can do** (said so wherever the voice or the owner reads it): `dev` builds on a branch and opens a pull
+  request; `reviewer` reads one pull request and posts a verdict; `ops` watches the cluster and can open issues and pull
+  requests and change the forge and fleet-sandbox. `ops` is not read-only.
+- **Contract for the page and the game server, for a proposal:**
+  1. The server reads the `propose_work` call from the character's thread (`ReadCharacterThread` /
+     `WatchCharacterThread`), never from what the browser sends. The browser sends only the owner's yes and the
+     proposal's thread and seq.
+  2. The server checks it again: role in dev, reviewer, ops; the repo against the fleet's own list (the sidecar knows
+     none, so a lookalike `owner/name` passes there and is refused here); the brief (no control, bidirectional,
+     zero-width or tag characters, no long run of blank lines, no `Take <repo> #<n>` form or `ORDER` line, the whole
+     order inside it).
+  3. The tile shows the resolved repo, the role in the words above, and the full brief as plain text, never markup.
+  4. One yes opens one run (`Invoke` with the role, the repo and the brief), keyed by the proposal's thread and seq so a
+     second yes opens nothing.
+  5. Later: the proposal, the owner's answer and the run's outcome stay findable together (the owner wants repairs to
+     earn autonomy one kind at a time), so keep them under the proposal's thread and seq rather than dropping them.

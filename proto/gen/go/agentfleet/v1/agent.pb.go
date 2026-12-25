@@ -871,14 +871,17 @@ type CreateCharacterRequest struct {
 	// Lowercase letters, digits and hyphens (a definition's name rule); not a role (dev, reviewer, ops, mender, foreman) and not a
 	// definition's name.
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	// dev | reviewer | ops: the prompt preset the character's session runs on. A mender ends with its job, so it is refused.
+	// dev | reviewer | ops | voice: the prompt preset the character's session runs on. A mender ends with its job, so it is refused.
 	Role string `protobuf:"bytes,2,opt,name=role,proto3" json:"role,omitempty"`
 	// The repo the session works on; a known, active fleet repo.
 	Repo string `protobuf:"bytes,3,opt,name=repo,proto3" json:"repo,omitempty"`
 	// Appended to the role's preset in the session's pinned spec (so it is in the spec sha).
 	Prompt string `protobuf:"bytes,4,opt,name=prompt,proto3" json:"prompt,omitempty"`
 	// Optional.
-	Persona       *CharacterPersona `protobuf:"bytes,5,opt,name=persona,proto3" json:"persona,omitempty"`
+	Persona *CharacterPersona `protobuf:"bytes,5,opt,name=persona,proto3" json:"persona,omitempty"`
+	// Empty takes the role's default. Else a model in the fleet's ceiling, and a Claude model only for the voice
+	// (docs/adr/0091 amendment 2026-12-25). It takes effect at the character's next Start.
+	Model         string `protobuf:"bytes,6,opt,name=model,proto3" json:"model,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -948,6 +951,13 @@ func (x *CreateCharacterRequest) GetPersona() *CharacterPersona {
 	return nil
 }
 
+func (x *CreateCharacterRequest) GetModel() string {
+	if x != nil {
+		return x.Model
+	}
+	return ""
+}
+
 type CreateCharacterResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Character     *Character             `protobuf:"bytes,1,opt,name=character,proto3" json:"character,omitempty"`
@@ -993,12 +1003,14 @@ func (x *CreateCharacterResponse) GetCharacter() *Character {
 }
 
 type UpdateCharacterRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Role          string                 `protobuf:"bytes,2,opt,name=role,proto3" json:"role,omitempty"`
-	Repo          string                 `protobuf:"bytes,3,opt,name=repo,proto3" json:"repo,omitempty"`
-	Prompt        string                 `protobuf:"bytes,4,opt,name=prompt,proto3" json:"prompt,omitempty"`
-	Persona       *CharacterPersona      `protobuf:"bytes,5,opt,name=persona,proto3" json:"persona,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Name    string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Role    string                 `protobuf:"bytes,2,opt,name=role,proto3" json:"role,omitempty"`
+	Repo    string                 `protobuf:"bytes,3,opt,name=repo,proto3" json:"repo,omitempty"`
+	Prompt  string                 `protobuf:"bytes,4,opt,name=prompt,proto3" json:"prompt,omitempty"`
+	Persona *CharacterPersona      `protobuf:"bytes,5,opt,name=persona,proto3" json:"persona,omitempty"`
+	// As CreateCharacterRequest.model; empty goes back to the role's default.
+	Model         string `protobuf:"bytes,6,opt,name=model,proto3" json:"model,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1066,6 +1078,13 @@ func (x *UpdateCharacterRequest) GetPersona() *CharacterPersona {
 		return x.Persona
 	}
 	return nil
+}
+
+func (x *UpdateCharacterRequest) GetModel() string {
+	if x != nil {
+		return x.Model
+	}
+	return ""
 }
 
 type UpdateCharacterResponse struct {
@@ -1941,10 +1960,12 @@ func (x *Character) GetRow() *CharacterRowSpec {
 
 // What a characters row holds besides its name and persona.
 type CharacterRowSpec struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Role          string                 `protobuf:"bytes,1,opt,name=role,proto3" json:"role,omitempty"`
-	Repo          string                 `protobuf:"bytes,2,opt,name=repo,proto3" json:"repo,omitempty"`
-	Prompt        string                 `protobuf:"bytes,3,opt,name=prompt,proto3" json:"prompt,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Role   string                 `protobuf:"bytes,1,opt,name=role,proto3" json:"role,omitempty"`
+	Repo   string                 `protobuf:"bytes,2,opt,name=repo,proto3" json:"repo,omitempty"`
+	Prompt string                 `protobuf:"bytes,3,opt,name=prompt,proto3" json:"prompt,omitempty"`
+	// Empty is the role's default.
+	Model         string `protobuf:"bytes,4,opt,name=model,proto3" json:"model,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1996,6 +2017,13 @@ func (x *CharacterRowSpec) GetRepo() string {
 func (x *CharacterRowSpec) GetPrompt() string {
 	if x != nil {
 		return x.Prompt
+	}
+	return ""
+}
+
+func (x *CharacterRowSpec) GetModel() string {
+	if x != nil {
+		return x.Model
 	}
 	return ""
 }
@@ -3750,7 +3778,7 @@ type OpenRequest struct {
 	IdempotencyKey string `protobuf:"bytes,9,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
 	Actor          string `protobuf:"bytes,10,opt,name=actor,proto3" json:"actor,omitempty"`
 	CausationId    string `protobuf:"bytes,11,opt,name=causation_id,json=causationId,proto3" json:"causation_id,omitempty"`
-	// A prompt preset in core (dev, reviewer, ops or mender; never foreman), with the repo it works on and an optional model
+	// A prompt preset in core (dev, reviewer, ops, mender or voice; never foreman), with the repo it works on and an optional model
 	// (empty is the preset's default). Required (docs/adr/0091 §1).
 	Role          string `protobuf:"bytes,12,opt,name=role,proto3" json:"role,omitempty"`
 	Repo          string `protobuf:"bytes,13,opt,name=repo,proto3" json:"repo,omitempty"`
@@ -5128,21 +5156,23 @@ const file_agentfleet_v1_agent_proto_rawDesc = "" +
 	"\x18ArchiveCharacterResponse\",\n" +
 	"\x16DeleteCharacterRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"\x19\n" +
-	"\x17DeleteCharacterResponse\"\xa7\x01\n" +
+	"\x17DeleteCharacterResponse\"\xbd\x01\n" +
 	"\x16CreateCharacterRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04role\x18\x02 \x01(\tR\x04role\x12\x12\n" +
 	"\x04repo\x18\x03 \x01(\tR\x04repo\x12\x16\n" +
 	"\x06prompt\x18\x04 \x01(\tR\x06prompt\x129\n" +
-	"\apersona\x18\x05 \x01(\v2\x1f.agentfleet.v1.CharacterPersonaR\apersona\"Q\n" +
+	"\apersona\x18\x05 \x01(\v2\x1f.agentfleet.v1.CharacterPersonaR\apersona\x12\x14\n" +
+	"\x05model\x18\x06 \x01(\tR\x05model\"Q\n" +
 	"\x17CreateCharacterResponse\x126\n" +
-	"\tcharacter\x18\x01 \x01(\v2\x18.agentfleet.v1.CharacterR\tcharacter\"\xa7\x01\n" +
+	"\tcharacter\x18\x01 \x01(\v2\x18.agentfleet.v1.CharacterR\tcharacter\"\xbd\x01\n" +
 	"\x16UpdateCharacterRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04role\x18\x02 \x01(\tR\x04role\x12\x12\n" +
 	"\x04repo\x18\x03 \x01(\tR\x04repo\x12\x16\n" +
 	"\x06prompt\x18\x04 \x01(\tR\x06prompt\x129\n" +
-	"\apersona\x18\x05 \x01(\v2\x1f.agentfleet.v1.CharacterPersonaR\apersona\"Q\n" +
+	"\apersona\x18\x05 \x01(\v2\x1f.agentfleet.v1.CharacterPersonaR\apersona\x12\x14\n" +
+	"\x05model\x18\x06 \x01(\tR\x05model\"Q\n" +
 	"\x17UpdateCharacterResponse\x126\n" +
 	"\tcharacter\x18\x01 \x01(\v2\x18.agentfleet.v1.CharacterR\tcharacter\"+\n" +
 	"\x15StartCharacterRequest\x12\x12\n" +
@@ -5200,11 +5230,12 @@ const file_agentfleet_v1_agent_proto_rawDesc = "" +
 	"\tcan_speak\x18\v \x01(\bR\bcanSpeak\x12\x1d\n" +
 	"\n" +
 	"open_cards\x18\f \x01(\x05R\topenCards\x121\n" +
-	"\x03row\x18\r \x01(\v2\x1f.agentfleet.v1.CharacterRowSpecR\x03row\"R\n" +
+	"\x03row\x18\r \x01(\v2\x1f.agentfleet.v1.CharacterRowSpecR\x03row\"h\n" +
 	"\x10CharacterRowSpec\x12\x12\n" +
 	"\x04role\x18\x01 \x01(\tR\x04role\x12\x12\n" +
 	"\x04repo\x18\x02 \x01(\tR\x04repo\x12\x16\n" +
-	"\x06prompt\x18\x03 \x01(\tR\x06prompt\";\n" +
+	"\x06prompt\x18\x03 \x01(\tR\x06prompt\x12\x14\n" +
+	"\x05model\x18\x04 \x01(\tR\x05model\";\n" +
 	"\x13CharacterDefinition\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x10\n" +
 	"\x03sha\x18\x02 \x01(\tR\x03sha\"\xd1\x01\n" +

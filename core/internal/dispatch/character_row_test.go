@@ -74,3 +74,41 @@ func TestCharacterRowGetsOnlyT1HandOffs(t *testing.T) {
 		t.Fatalf("a stopped row took an entry: %d %v", n(), err)
 	}
 }
+
+// The voice is woken by the owner's talk path alone: a T1 hand-off that @mentions it starts nothing.
+func TestVoiceRowIsNeverWokenByAHandOff(t *testing.T) {
+	d, _, _ := setup(t)
+	ctx := context.Background()
+	d.SetCards(decisions.NewStore(d.pool), transcript.NewPostgresStore(d.pool, decisions.OnAppend))
+	d.SetCharacters(func(context.Context, string) (string, func(), error) { return "", func() {}, nil }, "client/bridge-core")
+	ss := sessions.NewStore(d.pool)
+	mk := func(name, role string) string {
+		id, err := ss.Create(ctx, sessions.CreateParams{Repo: "notes", Owner: "client:standing:" + name, Visibility: "private", Lifecycle: sessions.Standing,
+			Invoker: "standing:" + name, ThreadKey: "main", TrustSet: "AB", StartedBy: "admin", Role: role, AgentSpec: []byte("{}"), AgentSpecSHA: "x", Character: name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	voice, dev := mk("land-voice", "voice"), mk("ada", "dev")
+	pub, err := ss.Create(ctx, sessions.CreateParams{Repo: "notes", TrustSet: "BC"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.pool.Exec(ctx, `INSERT INTO published_events (session_id, event_id, request_sha) VALUES ($1, 'ok', 'x')`, pub); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := json.Marshal(map[string]string{"text": "@land-voice @ada hi"})
+	e := &bridgev1.CloudEvent{Seq: 2, Id: "ok", Source: "client/bridge-core", Type: "dev.bnei.agent.handoff", Subject: "agent/x",
+		Actor: "agent", ActorLogin: "agent:other", ActorTrusted: true, Data: data}
+	if err := d.Handle(ctx, e); err != nil {
+		t.Fatal(err)
+	}
+	n := func(id string) (c int) {
+		_ = d.pool.QueryRow(ctx, `SELECT count(*) FROM transcript WHERE session_id = $1`, id).Scan(&c)
+		return
+	}
+	if n(voice) != 0 || n(dev) != 1 {
+		t.Fatalf("voice %d entries (want 0), dev %d (want 1)", n(voice), n(dev))
+	}
+}

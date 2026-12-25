@@ -1134,9 +1134,10 @@ func (d *Dispatcher) characters(ctx context.Context, e *bridgev1.CloudEvent) err
 	}
 	var errs []error
 	// A characters row owns and subscribes to nothing: it is reached only by a hand-off that @mentions it, by the
-	// same T1 rule (docs/adr/0091 step 6b-2).
+	// same T1 rule (docs/adr/0091 step 6b-2). The voice is never reached this way: only the owner's own talk path
+	// (PostToCharacter) wakes it, and a Claude turn is not for any session that can publish.
 	rows, err := d.pool.Query(ctx, `SELECT id::text, character FROM sessions WHERE lifecycle = 'standing' AND character IS NOT NULL
-		AND stopped_at IS NULL AND archived_at IS NULL`)
+		AND role IS DISTINCT FROM $1 AND stopped_at IS NULL AND archived_at IS NULL`, roles.Voice)
 	if err != nil {
 		return errors.Join(append(errs, err)...)
 	}

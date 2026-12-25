@@ -30,10 +30,29 @@ func (s *Server) CheckCharacterName(name string) error {
 	return nil
 }
 
+// rowTrustSet is the set a row's session is stored with: the fleet tier's, and for the voice B alone (it reads
+// untrusted text and never holds C).
+func rowTrustSet(role string) string {
+	if role == roles.Voice {
+		return roles.VoiceTrustSet
+	}
+	return sessions.TrustFor(sessions.TierFleet)
+}
+
+// checkRowTrust refuses a Start of a stopped session whose stored set is not the one the row's role gives. RestartStanding
+// never changes a set (it only narrows, docs/adr/0086), so a row edited to or from the voice would run with the wrong one.
+func checkRowTrust(stored, role string) error {
+	if want := rowTrustSet(role); stored != want {
+		return errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal,
+			fmt.Errorf("the session was made with trust set %s but role %s takes %s, and a set is never changed: archive the character's session or delete the row, then create and start it again", stored, role, want))
+	}
+	return nil
+}
+
 // CharacterSpec is the spec a row's session runs on: the role's preset with the row's prompt appended, so the sha covers
 // it, as protojson with its sha and the effective model.
 func CharacterSpec(c sessions.CharacterRow) (raw []byte, sha, model string, err error) {
-	spec, _, err := roles.Spec(c.Role, c.Repo, "", sessions.TrustFor(sessions.TierFleet), roles.Standing)
+	spec, _, err := roles.Spec(c.Role, c.Repo, c.Model, rowTrustSet(c.Role), roles.Standing)
 	if err != nil {
 		return nil, "", "", err
 	}
@@ -76,7 +95,7 @@ func (s *Server) startCharacterRow(ctx context.Context, c sessions.CharacterRow)
 		title := c.Name
 		row, err = s.createSession(ctx, &agentfleetv1.CreateSessionRequest{Title: &title}, sessions.CreateParams{
 			Owner: "client:" + principal, Visibility: "private", Lifecycle: sessions.Standing,
-			Invoker: principal, ThreadKey: "main", StartedBy: by, TrustSet: sessions.TrustFor(sessions.TierFleet),
+			Invoker: principal, ThreadKey: "main", StartedBy: by, TrustSet: rowTrustSet(c.Role),
 			Role: c.Role, Repo: c.Repo, Model: model, AgentSpec: raw, AgentSpecSHA: sha, Character: c.Name,
 		})
 		if err != nil {
@@ -90,6 +109,9 @@ func (s *Server) startCharacterRow(ctx context.Context, c sessions.CharacterRow)
 	default:
 		if row.StoppedAt == nil {
 			return nil, errkeys.Connect(connect.CodeFailedPrecondition, errkeys.KeyInternal, fmt.Errorf("%q is already started: %w", c.Name, ErrStandingStarted))
+		}
+		if err := checkRowTrust(row.TrustSet, c.Role); err != nil {
+			return nil, err
 		}
 		release, err := s.sends.lock(ctx, row.ID)
 		if err != nil {
