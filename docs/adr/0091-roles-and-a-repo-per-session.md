@@ -460,3 +460,12 @@ A session that does no coding job (its role denies Bash: the voice) has a contex
 - The provisioner then lays nothing of fleet-shared for that session: it removes `CLAUDE.md` and `skills/` from its claude-home and writes a `settings.json` that allows nothing and sets both coding plugins to false (`git.LayPlain`). Every other role is laid as before.
 - The worker's `settingSources` is unchanged: with the claude-home emptied it loads nothing coding. `additionalDirectories` leaves the worktree out for such a session (`memoryDirsFor`, the same Bash test), so the repo's own CLAUDE.md is not loaded as instructions; the worktree is its cwd, so it still reads the repo as a source, and the voice pack says so.
 - An older provisioner ignores `plain_context` and an older core never sends it: the pod is as before.
+
+### The voice's house and itself (amendment 2026-12-25)
+
+The voice began every conversation knowing only the page it stood on. Core now tells it the house and itself.
+
+- **When.** `GetSession` (read by the worker at every pod start) carries `house` for a session whose role is plain (`roles.Plain`). A talk taken up on another day starts on a new pod, so the page is fresh then; within one pod it is as of the pod's start.
+- **What, about 2,500 characters at most** (`core/internal/house`): its own character, session, pod (the Job's name, made from the session id) and release, "this is your own body: what the metrics say of it, they say of you"; the owner's login where the fleet has it (the row's `started_by`), and no other person; each repo with the forge's description (the repos table's new `description`, carried by `ListGitHubRepos`) and whether the fleet works in it. A repo with no line says so. A line is cut to one line, hidden characters are removed, and a token-like run drops the line. It is headed as data that permits nothing, and the role prompt says in one sentence that the truth is where it is written.
+- **How the worker takes it.** The page is appended to the role prompt and passed as `systemPrompt: { type: 'custom', snapshot: false }` for a session that does no coding job. The SDK (0.3.336) records a talk's first system prompt and sends it again at every resume, so without `snapshot: false` neither a changed role prompt nor a moved house would reach a talk begun earlier (trial in `state/rts-proto/memory-trial.md`).
+- **Not here.** What the voice keeps, recall, and a page that changes inside a live pod.
