@@ -1236,10 +1236,7 @@ func viewLogsText(blocks []logBlock, full bool) (text, whole string) {
 			w.WriteString(bl.head + shown + bl.tail)
 		}
 	}
-	text = cutNotice(cutTotal, lineMax) + b.String()
-	if full {
-		text = capWhole(text)
-	}
+	text = capWhole(cutNotice(cutTotal, lineMax) + b.String())
 	if cutTotal > 0 && !full {
 		whole = capWhole(w.String())
 	}

@@ -330,7 +330,7 @@ func TestViewLogsTextNoticeAndBound(t *testing.T) {
 		t.Errorf("full=true answered %d bytes", len(full))
 	}
 	text, whole = viewLogsText([]logBlock{{entries: many}}, false)
-	if len(text) > 1000*520 || len(whole) > maxWholeText+100 || !strings.HasPrefix(text, "[1000 line(s) cut at 500") {
+	if len(text) > maxWholeText+100 || len(whole) > maxWholeText+100 || !strings.HasPrefix(text, "[1000 line(s) cut at 500") {
 		t.Errorf("default read: text %d, twin %d, %.40s", len(text), len(whole), text)
 	}
 }
