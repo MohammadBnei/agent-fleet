@@ -38,6 +38,7 @@ import (
 	"github.com/MohammadBnei/agent-fleet/core/internal/promclient"
 	"github.com/MohammadBnei/agent-fleet/core/internal/provisionerclient"
 	"github.com/MohammadBnei/agent-fleet/core/internal/repos"
+	"github.com/MohammadBnei/agent-fleet/core/internal/roles"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/transcript"
 	"github.com/MohammadBnei/agent-fleet/core/internal/workerspans"
@@ -560,6 +561,9 @@ func (s *Server) GetSession(ctx context.Context, req *agentfleetv1.GetSessionReq
 		if resp.Grants, err = s.grants.Rules(ctx, req.GetId()); err != nil {
 			return nil, err
 		}
+	}
+	if t.Role != nil && roles.Plain(*t.Role) {
+		resp.House = s.houseFor(ctx, t)
 	}
 	if t.Lifecycle != nil && *t.Lifecycle == sessions.Standing {
 		// docs/adr/0084 §4: the SDK session ids the pod resumes its other threads with (main's is session.agent_session_id).

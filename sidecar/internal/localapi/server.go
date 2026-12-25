@@ -495,6 +495,11 @@ func taskHandler(core *coreclient.Client) http.HandlerFunc {
 		if ids := resp.GetThreadSessionIds(); len(ids) > 0 {
 			response["threadSessionIds"] = ids
 		}
+		// The house and itself of a session that does no coding job (docs/adr/0091 amendment 2026-12-25); absent for any
+		// other session and from an older core.
+		if h := resp.GetHouse(); h != "" {
+			response["house"] = h
+		}
 		// For the commit hook's Agent-Definition trailer (worker/git-hooks).
 		if session.DefinitionSha != nil {
 			response["definitionSha"] = *session.DefinitionSha

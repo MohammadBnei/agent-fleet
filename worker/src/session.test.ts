@@ -476,6 +476,7 @@ const {
   scriptDecision,
   outputFormatFor,
   systemPromptFor,
+  systemPromptOptionFor,
   memoryDirsFor,
   gitArgsAreInert,
   sdkMode,
@@ -2531,6 +2532,35 @@ test("systemPromptFor: who may not use a shell gets its preset alone", () => {
       toolsDeny: ["Bash", "Edit"],
     }),
   ).toBe("You are the voice.");
+});
+
+test("systemPromptOptionFor: the house goes after a no-shell session's prompt, unrecorded; any other is as before", () => {
+  const voice = {
+    sidecarTools: ["run_code"],
+    systemPromptAppend: "You are the voice.",
+    toolsDeny: ["Bash"],
+  };
+  const coder = {
+    sidecarTools: [],
+    systemPromptAppend: "You review.",
+    toolsDeny: [],
+  };
+  expect(systemPromptOptionFor(voice, "THE HOUSE")).toEqual({
+    type: "custom",
+    prompt: "You are the voice.\n\nTHE HOUSE",
+    snapshot: false,
+  });
+  // an older core sends no house: the prompt alone, still unrecorded so an edit of it reaches an old talk
+  expect(systemPromptOptionFor(voice, undefined)).toEqual({
+    type: "custom",
+    prompt: "You are the voice.",
+    snapshot: false,
+  });
+  // every other session: the string it had, whatever the house says
+  expect(systemPromptOptionFor(coder, "THE HOUSE")).toBe("You review.");
+  expect(systemPromptOptionFor(undefined, "THE HOUSE")).toBe(
+    systemPromptFor(undefined),
+  );
 });
 
 test("memoryDirsFor: a coding session's worktree loads as memory, a session with no shell's does not", () => {

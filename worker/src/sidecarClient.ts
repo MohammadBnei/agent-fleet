@@ -96,6 +96,9 @@ export async function getSession(): Promise<{
   contextTokens?: number;
   agentSpec?: AgentSpec;
   agentSpecSha?: string;
+  // docs/adr/0091 amendment 2026-12-25: the house and itself, for a session that does no coding job. Data, read at this
+  // start; absent for any other session and from an older core.
+  house?: string;
   // The agent-fleet commit the definition is pinned at, for the hook's
   // Agent-Definition trailer. Not agentSpecSha, which hashes the spec.
   definitionSha?: string;

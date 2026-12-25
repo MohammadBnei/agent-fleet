@@ -572,6 +572,20 @@ export function memoryDirsFor(
   ];
 }
 
+// What query() gets as systemPrompt. A session that does no coding job reads the house page after its prompt, and the
+// whole is not recorded (snapshot: false): the SDK records a talk's first prompt and sends it again at every resume, so
+// without this an edit of the role prompt, or a house that moved, would never reach a talk begun before it (tried on
+// 0.3.336, state/rts-proto/memory-trial.md). Any other session is passed exactly as before.
+export function systemPromptOptionFor(
+  spec: Parameters<typeof systemPromptFor>[0],
+  house: string | undefined,
+): string | { type: "custom"; prompt: string; snapshot: false } | undefined {
+  const base = systemPromptFor(spec);
+  if (!doesNoCoding(spec)) return base;
+  const prompt = [base, house].filter(Boolean).join("\n\n");
+  return prompt ? { type: "custom", prompt, snapshot: false } : undefined;
+}
+
 // A repo session (no spec) sees every sidecar tool, so it always has run_code. Its own preset says when a script is worth
 // it for a session that does no coding job.
 export function systemPromptFor(
@@ -1693,7 +1707,7 @@ export async function runSession(): Promise<SessionResult> {
   // docs/adr/0067 §4: set for a definition session only. Everything below
   // that reads it narrows; a repo session (no spec) runs exactly as before.
   const spec = session.agentSpec;
-  const systemPrompt = systemPromptFor(spec);
+  const systemPrompt = systemPromptOptionFor(spec, session.house);
   const effModel = session.model || MODEL;
   gatewayRoute = isGatewayModel(effModel);
   podModel = effModel ?? "";
