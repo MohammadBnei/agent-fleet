@@ -2502,15 +2502,34 @@ test("systemPromptFor: code mode opens the prompt wherever run_code is granted",
   const role = systemPromptFor({
     sidecarTools: ["run_code"],
     systemPromptAppend: "You review.",
+    toolsDeny: [],
   });
   expect(role).toStartWith("Work through mcp__agent-fleet-sidecar__run_code");
   expect(role).toEndWith("\n\nYou review.");
   expect(
-    systemPromptFor({ sidecarTools: [], systemPromptAppend: "You review." }),
+    systemPromptFor({
+      sidecarTools: [],
+      systemPromptAppend: "You review.",
+      toolsDeny: [],
+    }),
   ).toBe("You review.");
   expect(
-    systemPromptFor({ sidecarTools: [], systemPromptAppend: "" }),
+    systemPromptFor({
+      sidecarTools: [],
+      systemPromptAppend: "",
+      toolsDeny: [],
+    }),
   ).toBeUndefined();
+});
+
+test("systemPromptFor: who may not use a shell gets its preset alone", () => {
+  expect(
+    systemPromptFor({
+      sidecarTools: ["run_code"],
+      systemPromptAppend: "You are the voice.",
+      toolsDeny: ["Bash", "Edit"],
+    }),
+  ).toBe("You are the voice.");
 });
 
 test("outputFormatFor: a repo session (no spec) gets none", () => {

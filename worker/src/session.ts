@@ -550,11 +550,17 @@ const CODE_MODE_PROMPT = `Work through mcp__agent-fleet-sidecar__run_code: one S
 Start with it: your first script reads the job and prints the files and lines that matter. Use more reading scripts until you understand the code. If your role changes code, one script then makes the edits you have decided on and runs the fast test; if it passes, the same script commits and pushes the way your role and repo rules say, else it prints the failures. Commands named in your instructions run inside scripts too, as bash(command="...").
 A script has 60 seconds in total and prints at most 8 KB, so give each one a single step of the work. Call a tool directly only when its answer alone decides what comes next, when a command needs over about 50 seconds, when a script answers "needs approval", or when scripts do not have the tool (AskUserQuestion, publish_event).`;
 
-// A repo session (no spec) sees every sidecar tool, so it always has run_code.
+// A repo session (no spec) sees every sidecar tool, so it always has run_code. Who may not use a shell does no coding job:
+// it talks (the voice), and its own preset says when a script is worth it.
 export function systemPromptFor(
-  spec: Pick<AgentSpec, "sidecarTools" | "systemPromptAppend"> | undefined,
+  spec:
+    | Pick<AgentSpec, "sidecarTools" | "systemPromptAppend" | "toolsDeny">
+    | undefined,
 ): string | undefined {
-  const codeMode = !spec || spec.sidecarTools.includes("run_code");
+  const codeMode =
+    !spec ||
+    (spec.sidecarTools.includes("run_code") &&
+      !spec.toolsDeny.includes("Bash"));
   return (
     [codeMode && CODE_MODE_PROMPT, spec?.systemPromptAppend]
       .filter(Boolean)
