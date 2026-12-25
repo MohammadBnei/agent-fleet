@@ -114,7 +114,7 @@ every thread's transcript with each definition's file costs 4.5x less with 7x le
   read and grep, 2000 lines for read and 1000 paths for glob.
 - **Records:** each executed call is a log line and two transcript entries shaped like a direct tool use and its
   result (`{id, tool, input, via: "run_code"}`, then `{toolUseId, isError, content}`), so the console shows what the
-  script did and pairs it; a refused one is a log line. glob refuses a pattern with a `..` segment or a leading `/`.
+  script did and pairs it; a refused one is a log line. (Amendment 2026-12-25: a sidecar-tool call and an `llm_query` the script really runs write the same two rows, with the place and source the call read and no prompt, data or output; ADR-0091 amendment 2026-12-25.) glob refuses a pattern with a `..` segment or a leading `/`.
 
 ### 3. `llm_query(prompt, data, max_tokens)`
 

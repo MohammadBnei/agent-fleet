@@ -12,6 +12,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -44,6 +46,36 @@ type Func struct {
 	Name   string
 	Effect bool // counts against MaxEffects
 	Call   func(ctx context.Context, args map[string]any) (string, error)
+}
+
+// Event is one inner call as the run really made it: End false when it starts, true when it has ended. Err and Text are
+// the call's own outcome; the observer decides what of them to keep.
+type Event struct {
+	ID, Name string
+	Args     map[string]any // the script's keywords, on the start event only
+	End, Err bool
+	Text     string
+}
+
+type observerKey struct{}
+
+// WithObserver makes Run report every inner call and llm_query that actually runs, while the script runs: a call
+// refused for its budget never started, so it is never reported.
+func WithObserver(ctx context.Context, f func(Event)) context.Context {
+	return context.WithValue(ctx, observerKey{}, f)
+}
+
+// observe returns the call's reporter: report(Event) for its start, then done(err, text). Both do nothing without an observer.
+func observe(ctx context.Context, name string, args map[string]any) (done func(err error, text string)) {
+	f, _ := ctx.Value(observerKey{}).(func(Event))
+	if f == nil {
+		return func(error, string) {}
+	}
+	var b [6]byte
+	_, _ = rand.Read(b[:])
+	id := "run_code-" + hex.EncodeToString(b[:])
+	f(Event{ID: id, Name: name, Args: args})
+	return func(err error, text string) { f(Event{ID: id, Name: name, End: true, Err: err != nil, Text: text}) }
 }
 
 // LLM is the route llm_query uses: the sidecar's loopback gateway (ADR-0088),
@@ -203,7 +235,9 @@ func callTool(ctx context.Context, byName map[string]Func, m msg, inner, effects
 	}
 	*trace = append(*trace, f.Name)
 	innerCalls.inc(f.Name)
+	done := observe(ctx, f.Name, m.Args)
 	text, err := f.Call(ctx, m.Args)
+	done(err, text)
 	if err != nil {
 		return msg{T: "reply", Err: err.Error()}
 	}
@@ -229,6 +263,17 @@ func callLLM(ctx context.Context, l *LLM, m msg, calls, toks *int, trace *[]stri
 	}
 	*calls++
 	*trace = append(*trace, fmt.Sprintf("llm_query(%d chars)", len(m.Text)))
+	done := observe(ctx, "llm_query", nil)
+	reply := queryLLM(ctx, l, m, maxTok, toks)
+	var err error
+	if reply.Err != "" {
+		err = errors.New(reply.Err)
+	}
+	done(err, reply.Text)
+	return reply
+}
+
+func queryLLM(ctx context.Context, l *LLM, m msg, maxTok int, toks *int) msg {
 	body, _ := json.Marshal(map[string]any{"model": l.Model, "max_tokens": maxTok,
 		"messages": []any{map[string]any{"role": "user", "content": m.Text}}})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(l.BaseURL, "/")+"/v1/messages", bytes.NewReader(body))

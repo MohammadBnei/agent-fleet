@@ -142,7 +142,7 @@ func newMCPServer(core *coreclient.Client, mem MemoryWriter, optFns ...Option) *
 	if o.relay == nil {
 		o.relay = coderun.Worker
 	}
-	rc := &runCode{llm: o.llm, relay: o.relay}
+	rc := &runCode{llm: o.llm, relay: o.relay, note: o.note}
 	if core != nil {
 		rc.base = grantFilter(func(ctx context.Context) ([]string, bool, error) {
 			resp, err := core.GetTask(ctx)
@@ -332,6 +332,23 @@ func newMCPServer(core *coreclient.Client, mem MemoryWriter, optFns ...Option) *
 		mcp.WithString("text", mcp.Required(), mcp.Description("The line, at most 1000 characters")),
 		mcp.WithString("face", mcp.Description("A short portrait label such as happy or worried: a-z, 0-9, - and _, at most 32")),
 	), speakHandler(core))
+
+	s.AddTool(mcp.NewTool("arrange",
+		mcp.WithDescription("Show the owner something in the land, with no effect of its own: the page reads this call from your thread. Verb path lights the way to a place. Only for the voice."),
+		mcp.WithString("verb", mcp.Required(), mcp.Enum("path"), mcp.Description("path: light the way to a place")),
+		mcp.WithString("target", mcp.Required(), mcp.Description("The place: owner/repo, owner/repo#12 (a pull request), an app or a namespace")),
+	), arrangeHandler(grantedBy(core, "arrange")))
+	s.AddTool(mcp.NewTool("show",
+		mcp.WithDescription("Show the owner a drawing instead of explaining, with no effect of its own: the page runs your world with Tinker's engine. The world is Tinker's own JSON (v 5: nodes, links, items, claims, mem, tick), checked by Tinker's loader; if it does not load, the loader's words come back so you can mend it and call again. One idea in about five things (at most 7 nodes, 6000 bytes). Everything shown is a what-if, never the real act: name who presses as a person or thing (\"you\", \"Anna\"), let the button say what they do (\"review it\", \"agrees\"), and make facts nouns (\"your review\"). Only for the voice."),
+		mcp.WithString("name", mcp.Required(), mcp.Description("A short title of the drawing")),
+		mcp.WithObject("world", mcp.Required(), mcp.Description("A Tinker world, as in the voice's example")),
+	), showHandler(grantedBy(core, "show")))
+	s.AddTool(mcp.NewTool("propose_work",
+		mcp.WithDescription("Propose work for the owner to approve, with no effect of its own: nothing starts. The page shows the role, the repo and your exact brief on a tile; after the owner's yes the game opens the run. Only for the voice."),
+		mcp.WithString("role", mcp.Required(), mcp.Enum("dev", "reviewer", "ops"), mcp.Description("Who does it: "+proposeRolesTrue)),
+		mcp.WithString("repo", mcp.Required(), mcp.Description("The fleet repo it works on, a name or owner/name")),
+		mcp.WithString("brief", mcp.Required(), mcp.Description("The exact order the worker will get, complete in itself, at most 4000 characters")),
+	), proposeWorkHandler(grantedBy(core, "propose_work")))
 
 	// Inter-agent coordination (docs/adr/0041). Registered statically for
 	// the same reason run_command is: a resumed session must have them from

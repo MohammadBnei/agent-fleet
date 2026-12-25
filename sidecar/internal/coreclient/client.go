@@ -81,6 +81,9 @@ func WithThread(ctx context.Context, thread string) context.Context {
 	return context.WithValue(ctx, threadCtx{}, thread)
 }
 
+// Thread is the thread a call made now would be filed under: the one ctx names, else the running turn's.
+func (c *Client) Thread(ctx context.Context) string { return c.threadKey(ctx) }
+
 // threadKey is the thread of a call: the one its ctx names, else the running turn's, "" outside one.
 func (c *Client) threadKey(ctx context.Context) string {
 	if k, ok := ctx.Value(threadCtx{}).(string); ok {

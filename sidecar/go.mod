@@ -3,6 +3,8 @@ module github.com/MohammadBnei/agent-fleet/sidecar
 go 1.27.1
 
 require (
+	git.bnei.dev/MohammadBnei/tinker v0.5.0
+	github.com/MohammadBnei/agent-fleet/proto/gen/go v0.0.0-20261223044251-87afecd5b21d
 	github.com/MohammadBnei/ukubi-go v0.4.0
 	github.com/mark3labs/mcp-go v1.3.0
 	go.starlark.net v0.0.0-20261204002516-d911e04ae551

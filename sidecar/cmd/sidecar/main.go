@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
 	"github.com/MohammadBnei/agent-fleet/sidecar/internal/coderun"
 	"github.com/MohammadBnei/agent-fleet/sidecar/internal/config"
 	"github.com/MohammadBnei/agent-fleet/sidecar/internal/coreclient"
@@ -133,7 +134,14 @@ func main() {
 	// direct-dial decision is not reversed — it is moot: there is no second pod
 	// to dial. The sidecar's outbound connections are the one to core it always
 	// had and, in a repo pod, the egress router's tunnels.
-	mcpServer, localAPIServer, healthServer := servers(tr, core, mem, mcpPort, localAPIPort, healthPort, mcpserver.WithLLM(codeLLM(cfg)))
+	mcpServer, localAPIServer, healthServer := servers(tr, core, mem, mcpPort, localAPIPort, healthPort, mcpserver.WithLLM(codeLLM(cfg)), mcpserver.WithNote(func(ctx context.Context) mcpserver.Note {
+		thread := core.Thread(ctx) // taken at the script's start: its rows belong to the turn that called it
+		return func(ctx context.Context, text string, t agentfleetv1.TranscriptEntryType) {
+			if _, err := core.SendMessage(coreclient.WithThread(ctx, thread), "agent", text, t, ""); err != nil {
+				slog.Warn("run_code record not written", "error", err)
+			}
+		}
+	}))
 
 	go func() {
 		slog.Info("sidecar mcp listening", "port", mcpPort)

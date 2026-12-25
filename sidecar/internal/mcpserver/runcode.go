@@ -40,7 +40,8 @@ var scriptTools = map[string]bool{
 // unauthenticated loopback, so those stay direct calls.
 var notInScript = map[string]bool{"AskUserQuestion": true, "run_code": true,
 	"prompt_agent": true, "delete_shared_file": true, "expose": true, "unexpose": true,
-	"request_service": true, "publish_event": true}
+	"request_service": true, "publish_event": true,
+	"arrange": true, "propose_work": true, "show": true} // arrange is a direct call: the page reads it from the thread, not from inside a script
 
 // builtin is one Claude Code tool a script calls through the worker's gate
 // (ADR-0090 §2b): the script's name, the tool, its doc line, and the script's
@@ -79,6 +80,7 @@ type Option func(*options)
 type options struct {
 	llm   *coderun.LLM
 	relay *coderun.Relay
+	note  OpenNote
 }
 
 // WithLLM gives run_code an llm_query when the session holds a gateway key.
@@ -122,6 +124,7 @@ type runCode struct {
 	base  server.ToolFilterFunc
 	llm   *coderun.LLM
 	relay *coderun.Relay // nil: no built-ins
+	note  OpenNote       // nil: no records of its own
 }
 
 // available is the sidecar tools this session's scripts may call, from the same filter tools/list uses.
@@ -208,6 +211,11 @@ func (rc *runCode) register(s *server.MCPServer) {
 					return rc.relay.Do(ctx, coderun.Call{Tool: bi.tool, Input: in})
 				}})
 			}
+		}
+		if rc.note != nil {
+			obs, stop := rc.note(ctx).observer()
+			defer stop()
+			ctx = coderun.WithObserver(ctx, obs)
 		}
 		out, isErr := coderun.Run(ctx, script, funcs, rc.llm)
 		if isErr {
