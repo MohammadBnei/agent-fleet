@@ -119,6 +119,10 @@ message CreateWorkerPodRequest {
   // docs/adr/0091 §4: what this pod may write, decided by core from the session's set and role. Absent (an older
   // core), it only reads.
   WriteGrant write = 20;
+  // A session that does no coding job (its role denies Bash, e.g. the voice), decided by core once (roles.Plain): the
+  // pod's claude-home gets no CLAUDE.md, no skills and a settings.json that turns the coding plugins off. Absent (an
+  // older core), the pod is as before.
+  bool plain_context = 21;
 }
 
 // WriteGrant is the two places a session pod can write.

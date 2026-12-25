@@ -151,7 +151,11 @@ type CreateWorkerPodRequest struct {
 	Character string `protobuf:"bytes,19,opt,name=character,proto3" json:"character,omitempty"`
 	// docs/adr/0091 §4: what this pod may write, decided by core from the session's set and role. Absent (an older
 	// core), it only reads.
-	Write         *WriteGrant `protobuf:"bytes,20,opt,name=write,proto3" json:"write,omitempty"`
+	Write *WriteGrant `protobuf:"bytes,20,opt,name=write,proto3" json:"write,omitempty"`
+	// A session that does no coding job (its role denies Bash, e.g. the voice), decided by core once (roles.Plain): the
+	// pod's claude-home gets no CLAUDE.md, no skills and a settings.json that turns the coding plugins off. Absent (an
+	// older core), the pod is as before.
+	PlainContext  bool `protobuf:"varint,21,opt,name=plain_context,json=plainContext,proto3" json:"plain_context,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -297,6 +301,13 @@ func (x *CreateWorkerPodRequest) GetWrite() *WriteGrant {
 		return x.Write
 	}
 	return nil
+}
+
+func (x *CreateWorkerPodRequest) GetPlainContext() bool {
+	if x != nil {
+		return x.PlainContext
+	}
+	return false
 }
 
 // WriteGrant is the two places a session pod can write.
@@ -3220,7 +3231,7 @@ var File_agentfleet_v1_provisioner_proto protoreflect.FileDescriptor
 
 const file_agentfleet_v1_provisioner_proto_rawDesc = "" +
 	"\n" +
-	"\x1fagentfleet/v1/provisioner.proto\x12\ragentfleet.v1\"\x8c\x05\n" +
+	"\x1fagentfleet/v1/provisioner.proto\x12\ragentfleet.v1\"\xb1\x05\n" +
 	"\x16CreateWorkerPodRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
@@ -3240,7 +3251,8 @@ const file_agentfleet_v1_provisioner_proto_rawDesc = "" +
 	"\x04role\x18\x11 \x01(\tR\x04role\x12&\n" +
 	"\x0finfra_read_only\x18\x12 \x01(\bR\rinfraReadOnly\x12\x1c\n" +
 	"\tcharacter\x18\x13 \x01(\tR\tcharacter\x12/\n" +
-	"\x05write\x18\x14 \x01(\v2\x19.agentfleet.v1.WriteGrantR\x05writeJ\x04\b\t\x10\n" +
+	"\x05write\x18\x14 \x01(\v2\x19.agentfleet.v1.WriteGrantR\x05write\x12#\n" +
+	"\rplain_context\x18\x15 \x01(\bR\fplainContextJ\x04\b\t\x10\n" +
 	"J\x04\b\v\x10\fJ\x04\b\r\x10\x0eJ\x04\b\x0f\x10\x10R\bguidanceR\x13service_ingredientsR\n" +
 	"definitionR\x1ddefinition_shared_gateway_key\"<\n" +
 	"\n" +

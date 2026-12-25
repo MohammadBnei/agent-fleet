@@ -738,6 +738,29 @@ func (m *Manager) SyncFleetShared(ctx context.Context, repoURL, branch, claudeHo
 	return errors.Join(errs...)
 }
 
+// plainSettings is the settings.json of a session that does no coding job (core's roles.Plain): nothing allowed, and the
+// two coding plugins the image carries (worker/Dockerfile) off. The plugins' start-up hooks never run.
+const plainSettings = `{"enabledPlugins":{"ponytail@ponytail":false,"caveman@caveman":false}}`
+
+// LayPlain is the whole sync for such a session: no CLAUDE.md and no skills (its context is the genome's voice pack),
+// and plainSettings in place of the shared settings.json. Nothing of fleet-shared is read, so a stale or missing clone
+// cannot leave the coding rules in.
+func LayPlain(claudeHomeDir string) error {
+	if err := os.MkdirAll(claudeHomeDir, 0o777); err != nil {
+		return fmt.Errorf("mkdir claude home %s: %w", claudeHomeDir, err)
+	}
+	var errs []error
+	for _, name := range []string{"CLAUDE.md", "skills"} {
+		if err := os.RemoveAll(filepath.Join(claudeHomeDir, name)); err != nil {
+			errs = append(errs, fmt.Errorf("remove %s: %w", name, err))
+		}
+	}
+	if err := os.WriteFile(filepath.Join(claudeHomeDir, "settings.json"), []byte(plainSettings), 0o644); err != nil {
+		errs = append(errs, fmt.Errorf("write settings.json: %w", err))
+	}
+	return errors.Join(errs...)
+}
+
 // lockCtx takes lock, giving up when ctx ends; a sync.Mutex cannot be waited
 // on with a deadline, so it polls TryLock. On success ctx is still live, so
 // no git starts for a caller that already left.

@@ -268,7 +268,7 @@ func (s *Server) CreateWorkerPod(ctx context.Context, req *agentfleetv1.CreateWo
 	// of the session's disk.
 	fetched := make(chan error, 1)
 	go func() { fetched <- s.git.EnsureRepoFetched(ctx, req.GetRepo(), req.GetRepoUrl()) }() // spans itself
-	homeMsg, homeErr := s.prepareClaudeHome(ctx, req.GetSessionId())
+	homeMsg, homeErr := s.prepareClaudeHome(ctx, req.GetSessionId(), req.GetPlainContext())
 	if err := <-fetched; err != nil {
 		s.reportEvent(ctx, req.GetSessionId(), agentfleetv1.SessionKind_SESSION_KIND_WORKER, agentfleetv1.PodPhase_POD_PHASE_CRASHED, "", "clone/fetch failed: "+err.Error())
 		return nil, fmt.Errorf("ensure repo cloned: %w", err)
@@ -384,7 +384,7 @@ func (s *Server) CreateWorkerPod(ctx context.Context, req *agentfleetv1.CreateWo
 // prepareClaudeHome makes a session's claude-home and lays fleet-shared into
 // it. On failure it returns the CRASHED
 // message prefix, reported by the caller once the repo fetch has joined.
-func (s *Server) prepareClaudeHome(ctx context.Context, sessionID string) (string, error) {
+func (s *Server) prepareClaudeHome(ctx context.Context, sessionID string, plain bool) (string, error) {
 	sessAttr := attribute.String("session_id", sessionID)
 	// Fatal, and deliberately outside the fleet-shared block below: the pod
 	// cannot start at all without a writable claude-home (see
@@ -412,7 +412,12 @@ func (s *Server) prepareClaudeHome(ctx context.Context, sessionID string) (strin
 	// (git.Manager.RefreshFleetShared), so this is the rsyncs alone once the
 	// provisioner has refreshed it once.
 	//
-	if s.fleetSharedRepoURL != "" {
+	if plain {
+		// A session that does no coding job takes nothing of fleet-shared (core's roles.Plain): its context is the genome's.
+		if err := git.LayPlain(s.git.ClaudeHomePath(sessionID)); err != nil {
+			slog.Warn("grpcserver: plain claude-home failed, continuing", "sessionId", sessionID, "error", err)
+		}
+	} else if s.fleetSharedRepoURL != "" {
 		s.reportEvent(ctx, sessionID, agentfleetv1.SessionKind_SESSION_KIND_WORKER, agentfleetv1.PodPhase_POD_PHASE_PROVISIONING, "", "syncing fleet-shared skills")
 		if err := s.git.SyncFleetShared(ctx, s.fleetSharedRepoURL, s.fleetSharedBranch, s.git.ClaudeHomePath(sessionID)); err != nil {
 			slog.Warn("grpcserver: fleet-shared sync failed, continuing with a possibly-stale copy", "sessionId", sessionID, "error", err)

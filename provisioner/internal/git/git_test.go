@@ -1,6 +1,7 @@
 package git
 
 import (
+	"encoding/json"
 	"context"
 	"errors"
 	"os"
@@ -673,5 +674,51 @@ func TestForgeMoved(t *testing.T) {
 		if got := m.forgeMoved(c.origin, c.repoURL); got != c.want {
 			t.Errorf("%s: forgeMoved(%q, %q) = %v, want %v", c.name, c.origin, c.repoURL, got, c.want)
 		}
+	}
+}
+
+// What a claude-home holds for a session with no coding job: no CLAUDE.md, no skills, the coding plugins off and nothing
+// allowed; the image's plugins directory and the SDK's resume state are left alone. A coding session's home is laid by
+// SyncFleetShared as before (the tests above).
+func TestLayPlain_NoCodingContext(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "claude-home")
+	for p, body := range map[string]string{"CLAUDE.md": "Every result = PR", "skills/change-loop/SKILL.md": "x",
+		"settings.json": `{"enabledPlugins":{"ponytail@ponytail":true,"caveman@caveman":true}}`, "plugins/p/x": "x", "projects/s/resume": "x"} {
+		dst := filepath.Join(home, p)
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(dst, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < 2; i++ { // and again: a warm of a session that already has it
+		if err := LayPlain(home); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for p, want := range map[string]bool{"CLAUDE.md": false, "skills": false, "settings.json": true, "plugins/p/x": true, "projects/s/resume": true} {
+		if _, err := os.Stat(filepath.Join(home, p)); (err == nil) != want {
+			t.Errorf("%s: present=%v, want %v", p, err == nil, want)
+		}
+	}
+	raw, err := os.ReadFile(filepath.Join(home, "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s struct {
+		Permissions    map[string]any  `json:"permissions"`
+		EnabledPlugins map[string]bool `json:"enabledPlugins"`
+		Hooks          map[string]any  `json:"hooks"`
+	}
+	if err := json.Unmarshal(raw, &s); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Permissions) != 0 || len(s.Hooks) != 0 || len(s.EnabledPlugins) != 2 || s.EnabledPlugins["ponytail@ponytail"] || s.EnabledPlugins["caveman@caveman"] {
+		t.Errorf("settings.json = %s", raw)
+	}
+	// A home that does not exist yet (the first warm) is made.
+	if err := LayPlain(filepath.Join(t.TempDir(), "new", "claude-home")); err != nil {
+		t.Errorf("a new home: %v", err)
 	}
 }
