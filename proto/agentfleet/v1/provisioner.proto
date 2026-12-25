@@ -491,6 +491,9 @@ message ForgeItem {
   repeated string labels = 5;
   string body = 6;
   repeated ForgeItemComment comments = 7;
+  // RFC3339, as the forge states them; empty from a provisioner older than these fields.
+  string created = 8;
+  string updated = 9;
 }
 
 message ForgeItemComment {

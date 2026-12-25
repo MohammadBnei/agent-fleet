@@ -46,6 +46,8 @@ type issueJSON struct {
 	Title          string `json:"title"`
 	Body           string `json:"body"`
 	State          string `json:"state"`
+	CreatedAt      string `json:"created_at"`
+	UpdatedAt      string `json:"updated_at"`
 	OriginalAuthor string `json:"original_author"`
 	User           struct {
 		Login string `json:"login"`
@@ -57,7 +59,8 @@ type issueJSON struct {
 }
 
 func (c *Client) item(i issueJSON, body bool) forge.Item {
-	it := forge.Item{Number: i.Number, Title: c.text(i.User.Login, i.OriginalAuthor, i.Title), Author: c.who(i.User.Login, i.OriginalAuthor), State: i.State}
+	it := forge.Item{Number: i.Number, Title: c.text(i.User.Login, i.OriginalAuthor, i.Title), Author: c.who(i.User.Login, i.OriginalAuthor), State: i.State,
+		Created: plain(i.CreatedAt), Updated: plain(i.UpdatedAt)}
 	for _, l := range i.Labels {
 		it.Labels = append(it.Labels, l.Name)
 	}

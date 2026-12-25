@@ -2226,14 +2226,17 @@ func (x *CreateIssueResponse) GetUrl() string {
 
 // One issue or pull request. A title, body or comment by an untrusted author is the text "[withheld: author <login>]".
 type ForgeItem struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Number        int64                  `protobuf:"varint,1,opt,name=number,proto3" json:"number,omitempty"`
-	Title         string                 `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
-	Author        string                 `protobuf:"bytes,3,opt,name=author,proto3" json:"author,omitempty"`
-	State         string                 `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
-	Labels        []string               `protobuf:"bytes,5,rep,name=labels,proto3" json:"labels,omitempty"`
-	Body          string                 `protobuf:"bytes,6,opt,name=body,proto3" json:"body,omitempty"`
-	Comments      []*ForgeItemComment    `protobuf:"bytes,7,rep,name=comments,proto3" json:"comments,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Number   int64                  `protobuf:"varint,1,opt,name=number,proto3" json:"number,omitempty"`
+	Title    string                 `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
+	Author   string                 `protobuf:"bytes,3,opt,name=author,proto3" json:"author,omitempty"`
+	State    string                 `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
+	Labels   []string               `protobuf:"bytes,5,rep,name=labels,proto3" json:"labels,omitempty"`
+	Body     string                 `protobuf:"bytes,6,opt,name=body,proto3" json:"body,omitempty"`
+	Comments []*ForgeItemComment    `protobuf:"bytes,7,rep,name=comments,proto3" json:"comments,omitempty"`
+	// RFC3339, as the forge states them; empty from a provisioner older than these fields.
+	Created       string `protobuf:"bytes,8,opt,name=created,proto3" json:"created,omitempty"`
+	Updated       string `protobuf:"bytes,9,opt,name=updated,proto3" json:"updated,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2315,6 +2318,20 @@ func (x *ForgeItem) GetComments() []*ForgeItemComment {
 		return x.Comments
 	}
 	return nil
+}
+
+func (x *ForgeItem) GetCreated() string {
+	if x != nil {
+		return x.Created
+	}
+	return ""
+}
+
+func (x *ForgeItem) GetUpdated() string {
+	if x != nil {
+		return x.Updated
+	}
+	return ""
 }
 
 type ForgeItemComment struct {
@@ -3342,7 +3359,7 @@ const file_agentfleet_v1_provisioner_proto_rawDesc = "" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x12\n" +
 	"\x04body\x18\x03 \x01(\tR\x04body\"'\n" +
 	"\x13CreateIssueResponse\x12\x10\n" +
-	"\x03url\x18\x01 \x01(\tR\x03url\"\xd0\x01\n" +
+	"\x03url\x18\x01 \x01(\tR\x03url\"\x84\x02\n" +
 	"\tForgeItem\x12\x16\n" +
 	"\x06number\x18\x01 \x01(\x03R\x06number\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x16\n" +
@@ -3350,7 +3367,9 @@ const file_agentfleet_v1_provisioner_proto_rawDesc = "" +
 	"\x05state\x18\x04 \x01(\tR\x05state\x12\x16\n" +
 	"\x06labels\x18\x05 \x03(\tR\x06labels\x12\x12\n" +
 	"\x04body\x18\x06 \x01(\tR\x04body\x12;\n" +
-	"\bcomments\x18\a \x03(\v2\x1f.agentfleet.v1.ForgeItemCommentR\bcomments\">\n" +
+	"\bcomments\x18\a \x03(\v2\x1f.agentfleet.v1.ForgeItemCommentR\bcomments\x12\x18\n" +
+	"\acreated\x18\b \x01(\tR\acreated\x12\x18\n" +
+	"\aupdated\x18\t \x01(\tR\aupdated\">\n" +
 	"\x10ForgeItemComment\x12\x16\n" +
 	"\x06author\x18\x01 \x01(\tR\x06author\x12\x12\n" +
 	"\x04body\x18\x02 \x01(\tR\x04body\"U\n" +

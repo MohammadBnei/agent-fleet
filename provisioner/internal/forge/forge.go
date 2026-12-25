@@ -118,6 +118,8 @@ type Item struct {
 	Labels   []string
 	Body     string
 	Comments []Comment
+	// Created and Updated are the forge's own timestamps (RFC3339), not an author's prose.
+	Created, Updated string
 }
 
 // Comment is one comment of an Item.

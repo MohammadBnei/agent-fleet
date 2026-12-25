@@ -866,7 +866,7 @@ func forgeProseErr(err error) error {
 }
 
 func toForgeItem(it forge.Item) *agentfleetv1.ForgeItem {
-	out := &agentfleetv1.ForgeItem{Number: it.Number, Title: it.Title, Author: it.Author, State: it.State, Labels: it.Labels, Body: it.Body}
+	out := &agentfleetv1.ForgeItem{Number: it.Number, Title: it.Title, Author: it.Author, State: it.State, Labels: it.Labels, Body: it.Body, Created: it.Created, Updated: it.Updated}
 	for _, c := range it.Comments {
 		out.Comments = append(out.Comments, &agentfleetv1.ForgeItemComment{Author: c.Author, Body: c.Body})
 	}

@@ -19,7 +19,7 @@ func proseServer(t *testing.T, c *Client) *[]string {
 	var calls []string
 	item := func(n int, user, title, body string, pull bool) map[string]any {
 		m := map[string]any{"number": n, "title": title, "body": body, "state": "open", "user": map[string]any{"login": user},
-			"labels": []map[string]any{{"name": "bug"}}}
+			"created_at": "2026-12-24T10:00:00Z", "updated_at": "2026-12-25T09:30:00Z", "labels": []map[string]any{{"name": "bug"}}}
 		if pull {
 			m["pull_request"] = map[string]any{}
 		}
@@ -96,6 +96,9 @@ func TestProse_ListWithholdsUntrustedTitles(t *testing.T) {
 			t.Fatalf("%s: %v", kind, got)
 		}
 		for i := range want {
+			if got[i].Created != "2026-12-24T10:00:00Z" || got[i].Updated != "2026-12-25T09:30:00Z" {
+				t.Errorf("%s[%d] dates = %q %q: the forge's own times show even for a stranger's item", kind, i, got[i].Created, got[i].Updated)
+			}
 			if got[i].Number != want[i].Number || got[i].Title != want[i].Title || got[i].Author != want[i].Author || !slices.Equal(got[i].Labels, want[i].Labels) || got[i].Body != "" {
 				t.Errorf("%s[%d] = %+v, want %+v", kind, i, got[i], want[i])
 			}
