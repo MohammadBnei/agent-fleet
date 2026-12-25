@@ -346,23 +346,16 @@ func (s *Server) roleCILogs(ctx context.Context, t *sessions.Session, sha string
 	if len(tasks) > maxCITasks {
 		tasks = tasks[:maxCITasks]
 	}
-	var b, w strings.Builder
-	cutAny := false
+	var blocks []logBlock
 	for _, task := range tasks {
 		entries, err := s.loki.Query(ctx, lokiclient.QueryRequest{Job: roleLogJob, Repo: repo, ActionsTask: task, Start: start, End: end, Limit: limit})
 		if err != nil {
 			return "", "", fmt.Errorf("query Loki: %w", err)
 		}
-		shown, cut := formatLogs(entries, lineMax)
-		fmt.Fprintf(&b, "== CI task %s ==\n%s\n", task, shown)
-		cutAny = cutAny || cut > 0
-		all, _ := formatLogs(entries, wholeLineMax)
-		fmt.Fprintf(&w, "== CI task %s ==\n%s\n", task, all)
+		blocks = append(blocks, logBlock{head: fmt.Sprintf("== CI task %s ==\n", task), tail: "\n", entries: entries})
 	}
-	if !cutAny {
-		return b.String(), "", nil
-	}
-	return b.String() + cutNotice(1, lineMax), capWhole(w.String()), nil
+	text, whole = viewLogsText(blocks, lineMax >= wholeLineMax)
+	return text, whole, nil
 }
 
 // scopeLogs is ViewLogs' rule for a definition or role session: it needs the view_logs grant, and the one thing it

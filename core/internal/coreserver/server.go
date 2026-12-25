@@ -1207,14 +1207,43 @@ func (s *Server) ViewLogs(ctx context.Context, req *agentfleetv1.ViewLogsRequest
 
 	// Format for agent (table with timestamp, level, message). A line is cut at logLineMax; a record of the read (a find)
 	// gets the whole lines in FullText, whenever a line was cut.
-	lineMax := logLineMax(req.GetFull())
-	text, cut := formatLogs(entries, lineMax)
-	resp := &agentfleetv1.ViewLogsResponse{LogsText: text + cutNotice(cut, lineMax)}
-	if cut > 0 && lineMax < wholeLineMax {
-		whole, _ := formatLogs(entries, wholeLineMax)
-		resp.FullText = capWhole(whole)
+	text, whole := viewLogsText([]logBlock{{entries: entries}}, req.GetFull())
+	return &agentfleetv1.ViewLogsResponse{LogsText: text, FullText: whole}, nil
+}
+
+// logBlock is the entries of one read, between a head and a tail line (a CI task has both, a plain read neither).
+type logBlock struct {
+	head, tail string
+	entries    []lokiclient.LogEntry
+}
+
+// viewLogsText is what a log read answers: the text the model reads and, when a line of it was cut, the same with whole
+// lines for a record. A line is cut at 500 characters, or at 4000 when whole lines were asked (full); the notice that
+// says how many lines were cut comes first, so no later cut of the answer loses it, and counts every block. Both texts
+// are bounded as a whole (maxWholeText), so a read of whole lines cannot pass gRPC's 4 MiB.
+func viewLogsText(blocks []logBlock, full bool) (text, whole string) {
+	lineMax := logLineMax(full)
+	var b, w strings.Builder
+	cutTotal := 0
+	for _, bl := range blocks {
+		shown, cut := formatLogs(bl.entries, lineMax)
+		cutTotal += cut
+		b.WriteString(bl.head + shown + bl.tail)
+		if cut > 0 && !full {
+			all, _ := formatLogs(bl.entries, wholeLineMax)
+			w.WriteString(bl.head + all + bl.tail)
+		} else {
+			w.WriteString(bl.head + shown + bl.tail)
+		}
 	}
-	return resp, nil
+	text = cutNotice(cutTotal, lineMax) + b.String()
+	if full {
+		text = capWhole(text)
+	}
+	if cutTotal > 0 && !full {
+		whole = capWhole(w.String())
+	}
+	return text, whole
 }
 
 // extractTaskIDFromMetadata extracts task_id from gRPC metadata.
@@ -1283,7 +1312,7 @@ func capWhole(s string) string {
 // formatLogsForAgent formats log entries compactly for agent consumption, a line cut at agentLineMax characters.
 func formatLogsForAgent(entries []lokiclient.LogEntry) string {
 	s, cut := formatLogs(entries, agentLineMax)
-	return s + cutNotice(cut, agentLineMax)
+	return cutNotice(cut, agentLineMax) + s
 }
 
 // formatLogs is the compact table, a line cut at lineMax characters (a rune boundary, "…" last); cut counts the lines cut.

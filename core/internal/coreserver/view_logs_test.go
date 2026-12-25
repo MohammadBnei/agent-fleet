@@ -296,3 +296,41 @@ func TestFormatLogsKeepsLongLines(t *testing.T) {
 		t.Errorf("capWhole: %d", len(c))
 	}
 }
+
+// The notice is true and first; a read of whole lines is bounded as a whole.
+func TestViewLogsTextNoticeAndBound(t *testing.T) {
+	at := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	long := func(n int) lokiclient.LogEntry {
+		return lokiclient.LogEntry{Timestamp: at, Level: "info", Msg: strings.Repeat("z", n)}
+	}
+	short := lokiclient.LogEntry{Timestamp: at, Level: "info", Msg: "ok"}
+	// two CI tasks, one line cut in the second: the notice counts it, says so first, and the first task is clean
+	text, whole := viewLogsText([]logBlock{
+		{head: "== CI task 1 ==\n", tail: "\n", entries: []lokiclient.LogEntry{short}},
+		{head: "== CI task 2 ==\n", tail: "\n", entries: []lokiclient.LogEntry{short, long(900)}},
+	}, false)
+	if !strings.HasPrefix(text, "[1 line(s) cut at 500 characters") || strings.Count(text, "line(s) cut") != 1 || !strings.Contains(whole, strings.Repeat("z", 900)) {
+		t.Errorf("one cut line: \n%.200s", text)
+	}
+	// nothing cut: no notice and no twin
+	if text, whole := viewLogsText([]logBlock{{head: "== CI task 1 ==\n", tail: "\n", entries: []lokiclient.LogEntry{short}}}, false); strings.Contains(text, "cut") || whole != "" {
+		t.Errorf("nothing was cut: %q %q", text, whole)
+	}
+	// two cut lines in two blocks are two
+	if text, _ := viewLogsText([]logBlock{{entries: []lokiclient.LogEntry{long(600)}}, {entries: []lokiclient.LogEntry{long(600)}}}, false); !strings.HasPrefix(text, "[2 line(s) cut") {
+		t.Errorf("two cut lines: %.80s", text)
+	}
+	// whole lines for a thousand rows of 3000 characters stay under the bound (gRPC carries 4 MiB), the notice kept first
+	var many []lokiclient.LogEntry
+	for i := 0; i < 1000; i++ {
+		many = append(many, long(3000))
+	}
+	full, _ := viewLogsText([]logBlock{{entries: many}}, true)
+	if len(full) > maxWholeText+100 {
+		t.Errorf("full=true answered %d bytes", len(full))
+	}
+	text, whole = viewLogsText([]logBlock{{entries: many}}, false)
+	if len(text) > 1000*520 || len(whole) > maxWholeText+100 || !strings.HasPrefix(text, "[1000 line(s) cut at 500") {
+		t.Errorf("default read: text %d, twin %d, %.40s", len(text), len(whole), text)
+	}
+}
