@@ -303,3 +303,19 @@ func TestVoiceExampleWorldLoads(t *testing.T) {
 		t.Error("the prompt lost the rules of show")
 	}
 }
+
+// A session that does no coding job has a context of its own (docs/adr/0091 amendment 2026-12-25): which roles are
+// plain is the one answer core gives the genome it renders and the claude-home the provisioner lays.
+func TestPlainIsTheRoleWithNoShell(t *testing.T) {
+	for role, p := range presets {
+		if got, want := Plain(role), slices.Contains(p.deny, "Bash"); got != want {
+			t.Errorf("Plain(%q) = %v, its preset denies Bash: %v", role, got, want)
+		}
+		if got, want := Plain(role), role == Voice; got != want {
+			t.Errorf("Plain(%q) = %v: only the voice does no coding job", role, got)
+		}
+	}
+	if Plain("") || Plain("nobody") {
+		t.Error("the owner's console session and an unknown role are not plain")
+	}
+}

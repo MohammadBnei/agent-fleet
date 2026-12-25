@@ -283,7 +283,18 @@ func (s *Store) Detach(ctx context.Context, kind, name, pack string) error {
 // every pod, repo for a repo session). A repo with no GitHub id renders
 // with only its kind's "*" packs rather than failing the warm.
 func (s *Store) RenderContext(ctx context.Context, kind, name string) (Rendered, error) {
-	repo, fleet, notes, err := reviewed(ctx, s.pool, kind == KindRepo)
+	return s.render(ctx, kind, name, false)
+}
+
+// RenderPlainContext is RenderContext for a session that does no coding job (roles.Plain): the voice pack stands where
+// the fleet pack does and the repo pack is left out. The live packs attached to the target still go in. A voice pack
+// not synced yet (an older provisioner's release) leaves the session with its role prompt alone, and says so in Skipped.
+func (s *Store) RenderPlainContext(ctx context.Context, kind, name string) (Rendered, error) {
+	return s.render(ctx, kind, name, true)
+}
+
+func (s *Store) render(ctx context.Context, kind, name string, plain bool) (Rendered, error) {
+	repo, fleet, notes, err := reviewed(ctx, s.pool, kind == KindRepo, plain)
 	if err != nil {
 		return Rendered{}, err
 	}
@@ -331,7 +342,7 @@ func checkComposed(ctx context.Context, tx pgx.Tx, kind, target string) error {
 		}
 		targets = append(targets, more...)
 	}
-	repo, fleet, _, err := reviewed(ctx, tx, kind == KindRepo)
+	repo, fleet, _, err := reviewed(ctx, tx, kind == KindRepo, false)
 	if err != nil {
 		return err
 	}

@@ -301,7 +301,7 @@ func (c *Client) CreateWorkerPod(ctx context.Context, sessionID, repo, repoURL, 
 		ToolKeys:        toolKeys,
 		Image:           image,
 		Genome:          genome,
-		TrustSet:        olderWall(trustSet, write), Write: write, Role: role, InfraReadOnly: infraReadOnly, Character: character,
+		TrustSet:        olderWall(trustSet, write), Write: write, Role: role, InfraReadOnly: infraReadOnly, Character: character, PlainContext: roles.Plain(role),
 	})
 	if err != nil {
 		return WorkerPod{}, fmt.Errorf("CreateWorkerPod: %w", err)

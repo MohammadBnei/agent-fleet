@@ -155,6 +155,22 @@ func TestStore_ReviewedPacks(t *testing.T) {
 		t.Fatalf("definition render = %v, %v (no repo pack on a definition)", paths(r), err)
 	}
 
+	// A session with no coding job gets the voice pack in the fleet's slot, no repo pack, and its own live packs.
+	files["packs/voice/PACK.md"] = []byte("voice rules")
+	if bad := s.SyncReviewed(ctx, files, "1111111aaaa"); len(bad) != 0 {
+		t.Fatal(bad)
+	}
+	if r, err = s.RenderPlainContext(ctx, KindRepo, "wedding"); err != nil || paths(r) != ".claude/rules/90-fleet.md" || strings.Join(r.Versions, ",") != "reviewed:voice@1111111" {
+		t.Fatalf("plain render = %v %v, %v", paths(r), r.Versions, err)
+	}
+	if r, err = s.RenderContext(ctx, KindRepo, "wedding"); err != nil || paths(r) != ".claude/rules/80-repo.md,.claude/rules/90-fleet.md" {
+		t.Fatalf("a coding render changed: %v, %v", paths(r), err)
+	}
+	delete(files, "packs/voice/PACK.md")
+	if bad := s.SyncReviewed(ctx, files, "1111111aaaa"); len(bad) != 0 {
+		t.Fatal(bad)
+	}
+
 	// An unchanged pack keeps its sha across a new release commit.
 	if bad := s.SyncReviewed(ctx, files, "2222222bbbb"); len(bad) != 0 {
 		t.Fatal(bad)

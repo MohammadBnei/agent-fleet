@@ -41,6 +41,7 @@ import (
 	"github.com/MohammadBnei/agent-fleet/core/internal/proposals"
 	"github.com/MohammadBnei/agent-fleet/core/internal/provisionerclient"
 	"github.com/MohammadBnei/agent-fleet/core/internal/repos"
+	"github.com/MohammadBnei/agent-fleet/core/internal/roles"
 	"github.com/MohammadBnei/agent-fleet/core/internal/schedules"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sttclient"
@@ -1441,7 +1442,11 @@ func (s *Server) warmStrict(ctx context.Context, sessionID string, answer bool) 
 			fmt.Errorf("definition %q is retired; start a new session", *t.DefinitionName)))
 	}
 	// Rendered before the lease, so a failed read leaves nothing to undo.
-	genome, rendered, err := s.renderGenome(ctx, t)
+	role, _, _, err := s.sessions.RoleSpec(ctx, sessionID)
+	if err != nil {
+		return "", errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
+	}
+	genome, rendered, err := s.renderGenome(ctx, t, roles.Plain(role))
 	if err != nil {
 		return "", errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
 	}
@@ -1451,10 +1456,6 @@ func (s *Server) warmStrict(ctx context.Context, sessionID string, answer bool) 
 	// re-fetch the same repo through a toolKeysFor helper — two reads of one
 	// row, which a concurrent "manage repos" edit could have straddled, so a
 	// pod could get one repo's privilege grant and another's image.
-	role, _, _, err := s.sessions.RoleSpec(ctx, sessionID)
-	if err != nil {
-		return "", errkeys.Connect(connect.CodeInternal, errkeys.KeyInternal, err)
-	}
 	// The cap check and the lease mint happen together, under an advisory
 	// lock, inside ReserveSlot. Checking here and acting after would be the
 	// read-then-act race CI once observed as 4 tasks claimed with a cap of 2.
@@ -1562,12 +1563,16 @@ func (s *Server) warmStrict(ctx context.Context, sessionID string, answer bool) 
 
 // renderGenome renders the session's context packs (docs/adr/0063): a
 // definition session's by its definition, a repo session's by its repo.
-func (s *Server) renderGenome(ctx context.Context, t *sessions.Session) ([]*agentfleetv1.GenomeFile, *packs.Rendered, error) {
+func (s *Server) renderGenome(ctx context.Context, t *sessions.Session, plain bool) ([]*agentfleetv1.GenomeFile, *packs.Rendered, error) {
 	if s.packs == nil {
 		return nil, nil, nil
 	}
 	kind, name := packs.KindRepo, t.Repo
-	r, err := s.packs.RenderContext(ctx, kind, name)
+	render := s.packs.RenderContext
+	if plain {
+		render = s.packs.RenderPlainContext
+	}
+	r, err := render(ctx, kind, name)
 	if err != nil {
 		return nil, nil, fmt.Errorf("render context packs: %w", err)
 	}

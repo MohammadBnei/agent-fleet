@@ -101,3 +101,26 @@ func TestSync(t *testing.T) {
 		t.Fatalf("no marker: %v, %d calls", err, l.calls)
 	}
 }
+
+// The voice pack in the repo is read as a reviewed pack, stands in the fleet's slot for a session with no coding job,
+// and holds none of the coding rules the fleet and repo packs carry.
+func TestVoicePackIsThePlainContext(t *testing.T) {
+	body, err := os.ReadFile("../../../packs/voice/PACK.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	good, bad := ParseReviewed(map[string][]byte{listedMarker: nil, "packs/voice/PACK.md": body})
+	v, ok := good["voice"]
+	if !ok || len(bad) != 0 || v.Text == "" || len(v.Skills) != 0 {
+		t.Fatalf("voice pack: %v, bad %v", good, bad)
+	}
+	for _, coding := range []string{"run_code", "mermaid", "Every result", "change-loop", "worktree", "pull request", "git push"} {
+		if strings.Contains(strings.ToLower(v.Text), strings.ToLower(coding)) {
+			t.Errorf("the voice pack carries a coding rule: %q", coding)
+		}
+	}
+	r := Render(nil, nil, &v)
+	if len(r.Files) != 1 || r.Files[0].Path != ".claude/rules/90-fleet.md" {
+		t.Errorf("rendered files: %v", r.Files)
+	}
+}

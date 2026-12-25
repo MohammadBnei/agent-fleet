@@ -29,7 +29,7 @@ const (
 // reviewedNames are the only reviewed packs until definitions can name one
 // (ADR-0063 Phase D). Both are reserved for live packs, so the two never share
 // a name.
-var reviewedNames = map[string]bool{"fleet": true, "repo": true}
+var reviewedNames = map[string]bool{"fleet": true, "repo": true, "voice": true}
 
 // ParseReviewed reads packs/<name>/PACK.md and packs/<name>/skills/<skill>/SKILL.md
 // out of a definitions listing. Anything wrong with a pack (another file, a
@@ -52,7 +52,7 @@ func ParseReviewed(files map[string][]byte) (good map[string]Version, bad map[st
 		name, file, _ := strings.Cut(rest, "/")
 		body := files[p]
 		if !reviewedNames[name] {
-			bad[name] = fmt.Sprintf("%s: only packs/fleet and packs/repo are read for now", p)
+			bad[name] = fmt.Sprintf("%s: only packs/fleet, packs/repo and packs/voice are read for now", p)
 			continue
 		}
 		v := good[name]
@@ -182,9 +182,12 @@ func (s *Store) storeListing(ctx context.Context, files map[string][]byte, sha s
 // reviewed loads the last good fleet pack and, for a repo session, the repo
 // pack (nil when absent), with a note for each one past staleAfter or
 // carrying an error.
-func reviewed(ctx context.Context, q querier, withRepo bool) (repo, fleet *Version, notes []string, err error) {
+func reviewed(ctx context.Context, q querier, withRepo, plain bool) (repo, fleet *Version, notes []string, err error) {
 	names := []string{"fleet"}
-	if withRepo {
+	switch {
+	case plain:
+		names = []string{"voice"} // no coding rules: the voice pack stands where the fleet pack does
+	case withRepo:
 		names = append(names, "repo")
 	}
 	rows, err := q.Query(ctx, `SELECT name, sha, text, skills, error, synced_at FROM reviewed_packs WHERE name = ANY($1) ORDER BY name`, names)
@@ -209,7 +212,7 @@ func reviewed(ctx context.Context, q querier, withRepo bool) (repo, fleet *Versi
 		if age := time.Since(synced); age > staleAfter {
 			notes = append(notes, fmt.Sprintf("reviewed:%s: stale, last synced %s ago", v.id(), age.Round(time.Second)))
 		}
-		if v.Pack == "fleet" {
+		if v.Pack == "fleet" || v.Pack == "voice" {
 			fleet = &v
 		} else {
 			repo = &v
