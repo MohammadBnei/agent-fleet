@@ -654,7 +654,7 @@ func syncRepos(ctx context.Context, p *provisionerclient.Client, store *repos.St
 	}
 	gh := make([]repos.GitHubRepo, len(list))
 	for i, r := range list {
-		gh[i] = repos.GitHubRepo{ID: r.GetId(), FullName: r.GetFullName(), Name: r.GetName(), CloneURL: r.GetCloneUrl(), DefaultBranch: r.GetDefaultBranch()}
+		gh[i] = repos.GitHubRepo{ID: r.GetId(), FullName: r.GetFullName(), Name: r.GetName(), CloneURL: r.GetCloneUrl(), DefaultBranch: r.GetDefaultBranch(), Description: r.GetDescription()}
 	}
 	if _, err := store.Sync(ctx, gh, overrides); err != nil {
 		slog.Error("repos: sync", "error", err)

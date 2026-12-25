@@ -452,3 +452,24 @@ func TestSync_GitHubListingMarksNoRowForeign(t *testing.T) {
 		}
 	}
 }
+
+// The forge's one line comes through the sync, for a new row and for an existing one, and a changed line is a change.
+func TestSync_CarriesTheForgesDescription(t *testing.T) {
+	s, _ := setup(t)
+	gh := append([]GitHubRepo(nil), seeded...)
+	gh[2].Description = "Claude Code worker fleet"
+	runSync(t, s, gh, seededOverrides)
+	if got := get(t, s, "agent-fleet").Description; got != "Claude Code worker fleet" {
+		t.Fatalf("description = %q", got)
+	}
+	if got := get(t, s, "dream-analyst").Description; got != "" {
+		t.Errorf("a repo with no line has %q", got)
+	}
+	if n := runSync(t, s, gh, seededOverrides); n != 0 {
+		t.Errorf("an unchanged listing changed %d rows", n)
+	}
+	gh[2].Description = "The fleet's core and workers"
+	if n := runSync(t, s, gh, seededOverrides); n != 1 || get(t, s, "agent-fleet").Description != "The fleet's core and workers" {
+		t.Errorf("a new line did not come through (%d changed)", n)
+	}
+}

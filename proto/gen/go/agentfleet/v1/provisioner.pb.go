@@ -1128,6 +1128,8 @@ type GitHubRepo struct {
 	// Always https:// (GitHub's clone_url).
 	CloneUrl      string `protobuf:"bytes,4,opt,name=clone_url,json=cloneUrl,proto3" json:"clone_url,omitempty"`
 	DefaultBranch string `protobuf:"bytes,5,opt,name=default_branch,json=defaultBranch,proto3" json:"default_branch,omitempty"`
+	// The forge's description: one line of what the repo is for. "" when it has none (or an older provisioner).
+	Description   string `protobuf:"bytes,6,opt,name=description,proto3" json:"description,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1193,6 +1195,13 @@ func (x *GitHubRepo) GetCloneUrl() string {
 func (x *GitHubRepo) GetDefaultBranch() string {
 	if x != nil {
 		return x.DefaultBranch
+	}
+	return ""
+}
+
+func (x *GitHubRepo) GetDescription() string {
+	if x != nil {
+		return x.Description
 	}
 	return ""
 }
@@ -3301,14 +3310,15 @@ const file_agentfleet_v1_provisioner_proto_rawDesc = "" +
 	"\x1bListDefinitionFilesResponse\x123\n" +
 	"\x05files\x18\x01 \x03(\v2\x1d.agentfleet.v1.DefinitionFileR\x05files\x12\x10\n" +
 	"\x03sha\x18\x02 \x01(\tR\x03sha\"\x18\n" +
-	"\x16ListGitHubReposRequest\"\x91\x01\n" +
+	"\x16ListGitHubReposRequest\"\xb3\x01\n" +
 	"\n" +
 	"GitHubRepo\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1b\n" +
 	"\tfull_name\x18\x02 \x01(\tR\bfullName\x12\x12\n" +
 	"\x04name\x18\x03 \x01(\tR\x04name\x12\x1b\n" +
 	"\tclone_url\x18\x04 \x01(\tR\bcloneUrl\x12%\n" +
-	"\x0edefault_branch\x18\x05 \x01(\tR\rdefaultBranch\"J\n" +
+	"\x0edefault_branch\x18\x05 \x01(\tR\rdefaultBranch\x12 \n" +
+	"\vdescription\x18\x06 \x01(\tR\vdescription\"J\n" +
 	"\x17ListGitHubReposResponse\x12/\n" +
 	"\x05repos\x18\x01 \x03(\v2\x19.agentfleet.v1.GitHubRepoR\x05repos\"g\n" +
 	"\x16TearDownSessionRequest\x12\x1d\n" +

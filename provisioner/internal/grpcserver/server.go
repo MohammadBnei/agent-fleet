@@ -965,7 +965,7 @@ func (s *Server) ListGitHubRepos(ctx context.Context, _ *agentfleetv1.ListGitHub
 	out := &agentfleetv1.ListGitHubReposResponse{}
 	for _, r := range list {
 		out.Repos = append(out.Repos, &agentfleetv1.GitHubRepo{
-			Id: r.ID, FullName: r.FullName, Name: r.Name, CloneUrl: r.CloneURL, DefaultBranch: r.DefaultBranch,
+			Id: r.ID, FullName: r.FullName, Name: r.Name, CloneUrl: r.CloneURL, DefaultBranch: r.DefaultBranch, Description: r.Description,
 		})
 	}
 	return out, nil

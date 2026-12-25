@@ -29,14 +29,16 @@ type Repo struct {
 	// Active is whether the fleet uses this repo: the console's only write
 	// here. An inactive repo starts no new session; existing ones keep
 	// working. Sync never touches it.
-	Active    bool
-	CreatedAt time.Time
+	Active bool
+	// Description is the forge's one line for the repo, "" when it has none.
+	Description string
+	CreatedAt   time.Time
 }
 
-const cols = `name, url, base_branch, image, full_name, active, created_at`
+const cols = `name, url, base_branch, image, full_name, active, description, created_at`
 
 func scanDest(r *Repo) []any {
-	return []any{&r.Name, &r.URL, &r.BaseBranch, &r.Image, &r.FullName, &r.Active, &r.CreatedAt}
+	return []any{&r.Name, &r.URL, &r.BaseBranch, &r.Image, &r.FullName, &r.Active, &r.Description, &r.CreatedAt}
 }
 
 type Store struct {

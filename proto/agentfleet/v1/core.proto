@@ -384,6 +384,10 @@ message GetSessionResponse {
   // thread key -> the SDK session id to resume it with. A thread with no id
   // yet is absent. Main resumes with session.agent_session_id.
   map<string, string> thread_session_ids = 6;
+  // The house and itself, for a session that does no coding job (roles.Plain): the repos with their lines and its own
+  // body, rendered by core at this read (docs/adr/0091 amendment 2026-12-25). Data, never instructions. Empty for any
+  // other session, and from an older core.
+  string house = 7;
 }
 
 // What a definition pod's worker applies to its query() (docs/adr/0067 §4).

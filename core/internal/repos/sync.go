@@ -29,6 +29,7 @@ type GitHubRepo struct {
 	Name          string
 	CloneURL      string
 	DefaultBranch string
+	Description   string // the forge's one line; "" when it has none
 }
 
 // Override is one repo's entry in infra-bootstrap's fleet-repo-overrides
@@ -337,20 +338,20 @@ func (s *Store) Sync(ctx context.Context, gh []GitHubRepo, ov map[string]Overrid
 		if cur != nil {
 			t, err := tx.Exec(ctx, `
 				UPDATE repos SET name = $2, url = $3, github_id = $4, full_name = $5, base_branch = $6,
-				       image = $7, gone_since = NULL, updated_at = now()
+				       image = $7, description = $8, gone_since = NULL, updated_at = now()
 				WHERE name = $1
-				  AND (name, url, github_id, full_name, base_branch, image, gone_since)
-				      IS DISTINCT FROM ($2, $3, $4, $5, $6, $7, NULL)`,
-				cur.name, name, url, g.ID, g.FullName, base, image)
+				  AND (name, url, github_id, full_name, base_branch, image, description, gone_since)
+				      IS DISTINCT FROM ($2, $3, $4, $5, $6, $7, $8, NULL)`,
+				cur.name, name, url, g.ID, g.FullName, base, image, g.Description)
 			if err != nil {
 				return 0, fmt.Errorf("repos sync: update %s: %w", g.FullName, err)
 			}
 			tag = t.RowsAffected()
 		} else {
 			t, err := tx.Exec(ctx, `
-				INSERT INTO repos (name, url, github_id, full_name, base_branch, image)
-				VALUES ($1, $2, $3, $4, $5, $6)`,
-				name, url, g.ID, g.FullName, base, image)
+				INSERT INTO repos (name, url, github_id, full_name, base_branch, image, description)
+				VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+				name, url, g.ID, g.FullName, base, image, g.Description)
 			if err != nil {
 				return 0, fmt.Errorf("repos sync: insert %s: %w", g.FullName, err)
 			}

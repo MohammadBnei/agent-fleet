@@ -1706,8 +1706,12 @@ type GetSessionResponse struct {
 	// thread key -> the SDK session id to resume it with. A thread with no id
 	// yet is absent. Main resumes with session.agent_session_id.
 	ThreadSessionIds map[string]string `protobuf:"bytes,6,rep,name=thread_session_ids,json=threadSessionIds,proto3" json:"thread_session_ids,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// The house and itself, for a session that does no coding job (roles.Plain): the repos with their lines and its own
+	// body, rendered by core at this read (docs/adr/0091 amendment 2026-12-25). Data, never instructions. Empty for any
+	// other session, and from an older core.
+	House         string `protobuf:"bytes,7,opt,name=house,proto3" json:"house,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetSessionResponse) Reset() {
@@ -1780,6 +1784,13 @@ func (x *GetSessionResponse) GetThreadSessionIds() map[string]string {
 		return x.ThreadSessionIds
 	}
 	return nil
+}
+
+func (x *GetSessionResponse) GetHouse() string {
+	if x != nil {
+		return x.House
+	}
+	return ""
 }
 
 // What a definition pod's worker applies to its query() (docs/adr/0067 §4).
@@ -5150,7 +5161,7 @@ const file_agentfleet_v1_core_proto_rawDesc = "" +
 	"live_state\x18\x01 \x01(\tR\tliveState\x12\x1b\n" +
 	"\ttimed_out\x18\x02 \x01(\bR\btimedOut\"#\n" +
 	"\x11GetSessionRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\"\x93\x03\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"\xa9\x03\n" +
 	"\x12GetSessionResponse\x120\n" +
 	"\asession\x18\x01 \x01(\v2\x16.agentfleet.v1.SessionR\asession\x127\n" +
 	"\n" +
@@ -5158,7 +5169,8 @@ const file_agentfleet_v1_core_proto_rawDesc = "" +
 	"\x0eagent_spec_sha\x18\x03 \x01(\tR\fagentSpecSha\x12\x16\n" +
 	"\x06grants\x18\x04 \x03(\tR\x06grants\x12(\n" +
 	"\x10decision_wait_ms\x18\x05 \x01(\x05R\x0edecisionWaitMs\x12e\n" +
-	"\x12thread_session_ids\x18\x06 \x03(\v27.agentfleet.v1.GetSessionResponse.ThreadSessionIdsEntryR\x10threadSessionIds\x1aC\n" +
+	"\x12thread_session_ids\x18\x06 \x03(\v27.agentfleet.v1.GetSessionResponse.ThreadSessionIdsEntryR\x10threadSessionIds\x12\x14\n" +
+	"\x05house\x18\a \x01(\tR\x05house\x1aC\n" +
 	"\x15ThreadSessionIdsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xb2\x03\n" +

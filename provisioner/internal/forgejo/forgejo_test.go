@@ -45,7 +45,7 @@ func pr(state, poster, base, head string) map[string]any {
 
 func repoJSON(full string, admin bool) map[string]any {
 	owner, name, _ := strings.Cut(full, "/")
-	return map[string]any{"id": 1, "name": name, "full_name": full, "clone_url": "https://git.test/" + full + ".git", "default_branch": "main",
+	return map[string]any{"id": 1, "name": name, "full_name": full, "clone_url": "https://git.test/" + full + ".git", "default_branch": "main", "description": "About " + name,
 		"owner": map[string]any{"login": owner}, "permissions": map[string]any{"pull": true, "push": true, "admin": admin}}
 }
 
@@ -115,7 +115,7 @@ func TestListReposAndToken(t *testing.T) {
 	c, _ := setup(t)
 	ctx := context.Background()
 	repos, err := c.ListRepos(ctx)
-	if err != nil || len(repos) != 1 || repos[0].FullName != "MohammadBnei/notes" || repos[0].DefaultBranch != "main" {
+	if err != nil || len(repos) != 1 || repos[0].FullName != "MohammadBnei/notes" || repos[0].DefaultBranch != "main" || repos[0].Description != "About notes" {
 		t.Fatalf("repos %+v, %v", repos, err)
 	}
 	if tok, err := c.Token(ctx, "mohammadbnei", "notes", true); err != nil || tok != "fj-read" {

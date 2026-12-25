@@ -269,6 +269,8 @@ message GitHubRepo {
   // Always https:// (GitHub's clone_url).
   string clone_url = 4;
   string default_branch = 5;
+  // The forge's description: one line of what the repo is for. "" when it has none (or an older provisioner).
+  string description = 6;
 }
 
 message ListGitHubReposResponse {

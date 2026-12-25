@@ -41,6 +41,8 @@ type Repo struct {
 	DefaultBranch string `json:"default_branch"`
 	Archived      bool   `json:"archived"`
 	Fork          bool   `json:"fork"`
+	// Description is the forge's one line for the repo (the voice's house, docs/adr/0091 amendment 2026-12-25).
+	Description string `json:"description"`
 }
 
 // Review is one agent review of owner/repo#PR at HeadSHA. Verdict is
