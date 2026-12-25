@@ -1592,7 +1592,7 @@ func (s *Store) ListIdleSessionIDs(ctx context.Context, idleTimeout time.Duratio
 }
 
 // ListRetentionExpired finds sessions whose disk the GC should reclaim:
-// idle past the retention window, with no live pod, not already swept, and not a standing character (docs/adr/0084 §3:
+// idle past the retention window, with no live pod, not already swept, and not a live standing character (docs/adr/0084 §3:
 // a character is kept up; a swept one is "Wake it"-able and then refuses every message, as Warm refuses a swept one). A
 // parked run is skipped: limits.answerTimeout bounds it instead, and its end
 // runs §7 (docs/adr/0070 §6).
@@ -1601,7 +1601,7 @@ func (s *Store) ListRetentionExpired(ctx context.Context, retention time.Duratio
 		SELECT s.id FROM sessions s
 		WHERE s.swept_at IS NULL
 		  AND NOT (s.pod_phase = ANY($2))
-		  AND s.lifecycle IS DISTINCT FROM 'standing' -- a character is never swept: a swept one refuses every message for good
+		  AND (s.lifecycle IS DISTINCT FROM 'standing' OR s.archived_at IS NOT NULL) -- a live character is never swept: a swept one refuses every message for good; a deleted or archived one's disk goes
 		  AND COALESCE(s.last_active_at, s.created_at) < now() - $1::interval
 		  AND NOT COALESCE(s.archived_at IS NULL AND `+parkedWhere+`, false)
 	`, retention, livePhases)

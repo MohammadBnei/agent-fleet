@@ -734,6 +734,16 @@ func TestListRetentionExpired_NeverIncludesALivePod(t *testing.T) {
 	if contains(expired, standing) {
 		t.Fatal("GC selected a standing character: its next message would be refused for good")
 	}
+	// The same character, once archived (deleted), loses its disk like any other: it can never be woken.
+	if _, err := pool.Exec(ctx, `UPDATE sessions SET archived_at = now() WHERE id = $1`, standing); err != nil {
+		t.Fatalf("archive: %v", err)
+	}
+	if expired, err = store.ListRetentionExpired(ctx, 14*24*time.Hour); err != nil || !contains(expired, standing) {
+		t.Fatalf("an archived character's disk stays for ever: %v %v", expired, err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE sessions SET archived_at = NULL WHERE id = $1`, standing); err != nil {
+		t.Fatalf("unarchive: %v", err)
+	}
 	if contains(expired, live) {
 		t.Fatal("GC selected a session with a RUNNING pod — this deletes a working tree mid-session")
 	}
