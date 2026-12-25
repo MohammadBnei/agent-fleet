@@ -146,7 +146,7 @@ func TestRecordsNeverHoldTheScript(t *testing.T) {
 	})
 	rc.register(s)
 	start := time.Now()
-	if out, isErr := runScript(t, s, "for i in range(30):\n    forge_list(repo='o/r', kind='pulls')\n"); isErr || time.Since(start) > drainWait+2*time.Second {
+	if out, isErr := runScript(t, s, "for i in range(30):\n    forge_list(repo='o/r', kind='pulls')\n"); isErr || time.Since(start) > 3*drainWait { // bounded by the drain, not by 30 writes of 3 s each
 		t.Fatalf("held: %v %q", time.Since(start), out)
 	}
 }

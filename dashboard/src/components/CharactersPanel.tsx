@@ -14,7 +14,7 @@ import { Modal } from "./Modal";
 
 // The roles a character is made with (presets in core/internal/roles). A mender has one target and ends, so it is
 // not offered; foreman is a client.
-export const ROLES = ["dev", "reviewer", "ops"] as const;
+export const ROLES = ["dev", "reviewer", "ops", "voice"] as const;
 
 export type CharacterKind = "row" | "definition";
 
@@ -41,7 +41,26 @@ const DOT: Record<string, string> = {
   stopping: "bg-warning",
 };
 
-type Draft = { name: string; role: string; repo: string; prompt: string };
+type Draft = {
+  name: string;
+  role: string;
+  repo: string;
+  prompt: string;
+  model: string;
+};
+
+// The form's draft of a row: every field Update replaces, the model included (an update that drops it resets the
+// row to the role's default).
+export const draftOf = (c: Character): Draft | null =>
+  c.row
+    ? {
+        name: c.name,
+        role: c.row.role,
+        repo: c.row.repo,
+        prompt: c.row.prompt,
+        model: c.row.model,
+      }
+    : null;
 
 function CharacterForm({
   initial,
@@ -122,6 +141,16 @@ function CharacterForm({
           </select>
         </label>
       </div>
+      <label className="flex flex-col gap-1 text-2xs tracking-[0.12em] text-dim2">
+        MODEL
+        <input
+          value={d.model}
+          onChange={set("model")}
+          placeholder="empty: the role's default"
+          autoCapitalize="none"
+          className="input input-sm input-bordered text-sm text-base-content tracking-normal"
+        />
+      </label>
       <label className="flex flex-col gap-1 text-2xs tracking-[0.12em] text-dim2">
         PROMPT
         <textarea
@@ -238,7 +267,7 @@ export function CharacterRow({
   );
 }
 
-const EMPTY: Draft = { name: "", role: "dev", repo: "", prompt: "" };
+const EMPTY: Draft = { name: "", role: "dev", repo: "", prompt: "", model: "" };
 
 export function CharactersPanel() {
   const [list, setList] = useState<Character[] | null>(null);
@@ -275,9 +304,7 @@ export function CharactersPanel() {
   };
 
   const editing = form !== null && form !== "new" ? form : null;
-  const initial: Draft = editing?.row
-    ? { name: editing.name, ...editing.row }
-    : EMPTY;
+  const initial: Draft = (editing && draftOf(editing)) || EMPTY;
 
   return (
     <div>
