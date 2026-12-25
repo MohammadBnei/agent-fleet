@@ -406,14 +406,24 @@ owner creates and starts from the game, `ownerOnly`), and for nothing else.
 - **What each role can do** (said so wherever the voice or the owner reads it): `dev` builds on a branch and opens a pull
   request; `reviewer` reads one pull request and posts a verdict; `ops` watches the cluster and can open issues and pull
   requests and change the forge and fleet-sandbox. `ops` is not read-only.
+- **The one thing a client may read of a character:** `ReadCharacterThread` is open to the client `ukubi-game` (`game` on
+  kind) and to no other, for a character whose row has the role `voice` and for no other, and of its thread it returns
+  only the `propose_work` call rows and the result rows that answer them (`toolUseId`, `isError` kept, so a call that
+  core's or the sidecar's checks refused is told from one that passed). What the owner and the voice say to each other,
+  every other tool and every other entry stay out. `WatchCharacterThread`, `ListCharacters`, `PostToCharacter` and the
+  rest of the character API stay the owner's. A call is always returned together with its
+  result, whatever `limit` or `since` is (the result is looked for to the end of the thread, past the page); a call
+  whose result row does not exist yet comes back alone, and the reader counts it as not passed. Only a result with
+  `isError` false counts as passed; a missing result, a result with `isError` true, or any doubt is not passed.
 - **Contract for the page and the game server, for a proposal:**
-  1. The server reads the `propose_work` call from the character's thread (`ReadCharacterThread` /
-     `WatchCharacterThread`), never from what the browser sends. The browser sends only the owner's yes and the
+  1. The server reads the `propose_work` call from the character's thread (`ReadCharacterThread`), never from what the
+     browser sends. The browser sends only the owner's yes and the
      proposal's thread and seq.
   2. The server checks it again: role in dev, reviewer, ops; the repo against the fleet's own list (the sidecar knows
      none, so a lookalike `owner/name` passes there and is refused here); the brief (no control, bidirectional,
      zero-width or tag characters, no long run of blank lines, no `Take <repo> #<n>` form or `ORDER` line, the whole
-     order inside it).
+     order inside it; every Unicode separator, such as a no-break space, is read as a plain space before the form is
+     matched, in the sidecar and again here).
   3. The tile shows the resolved repo, the role in the words above, and the full brief as plain text, never markup.
   4. One yes opens one run (`Invoke` with the role, the repo and the brief), keyed by the proposal's thread and seq so a
      second yes opens nothing.

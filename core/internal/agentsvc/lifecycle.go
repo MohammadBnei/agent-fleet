@@ -189,10 +189,14 @@ func (s *Server) readThread(ctx context.Context, p Principal, id, key string, si
 // ReadCharacterThread is one thread's transcript in full, the entries the console shows, tool results included
 // (amendment A5: owner-readable, though the standing row is owned by client:standing:<name>).
 func (s *Server) ReadCharacterThread(ctx context.Context, req *connect.Request[agentfleetv1.ReadCharacterThreadRequest]) (*connect.Response[agentfleetv1.ReadCharacterThreadResponse], error) {
+	p, _ := FromContext(ctx)
+	if p.Client != "" {
+		// The game's yes (ADR-0091, amendment 2026-12-25): the one narrow opening for a client.
+		return s.readProposals(ctx, p, req.Msg)
+	}
 	if err := ownerOnly(ctx); err != nil {
 		return nil, err
 	}
-	p, _ := FromContext(ctx)
 	id, err := s.threadSession(ctx, req.Msg.GetName(), req.Msg.GetThread())
 	if err != nil {
 		return nil, err

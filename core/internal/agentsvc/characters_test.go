@@ -36,6 +36,9 @@ var characterCalls = []string{
 
 func TestCharacterCalls_InBothListsAndNeverAClients(t *testing.T) {
 	for _, proc := range characterCalls {
+		if proc == agentfleetv1connect.AgentServiceReadCharacterThreadProcedure {
+			continue // the game's proposals alone, narrowed in the handler (proposals_test.go)
+		}
 		if a, ok := table[proc]; !ok || !a.member || a.client {
 			t.Errorf("%s: table row %+v, want member only", proc, a)
 		}

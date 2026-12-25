@@ -85,11 +85,12 @@ var table = map[string]access{
 	agentfleetv1connect.AgentServiceWatchSpeechProcedure:         {member: true},
 	// The character API (docs/adr/0084 amendment A1): owner only. {member} keeps the game server's bearer out; the
 	// handler refuses all but an admin on the console or an admin origin (ownerOnly).
-	agentfleetv1connect.AgentServiceListCharactersProcedure:       {member: true},
-	agentfleetv1connect.AgentServiceWatchCharactersProcedure:      {member: true},
-	agentfleetv1connect.AgentServiceStartCharacterProcedure:       {member: true},
-	agentfleetv1connect.AgentServiceStopCharacterProcedure:        {member: true},
-	agentfleetv1connect.AgentServiceReadCharacterThreadProcedure:  {member: true},
+	agentfleetv1connect.AgentServiceListCharactersProcedure:  {member: true},
+	agentfleetv1connect.AgentServiceWatchCharactersProcedure: {member: true},
+	agentfleetv1connect.AgentServiceStartCharacterProcedure:  {member: true},
+	agentfleetv1connect.AgentServiceStopCharacterProcedure:   {member: true},
+	// ReadCharacterThread is also the game's, for the voice's proposals only (proposals.go).
+	agentfleetv1connect.AgentServiceReadCharacterThreadProcedure:  {member: true, client: true},
 	agentfleetv1connect.AgentServiceWatchCharacterThreadProcedure: {member: true},
 	agentfleetv1connect.AgentServiceCloseCharacterThreadProcedure: {member: true},
 	agentfleetv1connect.AgentServiceCreateCharacterProcedure:      {member: true},
