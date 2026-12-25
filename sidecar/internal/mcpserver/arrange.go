@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
-	"sync"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 
