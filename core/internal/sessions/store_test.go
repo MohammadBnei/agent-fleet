@@ -712,6 +712,16 @@ func TestListRetentionExpired_NeverIncludesALivePod(t *testing.T) {
 	if err := store.SetPodPhase(ctx, dead, "POD_PHASE_TERMINATED", ""); err != nil {
 		t.Fatalf("phase: %v", err)
 	}
+
+	// A character stopped for longer than the window is not swept: swept, it could never be spoken to again.
+	standing, err := store.Create(ctx, CreateParams{TrustSet: "AB", Repo: "notes", DefinitionName: "a", DefinitionSHA: "sha1", Owner: "client:standing:a",
+		Invoker: "standing:a", Visibility: "private", Lifecycle: Standing, ThreadKey: "main", StartedBy: "root"})
+	if err != nil {
+		t.Fatalf("standing: %v", err)
+	}
+	if err := store.SetPodPhase(ctx, standing, "POD_PHASE_TERMINATED", ""); err != nil {
+		t.Fatalf("phase: %v", err)
+	}
 	if _, err := pool.Exec(ctx,
 		`UPDATE sessions SET created_at = now() - interval '30 days', last_active_at = NULL`); err != nil {
 		t.Fatalf("backdate: %v", err)
@@ -720,6 +730,9 @@ func TestListRetentionExpired_NeverIncludesALivePod(t *testing.T) {
 	expired, err := store.ListRetentionExpired(ctx, 14*24*time.Hour)
 	if err != nil {
 		t.Fatalf("expired: %v", err)
+	}
+	if contains(expired, standing) {
+		t.Fatal("GC selected a standing character: its next message would be refused for good")
 	}
 	if contains(expired, live) {
 		t.Fatal("GC selected a session with a RUNNING pod — this deletes a working tree mid-session")
