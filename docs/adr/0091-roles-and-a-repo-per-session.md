@@ -451,3 +451,12 @@ owner creates and starts from the game, `ownerOnly`), and for nothing else.
      second yes opens nothing.
   5. Later: the proposal, the owner's answer and the run's outcome stay findable together (the owner wants repairs to
      earn autonomy one kind at a time), so keep them under the proposal's thread and seq rather than dropping them.
+
+### The voice's context (amendment 2026-12-25)
+
+A session that does no coding job (its role denies Bash: the voice) has a context of its own. Read from the code, what reached the voice before: the fleet pack (run_code "is how you work", diagrams by default), the repo pack (repo session rules, the change loop, the pod), `fleet-shared/CLAUDE.md` ("Every result = PR") and skills in its claude-home, and the shared `settings.json` that turns on the ponytail and caveman plugins with their start-up hooks.
+
+- Core decides once, in `roles.Plain(role)`, and uses it twice: it renders the genome from the `voice` reviewed pack (`packs/voice`) in the fleet pack's place, with no repo pack (live packs attached to the target still go in), and it sends `plain_context` on `CreateWorkerPodRequest`.
+- The provisioner then lays nothing of fleet-shared for that session: it removes `CLAUDE.md` and `skills/` from its claude-home and writes a `settings.json` that allows nothing and sets both coding plugins to false (`git.LayPlain`). Every other role is laid as before.
+- The worker's `settingSources` and `additionalDirectories` are unchanged: with the claude-home emptied they load nothing coding. The target repo's own CLAUDE.md still loads for a role session (`additionalDirectories`); that is the repo's own words, not the fleet's.
+- An older provisioner ignores `plain_context` and an older core never sends it: the pod is as before.
