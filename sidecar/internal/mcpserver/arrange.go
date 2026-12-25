@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"sync"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -88,14 +89,29 @@ type granted func(ctx context.Context) bool
 
 func (g granted) refuses(ctx context.Context) bool { return g != nil && !g(ctx) }
 
-// grantedBy reads the session's pinned spec through core, each call, and refuses on any error.
+// grantedBy reads the session's pinned spec through core and refuses on any error. The read is bounded by
+// specFetchTimeout, and the answer is kept once read: the spec is pinned for the session, so only a failed read is
+// tried again on the next call.
 func grantedBy(core *coreclient.Client, tool string) granted {
 	if core == nil {
 		return nil
 	}
+	var mu sync.Mutex
+	var known, ok bool
 	return func(ctx context.Context) bool {
-		resp, err := core.GetTask(ctx)
-		return err == nil && slices.Contains(resp.GetAgentSpec().GetSidecarTools(), tool)
+		mu.Lock()
+		defer mu.Unlock()
+		if known {
+			return ok
+		}
+		fctx, cancel := context.WithTimeout(ctx, specFetchTimeout)
+		defer cancel()
+		resp, err := core.GetTask(fctx)
+		if err != nil {
+			return false
+		}
+		known, ok = true, slices.Contains(resp.GetAgentSpec().GetSidecarTools(), tool)
+		return ok
 	}
 }
 
