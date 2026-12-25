@@ -869,10 +869,15 @@ message ViewLogsRequest {
   // definition session whose cluster.logJobs names it may read one (docs/adr/0087 amendment).
   string job = 9;
   string actions_task = 10;   // Optional with job: a Forgejo Actions task id (digits)
+  // Optional: whole lines (up to 4000 characters each) instead of lines cut at 500. An older core ignores it.
+  bool full = 11;
 }
 
 message ViewLogsResponse {
-  string logs_text = 1;       // Formatted for agent consumption
+  string logs_text = 1;       // Formatted for agent consumption: a line is cut at 500 characters unless full was asked
+  // The same rows with whole lines (4000 characters each, 256 KiB in all), set only when logs_text cut a line; empty means
+  // logs_text already holds every line whole. For a record, never for the model. An older core sends none.
+  string full_text = 2;
 }
 
 service CoreService {

@@ -213,7 +213,9 @@ func (rc *runCode) register(s *server.MCPServer) {
 			}
 		}
 		if rc.note != nil {
-			obs, stop := rc.note(ctx).observer(viaRunCode)
+			box := &wholeBox{}
+			ctx = withWholeBox(ctx, box)
+			obs, stop := rc.note(ctx).observer(viaRunCode, box)
 			defer stop()
 			ctx = coderun.WithObserver(ctx, obs)
 		}

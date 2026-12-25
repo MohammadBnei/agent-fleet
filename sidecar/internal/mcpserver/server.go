@@ -384,6 +384,7 @@ func newMCPServer(core *coreclient.Client, mem MemoryWriter, optFns ...Option) *
 		mcp.WithString("level", mcp.Description("Filter by level: debug|info|warn|error (default: all)")),
 		mcp.WithString("duration", mcp.Description("How far back: 1h|30m|6h|24h (default: 1h) - ignored if start_time is set")),
 		mcp.WithNumber("limit", mcp.Description("Max entries to return (default 50, max 1000)")),
+		mcp.WithBoolean("full", mcp.Description("A line is cut at 500 characters and the answer says so; full=true returns whole lines (up to 4000), so narrow limit or the time range with it.")),
 		mcp.WithString("start_time", mcp.Description("Optional: RFC3339 timestamp (e.g., '2024-01-15T10:30:00Z') - overrides duration")),
 		mcp.WithString("end_time", mcp.Description("Optional: RFC3339 timestamp (default: now)")),
 	), direct("view_logs", viewLogsHandler(core)))
@@ -1139,6 +1140,11 @@ type LogViewer interface {
 	ViewLogs(ctx context.Context, component, appName, namespace, level, duration string, limit int32, startTime, endTime, job, actionsTask string) (string, error)
 }
 
+// LogViewerFull is a LogViewer that can also ask for whole lines and returns the whole-line twin of what it cut.
+type LogViewerFull interface {
+	ViewLogsFull(ctx context.Context, component, appName, namespace, level, duration string, limit int32, startTime, endTime, job, actionsTask string, full bool) (text, whole string, err error)
+}
+
 func viewLogsHandler(core LogViewer) server.ToolHandlerFunc {
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		component := req.GetString("component", "")
@@ -1160,7 +1166,15 @@ func viewLogsHandler(core LogViewer) server.ToolHandlerFunc {
 
 		slog.Info("mcp view_logs", "component", component, "namespace", namespace, "level", level, "duration", duration, "start_time", startTime, "end_time", endTime)
 
-		logsText, err := core.ViewLogs(ctx, component, appName, namespace, level, duration, limit, startTime, endTime, job, actionsTask)
+		var logsText string
+		var err error
+		if lv, ok := core.(LogViewerFull); ok {
+			var whole string
+			logsText, whole, err = lv.ViewLogsFull(ctx, component, appName, namespace, level, duration, limit, startTime, endTime, job, actionsTask, req.GetBool("full", false))
+			offerWhole(ctx, whole) // for a record of this read, never for the model
+		} else {
+			logsText, err = core.ViewLogs(ctx, component, appName, namespace, level, duration, limit, startTime, endTime, job, actionsTask)
+		}
 		if err != nil {
 			slog.Error("mcp view_logs", "error", err)
 			return nil, fmt.Errorf("view_logs: %w", err)

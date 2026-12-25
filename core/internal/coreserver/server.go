@@ -1181,11 +1181,11 @@ func (s *Server) ViewLogs(ctx context.Context, req *agentfleetv1.ViewLogsRequest
 		if req.GetLevel() != "" || req.GetComponent() != "" || req.GetAppName() != "" {
 			return nil, fmt.Errorf("job takes no level, component or app_name")
 		}
-		text, err := s.roleCILogs(ctx, role, req.GetActionsTask(), start, end, limit)
+		text, whole, err := s.roleCILogs(ctx, role, req.GetActionsTask(), start, end, limit, logLineMax(req.GetFull()))
 		if err != nil {
 			return nil, err
 		}
-		return &agentfleetv1.ViewLogsResponse{LogsText: text}, nil
+		return &agentfleetv1.ViewLogsResponse{LogsText: text, FullText: whole}, nil
 	}
 
 	// Query Loki
@@ -1205,9 +1205,16 @@ func (s *Server) ViewLogs(ctx context.Context, req *agentfleetv1.ViewLogsRequest
 		return nil, fmt.Errorf("query Loki: %w", err)
 	}
 
-	// Format for agent (table with timestamp, level, message)
-	text := formatLogsForAgent(entries)
-	return &agentfleetv1.ViewLogsResponse{LogsText: text}, nil
+	// Format for agent (table with timestamp, level, message). A line is cut at logLineMax; a record of the read (a find)
+	// gets the whole lines in FullText, whenever a line was cut.
+	lineMax := logLineMax(req.GetFull())
+	text, cut := formatLogs(entries, lineMax)
+	resp := &agentfleetv1.ViewLogsResponse{LogsText: text + cutNotice(cut, lineMax)}
+	if cut > 0 && lineMax < wholeLineMax {
+		whole, _ := formatLogs(entries, wholeLineMax)
+		resp.FullText = capWhole(whole)
+	}
+	return resp, nil
 }
 
 // extractTaskIDFromMetadata extracts task_id from gRPC metadata.
@@ -1232,13 +1239,60 @@ func parseDuration(s string, defaultDur time.Duration) time.Duration {
 	return d
 }
 
-// formatLogsForAgent formats log entries compactly for agent consumption.
+const (
+	// agentLineMax is how many characters of a log line the model reads by default. It was 80 (77 and "..."), to spare
+	// the model's context, and cut an error or a stack trace to a stump; 500 holds most of them, the whole line is one
+	// call away (view_logs full=true), and the answer says when it cut.
+	agentLineMax = 500
+	// wholeLineMax is the most of one line that is ever sent: what full=true returns, and what a record keeps.
+	wholeLineMax = 4000
+	// maxWholeText bounds FullText as a whole (the gRPC message limit is 4 MiB); the rows nearest the head of the answer stay.
+	maxWholeText = 256 << 10
+)
+
+func logLineMax(full bool) int {
+	if full {
+		return wholeLineMax
+	}
+	return agentLineMax
+}
+
+// cutNotice is the line that tells the model a line was cut, and how to get it whole.
+func cutNotice(cut, lineMax int) string {
+	if cut == 0 {
+		return ""
+	}
+	if lineMax >= wholeLineMax {
+		return fmt.Sprintf("[%d line(s) cut at %d characters]\n", cut, lineMax)
+	}
+	return fmt.Sprintf("[%d line(s) cut at %d characters; call view_logs again with full=true and a narrow limit or time range for the whole line]\n", cut, lineMax)
+}
+
+// capWhole keeps FullText under maxWholeText, at a row boundary.
+func capWhole(s string) string {
+	if len(s) <= maxWholeText {
+		return s
+	}
+	i := strings.LastIndex(s[:maxWholeText], "\n")
+	if i < 0 {
+		i = 0
+	}
+	return s[:i+1] + "[more rows left out]\n"
+}
+
+// formatLogsForAgent formats log entries compactly for agent consumption, a line cut at agentLineMax characters.
+func formatLogsForAgent(entries []lokiclient.LogEntry) string {
+	s, cut := formatLogs(entries, agentLineMax)
+	return s + cutNotice(cut, agentLineMax)
+}
+
+// formatLogs is the compact table, a line cut at lineMax characters (a rune boundary, "…" last); cut counts the lines cut.
 // Anything constant across the whole result — the pod name, the date — is
 // hoisted into one header line instead of being restated on every row: the old
 // table spent ~45 characters per line repeating them, which for a typical e2e
 // pod dump was more tokens than the log content itself. Blank-message rows are
 // dropped for the same reason.
-func formatLogsForAgent(entries []lokiclient.LogEntry) string {
+func formatLogs(entries []lokiclient.LogEntry, lineMax int) (out string, cut int) {
 	rows := make([]lokiclient.LogEntry, 0, len(entries))
 	pods := map[string]struct{}{}
 	dates := map[string]struct{}{}
@@ -1251,7 +1305,7 @@ func formatLogsForAgent(entries []lokiclient.LogEntry) string {
 		dates[e.Timestamp.Format("2006-01-02")] = struct{}{}
 	}
 	if len(rows) == 0 {
-		return "No logs found."
+		return "No logs found.", 0
 	}
 
 	var b strings.Builder
@@ -1275,8 +1329,9 @@ func formatLogsForAgent(entries []lokiclient.LogEntry) string {
 			level = "info"
 		}
 		msg := strings.TrimSpace(e.Msg)
-		if len(msg) > 80 {
-			msg = msg[:77] + "..."
+		if r := []rune(msg); len(r) > lineMax {
+			msg = string(r[:lineMax-1]) + "…"
+			cut++
 		}
 		fmt.Fprintf(&b, "%s %-5s %s", e.Timestamp.Format(layout), level, msg)
 		if len(pods) > 1 {
@@ -1288,5 +1343,5 @@ func formatLogsForAgent(entries []lokiclient.LogEntry) string {
 		}
 		b.WriteString("\n")
 	}
-	return b.String()
+	return b.String(), cut
 }

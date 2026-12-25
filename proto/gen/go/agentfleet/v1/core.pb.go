@@ -4843,8 +4843,10 @@ type ViewLogsRequest struct {
 	EndTime   string                 `protobuf:"bytes,8,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`       // Optional: RFC3339 timestamp (default: now)
 	// Optional: an off-cluster Loki job (e.g. "forgejo-actions"), instead of component and namespace. Only a
 	// definition session whose cluster.logJobs names it may read one (docs/adr/0087 amendment).
-	Job           string `protobuf:"bytes,9,opt,name=job,proto3" json:"job,omitempty"`
-	ActionsTask   string `protobuf:"bytes,10,opt,name=actions_task,json=actionsTask,proto3" json:"actions_task,omitempty"` // Optional with job: a Forgejo Actions task id (digits)
+	Job         string `protobuf:"bytes,9,opt,name=job,proto3" json:"job,omitempty"`
+	ActionsTask string `protobuf:"bytes,10,opt,name=actions_task,json=actionsTask,proto3" json:"actions_task,omitempty"` // Optional with job: a Forgejo Actions task id (digits)
+	// Optional: whole lines (up to 4000 characters each) instead of lines cut at 500. An older core ignores it.
+	Full          bool `protobuf:"varint,11,opt,name=full,proto3" json:"full,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4949,9 +4951,19 @@ func (x *ViewLogsRequest) GetActionsTask() string {
 	return ""
 }
 
+func (x *ViewLogsRequest) GetFull() bool {
+	if x != nil {
+		return x.Full
+	}
+	return false
+}
+
 type ViewLogsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	LogsText      string                 `protobuf:"bytes,1,opt,name=logs_text,json=logsText,proto3" json:"logs_text,omitempty"` // Formatted for agent consumption
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	LogsText string                 `protobuf:"bytes,1,opt,name=logs_text,json=logsText,proto3" json:"logs_text,omitempty"` // Formatted for agent consumption: a line is cut at 500 characters unless full was asked
+	// The same rows with whole lines (4000 characters each, 256 KiB in all), set only when logs_text cut a line; empty means
+	// logs_text already holds every line whole. For a record, never for the model. An older core sends none.
+	FullText      string `protobuf:"bytes,2,opt,name=full_text,json=fullText,proto3" json:"full_text,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4989,6 +5001,13 @@ func (*ViewLogsResponse) Descriptor() ([]byte, []int) {
 func (x *ViewLogsResponse) GetLogsText() string {
 	if x != nil {
 		return x.LogsText
+	}
+	return ""
+}
+
+func (x *ViewLogsResponse) GetFullText() string {
+	if x != nil {
+		return x.FullText
 	}
 	return ""
 }
@@ -5399,7 +5418,7 @@ const file_agentfleet_v1_core_proto_rawDesc = "" +
 	"\x11QueryLogsResponse\x121\n" +
 	"\aentries\x18\x01 \x03(\v2\x17.agentfleet.v1.LogEntryR\aentries\x12\x1f\n" +
 	"\vtotal_count\x18\x02 \x01(\x05R\n" +
-	"totalCount\"\x9f\x02\n" +
+	"totalCount\"\xb3\x02\n" +
 	"\x0fViewLogsRequest\x12\x1c\n" +
 	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x12\x19\n" +
 	"\bapp_name\x18\x02 \x01(\tR\aappName\x12\x1c\n" +
@@ -5412,9 +5431,11 @@ const file_agentfleet_v1_core_proto_rawDesc = "" +
 	"\bend_time\x18\b \x01(\tR\aendTime\x12\x10\n" +
 	"\x03job\x18\t \x01(\tR\x03job\x12!\n" +
 	"\factions_task\x18\n" +
-	" \x01(\tR\vactionsTask\"/\n" +
+	" \x01(\tR\vactionsTask\x12\x12\n" +
+	"\x04full\x18\v \x01(\bR\x04full\"L\n" +
 	"\x10ViewLogsResponse\x12\x1b\n" +
-	"\tlogs_text\x18\x01 \x01(\tR\blogsText*d\n" +
+	"\tlogs_text\x18\x01 \x01(\tR\blogsText\x12\x1b\n" +
+	"\tfull_text\x18\x02 \x01(\tR\bfullText*d\n" +
 	"\fCoreErrorKey\x12\x1e\n" +
 	"\x1aCORE_ERROR_KEY_UNSPECIFIED\x10\x00\x124\n" +
 	"\x1aCORE_ERROR_KEY_CARD_BUDGET\x10\x01\x1a\x14\xc2\xf3\x18\x10core.card_budget*\xb9\x01\n" +

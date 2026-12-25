@@ -460,7 +460,15 @@ func (c *Client) StreamHumanMessages(ctx context.Context, sinceSeq int64, onEntr
 // Supports both duration-based queries and explicit RFC3339 timestamp ranges.
 // Returns formatted log text suitable for agent consumption.
 func (c *Client) ViewLogs(ctx context.Context, component, appName, namespace, level, duration string, limit int32, startTime, endTime, job, actionsTask string) (string, error) {
+	text, _, err := c.ViewLogsFull(ctx, component, appName, namespace, level, duration, limit, startTime, endTime, job, actionsTask, false)
+	return text, err
+}
+
+// ViewLogsFull is ViewLogs with full (whole lines instead of lines cut at 500 characters) and the whole-line twin of the
+// text core sends when it cut a line, "" when it cut none or is an older core.
+func (c *Client) ViewLogsFull(ctx context.Context, component, appName, namespace, level, duration string, limit int32, startTime, endTime, job, actionsTask string, full bool) (text, whole string, err error) {
 	resp, err := c.rpc.ViewLogs(ctx, &agentfleetv1.ViewLogsRequest{
+		Full:        full,
 		Component:   component,
 		AppName:     appName,
 		Namespace:   namespace,
@@ -473,9 +481,9 @@ func (c *Client) ViewLogs(ctx context.Context, component, appName, namespace, le
 		ActionsTask: actionsTask,
 	})
 	if err != nil {
-		return "", fmt.Errorf("ViewLogs: %w", err)
+		return "", "", fmt.Errorf("ViewLogs: %w", err)
 	}
-	return resp.GetLogsText(), nil
+	return resp.GetLogsText(), resp.GetFullText(), nil
 }
 
 // GetTask fetches the task details from the database, including model and

@@ -193,7 +193,7 @@ const (
 // never holds the script for more than drainWait. It keeps nothing of the prompt, the data or the output: only what,
 // where, state and source. stop closes every call still open with an error row (a killed script leaves none open for
 // ever) and waits up to drainWait for the rows to land, so they come before run_code's result, not after.
-func (n Note) observer(via string) (observe func(coderun.Event), stop func()) {
+func (n Note) observer(via string, whole *wholeBox) (observe func(coderun.Event), stop func()) {
 	type began struct {
 		place  place
 		source string
@@ -244,6 +244,9 @@ func (n Note) observer(via string) (observe func(coderun.Event), stop func()) {
 		}
 		b := open[e.ID]
 		delete(open, e.ID)
+		if w := whole.take(); w != "" && !e.Err {
+			e.Text = w // the call's whole-line answer: a find keeps what the model's answer cut
+		}
 		// found needs a source: a call that read nothing it can point to is done, never a find.
 		state, src := "done", ""
 		var facts map[string]any

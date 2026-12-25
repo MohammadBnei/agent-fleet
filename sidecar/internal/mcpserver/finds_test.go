@@ -148,3 +148,38 @@ func TestDirectCallLeavesTheSameFind(t *testing.T) {
 		t.Errorf("another role's call was recorded: %v %v", rows, err)
 	}
 }
+
+type wholeCore struct{ asked bool }
+
+func (c *wholeCore) ViewLogs(context.Context, string, string, string, string, string, int32, string, string, string, string) (string, error) {
+	return "", nil
+}
+
+func (c *wholeCore) ViewLogsFull(_ context.Context, _, _, _, _, _ string, _ int32, _, _, _, _ string, full bool) (string, string, error) {
+	c.asked = full
+	return "1 entries · p · 2026-12-25\n12:00:01 error panic: xx…\n[1 line(s) cut at 500 characters; call view_logs again with full=true]\n",
+		"1 entries · p · 2026-12-25\n12:00:01 error panic: xxxxxxxxxxxxxxxxxxxxxxx END\n", nil
+}
+
+// The model reads the answer with the line cut; the find keeps the whole line, and so does a call inside a script.
+func TestLogFindKeepsWhatTheModelsAnswerCut(t *testing.T) {
+	var rows []string
+	note := func(context.Context) Note {
+		return func(_ context.Context, text string, _ agentfleetv1.TranscriptEntryType) { rows = append(rows, text) }
+	}
+	core := &wholeCore{}
+	h := recordDirect(note, nil, "view_logs", viewLogsHandler(core))
+	var req mcp.CallToolRequest
+	req.Params.Arguments = map[string]any{"component": "app", "app_name": "wird", "full": true}
+	res, err := h(context.Background(), req)
+	if err != nil || res.IsError || !core.asked {
+		t.Fatalf("%v %v asked=%v", res, err, core.asked)
+	}
+	answer := res.Content[0].(mcp.TextContent).Text
+	if strings.Contains(answer, "END") || !strings.Contains(answer, "cut at 500") {
+		t.Errorf("the model's answer: %s", answer)
+	}
+	if len(rows) != 2 || !strings.Contains(rows[1], "xxx END") || strings.Contains(rows[1], "cut at 500") {
+		t.Errorf("the find: %v", rows)
+	}
+}

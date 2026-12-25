@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/MohammadBnei/agent-fleet/core/internal/lokiclient"
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
@@ -264,4 +265,34 @@ func TestFormatLogsForAgent(t *testing.T) {
 			t.Errorf("got %q", got)
 		}
 	})
+}
+
+// A line was cut at 80 characters: an error or a stack trace came out a stump. It is cut at 500 now, the answer says when
+// it cut, whole lines are one call away (full), and a record gets the whole lines in FullText.
+func TestFormatLogsKeepsLongLines(t *testing.T) {
+	at := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	long := "panic: " + strings.Repeat("x", 600) + " END"
+	es := []lokiclient.LogEntry{{Timestamp: at, Level: "error", Msg: long, PodName: "p"}, {Timestamp: at, Level: "info", Msg: "short", PodName: "p"}}
+	got := formatLogsForAgent(es)
+	if strings.Contains(got, "END") || !strings.Contains(got, strings.Repeat("x", 400)) || !strings.Contains(got, "…") ||
+		!strings.Contains(got, "[1 line(s) cut at 500 characters; call view_logs again with full=true") {
+		t.Errorf("model text:\n%s", got)
+	}
+	whole, cut := formatLogs(es, wholeLineMax)
+	if cut != 0 || !strings.Contains(whole, "xxx END") || strings.Contains(whole, "[") {
+		t.Errorf("whole text: cut %d%s", cut, whole)
+	}
+	// a short line is untouched and says nothing; a cut is on a rune boundary
+	if got := formatLogsForAgent(es[1:]); strings.Contains(got, "cut") {
+		t.Errorf("nothing was cut: %s", got)
+	}
+	u := []lokiclient.LogEntry{{Timestamp: at, Msg: strings.Repeat("é", 600)}}
+	if got, _ := formatLogs(u, 500); !utf8.ValidString(got) {
+		t.Error("cut inside a character")
+	}
+	// capWhole keeps rows whole
+	big := strings.Repeat("row\n", maxWholeText)
+	if c := capWhole(big); len(c) > maxWholeText+40 || !strings.HasSuffix(c, "[more rows left out]\n") {
+		t.Errorf("capWhole: %d", len(c))
+	}
 }

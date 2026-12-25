@@ -301,31 +301,32 @@ func (s *Server) sessionRepo(ctx context.Context, t *sessions.Session) (string, 
 // when every such run is one forge_ci shows as trusted, inside the runs' lifetime (ciWindow). A job log is text a
 // fork PR's job can write, so a run the provisioner withholds is never read, and neither is a window in which one
 // ran. ponytail: the run list is the newest 30 only, and a trusted job could itself print another job's text.
-func (s *Server) roleCILogs(ctx context.Context, t *sessions.Session, sha string, start, end time.Time, limit int) (string, error) {
+// It returns the text the model reads (a line cut at lineMax) and, when a line was cut, the same with whole lines.
+func (s *Server) roleCILogs(ctx context.Context, t *sessions.Session, sha string, start, end time.Time, limit, lineMax int) (text, whole string, err error) {
 	if !headSHARe.MatchString(sha) {
-		return "", status.Error(codes.InvalidArgument, "a role reads CI logs by actions_task = the 40-hex head sha of a run forge_ci lists")
+		return "", "", status.Error(codes.InvalidArgument, "a role reads CI logs by actions_task = the 40-hex head sha of a run forge_ci lists")
 	}
 	if s.forgeProse == nil {
-		return "", status.Error(codes.Unavailable, "the provisioner is not configured")
+		return "", "", status.Error(codes.Unavailable, "the provisioner is not configured")
 	}
 	repo, err := s.sessionRepo(ctx, t)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	res, err := s.forgeProse.ReadForgeCI(ctx, &agentfleetv1.ReadForgeCIRequest{Repo: repo, Kind: "runs"})
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	start, end, err = ciWindow(res.GetRuns(), sha, start, end)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if !start.Before(end) {
-		return "No CI log lines for that sha in the window (the log is read only within the run's lifetime).", nil
+		return "No CI log lines for that sha in the window (the log is read only within the run's lifetime).", "", nil
 	}
 	hits, err := s.loki.Query(ctx, lokiclient.QueryRequest{Job: roleLogJob, Repo: repo, Contains: sha, Start: start, End: end, Limit: 1000})
 	if err != nil {
-		return "", fmt.Errorf("query Loki: %w", err)
+		return "", "", fmt.Errorf("query Loki: %w", err)
 	}
 	var tasks []string
 	for _, e := range hits {
@@ -334,7 +335,7 @@ func (s *Server) roleCILogs(ctx context.Context, t *sessions.Session, sha string
 		}
 	}
 	if len(tasks) == 0 {
-		return "No CI log lines for that sha in the window (widen duration or start_time; a job that did not check out is not found).", nil
+		return "No CI log lines for that sha in the window (widen duration or start_time; a job that did not check out is not found).", "", nil
 	}
 	slices.SortFunc(tasks, func(a, b string) int { // task ids are digits: order by number, not text
 		if len(a) != len(b) {
@@ -345,15 +346,23 @@ func (s *Server) roleCILogs(ctx context.Context, t *sessions.Session, sha string
 	if len(tasks) > maxCITasks {
 		tasks = tasks[:maxCITasks]
 	}
-	var b strings.Builder
+	var b, w strings.Builder
+	cutAny := false
 	for _, task := range tasks {
 		entries, err := s.loki.Query(ctx, lokiclient.QueryRequest{Job: roleLogJob, Repo: repo, ActionsTask: task, Start: start, End: end, Limit: limit})
 		if err != nil {
-			return "", fmt.Errorf("query Loki: %w", err)
+			return "", "", fmt.Errorf("query Loki: %w", err)
 		}
-		fmt.Fprintf(&b, "== CI task %s ==\n%s\n", task, formatLogsForAgent(entries))
+		shown, cut := formatLogs(entries, lineMax)
+		fmt.Fprintf(&b, "== CI task %s ==\n%s\n", task, shown)
+		cutAny = cutAny || cut > 0
+		all, _ := formatLogs(entries, wholeLineMax)
+		fmt.Fprintf(&w, "== CI task %s ==\n%s\n", task, all)
 	}
-	return b.String(), nil
+	if !cutAny {
+		return b.String(), "", nil
+	}
+	return b.String() + cutNotice(1, lineMax), capWhole(w.String()), nil
 }
 
 // scopeLogs is ViewLogs' rule for a definition or role session: it needs the view_logs grant, and the one thing it

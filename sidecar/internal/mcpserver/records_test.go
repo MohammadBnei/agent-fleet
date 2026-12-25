@@ -269,7 +269,7 @@ func TestRecordsLandBeforeTheResultInOneThread(t *testing.T) {
 // A call still open when the script ends or is killed is closed with an error row, never left open.
 func TestRecordsCloseWhatIsLeftOpen(t *testing.T) {
 	var rows []string
-	obs, stop := Note(func(_ context.Context, text string, _ agentfleetv1.TranscriptEntryType) { rows = append(rows, text) }).observer(viaRunCode)
+	obs, stop := Note(func(_ context.Context, text string, _ agentfleetv1.TranscriptEntryType) { rows = append(rows, text) }).observer(viaRunCode, nil)
 	obs(coderun.Event{ID: "run_code-a", Name: "forge_list", Args: map[string]any{"repo": "o/r", "kind": "pulls"}})
 	obs(coderun.Event{ID: "run_code-b", Name: "bash"}) // a built-in: the worker's
 	stop()

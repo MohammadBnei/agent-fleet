@@ -155,6 +155,7 @@ func factsOf(tool, answer string, args map[string]any) map[string]any {
 
 var (
 	logRow    = regexp.MustCompile(`^(\d{2}-\d{2} )?\d{2}:\d{2}:\d{2} `)
+	cutLine   = regexp.MustCompile(`^\[\d+ line\(s\) cut at `)
 	logHeader = regexp.MustCompile(`^(\d+) entries(?: · .*)?$`)
 )
 
@@ -180,8 +181,8 @@ func logFacts(answer string, args map[string]any) map[string]any {
 		l = strings.TrimRight(rawLine(l), " ")
 		switch {
 		case strings.TrimSpace(l) == "" || l == "No logs found.":
-		case strings.HasPrefix(l, "[OUTPUT TRUNCATED"):
-			cut = true
+		case strings.HasPrefix(l, "[OUTPUT TRUNCATED"), cutLine.MatchString(l), l == "[more rows left out]":
+			cut = true // the tool or core left something out
 		case logHeader.MatchString(l):
 			parts := strings.Split(l, " · ")
 			n, _ := strconv.Atoi(strings.Fields(parts[0])[0])

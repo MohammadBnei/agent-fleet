@@ -25,7 +25,9 @@ func recordDirect(open OpenNote, g granted, name string, h server.ToolHandlerFun
 		if g.refuses(ctx) {
 			return h(ctx, req)
 		}
-		obs, stop := open(ctx).observer(viaDirect)
+		box := &wholeBox{}
+		ctx = withWholeBox(ctx, box)
+		obs, stop := open(ctx).observer(viaDirect, box)
 		defer stop()
 		var b [6]byte
 		_, _ = rand.Read(b[:])

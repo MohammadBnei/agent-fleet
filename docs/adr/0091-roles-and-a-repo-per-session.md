@@ -399,7 +399,11 @@ owner creates and starts from the game, `ownerOnly`), and for nothing else.
   workflow, title, status and time, for a status its name and state, for a metric the first series' name, the number of
   series, and the time and number of its last sample. For `view_logs` the owner reads raw logs to operate, so a find
   carries the lines its answer rests on, raw (only hidden characters are taken out), newest last, bounded for size alone
-  (200 rows, 20000 bytes; `more` says how many older rows were left out and `cut` that the tool cut its own answer),
+  (200 rows, 20000 bytes; `more` says how many older rows were left out and `cut` that the tool cut its own answer). The
+  lines are whole (up to 4000 characters), while the model's own answer cuts a line at 500 and says so, with `full=true`
+  one call away (before this, core cut every line at 80 characters, to spare the model's context, and an error or a
+  stack trace came out a stump; this holds for every role that uses `view_logs`, and `ViewLogsResponse.full_text` and
+  `ViewLogsRequest.full` are additive, so an older core or sidecar simply keeps the old behaviour),
   with the entry count, the pod and date when the answer names them, the time of the first and last row, the selector the
   call was made with and the time it was read, so the whole log can be opened again. A title the forge withheld stays its
   own marker. Other strings are cleaned of hidden characters and capped at 80 characters, every list at five; no issue
