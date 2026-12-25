@@ -40,10 +40,13 @@ func TestGetSession_HouseForAPlainRoleOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"- wird: Prayer and Quran app", "- character: land-voice", "- session: " + voice, "- the owner: moha"} {
+	for _, want := range []string{"- wird: Prayer and Quran app", "- character: land-voice", "- session: " + voice} {
 		if !strings.Contains(got.GetHouse(), want) {
 			t.Errorf("the voice's page lacks %q:\n%s", want, got.GetHouse())
 		}
+	}
+	if strings.Contains(got.GetHouse(), "moha") || strings.Contains(strings.ToLower(got.GetHouse()), "owner:") {
+		t.Errorf("the page names a person:\n%s", got.GetHouse())
 	}
 	other, err := s.GetSession(ctx, &agentfleetv1.GetSessionRequest{Id: dev})
 	if err != nil {

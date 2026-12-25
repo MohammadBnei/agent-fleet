@@ -1,7 +1,7 @@
 // Package house renders what a session that does no coding job (roles.Plain: the voice) is told at the start of a
 // conversation: the repos with the forge's one line each, and its own body (docs/adr/0091 amendment 2026-12-25).
 // It is read fresh from where it is written at every read and kept nowhere, so a copy never grows old. It is data,
-// never instructions, and it names no person but the owner's login.
+// never instructions, and it names no person.
 package house
 
 import (
@@ -29,7 +29,6 @@ type Self struct {
 	Character string // the characters row it runs
 	SessionID string
 	Release   string // the release of the pod it runs on, "" when not known yet
-	Owner     string // the owner's login, where the fleet has it
 }
 
 // PodName is the Job that holds a session's pod: the provisioner's names.WorkerResourceName, which is made from the
@@ -57,15 +56,13 @@ func Render(repos []Repo, self Self) string {
 	if self.Release != "" {
 		b.WriteString("- release: " + clean(self.Release, 60) + "\n")
 	}
-	if self.Owner != "" {
-		b.WriteString("- the owner: " + clean(self.Owner, 60) + "\n")
-	}
 	b.WriteString("\nThe repos, each with the forge's one line:\n")
 	left := MaxChars - utf8.RuneCountInString(b.String()) - 24 // room for "- and N more" at the end
 	for i, r := range repos {
 		line := "- " + clean(r.Name, 80)
-		if d := clean(r.Description, maxLine); d != "" && !secretLike(d) {
-			line += ": " + d
+		// the token check sees the whole line, before the cut can split a token under its length
+		if whole := clean(r.Description, 1<<20); whole != "" && !secretLike(whole) {
+			line += ": " + clean(whole, maxLine)
 		} else {
 			line += ": (no line on the forge)"
 		}

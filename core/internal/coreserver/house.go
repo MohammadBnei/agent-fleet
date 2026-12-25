@@ -24,7 +24,7 @@ func (s *Server) houseFor(ctx context.Context, t *sessions.Session) string {
 	for _, r := range list {
 		rs = append(rs, house.Repo{Name: r.Name, Description: r.Description, Active: r.Active})
 	}
-	return house.Render(rs, house.Self{Character: deref(t.Character), SessionID: t.ID, Release: t.FleetVersion, Owner: deref(t.StartedBy)})
+	return house.Render(rs, house.Self{Character: deref(t.Character), SessionID: t.ID, Release: t.FleetVersion})
 }
 
 func deref(s *string) string {
