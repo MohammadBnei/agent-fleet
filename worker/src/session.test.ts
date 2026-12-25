@@ -476,6 +476,7 @@ const {
   scriptDecision,
   outputFormatFor,
   systemPromptFor,
+  memoryDirsFor,
   gitArgsAreInert,
   sdkMode,
   playwrightMcpServer,
@@ -2530,6 +2531,20 @@ test("systemPromptFor: who may not use a shell gets its preset alone", () => {
       toolsDeny: ["Bash", "Edit"],
     }),
   ).toBe("You are the voice.");
+});
+
+test("memoryDirsFor: a coding session's worktree loads as memory, a session with no shell's does not", () => {
+  const coder = { toolsDeny: [] as string[] };
+  const voice = { toolsDeny: ["Bash", "Edit"] };
+  expect(memoryDirsFor(undefined, "/genome", "/workspace")).toEqual([
+    "/genome",
+  ]);
+  expect(memoryDirsFor(coder, "/genome", "/workspace")).toEqual([
+    "/genome",
+    "/workspace",
+  ]);
+  expect(memoryDirsFor(voice, "/genome", "/workspace")).toEqual(["/genome"]);
+  expect(memoryDirsFor(voice, undefined, "/workspace")).toEqual([]);
 });
 
 test("outputFormatFor: a repo session (no spec) gets none", () => {
