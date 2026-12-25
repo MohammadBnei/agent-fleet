@@ -458,5 +458,5 @@ A session that does no coding job (its role denies Bash: the voice) has a contex
 
 - Core decides once, in `roles.Plain(role)`, and uses it twice: it renders the genome from the `voice` reviewed pack (`packs/voice`) in the fleet pack's place, with no repo pack (live packs attached to the target still go in), and it sends `plain_context` on `CreateWorkerPodRequest`.
 - The provisioner then lays nothing of fleet-shared for that session: it removes `CLAUDE.md` and `skills/` from its claude-home and writes a `settings.json` that allows nothing and sets both coding plugins to false (`git.LayPlain`). Every other role is laid as before.
-- The worker's `settingSources` and `additionalDirectories` are unchanged: with the claude-home emptied they load nothing coding. The target repo's own CLAUDE.md still loads for a role session (`additionalDirectories`); that is the repo's own words, not the fleet's.
+- The worker's `settingSources` is unchanged: with the claude-home emptied it loads nothing coding. `additionalDirectories` leaves the worktree out for such a session (`memoryDirsFor`, the same Bash test), so the repo's own CLAUDE.md is not loaded as instructions; the worktree is its cwd, so it still reads the repo as a source, and the voice pack says so.
 - An older provisioner ignores `plain_context` and an older core never sends it: the pod is as before.
