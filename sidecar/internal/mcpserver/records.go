@@ -45,7 +45,7 @@ type callRow struct {
 	Input struct {
 		Place place `json:"place"`
 	} `json:"input"`
-	Via string `json:"via"`
+	Via string `json:"via"` // run_code for a call inside a script, direct for one the voice made itself
 }
 
 type resultRow struct {
@@ -88,6 +88,10 @@ func where(tool string, a map[string]any) (place, string) {
 	case "forge_ci":
 		if repo != "" {
 			return place{"repo": repo, "kind": s("kind")}, join("forge", repo, "ci", s("ref"))
+		}
+	case "query_metrics":
+		if q := s("query"); q != "" {
+			return place{"query": q}, "metrics/" + q
 		}
 	case "view_logs":
 		if job := s("job"); job != "" {
@@ -180,14 +184,20 @@ func recorded(name string) bool {
 	return true
 }
 
+const (
+	viaRunCode = "run_code"
+	viaDirect  = "direct"
+)
+
 // observer turns coderun's events into the two rows and writes them in order from one goroutine, so a slow or dead core
 // never holds the script for more than drainWait. It keeps nothing of the prompt, the data or the output: only what,
 // where, state and source. stop closes every call still open with an error row (a killed script leaves none open for
 // ever) and waits up to drainWait for the rows to land, so they come before run_code's result, not after.
-func (n Note) observer() (observe func(coderun.Event), stop func()) {
+func (n Note) observer(via string) (observe func(coderun.Event), stop func()) {
 	type began struct {
 		place  place
 		source string
+		args   map[string]any
 	}
 	open := map[string]began{}
 	rows := make(chan func(), noteQueue)
@@ -225,9 +235,9 @@ func (n Note) observer() (observe func(coderun.Event), stop func()) {
 		}
 		if !e.End {
 			p, src := where(e.Name, e.Args)
-			open[e.ID] = began{p, src}
+			open[e.ID] = began{p, src, e.Args}
 			var r callRow
-			r.ID, r.Tool, r.Input.Place, r.Via = e.ID, e.Name, p, "run_code"
+			r.ID, r.Tool, r.Input.Place, r.Via = e.ID, e.Name, p, via
 			b, _ := json.Marshal(r)
 			send(string(b), agentfleetv1.TranscriptEntryType_TRANSCRIPT_ENTRY_TYPE_ASSISTANT)
 			return
@@ -244,7 +254,7 @@ func (n Note) observer() (observe func(coderun.Event), stop func()) {
 			state = "empty"
 		case b.source != "":
 			state, src = "found", b.source
-			facts = factsOf(e.Name, e.Text)
+			facts = factsOf(e.Name, e.Text, b.args)
 		}
 		result(e.ID, state, src, facts)
 	}

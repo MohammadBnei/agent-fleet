@@ -90,7 +90,7 @@ x = llm_query(prompt="PRIVATE PROMPT", data="PRIVATE DATA")`)
 		`"content":"{\"state\":\"empty\",\"source\":\"\"}"}`,
 		`"tool":"view_logs","input":{"place":{"actions_task":"abc","job":"forgejo-actions"}},"via":"run_code"}`,
 		`"content":"{\"state\":\"empty\",\"source\":\"\"}"}`,
-		`"tool":"query_metrics","input":{"place":null},"via":"run_code"}`,
+		`"tool":"query_metrics","input":{"place":{"query":"up"}},"via":"run_code"}`,
 		`"content":"{\"state\":\"empty\",\"source\":\"\"}"}`,
 		`"tool":"llm_query","input":{"place":null},"via":"run_code"}`,
 		`"content":"{\"state\":\"done\",\"source\":\"\"}"}`, // no source, no find
@@ -112,8 +112,11 @@ func TestRecordsOnlySidecarToolsAndCapPlaces(t *testing.T) {
 	if n := len([]rune(p["component"].(string))); n != maxField || len([]rune(src)) > maxField+len("logs/") {
 		t.Errorf("place not capped: %d %d", n, len([]rune(src)))
 	}
-	if p, src := where("query_metrics", map[string]any{"query": "up"}); p != nil || src != "" {
-		t.Error("metrics have no place")
+	if p, src := where("query_metrics", map[string]any{"query": "up"}); p["query"] != "up" || src != "metrics/up" {
+		t.Errorf("a metric's place is its query: %v %q", p, src)
+	}
+	if p, src := where("query_metrics", map[string]any{}); p != nil || src != "" {
+		t.Error("no query, no place")
 	}
 	for _, empty := range []string{
 		"No CI log lines for that sha in the window (widen duration or start_time; a job that did not check out is not found).",
@@ -266,7 +269,7 @@ func TestRecordsLandBeforeTheResultInOneThread(t *testing.T) {
 // A call still open when the script ends or is killed is closed with an error row, never left open.
 func TestRecordsCloseWhatIsLeftOpen(t *testing.T) {
 	var rows []string
-	obs, stop := Note(func(_ context.Context, text string, _ agentfleetv1.TranscriptEntryType) { rows = append(rows, text) }).observer()
+	obs, stop := Note(func(_ context.Context, text string, _ agentfleetv1.TranscriptEntryType) { rows = append(rows, text) }).observer(viaRunCode)
 	obs(coderun.Event{ID: "run_code-a", Name: "forge_list", Args: map[string]any{"repo": "o/r", "kind": "pulls"}})
 	obs(coderun.Event{ID: "run_code-b", Name: "bash"}) // a built-in: the worker's
 	stop()

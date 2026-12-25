@@ -156,6 +156,10 @@ func newMCPServer(core *coreclient.Client, mem MemoryWriter, optFns ...Option) *
 	opts = append(opts, server.WithToolFilter(rc.filter))
 	s := server.NewMCPServer("agent-fleet-sidecar", "0.1.0", opts...)
 	rc.register(s)
+	// The voice's own read calls leave the same find as inside a script (direct.go).
+	direct := func(name string, h server.ToolHandlerFunc) server.ToolHandlerFunc {
+		return recordDirect(o.note, grantedBy(core, "arrange"), name, h)
+	}
 
 	s.AddTool(mcp.NewTool("send_message",
 		mcp.WithDescription("Append a message to this task's shared transcript (visible to the human via dashboard/Discord). The response's nextIndex is the sinceIndex for wait_for_messages."),
@@ -299,19 +303,19 @@ func newMCPServer(core *coreclient.Client, mem MemoryWriter, optFns ...Option) *
 		mcp.WithString("repo", mcp.Required(), mcp.Description("owner/name")),
 		mcp.WithString("kind", mcp.Required(), mcp.Description("pulls or issues")),
 		mcp.WithString("state", mcp.Description("open (default), closed or all")),
-	), forgeListHandler(core))
+	), direct("forge_list", forgeListHandler(core)))
 	s.AddTool(mcp.NewTool("forge_read",
 		mcp.WithDescription("Read one pull request or issue with its comments. The body, the title and every comment whose author the fleet does not trust come back as \"[withheld: author <login>]\" (not an error). Only for definitions that grant it."),
 		mcp.WithString("repo", mcp.Required(), mcp.Description("owner/name")),
 		mcp.WithString("kind", mcp.Required(), mcp.Description("pulls or issues")),
 		mcp.WithNumber("number", mcp.Required()),
-	), forgeReadHandler(core))
+	), direct("forge_read", forgeReadHandler(core)))
 	s.AddTool(mcp.NewTool("forge_ci",
 		mcp.WithDescription("Read CI on the forge: kind runs (the 30 newest workflow runs: id, status, event, commit sha, created, trigger user, and the run's title and workflow) or statuses (needs ref, a commit sha or a branch without a slash: context, state, description). This forge has no jobs or job-log API, so there is no way to read a log. A run's title and workflow when an untrusted user, or a fork or untrusted pull request, triggered it, and a status description by an untrusted creator come back as \"[withheld: author untrusted]\" (not an error). Only for definitions that grant it."),
 		mcp.WithString("repo", mcp.Required(), mcp.Description("owner/name")),
 		mcp.WithString("kind", mcp.Required(), mcp.Description("runs or statuses")),
 		mcp.WithString("ref"),
-	), forgeCIHandler(core))
+	), direct("forge_ci", forgeCIHandler(core)))
 	s.AddTool(mcp.NewTool("forge_comment",
 		mcp.WithDescription("Comment on a pull request or issue, as the fleet's bot. Refused unless its author is trusted. Returns the comment's URL. Only for definitions that grant it."),
 		mcp.WithString("repo", mcp.Required(), mcp.Description("owner/name")),
@@ -325,7 +329,7 @@ func newMCPServer(core *coreclient.Client, mem MemoryWriter, optFns ...Option) *
 		mcp.WithString("start", mcp.Description("RFC3339; set it for a range query")),
 		mcp.WithString("end", mcp.Description("RFC3339; default now")),
 		mcp.WithNumber("step_seconds", mcp.Description("Range resolution in seconds (default 60, min 15)")),
-	), queryMetricsHandler(core))
+	), direct("query_metrics", queryMetricsHandler(core)))
 
 	s.AddTool(mcp.NewTool("speak",
 		mcp.WithDescription("Say one line to the owner in the game: it appears in their browser at once and is not stored or sent anywhere else, and it does not wake anything. At most 20 lines per turn. delivered is false when the owner was not watching, so the line was dropped: say it again in your reply if it matters. Only for definitions that grant it."),
@@ -382,7 +386,7 @@ func newMCPServer(core *coreclient.Client, mem MemoryWriter, optFns ...Option) *
 		mcp.WithNumber("limit", mcp.Description("Max entries to return (default 50, max 1000)")),
 		mcp.WithString("start_time", mcp.Description("Optional: RFC3339 timestamp (e.g., '2024-01-15T10:30:00Z') - overrides duration")),
 		mcp.WithString("end_time", mcp.Description("Optional: RFC3339 timestamp (default: now)")),
-	), viewLogsHandler(core))
+	), direct("view_logs", viewLogsHandler(core)))
 
 	// The proxied Playwright tools are gone with the pod they proxied to.
 	// Playwright now runs in this pod on localhost, registered by the worker as

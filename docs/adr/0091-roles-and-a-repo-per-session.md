@@ -388,20 +388,27 @@ owner creates and starts from the game, `ownerOnly`), and for nothing else.
   `ModelCeiling`, so the owner moves it without a release. A Claude model on a row is accepted for the voice only.
 - **Run records:** inside `run_code`, each sidecar-tool call and each `llm_query` writes a begin row and an end row to the
   transcript, the shape of a built-in's (`via: "run_code"`), with the place and the source it really read and nothing
-  of the prompt, data or output. A built-in is the worker's to record. State is `found` (only with a source),
+  of the prompt or of a model's output (what a find carries is below). A built-in is the worker's to record. State is `found` (only with a source),
   `empty` (judged on each tool's real answer), `done` (an answer with no source, as `llm_query`'s) or `error`. Rows are
   written in order by one goroutine with a 3 s timeout each; a full queue or a failed write drops the row with a log
   line and never holds the script. The running turn's thread is taken once, at the start of the script, so every row
   lands in the thread that called `run_code`. The writer's queue holds the most one run can make; `run_code` waits up
   to 3 s for the rows before it returns, and a call still open then is closed with an `error` row. A `found` result also carries `facts`, taken from
-  the very answer the call got, so the page can say what was found: for a forge item its number, title, author and state
-  (the forge gives no date for an issue or pull request), for a list the count and the first five, for a CI run its id,
+  the very answer the call got, so the page can say what was found, without parsing an answer: for a forge item its
+  number, title, author, state, created and updated, for a list the count and the first five, for a CI run its id,
   workflow, title, status and time, for a status its name and state, for a metric the first series' name, the number of
-  series and the time of its sample. Never a log line, a body, a comment or a metric value; a title the forge withheld
-  stays its own marker; every string is cleaned of hidden characters and capped at 80 characters, every list at five.
-  A direct call of the voice has its whole answer in the thread (the worker keeps up to 2000 characters of the text, no
-  cleaning), so the page reads a run's record and a direct call differently until the sidecar writes the same record
-  for a direct call too.
+  series, and the time and number of its last sample. For `view_logs` the owner reads raw logs to operate, so a find
+  carries the lines its answer rests on, raw (only hidden characters are taken out), newest last, bounded for size alone
+  (200 rows, 20000 bytes; `more` says how many older rows were left out and `cut` that the tool cut its own answer),
+  with the entry count, the pod and date when the answer names them, the time of the first and last row, the selector the
+  call was made with and the time it was read, so the whole log can be opened again. A title the forge withheld stays its
+  own marker. Other strings are cleaned of hidden characters and capped at 80 characters, every list at five; no issue
+  body, no comment. A direct call of the voice writes the same record by the same code: a begin and an end row with `via`
+  `direct` and an id `direct-<hex>`, only when the session's spec grants the voice's own tool, while the worker's raw
+  rows for that call keep `via` empty, the tool name `mcp__agent-fleet-sidecar__<name>` and a tool_use id. A page reads
+  the rows with `via` set and ignores the raw ones. `created` and `updated` are new fields of the provisioner's
+  `ForgeItem` (additive: an older provisioner or core sends none, and the find then has none; an older sidecar ignores
+  them).
 
 - **`show(name, world)`:** the voice's way to show a small moving diagram instead of explaining in words
   (what Tinker is for: an agent drawing what it means). Also no effect of its own. The world is Tinker's own JSON, checked

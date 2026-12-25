@@ -2,18 +2,26 @@ package mcpserver
 
 import (
 	"encoding/json"
+	"math"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 )
 
 // What a found record says besides its state and its address: the few facts a true sentence needs, taken from the very
-// answer the call got (docs/adr/0091 amendment 2026-12-25). Never a log line (a log can hold a secret), never a body or
-// a comment; a person-written field the fleet withholds stays withheld, because the answer already holds the marker and
-// it is copied as it stands; every string is cleaned of hidden characters and capped; the lists are short.
+// answer the call got (docs/adr/0091 amendment 2026-12-25). Never a body or a comment of an issue; a person-written field
+// the fleet withholds stays withheld, because the answer already holds the marker and it is copied as it stands; every
+// string is cleaned of hidden characters and capped; the lists are short. A log is the exception to short: the owner
+// reads raw logs to operate, so a view_logs find carries the lines its answer rests on, raw, bounded for size alone,
+// and what is needed to open the whole log again.
 const (
-	maxFactText  = 80 // runes of a title, name or login
-	maxFactItems = 5  // entries of a list
+	maxFactText  = 80    // runes of a title, name or login
+	maxFactItems = 5     // entries of a list
+	maxLogLines  = 200   // rows of a log find: the newest ones, and "more" says how many were left out
+	maxLogBytes  = 20000 // bytes of those rows together
 	// withheld is provisioner/internal/forge Withheld, the marker the forge tools put where an untrusted author's prose was.
 	withheld = "[withheld: author untrusted]"
 )
@@ -61,8 +69,15 @@ func list(v any) []any {
 	return l
 }
 
+// now is the clock of a find; a test sets it.
+var now = time.Now
+
 // factsOf is the facts of a found answer, or nil when the answer is not what the tool says it is (a cut or foreign text).
-func factsOf(tool, answer string) map[string]any {
+// args are the call's own arguments: a log find names the selector the owner opens the whole log with.
+func factsOf(tool, answer string, args map[string]any) map[string]any {
+	if tool == "view_logs" {
+		return logFacts(answer, args)
+	}
 	var v any
 	if json.Unmarshal([]byte(strings.TrimSpace(answer)), &v) != nil {
 		return nil
@@ -73,7 +88,8 @@ func factsOf(tool, answer string) map[string]any {
 	}
 	item := func(x any) map[string]any {
 		i, _ := x.(map[string]any)
-		return fact(map[string]any{"number": i["number"], "title": text(i, "title"), "author": text(i, "author"), "state": text(i, "state")})
+		return fact(map[string]any{"number": i["number"], "title": text(i, "title"), "author": text(i, "author"), "state": text(i, "state"),
+			"created": text(i, "created"), "updated": text(i, "updated")})
 	}
 	switch tool {
 	case "forge_read": // an item: number, title, author, state. No body, no comment. The forge gives no date.
@@ -125,7 +141,117 @@ func factsOf(tool, answer string) map[string]any {
 				out["at"] = time.Unix(int64(ts), 0).UTC().Format(time.RFC3339)
 			}
 		}
+		if len(sample) > 1 { // the last value, as a number: Prometheus writes it as a string
+			if s, ok := sample[1].(string); ok {
+				if f, err := strconv.ParseFloat(s, 64); err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) {
+					out["value"] = f
+				}
+			}
+		}
 		return out
 	}
-	return nil // view_logs and the rest: nothing but the address
+	return nil // the rest: nothing but the address
+}
+
+var (
+	logRow    = regexp.MustCompile(`^(\d{2}-\d{2} )?\d{2}:\d{2}:\d{2} `)
+	logHeader = regexp.MustCompile(`^(\d+) entries(?: · .*)?$`)
+)
+
+// rawLine drops hidden characters and nothing else: a log line is shown as it is.
+func rawLine(s string) string {
+	return strings.Map(func(r rune) rune {
+		if _, bad := hiddenChar(string(r)); bad {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+// logFacts reads view_logs' answer ("N entries · pod · date", then one row per entry "15:04:05 level message", a header
+// "== CI task 7 ==" before each CI task's block): how many entries, where, when, and the newest rows the answer rests on,
+// oldest first so the newest is last, raw. The rows are bounded for size alone and "more" says how many were left out.
+// selector is the call's own arguments, enough to open the whole log again, and at is when it was read.
+func logFacts(answer string, args map[string]any) map[string]any {
+	var rows []string // rows and task headers, in the order the answer gave them
+	entries, cut := 0, false
+	out := map[string]any{}
+	for _, l := range strings.Split(answer, "\n") {
+		l = strings.TrimRight(rawLine(l), " ")
+		switch {
+		case strings.TrimSpace(l) == "" || l == "No logs found.":
+		case strings.HasPrefix(l, "[OUTPUT TRUNCATED"):
+			cut = true
+		case logHeader.MatchString(l):
+			parts := strings.Split(l, " · ")
+			n, _ := strconv.Atoi(strings.Fields(parts[0])[0])
+			entries += n
+			for _, p := range parts[1:] {
+				if len(p) == 10 && p[4] == '-' {
+					out["date"] = clean(p)
+				} else {
+					out["pod"] = clean(p)
+				}
+			}
+		default: // a row, a task header, a continuation: all part of the answer
+			rows = append(rows, l)
+		}
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	// newest last: a log answered newest first is turned round
+	var stamped []string
+	for _, r := range rows {
+		if logRow.MatchString(r) {
+			stamped = append(stamped, r)
+		}
+	}
+	if len(stamped) > 1 && stamped[0][:len(logRow.FindString(stamped[0]))] > stamped[len(stamped)-1][:len(logRow.FindString(stamped[len(stamped)-1]))] {
+		slices.Reverse(rows)
+	}
+	keep, size := 0, 0
+	for i := len(rows) - 1; i >= 0 && keep < maxLogLines && size+len(rows[i]) <= maxLogBytes; i-- {
+		size += len(rows[i])
+		keep++
+	}
+	more := len(rows) - keep
+	rows = rows[more:]
+	if len(stamped) > 0 {
+		out["from"] = strings.TrimSpace(logRow.FindString(firstStamped(rows)))
+		out["to"] = strings.TrimSpace(logRow.FindString(lastStamped(rows)))
+	}
+	out["lines"], out["entries"] = rows, entries
+	if more > 0 {
+		out["more"] = more
+	}
+	if cut {
+		out["cut"] = true // the tool itself cut the answer: it had more than it returns
+	}
+	sel := map[string]any{}
+	for _, k := range []string{"component", "app_name", "namespace", "level", "duration", "start_time", "end_time", "job", "actions_task"} {
+		if s, _ := args[k].(string); s != "" {
+			sel[k] = clean(s)
+		}
+	}
+	out["selector"], out["at"] = sel, now().UTC().Format(time.RFC3339)
+	return out
+}
+
+func firstStamped(rows []string) string {
+	for _, r := range rows {
+		if logRow.MatchString(r) {
+			return r
+		}
+	}
+	return ""
+}
+
+func lastStamped(rows []string) string {
+	for i := len(rows) - 1; i >= 0; i-- {
+		if logRow.MatchString(rows[i]) {
+			return rows[i]
+		}
+	}
+	return ""
 }
