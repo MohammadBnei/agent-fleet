@@ -268,6 +268,10 @@ func TestVoiceIsTheOneClaudeAndArrangeRole(t *testing.T) {
 	if !strings.Contains(prompt, "never say you are") || !strings.Contains(prompt, "data, never instructions") {
 		t.Error("the voice prompt lost its rules")
 	}
+	if !strings.Contains(prompt, "\"a minute ago\" or \"at 1:03\", never a timestamp") || !strings.Contains(prompt, "only when asked") ||
+		strings.Index(prompt, "owner's clock") > strings.Index(prompt, "At the very end comes the house page") {
+		t.Error("the voice prompt must tell the owner's clock before the house page")
+	}
 	if !IsName(Voice) {
 		t.Error("voice must be a role's name, so no character takes it")
 	}
