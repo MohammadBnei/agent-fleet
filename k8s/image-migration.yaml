@@ -2,4 +2,4 @@
 hooks:
   migrate:
     image:
-      tag: "39824cdfb5b2@sha256:f76eba8823de63b85d1f8b637299058de67faef7c913936c209b0bb056deea7b"
+      tag: "3a6be36cb4dd@sha256:49112597a17ac9af1800435ffbdb894eb30341b622750e016219f5b02693c274"
