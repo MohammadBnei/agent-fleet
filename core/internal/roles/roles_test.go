@@ -282,7 +282,7 @@ func TestVoiceIsTheOneClaudeAndArrangeRole(t *testing.T) {
 			t.Errorf("%s: %v %v", line, at, err)
 		}
 	}
-	if !strings.Contains(prompt, "<land at=") {
+	if !strings.Contains(prompt, "a block that opens with <land at=") || !strings.Contains(prompt, "closes with </land>") {
 		t.Error("the voice prompt does not name the line that carries the owner's time")
 	}
 	if !strings.Contains(prompt, "\"a minute ago\" or \"at 1:03\", never a timestamp") || !strings.Contains(prompt, "only when asked") ||
