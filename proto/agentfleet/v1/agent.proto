@@ -108,6 +108,10 @@ service AgentService {
   // docs/adr/0084 §7: the owner talks to a standing character from the game, straight from the browser. An admin, from
   // the console or an admin origin; the message is the owner's own (T0).
   rpc PostToCharacter(PostToCharacterRequest) returns (PostToCharacterResponse);
+  // One ~560 ms slice of the owner's dictation, turned into words by ukubi-stt: the console's own Transcribe
+  // (DashboardService, same fields, same path), for the game's microphone. Owner only (an admin, from the console
+  // or an admin origin). Chunks and length are bounded here; the sound is never stored or logged, nor are its words.
+  rpc Transcribe(AgentServiceTranscribeRequest) returns (AgentServiceTranscribeResponse);
   // docs/adr/0084 §7: the lines characters speak (CoreService.Speak) to the owner's browser, live only: nothing is
   // stored, and a line spoken while nobody watches is dropped. An admin, from the console or an admin origin.
   rpc WatchSpeech(WatchSpeechRequest) returns (stream WatchSpeechResponse);
@@ -452,6 +456,21 @@ message CharacterSpawns {
   int32 used = 1;
   // limits.spawns.concurrent; 0 when the character cannot spawn.
   int32 limit = 2;
+}
+
+// The fields of DashboardService's TranscribeRequest, which they are passed on as: raw 16 kHz mono little-endian s16 PCM.
+message AgentServiceTranscribeRequest {
+  bytes audio = 1;
+  // One dictation (a fresh id each time); core derives the recognizer's id from it and the caller.
+  string stream_id = 2;
+  // Flushes the tail and releases the recognizer; valid with empty audio.
+  bool last = 3;
+  string language = 4;
+}
+
+message AgentServiceTranscribeResponse {
+  // Only the new text of this slice.
+  string text = 1;
 }
 
 message PostToCharacterRequest {

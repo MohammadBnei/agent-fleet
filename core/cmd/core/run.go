@@ -518,7 +518,7 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 			go dispatcher.Run(ctx)
 		}
 	}
-	_, agentHandler := agentfleetv1connect.NewAgentServiceHandler(agentSvc, errkeys.WithInterceptors(memberInterceptors...))
+	_, agentHandler := agentfleetv1connect.NewAgentServiceHandler(agentSvc, errkeys.WithInterceptors(memberInterceptors...), connect.WithReadMaxBytes(4<<20))
 	mux.Handle(agentPath, agentHandler)
 
 	// :9091, clients (docs/adr/0066 §3): the same handlers, a bearer for the

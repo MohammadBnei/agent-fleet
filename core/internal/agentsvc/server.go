@@ -27,7 +27,8 @@ type Server struct {
 	cardFx     CardEffects
 	opener     sessionOpener
 	speech     *speechHub
-	spawnLocks sync.Map // character invoker -> *sync.Mutex, SpawnWorker's cap check and create
+	dictated   dictations // the owner's microphone (transcribe.go)
+	spawnLocks sync.Map   // character invoker -> *sync.Mutex, SpawnWorker's cap check and create
 }
 
 // console is the part of *dashboard.Server AgentService reuses, so every pod
@@ -47,6 +48,8 @@ type console interface {
 	StopSession(ctx context.Context, req *connect.Request[agentfleetv1.StopSessionRequest]) (*connect.Response[agentfleetv1.StopSessionResponse], error)
 	// CheckCharacterName refuses a name a characters row may not take (a malformed one, a role's).
 	CheckCharacterName(name string) error
+	// Transcribe is the console's own dictation: the game's microphone goes the same way, never a second one.
+	Transcribe(ctx context.Context, req *connect.Request[agentfleetv1.TranscribeRequest]) (*connect.Response[agentfleetv1.TranscribeResponse], error)
 	// The character API's lifecycle is the console's own (docs/adr/0084 amendment A4): one path, never a second.
 	StartStanding(ctx context.Context, req *connect.Request[agentfleetv1.StartStandingRequest]) (*connect.Response[agentfleetv1.StartStandingResponse], error)
 	StopStanding(ctx context.Context, req *connect.Request[agentfleetv1.StopStandingRequest]) (*connect.Response[agentfleetv1.StopStandingResponse], error)

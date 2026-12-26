@@ -82,6 +82,8 @@ const (
 	// AgentServicePostToCharacterProcedure is the fully-qualified name of the AgentService's
 	// PostToCharacter RPC.
 	AgentServicePostToCharacterProcedure = "/agentfleet.v1.AgentService/PostToCharacter"
+	// AgentServiceTranscribeProcedure is the fully-qualified name of the AgentService's Transcribe RPC.
+	AgentServiceTranscribeProcedure = "/agentfleet.v1.AgentService/Transcribe"
 	// AgentServiceWatchSpeechProcedure is the fully-qualified name of the AgentService's WatchSpeech
 	// RPC.
 	AgentServiceWatchSpeechProcedure = "/agentfleet.v1.AgentService/WatchSpeech"
@@ -156,6 +158,10 @@ type AgentServiceClient interface {
 	// docs/adr/0084 §7: the owner talks to a standing character from the game, straight from the browser. An admin, from
 	// the console or an admin origin; the message is the owner's own (T0).
 	PostToCharacter(context.Context, *connect.Request[v1.PostToCharacterRequest]) (*connect.Response[v1.PostToCharacterResponse], error)
+	// One ~560 ms slice of the owner's dictation, turned into words by ukubi-stt: the console's own Transcribe
+	// (DashboardService, same fields, same path), for the game's microphone. Owner only (an admin, from the console
+	// or an admin origin). Chunks and length are bounded here; the sound is never stored or logged, nor are its words.
+	Transcribe(context.Context, *connect.Request[v1.AgentServiceTranscribeRequest]) (*connect.Response[v1.AgentServiceTranscribeResponse], error)
 	// docs/adr/0084 §7: the lines characters speak (CoreService.Speak) to the owner's browser, live only: nothing is
 	// stored, and a line spoken while nobody watches is dropped. An admin, from the console or an admin origin.
 	WatchSpeech(context.Context, *connect.Request[v1.WatchSpeechRequest]) (*connect.ServerStreamForClient[v1.WatchSpeechResponse], error)
@@ -319,6 +325,12 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(agentServiceMethods.ByName("PostToCharacter")),
 			connect.WithClientOptions(opts...),
 		),
+		transcribe: connect.NewClient[v1.AgentServiceTranscribeRequest, v1.AgentServiceTranscribeResponse](
+			httpClient,
+			baseURL+AgentServiceTranscribeProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("Transcribe")),
+			connect.WithClientOptions(opts...),
+		),
 		watchSpeech: connect.NewClient[v1.WatchSpeechRequest, v1.WatchSpeechResponse](
 			httpClient,
 			baseURL+AgentServiceWatchSpeechProcedure,
@@ -420,6 +432,7 @@ type agentServiceClient struct {
 	invoke               *connect.Client[v1.InvokeRequest, v1.InvokeResponse]
 	waitForResult        *connect.Client[v1.WaitForResultRequest, v1.WaitForResultResponse]
 	postToCharacter      *connect.Client[v1.PostToCharacterRequest, v1.PostToCharacterResponse]
+	transcribe           *connect.Client[v1.AgentServiceTranscribeRequest, v1.AgentServiceTranscribeResponse]
 	watchSpeech          *connect.Client[v1.WatchSpeechRequest, v1.WatchSpeechResponse]
 	listCharacters       *connect.Client[v1.ListCharactersRequest, v1.ListCharactersResponse]
 	watchCharacters      *connect.Client[v1.WatchCharactersRequest, v1.WatchCharactersResponse]
@@ -525,6 +538,11 @@ func (c *agentServiceClient) PostToCharacter(ctx context.Context, req *connect.R
 	return c.postToCharacter.CallUnary(ctx, req)
 }
 
+// Transcribe calls agentfleet.v1.AgentService.Transcribe.
+func (c *agentServiceClient) Transcribe(ctx context.Context, req *connect.Request[v1.AgentServiceTranscribeRequest]) (*connect.Response[v1.AgentServiceTranscribeResponse], error) {
+	return c.transcribe.CallUnary(ctx, req)
+}
+
 // WatchSpeech calls agentfleet.v1.AgentService.WatchSpeech.
 func (c *agentServiceClient) WatchSpeech(ctx context.Context, req *connect.Request[v1.WatchSpeechRequest]) (*connect.ServerStreamForClient[v1.WatchSpeechResponse], error) {
 	return c.watchSpeech.CallServerStream(ctx, req)
@@ -624,6 +642,10 @@ type AgentServiceHandler interface {
 	// docs/adr/0084 §7: the owner talks to a standing character from the game, straight from the browser. An admin, from
 	// the console or an admin origin; the message is the owner's own (T0).
 	PostToCharacter(context.Context, *connect.Request[v1.PostToCharacterRequest]) (*connect.Response[v1.PostToCharacterResponse], error)
+	// One ~560 ms slice of the owner's dictation, turned into words by ukubi-stt: the console's own Transcribe
+	// (DashboardService, same fields, same path), for the game's microphone. Owner only (an admin, from the console
+	// or an admin origin). Chunks and length are bounded here; the sound is never stored or logged, nor are its words.
+	Transcribe(context.Context, *connect.Request[v1.AgentServiceTranscribeRequest]) (*connect.Response[v1.AgentServiceTranscribeResponse], error)
 	// docs/adr/0084 §7: the lines characters speak (CoreService.Speak) to the owner's browser, live only: nothing is
 	// stored, and a line spoken while nobody watches is dropped. An admin, from the console or an admin origin.
 	WatchSpeech(context.Context, *connect.Request[v1.WatchSpeechRequest], *connect.ServerStream[v1.WatchSpeechResponse]) error
@@ -783,6 +805,12 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(agentServiceMethods.ByName("PostToCharacter")),
 		connect.WithHandlerOptions(opts...),
 	)
+	agentServiceTranscribeHandler := connect.NewUnaryHandler(
+		AgentServiceTranscribeProcedure,
+		svc.Transcribe,
+		connect.WithSchema(agentServiceMethods.ByName("Transcribe")),
+		connect.WithHandlerOptions(opts...),
+	)
 	agentServiceWatchSpeechHandler := connect.NewServerStreamHandler(
 		AgentServiceWatchSpeechProcedure,
 		svc.WatchSpeech,
@@ -899,6 +927,8 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 			agentServiceWaitForResultHandler.ServeHTTP(w, r)
 		case AgentServicePostToCharacterProcedure:
 			agentServicePostToCharacterHandler.ServeHTTP(w, r)
+		case AgentServiceTranscribeProcedure:
+			agentServiceTranscribeHandler.ServeHTTP(w, r)
 		case AgentServiceWatchSpeechProcedure:
 			agentServiceWatchSpeechHandler.ServeHTTP(w, r)
 		case AgentServiceListCharactersProcedure:
@@ -1004,6 +1034,10 @@ func (UnimplementedAgentServiceHandler) WaitForResult(context.Context, *connect.
 
 func (UnimplementedAgentServiceHandler) PostToCharacter(context.Context, *connect.Request[v1.PostToCharacterRequest]) (*connect.Response[v1.PostToCharacterResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.AgentService.PostToCharacter is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) Transcribe(context.Context, *connect.Request[v1.AgentServiceTranscribeRequest]) (*connect.Response[v1.AgentServiceTranscribeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agentfleet.v1.AgentService.Transcribe is not implemented"))
 }
 
 func (UnimplementedAgentServiceHandler) WatchSpeech(context.Context, *connect.Request[v1.WatchSpeechRequest], *connect.ServerStream[v1.WatchSpeechResponse]) error {

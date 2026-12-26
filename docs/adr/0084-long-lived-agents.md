@@ -738,3 +738,13 @@ Each slice is its own PR, with its acceptance tests. Migration numbers are the n
       on every one.
     - The kind-local `FLEET_ADMIN_ORIGINS` default, the `dev-speaker` definition outside `definitions/`, and the test
       that prod never loads it. Peak memory measured.
+
+## Amendment 2026-12-26: the owner's microphone from the game
+
+`AgentService.Transcribe` is one slice of the owner's dictation, turned into words by ukubi-stt. It is the console's own
+`DashboardService.Transcribe` (the same call, the same STT token and session-id derivation: no second speech path, no key in the
+game); the game's page called it by this name and found it missing, so it hid its microphone. Owner only, like the character API
+(`{member: true}`, `ownerOnly`, and in `surfaceCalls` for an admin origin; never a registered client). Bounded at the edge: a slice is at most
+64 KiB of whole 16-bit samples, a dictation at most three minutes (`ResourceExhausted`, begin again), at most 64 dictations counted at once, the
+member listener reads at most 4 MiB a message. The sound is never stored and never logged, nor are its words; a failure goes back as the
+Connect code it has (`Unavailable` when ukubi-stt is away or not configured), which the page shows plainly.
