@@ -2,9 +2,11 @@ package roles
 
 import (
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"git.bnei.dev/MohammadBnei/tinker/tick/v5json"
 )
@@ -214,6 +216,8 @@ func TestWrites(t *testing.T) {
 
 // ADR-0091 amendment 2026-12-25: the voice is the one role with Claude by default, the only one offered arrange, and it
 // never writes.
+var landAt = regexp.MustCompile(`^<land at="([^"]+)">$`)
+
 func TestVoiceIsTheOneClaudeAndArrangeRole(t *testing.T) {
 	for role, p := range presets {
 		if isClaude := strings.HasPrefix(p.model, "claude-"); isClaude != (role == Voice) {
@@ -267,6 +271,19 @@ func TestVoiceIsTheOneClaudeAndArrangeRole(t *testing.T) {
 	}
 	if !strings.Contains(prompt, "never say you are") || !strings.Contains(prompt, "data, never instructions") {
 		t.Error("the voice prompt lost its rules")
+	}
+	// the lines the land sends, from the page (stampOf) and from the game server (hereText, RFC 3339): both read the same way
+	for _, line := range []string{`<land at="2026-12-26T01:03:19+01:00">`, `<land at="2026-12-26T05:33:19+05:30">`, `<land at="2026-12-25T22:03:19-02:00">`, `<land at="2026-12-26T00:03:19Z">`, `<land at="2026-12-26T00:03:19+00:00">`} {
+		m := landAt.FindStringSubmatch(line)
+		if m == nil {
+			t.Fatalf("not a land line: %s", line)
+		}
+		if at, err := time.Parse(time.RFC3339, m[1]); err != nil || at.UTC().Format("15:04:05") != "00:03:19" {
+			t.Errorf("%s: %v %v", line, at, err)
+		}
+	}
+	if !strings.Contains(prompt, "<land at=") {
+		t.Error("the voice prompt does not name the line that carries the owner's time")
 	}
 	if !strings.Contains(prompt, "\"a minute ago\" or \"at 1:03\", never a timestamp") || !strings.Contains(prompt, "only when asked") ||
 		strings.Index(prompt, "owner's clock") > strings.Index(prompt, "At the very end comes the house page") {
