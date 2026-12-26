@@ -174,7 +174,7 @@ func TestArrange(t *testing.T) {
 		}
 	}
 	// try: a name of the table and a finite number, nothing else; path takes no value
-	if out, bad := call(h, map[string]any{"verb": "try", "target": "mushrooms", "value": 0.25}); bad || out != `{"target":"mushrooms","value":0.25,"verb":"try"}` {
+	if out, bad := call(h, map[string]any{"verb": "try", "target": "mushrooms", "value": 0.25}); bad || !strings.HasPrefix(out, `{"target":"mushrooms","value":0.25,"verb":"try"}`+"\n") || !strings.Contains(out, "ignores a name it does not know") {
 		t.Errorf("try: %q %v", out, bad)
 	}
 	for name, args := range map[string]map[string]any{

@@ -140,7 +140,7 @@ func arrangeHandler(g granted) server.ToolHandlerFunc {
 				return mcp.NewToolResultError("value must be a finite number"), nil
 			}
 			b, _ := json.Marshal(map[string]any{"verb": verb, "target": target, "value": v})
-			return mcp.NewToolResultText(string(b)), nil
+			return mcp.NewToolResultText(string(b) + "\nOnly tried on the owner's screen: the page keeps the value inside that number's range and ignores a name it does not know, so say only what you asked for."), nil
 		}
 		if _, has := req.GetArguments()["value"]; has {
 			return mcp.NewToolResultError("verb path takes no value"), nil
