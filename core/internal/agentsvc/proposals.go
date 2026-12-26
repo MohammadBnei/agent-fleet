@@ -17,11 +17,29 @@ import (
 
 // The game's yes (ADR-0091, amendment 2026-12-25): the game server reads a proposal from the voice's thread, never from
 // the browser. That is the one thing a client may read of a character, and only this far: the client ukubi-game (game on
-// kind), a character whose row has the role voice, and of its thread the propose_work calls and their own results.
+// kind), a character whose row has the role voice, and of its thread the propose_work calls, the arrange calls with verb try, and their own results.
 // What the owner and the voice say to each other never leaves. Not Watch, not List, not Post.
 
 // proposeTool is the tool's name as the worker writes it into a call row.
 const proposeTool = "mcp__agent-fleet-sidecar__propose_work"
+
+// arrangeTool is arrange's: of its calls the game reads the ones whose verb is "try" and no other (a path, and all else, stay unread),
+// so that its server reads the number's name from the talk and never from the page (docs/adr/0091 amendment 2026-12-26).
+const arrangeTool = "mcp__agent-fleet-sidecar__arrange"
+
+// kept says whether a call row is one the game may read: a propose_work call, or a direct arrange call with verb try.
+func kept(tool, via string, input json.RawMessage) bool {
+	if tool == proposeTool {
+		return true
+	}
+	if tool != arrangeTool || via != "" {
+		return false
+	}
+	var in struct {
+		Verb string `json:"verb"`
+	}
+	return json.Unmarshal(input, &in) == nil && in.Verb == "try"
+}
 
 var errNotProposals = errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("a client reads only the proposals of the voice"))
 
@@ -68,10 +86,12 @@ func (p *proposalPick) add(e transcript.Entry) bool {
 	switch e.Type {
 	case "assistant":
 		var c struct {
-			ID   string `json:"id"`
-			Tool string `json:"tool"`
+			ID    string          `json:"id"`
+			Tool  string          `json:"tool"`
+			Via   string          `json:"via"`
+			Input json.RawMessage `json:"input"`
 		}
-		if json.Unmarshal([]byte(e.Text), &c) != nil || c.Tool != proposeTool || c.ID == "" {
+		if json.Unmarshal([]byte(e.Text), &c) != nil || !kept(c.Tool, c.Via, c.Input) || c.ID == "" {
 			break
 		}
 		if p.calls >= p.limit {

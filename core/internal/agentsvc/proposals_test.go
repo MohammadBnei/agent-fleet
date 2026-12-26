@@ -2,6 +2,7 @@ package agentsvc
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -52,6 +53,38 @@ func TestProposalPickKeepsOnlyProposeWork(t *testing.T) {
 	}
 	if !slices.Equal(got, []int64{5, 6, 7, 8}) {
 		t.Errorf("kept seqs %v, want [5 6 7 8]", got)
+	}
+}
+
+// Try it on: of arrange the game reads the calls with verb try, with their results, and no other.
+func TestProposalPickKeepsArrangeTryAndNoOtherArrange(t *testing.T) {
+	arr := func(id, verb, via string) string {
+		return `{"id":"` + id + `","tool":"mcp__agent-fleet-sidecar__arrange","input":{"verb":"` + verb + `","target":"mushrooms","value":0.25},"via":"` + via + `"}`
+	}
+	res := func(id string, bad bool) string {
+		return fmt.Sprintf(`{"toolUseId":"%s","isError":%v,"content":"x"}`, id, bad)
+	}
+	p := proposalPick{limit: 10}
+	p.all(
+		seqd(1, "assistant", arr("a1", "try", "")),
+		seqd(2, "user", res("a1", false)),
+		seqd(3, "assistant", arr("a2", "path", "")),
+		seqd(4, "user", res("a2", false)),
+		seqd(5, "assistant", arr("a3", "try", "run_code")),
+		seqd(6, "user", res("a3", false)),
+		seqd(7, "assistant", `{"id":"a4","tool":"mcp__agent-fleet-sidecar__arrange","input":"not an object"}`),
+		seqd(8, "user", res("a4", false)),
+		seqd(9, "assistant", `{"id":"a5","tool":"mcp__agent-fleet-sidecar__arrange"}`),
+		seqd(10, "assistant", arr("a6", "try", "")),
+		seqd(11, "user", res("a6", true)),
+	)
+	var got []int64
+	for _, e := range p.out {
+		got = append(got, e.Seq)
+	}
+	// the call and its result, errors included (the reader counts only isError false as a pass)
+	if !slices.Equal(got, []int64{1, 2, 10, 11}) {
+		t.Errorf("kept seqs %v, want [1 2 10 11]", got)
 	}
 }
 
