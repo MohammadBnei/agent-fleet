@@ -155,7 +155,11 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 	}
 
 	hub := dashboard.NewHub()
-	go hub.PollLoop(ctx, store, 2*time.Second)
+	// Its own context: it must keep feeding open transcript streams through the
+	// SIGTERM drain, and stops only when run returns.
+	hubCtx, stopHub := context.WithCancel(context.WithoutCancel(ctx))
+	defer stopHub()
+	go hub.PollLoop(hubCtx, store, 2*time.Second)
 
 	// The dispatch loop is gone (docs/adr/0048). Nothing claims, nothing is
 	// queued, and no nudge is needed: a session's first message provisions
