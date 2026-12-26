@@ -37,7 +37,7 @@ readinessProbe:
   initialDelaySeconds: 2
   periodSeconds: 2
   timeoutSeconds: 2
-  failureThreshold: 2
+  failureThreshold: 3
 
 # docs/adr/0086 §6: core needs no cluster access, so it gets no API token.
 automountServiceAccountToken: false
