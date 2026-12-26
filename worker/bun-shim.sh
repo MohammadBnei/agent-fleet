@@ -47,19 +47,25 @@ if [ -z "$want" ] || [ "$want" = "$("$real" --version 2>/dev/null)" ]; then
   exec "$real" "$@"
 fi
 
+# The baseline build, like the image's own: the plain one needs AVX2.
 case "$(uname -m)" in
   aarch64|arm64) pkg=bun-linux-aarch64 ;;
-  *) pkg=bun-linux-x64 ;;
+  *) pkg=bun-linux-x64-baseline ;;
 esac
 bin="$cache/$want/node_modules/@oven/$pkg/bin/bun"
 if [ ! -x "$bin" ]; then
-  tmp="$cache/.tmp.$"
+  tmp="$cache/.tmp.$$"
+  tmpbin="$tmp/node_modules/@oven/$pkg/bin/bun"
+  # Built where nobody else runs it, checked, then moved in. A build another
+  # process finished meanwhile stays: it may be running.
   if mkdir -p "$tmp" \
     && printf '{}' > "$tmp/package.json" \
-    && (cd "$tmp" && "$real" add --silent "@oven/$pkg@$want" >&2) \
-    && [ -x "$tmp/node_modules/@oven/$pkg/bin/bun" ]; then
-    rm -rf "${cache:?}/$want"
-    mv "$tmp" "$cache/$want"
+    && (cd "$tmp" && "$real" add --silent "@oven/$pkg@$want" >&2 </dev/null) \
+    && [ -x "$tmpbin" ] \
+    && got="$("$tmpbin" --version 2>/dev/null)" \
+    && { case "$want" in *.*.*) [ "$got" = "$want" ] ;; *) [ -n "$got" ] ;; esac; }; then
+    [ -x "$bin" ] || mv "$tmp" "$cache/$want"
+    rm -rf "$tmp"
   else
     rm -rf "$tmp"
     echo "bun: the repository names bun $want and it could not be fetched; using the image's bun" >&2

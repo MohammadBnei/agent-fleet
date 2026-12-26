@@ -318,6 +318,11 @@ ENV GITEA_INSTANCE_URL=https://git.bnei.dev
 # .tool-versions, .bun-version), not the one `oven/bun:1` had on build day: a
 # newer minor failed two tests that pass on a repository's pin. The image's own
 # Bun moves aside and stays the fallback; bunx becomes `bun x` in the shim.
+# `node` in the base image is a link to bun (Bun acts as Node by the name it is
+# called by), so it is pointed at the image's Bun, not the shim: the shim would
+# lose the name, and the fleet's own node-shebang tools (playwright-mcp) must not
+# wait for a fetch or run on a repository's Bun. The cost: a repository's own
+# node-shebang tools (vite, tsc) stay on the image's Bun unless run with bun --bun.
 # Last of the root steps, so the installs above ran on the image's Bun.
 # Not a PATH prepend (the bug adr/0054 names): the same name, same place.
 COPY worker/bun-shim.sh /tmp/bun-shim.sh
@@ -325,6 +330,7 @@ RUN mkdir -p /usr/local/lib/fleet \
     && mv "$(command -v bun)" /usr/local/lib/fleet/bun-real \
     && install -m 755 /tmp/bun-shim.sh /usr/local/bin/bun \
     && ln -sf bun /usr/local/bin/bunx \
+    && ln -sf /usr/local/lib/fleet/bun-real /usr/local/bun-node-fallback-bin/node \
     && rm /tmp/bun-shim.sh \
     && bun --version && bunx --version
 

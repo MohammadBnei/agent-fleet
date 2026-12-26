@@ -27,7 +27,7 @@ function fake(path: string, label: string, version: string, failAdd = false) {
 const real = join(root, "real", "bun");
 fake(real, "real", "1.5.0");
 const cache = join(root, "cache");
-const arch = process.arch === "arm64" ? "aarch64" : "x64";
+const arch = process.arch === "arm64" ? "aarch64" : "x64-baseline";
 fake(
   join(
     cache,
@@ -51,12 +51,20 @@ function repo(name: string, files: Record<string, string>, sub = "") {
 }
 
 async function run(cwd: string, ...args: string[]) {
+  return runWith({ real, cache }, cwd, ...args);
+}
+
+async function runWith(
+  e: { real: string; cache: string },
+  cwd: string,
+  ...args: string[]
+) {
   const p = Bun.spawn(["sh", SHIM, ...args], {
     cwd,
     env: {
       PATH: process.env.PATH ?? "",
-      FLEET_BUN_REAL: real,
-      FLEET_BUN_CACHE: cache,
+      FLEET_BUN_REAL: e.real,
+      FLEET_BUN_CACHE: e.cache,
       HOME: root,
     },
     stdout: "pipe",
@@ -115,5 +123,38 @@ describe("bun shim", () => {
     const r = await run(repo("miss", { ".bun-version": "1.2.3" }), "x");
     expect(r.out).toBe("real x");
     expect(r.err).toContain("bun 1.2.3");
+  });
+
+  test("a first fetch succeeds, and runs started together all get the pinned bun", async () => {
+    // add takes a second and leaves a build whose --version is the pin.
+    const fetcher = join(root, "fetcher", "bun");
+    mkdirSync(join(fetcher, ".."), { recursive: true });
+    writeFileSync(
+      fetcher,
+      `#!/bin/sh
+if [ "$1" = --version ]; then echo 1.5.0; exit 0; fi
+if [ "$1" = add ]; then
+  sleep 1
+  d=node_modules/@oven/bun-linux-${arch}/bin
+  mkdir -p $d
+  printf '#!/bin/sh\\nif [ "$1" = --version ]; then echo 1.4.6; exit 0; fi\\necho "fetched $*"\\n' > $d/bun
+  chmod 755 $d/bun
+  exit 0
+fi
+echo "real $*"
+`,
+    );
+    chmodSync(fetcher, 0o755);
+    const e = { real: fetcher, cache: join(root, "cache2") };
+    const d = repo("fetch", { ".bun-version": "1.4.6" });
+    const runs = [];
+    for (let i = 0; i < 3; i++) {
+      runs.push(runWith(e, d, "x"));
+      await Bun.sleep(150);
+    }
+    for (const r of await Promise.all(runs)) {
+      expect(r.out).toBe("fetched x");
+    }
+    expect((await runWith(e, d, "y")).out).toBe("fetched y");
   });
 });
