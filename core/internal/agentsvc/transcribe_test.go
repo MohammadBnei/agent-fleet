@@ -2,6 +2,7 @@ package agentsvc
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -120,8 +121,25 @@ func TestTranscribe_OwnerOnlyAndBounded(t *testing.T) {
 	if _, err := say(game, "long", slice, false); connect.CodeOf(err) != connect.CodeResourceExhausted {
 		t.Errorf("the dictation went on: %v", err)
 	}
+	// the refusal let the recogniser go, once: an empty last slice of that stream
+	if c := dash.calls[len(dash.calls)-1]; c.GetStreamId() != "long" || !c.GetLast() || len(c.GetAudio()) != 0 {
+		t.Errorf("the recogniser was not closed: %v", c)
+	}
+	// the same id stays refused, and passes nothing on, until it is let go by its last slice
+	sent := len(dash.calls)
+	for _, last := range []bool{false, false} {
+		if _, err := say(game, "long", slice, last); connect.CodeOf(err) != connect.CodeResourceExhausted {
+			t.Errorf("the refused id went on: %v", err)
+		}
+	}
+	if _, err := say(game, "long", nil, true); connect.CodeOf(err) != connect.CodeResourceExhausted {
+		t.Errorf("its last slice: %v", err)
+	}
+	if len(dash.calls) != sent {
+		t.Errorf("%d slices of a refused dictation were passed on", len(dash.calls)-sent)
+	}
 	if _, err := say(game, "long", slice, false); err != nil {
-		t.Errorf("a new beginning is refused: %v", err)
+		t.Errorf("after its last slice the id begins again: %v", err)
 	}
 
 	// a failure is told plainly, as it came
@@ -134,27 +152,41 @@ func TestTranscribe_OwnerOnlyAndBounded(t *testing.T) {
 func TestDictations_TakeBoundsAndForgets(t *testing.T) {
 	var d dictations
 	now := time.Unix(1000, 0)
-	if err := d.take("k", maxDictation, false, now); err != nil {
+	take := func(k string, n int, last bool, at time.Time) (bool, error) { return d.take(k, n, last, at) }
+	if _, err := take("k", maxDictation, false, now); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.take("k", 2, false, now); err == nil {
-		t.Error("over the length")
+	if first, err := take("k", 2, false, now); !first || !errors.Is(err, errDictationTooLong) {
+		t.Errorf("over the length: %v %v", first, err)
 	}
-	if err := d.take("k", maxDictation, false, now); err != nil {
-		t.Errorf("after the refusal it begins again: %v", err)
+	if first, err := take("k", 2, false, now); first || !errors.Is(err, errDictationTooLong) {
+		t.Errorf("a refused id stays refused, and is not the first refusal again: %v %v", first, err)
 	}
-	if err := d.take("k", 2, false, now.Add(dictationIdle+time.Second)); err != nil {
-		t.Errorf("an idle dictation is forgotten: %v", err)
+	if _, err := take("k", 0, true, now); !errors.Is(err, errDictationTooLong) || len(d.seen) != 0 {
+		t.Errorf("its last slice is refused and lets it go: %v %d", err, len(d.seen))
 	}
-	if err := d.take("k", maxDictation-2, true, now.Add(dictationIdle+time.Second)); err != nil || len(d.seen) != 0 {
+	if _, err := take("k", maxDictation, false, now); err != nil {
+		t.Errorf("after it is let go the id begins again: %v", err)
+	}
+	if _, err := take("k", 2, false, now); err == nil {
+		t.Fatal("refused again")
+	}
+	if _, err := take("k", 2, false, now.Add(dictationIdle+time.Second)); err != nil {
+		t.Errorf("an idle refusal is forgotten: %v", err)
+	}
+	if _, err := take("k", maxDictation-2, true, now.Add(dictationIdle+time.Second)); err != nil || len(d.seen) != 0 {
 		t.Errorf("the last slice forgets it: %v %d", err, len(d.seen))
 	}
 	for i := 0; i < maxDictations; i++ {
-		if err := d.take(string(rune('a'+i)), 2, false, now); err != nil {
+		if _, err := take(string(rune('a'+i)), 2, false, now); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := d.take("one more", 2, false, now); err == nil {
-		t.Error("too many dictations at once")
+	// a full table is not a long dictation: it says so, and it is to try again
+	if first, err := take("one more", 2, false, now); first || !errors.Is(err, errTooManyDictating) || errors.Is(err, errDictationTooLong) {
+		t.Errorf("too many dictations at once: %v %v", first, err)
+	}
+	if _, err := take("a", 2, false, now); err != nil {
+		t.Errorf("one already counted still goes on when the table is full: %v", err)
 	}
 }

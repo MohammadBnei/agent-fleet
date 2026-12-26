@@ -23,7 +23,10 @@ const (
 	maxStreamIDSize = 64
 )
 
-var errDictationTooLong = errors.New("the dictation is too long: stop and begin again")
+var (
+	errDictationTooLong = errors.New("the dictation is too long: stop and begin again with a new one")
+	errTooManyDictating = errors.New("too many dictations at once: try again in a moment")
+)
 
 type dictations struct {
 	mu   sync.Mutex
@@ -31,12 +34,14 @@ type dictations struct {
 }
 
 type dictation struct {
-	bytes int
-	last  time.Time
+	bytes   int
+	last    time.Time
+	refused bool // over the length: every slice after it is refused until its last, or its idle end, lets it go
 }
 
-// take counts n bytes more of the dictation key, refusing one over maxDictation; last forgets it.
-func (d *dictations) take(key string, n int, last bool, now time.Time) error {
+// take counts n bytes more of the dictation key. Over maxDictation it refuses, and the key stays refused until its last slice (or
+// the idle end) lets it go; first says it is that very refusal, so the caller closes the recogniser once.
+func (d *dictations) take(key string, n int, last bool, now time.Time) (first bool, err error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.seen == nil {
@@ -50,21 +55,30 @@ func (d *dictations) take(key string, n int, last bool, now time.Time) error {
 	cur := d.seen[key]
 	if cur == nil {
 		if len(d.seen) >= maxDictations {
-			return errDictationTooLong
+			return false, errTooManyDictating
 		}
 		cur = &dictation{}
 		d.seen[key] = cur
 	}
 	cur.last = now
+	if cur.refused {
+		if last {
+			delete(d.seen, key)
+		}
+		return false, errDictationTooLong
+	}
 	cur.bytes += n
-	if last {
+	switch {
+	case cur.bytes > maxDictation:
+		cur.refused = true
+		if last {
+			delete(d.seen, key)
+		}
+		return true, errDictationTooLong
+	case last:
 		delete(d.seen, key)
 	}
-	if cur.bytes > maxDictation {
-		delete(d.seen, key)
-		return errDictationTooLong
-	}
-	return nil
+	return false, nil
 }
 
 // Transcribe is the owner's dictation, one slice at a time (see the proto). Never retried: a slice out of order spoils the rest.
@@ -81,7 +95,12 @@ func (s *Server) Transcribe(ctx context.Context, req *connect.Request[agentfleet
 	if n > maxSliceBytes || n%2 != 0 {
 		return nil, errkeys.Connect(connect.CodeInvalidArgument, errkeys.KeyInternal, errors.New("a slice is whole 16-bit samples, and short"))
 	}
-	if err := s.dictated.take(p.Member.Sub+":"+id, n, req.Msg.GetLast(), time.Now()); err != nil {
+	first, err := s.dictated.take(p.Member.Sub+":"+id, n, req.Msg.GetLast(), time.Now())
+	if err != nil {
+		if first && !req.Msg.GetLast() {
+			// let the recogniser go: nothing more of this dictation will be passed on
+			_, _ = s.dash.Transcribe(ctx, connect.NewRequest(&agentfleetv1.TranscribeRequest{StreamId: id, Last: true}))
+		}
 		return nil, errkeys.Connect(connect.CodeResourceExhausted, errkeys.KeyInternal, err)
 	}
 	out, err := s.dash.Transcribe(ctx, connect.NewRequest(&agentfleetv1.TranscribeRequest{Audio: req.Msg.GetAudio(), StreamId: id, Last: req.Msg.GetLast(), Language: req.Msg.GetLanguage()}))
