@@ -340,7 +340,8 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 	defer func() { _ = metricsServer.Close() }()
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
+	var draining atomic.Bool
+	mux.HandleFunc("/healthz", healthz(&draining))
 	dashboardSvc := dashboard.NewServer(sessionStore, proposalStore, activityStore, journalStore, repoStore, provisioner, files, hub, sessions.Caps{MaxLive: cfg.MaxInFlight, MaxStanding: cfg.MaxStandingSessions}, loki, prom, scheduleStore, version, cfg.ClaudeModel)
 	dashboardSvc.SetPacks(packStore)
 	grantStore := grants.NewStore(pool)
@@ -558,6 +559,7 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 
 	select {
 	case <-ctx.Done():
+		drain(&draining, drainDelay)
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		return httpServer.Shutdown(shutdownCtx)
