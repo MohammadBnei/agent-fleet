@@ -314,6 +314,20 @@ RUN curl -fsSL -o /usr/local/bin/kubectl https://dl.k8s.io/release/v${KUBECTL_VE
     && kubectl version --client
 ENV GITEA_INSTANCE_URL=https://git.bnei.dev
 
+# `bun` runs the version the repository names (package.json packageManager,
+# .tool-versions, .bun-version), not the one `oven/bun:1` had on build day: a
+# newer minor failed two tests that pass on a repository's pin. The image's own
+# Bun moves aside and stays the fallback; bunx becomes `bun x` in the shim.
+# Last of the root steps, so the installs above ran on the image's Bun.
+# Not a PATH prepend (the bug adr/0054 names): the same name, same place.
+COPY worker/bun-shim.sh /tmp/bun-shim.sh
+RUN mkdir -p /usr/local/lib/fleet \
+    && mv "$(command -v bun)" /usr/local/lib/fleet/bun-real \
+    && install -m 755 /tmp/bun-shim.sh /usr/local/bin/bun \
+    && ln -sf bun /usr/local/bin/bunx \
+    && rm /tmp/bun-shim.sh \
+    && bun --version && bunx --version
+
 # entrypoint.sh is 100755 in git, and COPY keeps the mode.
 COPY --chown=bun:bun worker ./
 
