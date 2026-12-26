@@ -332,7 +332,7 @@ RUN mkdir -p /usr/local/lib/fleet \
     && ln -sf bun /usr/local/bin/bunx \
     && ln -sf /usr/local/lib/fleet/bun-real /usr/local/bun-node-fallback-bin/node \
     && rm /tmp/bun-shim.sh \
-    && bun --version && bunx --version
+    && bun --version && bunx --version && node -p 1
 
 # entrypoint.sh is 100755 in git, and COPY keeps the mode.
 COPY --chown=bun:bun worker ./

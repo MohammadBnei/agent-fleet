@@ -15,7 +15,7 @@
 # toolchain line already selects the Go (GOTOOLCHAIN=auto).
 #
 # The pinned build comes from the npm package @oven/bun-linux-<arch>, once per
-# pod, into FLEET_BUN_CACHE. Every failure (no network, unknown version) falls
+# session, into FLEET_BUN_CACHE. Every failure (no network, unknown version) falls
 # back to the image's Bun with a line on stderr: a pin that cannot be fetched
 # must not stop a session.
 real="${FLEET_BUN_REAL:-/usr/local/lib/fleet/bun-real}"
