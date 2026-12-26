@@ -290,7 +290,7 @@ func TestVoiceIsTheOneClaudeAndArrangeRole(t *testing.T) {
 		t.Error("the voice prompt must tell the owner's clock before the house page")
 	}
 	// the land itself, and the commit it was read at (docs/adr/0091 amendment 2026-12-26)
-	for _, want := range []string{"mean the land itself", "The land itself: the owner touched last, or stands before, <thing>", "judge from their words which of the two they mean", `commit="...">`, "propose nothing about the land itself", "still at an older commit", `names the file and the line you read`, `begins "Read at commit <the commit>."`} {
+	for _, want := range []string{"mean the land itself", "The land itself: the owner touched last, or stands before, <thing>", "judge from their words which of the two they mean", `commit="...">`, "propose nothing about the land itself", "still at an older commit", "when it names none, the one your copy is at", `names the file and the line you read`, `begins "Read at commit <the commit>."`} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("the voice prompt lacks %q", want)
 		}

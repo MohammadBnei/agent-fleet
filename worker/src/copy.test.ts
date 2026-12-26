@@ -108,12 +108,21 @@ describe("tendCopy", () => {
   });
   test("a copy with changes in it is not moved", async () => {
     const r = fake([A], A, B, [B], false);
-    await tendCopy(r.git, "ukubi-game", block(B), false);
+    const note = await tendCopy(r.git, "ukubi-game", block(B), false);
     expect(r.calls.some((c) => c[0] === "checkout")).toBe(false);
+    // the commit is held: it is not "not held", it could not be moved to
+    expect(note).toContain("holds but could not be moved to");
+    expect(note).toContain("propose nothing");
   });
-  test("a block without a commit says nothing", async () => {
+  test("a block without a commit gives the copy's own, so a proposal has one to name", async () => {
     const r = fake([A], A, A, []);
-    expect(await tendCopy(r.git, "ukubi-game", block(), false)).toBe("");
+    expect(await tendCopy(r.git, "ukubi-game", block(), false)).toBe(
+      `Your copy of the repository is at ${A.slice(0, 12)}; the land did not say its commit.`,
+    );
+  });
+  test("a message with no block says nothing", async () => {
+    const r = fake([A], A, A, []);
+    expect(await tendCopy(r.git, "ukubi-game", "hello", false)).toBe("");
   });
   test("no branch checked out, or no repo: untouched", async () => {
     const git: Git = async (a) =>

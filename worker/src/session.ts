@@ -2466,7 +2466,7 @@ export async function runSession(): Promise<SessionResult> {
 
   async function startTurn(th: SdkThread, text: string): Promise<void> {
     if (!standing) {
-      th.input.push(await withCopy(th, text));
+      th.input.push(doesNoCoding(spec) ? await withCopy(th, text) : text);
       return;
     }
     th.outstanding++;
@@ -2481,7 +2481,7 @@ export async function runSession(): Promise<SessionResult> {
       th.deadline = setTimeout(() => void expireTurn(th), turnDeadlineMs());
       th.deadline.unref?.();
     }
-    th.input.push(await withCopy(th, text));
+    th.input.push(doesNoCoding(spec) ? await withCopy(th, text) : text);
   }
   // A follow-up (an answer, a permission outcome) goes straight into a thread that is running. Otherwise it waits at
   // its thread's head, so only one thread runs and runNext starts it in seq order (docs/adr/0084 §4). th.taken is

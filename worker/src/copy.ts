@@ -22,13 +22,19 @@ export const gitIn =
 // The commit the land's block names: its opening tag <land at="..." commit="sha">, of the last block of a message that ends
 // with </land> (the page cannot let a word of the owner's close or open one from inside). Hex only, so it is safe to hand to git.
 export function landCommit(text: string): string | undefined {
+  return landBlock(text)?.[1];
+}
+
+// The last block of a message that ends with one: [whole tag, its commit if it names one]; none when there is no block.
+function landBlock(text: string): [string, string | undefined] | undefined {
   const t = text.trimEnd();
   if (!t.endsWith("</land>")) return undefined;
   const at = t.lastIndexOf('<land at="');
   if (at < 0) return undefined;
-  return /^<land at="[^"\n]*"(?: commit="([0-9a-f]{7,40})")?>/.exec(
+  const m = /^<land at="[^"\n]*"(?: commit="([0-9a-f]{7,40})")?>/.exec(
     t.slice(at),
-  )?.[1];
+  );
+  return m ? [m[0], m[1]] : undefined;
 }
 
 const short = (sha: string) => sha.slice(0, 12);
@@ -47,7 +53,8 @@ export async function tendCopy(
   text: string,
   first: boolean,
 ): Promise<string> {
-  const want = landCommit(text);
+  const block = landBlock(text);
+  const want = block?.[1];
   const base = (await git(["symbolic-ref", "--short", "-q", "HEAD"])).out;
   if (!base || !repo) return "";
   let here = await commitOf(git, "HEAD");
@@ -67,9 +74,14 @@ export async function tendCopy(
       await git(["checkout", "-q", "-B", base, target]);
     here = await commitOf(git, "HEAD");
   }
-  if (!want || !here) return "";
+  if (!block || !here) return "";
+  // the block names none: the copy's own commit is the one a proposal says it was read at
+  if (!want)
+    return `Your copy of the repository is at ${short(here)}; the land did not say its commit.`;
   if (named && named === here)
     return `Your copy of the repository is at the land's commit ${short(here)}.`;
+  if (named)
+    return `Your copy of the repository is at ${short(here)}; the land is at ${short(want)}, which your copy holds but could not be moved to. Say that this is so, and propose nothing about the land itself.`;
   return `Your copy of the repository is at ${short(here)}; the land is at ${short(want)}, which your copy does not hold. Say that this is so, and propose nothing about the land itself.`;
 }
 
