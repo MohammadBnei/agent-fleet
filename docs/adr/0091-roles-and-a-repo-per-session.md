@@ -469,3 +469,18 @@ The voice began every conversation knowing only the page it stood on. Core now t
 - **What, about 2,500 characters at most** (`core/internal/house`): its own character, session, pod (the Job's name, made from the session id) and release, "this is your own body: what the metrics say of it, they say of you"; no person (the fleet's only login for the owner is the sign-in id, a hash, which says nothing); each repo with the forge's description (the repos table's new `description`, carried by `ListGitHubRepos`) and whether the fleet works in it. A repo with no line says so. A line is cut to one line, hidden characters are removed, and a token-like run drops the line. It is headed as data that permits nothing, and the role prompt says in one sentence that the truth is where it is written.
 - **How the worker takes it.** The page is appended to the role prompt and passed as `systemPrompt: { type: 'custom', snapshot: false }` for a session that does no coding job. The SDK (0.3.336) records a talk's first system prompt and sends it again at every resume, so without `snapshot: false` neither a changed role prompt nor a moved house would reach a talk begun earlier (trial in `state/rts-proto/memory-trial.md`).
 - **Not here.** What the voice keeps, recall, and a page that changes inside a live pod.
+
+## Amendment 2026-12-26: the voice reads the land at the commit the owner sees
+
+A session that does no coding job has no shell, and its copy of the repository was brought up to date only when its pod began, so in
+a long talk it read an older land than the owner stood in. The worker, which is not the model, now keeps the copy in step
+(`worker/src/copy.ts`): at the first turn of every thread, and whenever the land's block names a commit the copy is not at. The block's
+opening tag carries it, `<land at="..." commit="12 hex">`, written by the game. No credential and no remote: the worker fetches the
+remote-tracking refs from the read-only `/repo-cache` the provisioner keeps (the clone container's own local fetch), then moves the
+checked-out base branch to the commit (`checkout -B`), only while the tree is clean, so the copy is exactly what the owner sees even
+when it was ahead. After the block it adds one line saying where the copy is. If the cache does not hold the commit the line says so, and the
+role prompt then has the voice say it and propose nothing about the land itself. What a role may do does not change.
+
+The role prompt also learns that the owner may mean the land itself (its look or behaviour, the game's own code): the block then holds
+"The land itself: <thing>; at <spot>." (the spot only when known), and a proposal about it names the file and line read, with a brief
+that begins "Read at commit <commit>." so the builder's order carries the commit the proposal was read at.

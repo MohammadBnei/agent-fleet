@@ -18,6 +18,7 @@ import {
   query,
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
+import { gitIn, tendCopy, withCopyNote } from "./copy.js";
 import { FLEET_TRAILER, gitHooksEnv } from "./gitHooks.js";
 import { log } from "./log.js";
 import { runBuiltin } from "./scriptTools.js";
@@ -1621,6 +1622,8 @@ class SdkThread {
   // The deadline cut a turn: its SDK session may still emit that turn's result, which must change nothing.
   cut = false;
   ended = false;
+  // The voice's copy of its repository has been looked at for this thread (copy.ts).
+  tended = false;
   constructor(
     readonly key: string,
     readonly resumeId: string | undefined,
@@ -2434,9 +2437,36 @@ export async function runSession(): Promise<SessionResult> {
   // Hands a turn to the thread's SDK session. A standing thread counts it, and the first turn of a run arms the
   // deadline and names the thread and entry to the sidecar, so every call meanwhile lands in that thread
   // (docs/adr/0084 §4). outstanding moves before any await, so two callers never both find nothing running.
+  // A session that does no coding job has its copy of the repository kept in step with the land: at the first turn of a thread, and
+  // when the land's block names a commit the copy is not at (copy.ts). One at a time, in the order the turns came.
+  let copyChain: Promise<unknown> = Promise.resolve();
+  async function withCopy(th: SdkThread, text: string): Promise<string> {
+    if (!doesNoCoding(spec)) return text;
+    const first = !th.tended;
+    th.tended = true;
+    const run = copyChain
+      .then(() =>
+        tendCopy(
+          gitIn(WORKTREE_PATH),
+          process.env.TARGET_REPO ?? "",
+          text,
+          first,
+        ),
+      )
+      .catch((err) => {
+        log("warn", "copy of the repository not tended", {
+          taskId: SESSION_ID,
+          error: String(err),
+        });
+        return "";
+      });
+    copyChain = run;
+    return withCopyNote(text, await run);
+  }
+
   async function startTurn(th: SdkThread, text: string): Promise<void> {
     if (!standing) {
-      th.input.push(text);
+      th.input.push(await withCopy(th, text));
       return;
     }
     th.outstanding++;
@@ -2451,7 +2481,7 @@ export async function runSession(): Promise<SessionResult> {
       th.deadline = setTimeout(() => void expireTurn(th), turnDeadlineMs());
       th.deadline.unref?.();
     }
-    th.input.push(text);
+    th.input.push(await withCopy(th, text));
   }
   // A follow-up (an answer, a permission outcome) goes straight into a thread that is running. Otherwise it waits at
   // its thread's head, so only one thread runs and runNext starts it in seq order (docs/adr/0084 §4). th.taken is

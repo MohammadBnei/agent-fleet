@@ -289,6 +289,12 @@ func TestVoiceIsTheOneClaudeAndArrangeRole(t *testing.T) {
 		strings.Index(prompt, "owner's clock") > strings.Index(prompt, "At the very end comes the house page") {
 		t.Error("the voice prompt must tell the owner's clock before the house page")
 	}
+	// the land itself, and the commit it was read at (docs/adr/0091 amendment 2026-12-26)
+	for _, want := range []string{"mean the land itself", "The land itself: <thing>; at <spot>.", `commit="...">`, "propose nothing about the land itself", "still at an older commit", `names the file and the line you read`, `begins "Read at commit <the commit>."`} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("the voice prompt lacks %q", want)
+		}
+	}
 	if !IsName(Voice) {
 		t.Error("voice must be a role's name, so no character takes it")
 	}
