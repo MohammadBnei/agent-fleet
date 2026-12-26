@@ -481,6 +481,7 @@ checked-out base branch to the commit (`checkout -B`), only while the tree is cl
 when it was ahead. After the block it adds one line saying where the copy is. If the cache does not hold the commit the line says so, and the
 role prompt then has the voice say it and propose nothing about the land itself. What a role may do does not change.
 
-The role prompt also learns that the owner may mean the land itself (its look or behaviour, the game's own code): the block then holds
-"The land itself: <thing>; at <spot>." (the spot only when known), and a proposal about it names the file and line read, with a brief
+The role prompt also learns that the owner may mean the land itself (its look or behaviour, the game's own code): the page cannot know which, so the block holds,
+when it knows a thing, "The land itself: the owner touched last, or stands before, <thing>; they are <where>. "This" may be that thing, or
+the place.", and the voice judges from the owner's words. A proposal about it names the file and line read, with a brief
 that begins "Read at commit <commit>." so the builder's order carries the commit the proposal was read at.
