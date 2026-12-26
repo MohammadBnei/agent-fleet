@@ -1,3 +1,3 @@
 # Image pin, written by ukubi-ci on every deploy; ArgoCD layers it over the default branch's values.
 images:
-  provisioner: "c8beefacbffe@sha256:bcc07add2af7fbb8d0ffda6c34b982b5e1a15eb7aad7693b0fef721dc8fc6954"
+  provisioner: "30eb56a13864@sha256:5742f43dfce51cd31b63626412f536a6ae741163142aa08684cf03dceb43a2ca"
