@@ -24,6 +24,21 @@
 # definition files only the 7.48.x provisioner serves (#448).
 replicaCount: 1
 
+# Without a readiness probe the new pod is Ready the moment its container
+# starts, so the rolling update ends the old pod at once while the new core is
+# still starting (about 6 s before it listens): requests meet a closed door.
+# With it the old pod stays until the new one answers /healthz. On SIGTERM the
+# old core answers 503 and serves on for 5 s before it shuts down
+# (core/cmd/core/drain.go), so a request routed by a stale endpoint still lands.
+readinessProbe:
+  enabled: true
+  type: http
+  path: /healthz
+  initialDelaySeconds: 2
+  periodSeconds: 2
+  timeoutSeconds: 2
+  failureThreshold: 2
+
 # docs/adr/0086 §6: core needs no cluster access, so it gets no API token.
 automountServiceAccountToken: false
 
