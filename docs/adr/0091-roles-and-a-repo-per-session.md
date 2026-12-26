@@ -485,3 +485,14 @@ The role prompt also learns that the owner may mean the land itself (its look or
 when it knows a thing, "The land itself: the owner touched last, or stands before, <thing>; they are <where>. "This" may be that thing, or
 the place.", and the voice judges from the owner's words. A proposal about it names the file and line read, with a brief
 that begins "Read at commit <commit>." so the builder's order carries the commit the proposal was read at.
+
+## Amendment 2026-12-26: try it on
+
+`arrange` gains the verb `try`: `{"verb":"try","target":"<name>","value":<number>}`. It has no effect of its own, like `path`: the page reads the
+call from the character's thread and lays the number over the owner's own value on their screen only. The sidecar checks the shape (a name
+`^[a-z][a-z0-9-]{0,31}$`, a finite number of at most 1e9) and knows no table; the page keeps the value in its range and only a name in
+the game's table (`land-knobs.ts`, rows with `tries: true`) does anything. The voice reads names and ranges in its copy of that file, turns one
+number at a time and only when the owner has said they want it otherwise, says in a few words what it turned, and never presses "So":
+that is the owner's hand, which makes an order without the voice. `path` takes no value. The game server reads the number's name from the
+talk, never from the page, so `ReadCharacterThread` for the client ukubi-game also returns an `arrange` call whose input verb is `try`
+(direct, not from run_code) with its result, on the rules of a proposal; a path and all else stay unread. What a role may do does not change.

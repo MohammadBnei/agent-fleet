@@ -173,6 +173,24 @@ func TestArrange(t *testing.T) {
 			t.Errorf("%v passed", args)
 		}
 	}
+	// try: a name of the table and a finite number, nothing else; path takes no value
+	if out, bad := call(h, map[string]any{"verb": "try", "target": "mushrooms", "value": 0.25}); bad || out != `{"target":"mushrooms","value":0.25,"verb":"try"}` {
+		t.Errorf("try: %q %v", out, bad)
+	}
+	for name, args := range map[string]map[string]any{
+		"no value":       {"verb": "try", "target": "mushrooms"},
+		"a string":       {"verb": "try", "target": "mushrooms", "value": "0.25"},
+		"too large":      {"verb": "try", "target": "mushrooms", "value": 1e12},
+		"a place":        {"verb": "try", "target": "o/r#12", "value": 1.0},
+		"capitals":       {"verb": "try", "target": "Mushrooms", "value": 1.0},
+		"markup":         {"verb": "try", "target": "a<b", "value": 1.0},
+		"no name":        {"verb": "try", "target": "", "value": 1.0},
+		"path and value": {"verb": "path", "target": "o/r", "value": 1.0},
+	} {
+		if _, bad := call(h, args); !bad {
+			t.Errorf("%s passed", name)
+		}
+	}
 	// the call fails closed when the spec cannot be read or does not grant it
 	for _, granted := range []func(context.Context) bool{func(context.Context) bool { return false }} {
 		if _, bad := call(arrangeHandler(granted), map[string]any{"verb": "path", "target": "o/r"}); !bad {

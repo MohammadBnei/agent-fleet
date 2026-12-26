@@ -295,6 +295,12 @@ func TestVoiceIsTheOneClaudeAndArrangeRole(t *testing.T) {
 			t.Errorf("the voice prompt lacks %q", want)
 		}
 	}
+	// try it on (docs/adr/0091 amendment 2026-12-26)
+	for _, want := range []string{`verb "try"`, "tries: true", "never try one that is not in those rows", "One number at a time, never two in one answer", "only when the owner has said they want it otherwise", `only the owner's own hand presses "So"`, "Do not call propose_work for the same thing"} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("the voice prompt lacks %q", want)
+		}
+	}
 	if !IsName(Voice) {
 		t.Error("voice must be a role's name, so no character takes it")
 	}

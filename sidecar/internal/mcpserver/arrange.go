@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"regexp"
 	"slices"
 	"strings"
@@ -21,7 +22,13 @@ import (
 // character's thread (docs/adr/0091 amendment 2026-12-25). They are two tools because their shapes differ.
 
 // arrangeVerbs are the verbs arrange knows. Add one here and the page learns it.
-var arrangeVerbs = map[string]bool{"path": true}
+var arrangeVerbs = map[string]bool{"path": true, "try": true}
+
+// tryName is a number of the land's table by name (cmd/game/websrc/land-knobs.ts); the sidecar knows no table, the page keeps the value in its range.
+var tryName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+
+// tryMost bounds what a try may carry: a finite number, never a size that is meant to break a page.
+const tryMost = 1e9
 
 // arrangeTarget is a place by name: owner/repo, owner/repo#12, an app or a namespace. No spaces, no markup.
 var arrangeTarget = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/#:-]{0,127}$`)
@@ -122,7 +129,21 @@ func arrangeHandler(g granted) server.ToolHandlerFunc {
 		}
 		verb, target := req.GetString("verb", ""), req.GetString("target", "")
 		if !arrangeVerbs[verb] {
-			return mcp.NewToolResultError(fmt.Sprintf("unknown verb %q: the verbs are path", verb)), nil
+			return mcp.NewToolResultError(fmt.Sprintf("unknown verb %q: the verbs are path and try", verb)), nil
+		}
+		if verb == "try" {
+			v, ok := req.GetArguments()["value"].(float64)
+			switch {
+			case !tryName.MatchString(target):
+				return mcp.NewToolResultError("target must be the name of a number of the land: a-z, 0-9 and -, from the table in land-knobs.ts"), nil
+			case !ok || math.IsNaN(v) || math.Abs(v) > tryMost:
+				return mcp.NewToolResultError("value must be a finite number"), nil
+			}
+			b, _ := json.Marshal(map[string]any{"verb": verb, "target": target, "value": v})
+			return mcp.NewToolResultText(string(b)), nil
+		}
+		if _, has := req.GetArguments()["value"]; has {
+			return mcp.NewToolResultError("verb path takes no value"), nil
 		}
 		if !arrangeTarget.MatchString(target) {
 			return mcp.NewToolResultError("target must be a place: owner/repo, owner/repo#12, an app or a namespace"), nil

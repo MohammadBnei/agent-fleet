@@ -338,9 +338,10 @@ func newMCPServer(core *coreclient.Client, mem MemoryWriter, optFns ...Option) *
 	), speakHandler(core))
 
 	s.AddTool(mcp.NewTool("arrange",
-		mcp.WithDescription("Show the owner something in the land, with no effect of its own: the page reads this call from your thread. Verb path lights the way to a place. Only for the voice."),
-		mcp.WithString("verb", mcp.Required(), mcp.Enum("path"), mcp.Description("path: light the way to a place")),
-		mcp.WithString("target", mcp.Required(), mcp.Description("The place: owner/repo, owner/repo#12 (a pull request), an app or a namespace")),
+		mcp.WithDescription("Show the owner something in the land, with no effect of its own: the page reads this call from your thread. Verb path lights the way to a place. Verb try tries one number of the land on the owner's own screen only (nothing is changed; only their hand presses So). Only for the voice."),
+		mcp.WithString("verb", mcp.Required(), mcp.Enum("path", "try"), mcp.Description("path: light the way to a place; try: try one number on the owner's screen")),
+		mcp.WithString("target", mcp.Required(), mcp.Description("path: the place: owner/repo, owner/repo#12 (a pull request), an app or a namespace. try: the name of a number, from the rows with tries: true in land-knobs.ts")),
+		mcp.WithNumber("value", mcp.Description("try only: the number to try, inside that row's range")),
 	), arrangeHandler(grantedBy(core, "arrange")))
 	s.AddTool(mcp.NewTool("show",
 		mcp.WithDescription("Show the owner a drawing instead of explaining, with no effect of its own: the page runs your world with Tinker's engine. The world is Tinker's own JSON (v 5: nodes, links, items, claims, mem, tick), checked by Tinker's loader; if it does not load, the loader's words come back so you can mend it and call again. One idea in about five things (at most 7 nodes, 6000 bytes). Everything shown is a what-if, never the real act: name who presses as a person or thing (\"you\", \"Anna\"), let the button say what they do (\"review it\", \"agrees\"), and make facts nouns (\"your review\"). Only for the voice."),
