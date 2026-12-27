@@ -78,8 +78,12 @@ func TestCI_SuccessOfARunThatCheckedNothingIsNotSuccess(t *testing.T) {
 			statusReads = append(statusReads, path)
 			sha := strings.Split(path, "/")[5]
 			switch sha[0] {
-			case 'a': // fresh and nothing else
-				out = []runStatus{st(3, "0", "main / fresh (push)", "Successful in 1s"), st(3, "1", "main / test (push)", "Has been skipped")}
+			case 'a': // fresh and a skipped test, among the many pending rows a real answer has
+				rows := []runStatus{}
+				for i := 0; i < 40; i++ {
+					rows = append(rows, st(3, "0", "main / fresh (push)", "Waiting to run"), st(3, "1", "main / test (push)", "Has started running"))
+				}
+				out = append(rows, st(3, "0", "main / fresh (push)", "Successful in 1s"), st(3, "1", "main / test (push)", "Has been skipped"))
 			case 'b': // a real run
 				out = []runStatus{st(4, "0", "main / fresh (push)", "Successful in 1s"), st(4, "1", "main / test (push)", "Successful in 2m0s")}
 			default: // unreadable

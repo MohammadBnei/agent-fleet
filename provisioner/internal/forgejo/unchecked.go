@@ -39,9 +39,9 @@ type runStatus struct {
 }
 
 // checkedNothing reads one run's statuses (those whose target_url names the run's index) and answers whether it
+// checked nothing. known is false when the run owns no status at all: it cannot be told.
 // Forgejo answers every row of the commit whatever limit says, and a row is a change of state (pending, running,
 // done), not a job, so a job has several; page is never sent, since page 2 cuts. The rule only needs a row to exist.
-// checked nothing. known is false when the run owns no status at all: it cannot be told.
 func checkedNothing(statuses []runStatus, owner, name string, index int64) (nothing, known bool) {
 	prefix := fmt.Sprintf("/%s/%s/actions/runs/%d/jobs/", owner, name, index)
 	fresh, behindSkipped := false, false
