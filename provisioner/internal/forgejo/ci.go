@@ -181,8 +181,13 @@ func (c *Client) ReadCI(ctx context.Context, owner, name string, q forge.CIQuery
 		if err != nil {
 			return out, err
 		}
+		bySHA := map[string][]runStatus{} // a commit's statuses, read once, only for a run that says success
 		for _, r := range newest(runs) {
-			out.Runs = append(out.Runs, trust.show(ctx, r))
+			shown := trust.show(ctx, r)
+			if r.Status == "success" {
+				shown.Status = c.runVerdict(ctx, tok, base, owner, name, r, bySHA)
+			}
+			out.Runs = append(out.Runs, shown)
 		}
 	case "statuses":
 		if !validRef(q.Ref) {
