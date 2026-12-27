@@ -6,16 +6,16 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 )
 
-// Forgejo calls a run of a commit that main has moved past "success" when its "fresh" job found a newer commit and
-// every other job was skipped or did nothing. Nothing was checked, and "success" would say the build went well.
-// The rule (ukubi-game 826): a successful run with a job whose status context has "/ fresh (", and in which no
-// other job took uncheckedSeconds or more, checked nothing. Skipped jobs and "Successful in 0s" to "4s" are no check.
+// Forgejo calls a run of a commit that main has moved past "success" when its "fresh" job finds a newer commit and the
+// jobs behind it are skipped. Nothing was checked, and "success" would say the build went well. The rule (ukubi-game
+// 826, last form): among the statuses that belong to the run, one has "/ fresh (" in its context, and one with
+// "/ test (" or "/ guard (" in its context has the description "Has been skipped", the forge's own word. No clock is
+// involved, and "all the others were skipped" is never true: a job that only calls others says "Successful in 0s",
+// while one skipped job is not enough, an ordinary deploy skips two of its own.
 const (
-	uncheckedSeconds = 5
 	// StatusNotChecked replaces a run's "success" when it checked nothing; the land reads any word it does not know
 	// as it is and does not count it as well.
 	StatusNotChecked = "not checked, a newer one was"
@@ -26,9 +26,11 @@ const (
 )
 
 var (
-	freshRe   = regexp.MustCompile(`/ fresh \(`)
-	secondsRe = regexp.MustCompile(`^Successful in (?:(\d+)m)?(\d+)s$`)
+	freshRe  = regexp.MustCompile(`/ fresh \(`)
+	behindRe = regexp.MustCompile(`/ (test|guard) \(`)
 )
+
+const skipped = "Has been skipped"
 
 type runStatus struct {
 	Context     string `json:"context"`
@@ -41,7 +43,7 @@ type runStatus struct {
 // checked nothing. known is false when the run owns no status at all: it cannot be told.
 func checkedNothing(statuses []runStatus, owner, name string, index int64) (nothing, known bool) {
 	prefix := fmt.Sprintf("/%s/%s/actions/runs/%d/jobs/", owner, name, index)
-	fresh := false
+	fresh, behindSkipped := false, false
 	for _, s := range statuses {
 		path := s.TargetURL
 		if u, err := url.Parse(s.TargetURL); err == nil {
@@ -51,21 +53,14 @@ func checkedNothing(statuses []runStatus, owner, name string, index int64) (noth
 			continue
 		}
 		known = true
-		if freshRe.MatchString(s.Context) {
+		switch {
+		case freshRe.MatchString(s.Context):
 			fresh = true
-			continue
+		case behindRe.MatchString(s.Context) && s.Description == skipped:
+			behindSkipped = true
 		}
-		if s.Description == "Has been skipped" {
-			continue
-		}
-		if m := secondsRe.FindStringSubmatch(s.Description); m != nil && m[1] == "" {
-			if n, _ := strconv.Atoi(m[2]); n < uncheckedSeconds {
-				continue
-			}
-		}
-		return false, true
 	}
-	return fresh, known
+	return fresh && behindSkipped, known
 }
 
 // runVerdict is the status word to show for a run whose Forgejo status is "success": the same word when it checked

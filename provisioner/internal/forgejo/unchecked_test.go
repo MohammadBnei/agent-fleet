@@ -23,14 +23,14 @@ func TestCheckedNothing(t *testing.T) {
 		in            []runStatus
 		nothing, know bool
 	}{
-		{"fresh, skipped and 0s to 4s", []runStatus{fresh, st(3, "1", "main / web (push)", "Has been skipped"), st(3, "2", "main / go (push)", "Successful in 0s"), st(3, "3", "main / app (push)", "Successful in 4s")}, true, true},
-		{"fresh alone", []runStatus{fresh}, true, true},
-		{"another job took five seconds", []runStatus{fresh, st(3, "1", "main / web (push)", "Successful in 5s")}, false, true},
-		{"another job took minutes", []runStatus{fresh, st(3, "1", "main / web (push)", "Successful in 1m2s")}, false, true},
-		{"no fresh job: a real run that is fast", []runStatus{st(3, "1", "ci / lint (push)", "Successful in 2s")}, false, true},
-		{"a job that failed", []runStatus{fresh, st(3, "1", "main / web (push)", "Failing after 2s")}, false, true},
-		{"statuses of another run do not count", []runStatus{fresh, st(4, "1", "main / web (push)", "Successful in 90s")}, true, true},
-		{"no status names the run", []runStatus{st(4, "1", "main / web (push)", "Successful in 90s")}, false, false},
+		{"fresh, test skipped, a caller says 0s", []runStatus{fresh, st(3, "1", "main / test (push)", "Has been skipped"), st(3, "2", "main / go (push)", "Successful in 0s")}, true, true},
+		{"fresh, guard skipped", []runStatus{fresh, st(3, "1", "app / guard (push)", "Has been skipped")}, true, true},
+		{"fresh and a test that ran", []runStatus{fresh, st(3, "1", "main / test (push)", "Successful in 3m1s")}, false, true},
+		{"an ordinary deploy skips two jobs of its own", []runStatus{fresh, st(3, "1", "main / build (push)", "Has been skipped"), st(3, "2", "main / push (push)", "Has been skipped"), st(3, "3", "main / test (push)", "Successful in 2s")}, false, true},
+		{"fresh alone", []runStatus{fresh}, false, true},
+		{"a test skipped without a fresh job", []runStatus{st(3, "1", "main / test (push)", "Has been skipped")}, false, true},
+		{"statuses of another run do not count", []runStatus{fresh, st(4, "1", "main / test (push)", "Has been skipped")}, false, true},
+		{"no status names the run", []runStatus{st(4, "1", "main / test (push)", "Has been skipped")}, false, false},
 	}
 	for _, c := range cases {
 		n, k := checkedNothing(c.in, "MohammadBnei", "notes", 3)
@@ -67,9 +67,9 @@ func TestCI_SuccessOfARunThatCheckedNothingIsNotSuccess(t *testing.T) {
 			sha := strings.Split(path, "/")[5]
 			switch sha[0] {
 			case 'a': // fresh and nothing else
-				out = []runStatus{st(3, "0", "main / fresh (push)", "Successful in 1s"), st(3, "1", "main / web (push)", "Has been skipped")}
+				out = []runStatus{st(3, "0", "main / fresh (push)", "Successful in 1s"), st(3, "1", "main / test (push)", "Has been skipped")}
 			case 'b': // a real run
-				out = []runStatus{st(4, "0", "main / fresh (push)", "Successful in 1s"), st(4, "1", "main / web (push)", "Successful in 2m0s")}
+				out = []runStatus{st(4, "0", "main / fresh (push)", "Successful in 1s"), st(4, "1", "main / test (push)", "Successful in 2m0s")}
 			default: // unreadable
 				http.Error(w, "boom", http.StatusInternalServerError)
 				return
