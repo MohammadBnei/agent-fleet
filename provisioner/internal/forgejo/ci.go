@@ -184,7 +184,7 @@ func (c *Client) ReadCI(ctx context.Context, owner, name string, q forge.CIQuery
 		bySHA := map[string][]runStatus{} // a commit's statuses, read once, only for a run that says success
 		for _, r := range newest(runs) {
 			shown := trust.show(ctx, r)
-			if r.Status == "success" {
+			if r.Status == "success" && !r.isPull() { // only a push can be passed over; a pull request's run costs no request
 				shown.Status = c.runVerdict(ctx, tok, base, owner, name, r, bySHA)
 			}
 			out.Runs = append(out.Runs, shown)

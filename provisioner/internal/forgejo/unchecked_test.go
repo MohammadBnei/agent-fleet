@@ -16,6 +16,18 @@ func st(runIdx int, job, context, desc string) runStatus {
 		TargetURL: "/MohammadBnei/notes/actions/runs/" + string(rune('0'+runIdx)) + "/jobs/" + job}
 }
 
+// A real answer has a row per change of state and well over fifty rows; the pending rows do not change the verdict.
+func TestCheckedNothingReadsManyRowsWithPendingOnes(t *testing.T) {
+	var in []runStatus
+	for i := 0; i < 40; i++ {
+		in = append(in, st(3, "0", "main / fresh (push)", "Waiting to run"), st(3, "1", "main / test (push)", "Has started running"))
+	}
+	in = append(in, st(3, "0", "main / fresh (push)", "Successful in 1s"), st(3, "1", "main / test (push)", "Has been skipped"))
+	if n, k := checkedNothing(in, "MohammadBnei", "notes", 3); !n || !k {
+		t.Errorf("got nothing=%v known=%v", n, k)
+	}
+}
+
 func TestCheckedNothing(t *testing.T) {
 	fresh := st(3, "0", "main / fresh (push)", "Successful in 1s")
 	cases := []struct {
