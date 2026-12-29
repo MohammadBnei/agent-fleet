@@ -711,6 +711,23 @@ test("tool wiring: default mode, no Write/Edit in allowedTools, canUseTool prese
   expect(queryOptions?.plugins).toBeUndefined();
 }, 10000);
 
+// The console's TODOS panel reads the agent's own todo list (dashboard/src/
+// transcript.ts latestTodos). Claude Code 2.1.336 dropped TodoWrite (claude
+// --tools "TodoWrite Bash Read" comes back ["Bash","Read"]) and gates its
+// replacement todo tools (TaskCreate/TaskUpdate/TaskList) behind this flag:
+// the default tool list gains them only when it is set. With neither, no todo
+// tool reaches the agent, and the panel is empty whatever it reads.
+test("the session env turns Claude Code's todo tools on", async () => {
+  const promise = runSession();
+  await Bun.sleep(20);
+  pushHuman("stop", "abort");
+  await promise;
+
+  expect(
+    (queryOptions?.env as Record<string, string>).CLAUDE_CODE_ENABLE_TODO_TOOLS,
+  ).toBe("1");
+}, 10000);
+
 test("canUseTool posts a permission_request and blocks until a matching permission_response resolves it", async () => {
   const promise = runSession();
   await Bun.sleep(20);
