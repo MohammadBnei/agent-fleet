@@ -310,6 +310,9 @@ mock.module("@anthropic-ai/claude-agent-sdk", () => ({
     const abortController = options.abortController as AbortController;
     let round = 0;
     let sessionId = "";
+    // Messages the fake took off the prompt while a turn ran, the way the real
+    // SDK queues input it has read but not yet counted in queued_turn_count.
+    const taken: { message: { content: string } }[] = [];
 
     // Mirrors the real init's field set, not just session_id — the relay
     // forwards the whole environment and a thinner fake would let a dropped
@@ -353,18 +356,24 @@ mock.module("@anthropic-ai/claude-agent-sdk", () => ({
         // timeout, just a process that never finishes. Catching it here keeps
         // the interrupt semantics and ends the generator cleanly.
         let next: IteratorResult<{ message: { content: string } }>;
-        try {
-          next = await Promise.race([
-            iterator.next(),
-            new Promise<never>((_, reject) => {
-              if (abortController?.signal.aborted) reject(new Error("aborted"));
-              abortController?.signal.addEventListener("abort", () =>
-                reject(new Error("aborted")),
-              );
-            }),
-          ]);
-        } catch {
-          return;
+        const pumped = taken.shift();
+        if (pumped) {
+          next = { done: false, value: pumped };
+        } else {
+          try {
+            next = await Promise.race([
+              iterator.next(),
+              new Promise<never>((_, reject) => {
+                if (abortController?.signal.aborted)
+                  reject(new Error("aborted"));
+                abortController?.signal.addEventListener("abort", () =>
+                  reject(new Error("aborted")),
+                );
+              }),
+            ]);
+          } catch {
+            return;
+          }
         }
         const { done, value } = next;
         if (done) return;
@@ -383,10 +392,12 @@ mock.module("@anthropic-ai/claude-agent-sdk", () => ({
         for (const extra of extraMessages) yield extra;
         // A scripted round replaces the canned assistant/result entirely.
         // A scripted round: plain objects are yielded as SDK messages, and
-        // three markers are instructions to the fake itself — `__wait` pauses
+        // four markers are instructions to the fake itself — `__wait` pauses
         // (abort ends it), `__turn` opens a turn with no input (the SDK does
         // that by itself when a background task ends), `__die` throws (the CLI
-        // died mid-hold).
+        // died mid-hold), `__pump` takes a pushed message off the prompt now
+        // and runs its turn after this one (the SDK queues input it read while
+        // a turn ran, without counting it in queued_turn_count).
         const script = roundScripts.shift();
         if (script) {
           for (const m of script) {
@@ -396,6 +407,11 @@ mock.module("@anthropic-ai/claude-agent-sdk", () => ({
               continue;
             }
             if (m.__die) throw new Error("simulated session crash");
+            if (m.__pump) {
+              const pulled = await iterator.next();
+              if (!pulled.done) taken.push(pulled.value);
+              continue;
+            }
             if (m.__turn) {
               yield initMessage(sessionId);
               continue;
@@ -556,7 +572,7 @@ beforeEach(() => {
   sessionAgentSpec = null;
   streamedSpecSha = undefined;
   sessionDecisionWaitMs = 60_000;
-  delete process.env.BACKGROUND_REPORT_WAIT_MS;
+  delete process.env.BACKGROUND_QUIET_WAIT_MS;
   delete process.env.BACKGROUND_HOLD_LIMIT_MS;
   consumeGrantAnswer = async () => ({ granted: false, decisionId: "" });
   consumeGrantCalls.length = 0;
@@ -4003,6 +4019,11 @@ describe("result entry key", () => {
 // open decision; a resident one never exits on its own.
 describe("single-shot exit", () => {
   const SINGLE = { ...DEF_SPEC, lifecycle: "single-shot" };
+  // The quiet wait is 5 s in the pod; the tests that reach it shorten it, the
+  // way DECISION_WAIT_MS is shortened above.
+  beforeEach(() => {
+    process.env.BACKGROUND_QUIET_WAIT_MS = "150";
+  });
   const results = () =>
     pushedMessages
       .filter((m) => m.type === "result")
@@ -4314,7 +4335,7 @@ describe("single-shot exit", () => {
   }, 10000);
 
   test("tasks end and no turn follows: the short wait passes, then one exit result", async () => {
-    process.env.BACKGROUND_REPORT_WAIT_MS = "200";
+    process.env.BACKGROUND_QUIET_WAIT_MS = "200";
     sessionAgentSpec = SINGLE;
     roundScripts = [[btc(TASK), done(0), { __wait: 20 }, notif("t1"), btc()]];
     const promise = runSession();
@@ -4365,7 +4386,7 @@ describe("single-shot exit", () => {
   }, 10000);
 
   test("a set that goes empty with no report still waits the short wait", async () => {
-    process.env.BACKGROUND_REPORT_WAIT_MS = "200";
+    process.env.BACKGROUND_QUIET_WAIT_MS = "200";
     sessionAgentSpec = SINGLE;
     roundScripts = [[btc(TASK), done(0), { __wait: 20 }, btc()]];
     const promise = runSession();
@@ -4393,7 +4414,7 @@ describe("single-shot exit", () => {
     expect(r[0].exit).toBe(true);
   }, 10000);
 
-  test("no background work at all: the exit takes no added wait", async () => {
+  test("one message and no background work: the exit takes no added wait", async () => {
     sessionAgentSpec = SINGLE;
     forceResult = { ...done(0) };
     const promise = runSession();
@@ -4643,7 +4664,7 @@ describe("single-shot exit", () => {
   }, 10000);
 
   test("an empty report turn no turn follows: the exit carries the last answer", async () => {
-    process.env.BACKGROUND_REPORT_WAIT_MS = "150";
+    process.env.BACKGROUND_QUIET_WAIT_MS = "150";
     sessionAgentSpec = SINGLE;
     roundScripts = [
       [
@@ -4674,7 +4695,7 @@ describe("single-shot exit", () => {
   // An expired report deadline is not a wake-up: arming a 0 ms timer on it
   // spins the loop for as long as the open decision keeps the hold.
   test("an expired report deadline arms no timer while a decision is open", async () => {
-    process.env.BACKGROUND_REPORT_WAIT_MS = "60";
+    process.env.BACKGROUND_QUIET_WAIT_MS = "60";
     sessionAgentSpec = SINGLE;
     sessionDecisionWaitMs = 700;
     roundScripts = [[btc(TASK), notif("t1"), btc(), ...askedPending]];
@@ -4738,6 +4759,99 @@ describe("single-shot exit", () => {
     expect(r.length).toBe(1);
     expect(r[0].exit).toBe(true);
     expect(r[0].consumedSeq).toBe(7250);
+  }, 10000);
+
+  // The rule has no prediction left: once this pod has had background work,
+  // every clean result waits for a turn, so a report that lands between another
+  // report's turn and that turn's init is not forgotten by the init.
+  test("a report between another report's turn and its init still gets its turn", async () => {
+    sessionAgentSpec = SINGLE;
+    roundScripts = [
+      [
+        btc(TASK, TASK2),
+        done(0),
+        { __wait: 80 },
+        notif("t1"),
+        notif("t2"),
+        btc(),
+        { __turn: true },
+        { ...done(0), result: "r1" },
+        { __wait: 20 },
+        { __turn: true },
+        { ...done(0), result: "r2" },
+      ],
+    ];
+    const promise = runSession();
+    await Bun.sleep(20);
+    pushHuman("go", "discussion", undefined, 7260);
+    await Bun.sleep(40);
+    // Held, not written: both tasks were live at the first result.
+    expect(results().length).toBe(0);
+    expect(await endsWithin(promise, 3000)).toBe(true);
+    const r = results();
+    expect(r.map((x) => x.exit)).toEqual([undefined, undefined, true]);
+    // The turn the second report started really ran.
+    expect(r.at(-1)!.result_text).toBe("r2");
+  }, 10000);
+
+  // The SDK queues a message we push while a turn runs but does not count it in
+  // queued_turn_count, so the result is not the pod's last word.
+  test("a message pushed mid-turn: its turn after the result is not lost", async () => {
+    sessionAgentSpec = SINGLE;
+    roundScripts = [
+      [{ __wait: 40 }, { __pump: true }, done(0)],
+      [{ ...done(0), result: "second" }],
+    ];
+    const promise = runSession();
+    await Bun.sleep(20);
+    pushHuman("go", "discussion", undefined, 7270);
+    await Bun.sleep(5);
+    pushHuman("more", "discussion", undefined, 7271);
+    expect(await endsWithin(promise, 3000)).toBe(true);
+    await promise;
+    const r = results();
+    expect(r.map((x) => x.exit)).toEqual([undefined, true]);
+    expect(r.at(-1)!.result_text).toBe("second");
+    expect(consumedInputs.some((c) => c.message.content.includes("more"))).toBe(
+      true,
+    );
+  }, 10000);
+
+  // Two entries pushed before the first init: the SDK has both, but only one is
+  // a queued turn it counts, so the first result waits for the other's turn.
+  test("two entries pushed before the first init: both run on this pod", async () => {
+    sessionAgentSpec = SINGLE;
+    roundScripts = [
+      [{ __pump: true }, done(0)],
+      [{ ...done(0), result: "second" }],
+    ];
+    const promise = runSession();
+    await Bun.sleep(20);
+    pushHuman("go", "discussion", undefined, 7280);
+    pushHuman("more", "discussion", undefined, 7281);
+    expect(await endsWithin(promise, 3000)).toBe(true);
+    await promise;
+    const r = results();
+    expect(r.map((x) => x.exit)).toEqual([undefined, true]);
+    expect(r.at(-1)!.consumedSeq).toBe(7281);
+    expect(consumedInputs.length).toBe(2);
+  }, 10000);
+
+  test("background work long over, then a clean result, still waits", async () => {
+    process.env.BACKGROUND_QUIET_WAIT_MS = "200";
+    sessionAgentSpec = SINGLE;
+    roundScripts = [[btc(TASK), { __wait: 30 }, btc(), done(0)]];
+    const promise = runSession();
+    await Bun.sleep(20);
+    const start = Date.now();
+    pushHuman("go", "discussion", undefined, 7290);
+    expect(await endsWithin(promise, 3000)).toBe(true);
+    // The wait really ran, with no live task and nothing outstanding: this
+    // pod's own history is the only reason to wait.
+    expect(Date.now() - start).toBeGreaterThanOrEqual(150);
+    const r = results();
+    expect(r.length).toBe(1);
+    expect(r[0].exit).toBe(true);
   }, 10000);
 });
 

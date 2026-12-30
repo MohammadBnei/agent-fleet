@@ -1645,11 +1645,10 @@ const turnDeadlineMs = () =>
   Number(process.env.TURN_DEADLINE_MS) || 15 * 60_000;
 
 // docs/adr/0070 §6 (amendment 2026-12-30): how long a single-shot pod waits for
-// the turn a finished background task's report starts, and how much time it may
-// spend holding for live background work before it tells the model to wrap up.
-// Read per call so a test can shorten them.
-const reportWaitMs = () =>
-  Number(process.env.BACKGROUND_REPORT_WAIT_MS) || 5_000;
+// the turn a result may still be followed by, and how much time it may spend
+// holding for live background work before it tells the model to wrap up. Read
+// per call so a test can shorten them.
+const quietWaitMs = () => Number(process.env.BACKGROUND_QUIET_WAIT_MS) || 5_000;
 const backgroundHoldLimitMs = () =>
   Number(process.env.BACKGROUND_HOLD_LIMIT_MS) || 20 * 60_000;
 
@@ -1849,12 +1848,9 @@ export async function runSession(): Promise<SessionResult> {
   // single-shot pod with live work has not used up its input: the task's own
   // end starts a turn with no input from anyone.
   const liveTasks = new Map<string, string>(); // task_id -> description
-  // Task ids that have been in the set as non-ambient entries: only their
-  // task_notification is a report a turn follows (a foreground command and a
-  // foreground subagent emit one too and never join the set).
-  const wasBackground = new Set<string>();
-  // Task ids notified since the current turn's init.
-  let notifiedThisTurn = new Set<string>();
+  // Whether this pod has ever had a non-ambient task: sticky for its life, so
+  // the quiet wait stays on long after the work is over.
+  let hadBackground = false;
   // Time spent holding for live work over this pod's life, and whether the
   // hold limit was already reported (at most once per pod).
   let liveHoldMs = 0;
@@ -3110,10 +3106,9 @@ export async function runSession(): Promise<SessionResult> {
   // answer, so a quick answer costs no new pod.
   //
   // Amendment 2026-12-30: the result is held, not written, while this pod's own
-  // background work is live or its finished work has not been reported to the
-  // model yet. The SDK starts a turn of its own when a background task ends,
-  // and a result written now would read as an idle session while the pod is
-  // still working.
+  // background work is live, and then for a quiet wait. The SDK starts a turn
+  // of its own when a task ends, and a result written now would read as an idle
+  // session while the pod is still working.
   type Held = {
     msg: Record<string, unknown> & {
       subtype: string;
@@ -3128,17 +3123,13 @@ export async function runSession(): Promise<SessionResult> {
     // Absolute deadline of the open-decision hold, from the result: an open
     // decision holds the pod up to DECISION_WAIT_MS for its answer.
     openUntil: number;
-    // Absolute deadline of the wait for the turn a finished task's report
-    // starts; undefined while no report is outstanding.
-    reportUntil: number | undefined;
+    // Absolute deadline of the quiet wait for a turn that may still come;
+    // undefined until the verdict first runs with no live work.
+    quietUntil: number | undefined;
     // When this hold's live-work time was last accounted.
     tickedAt: number;
     // The input push count when the hold started.
     pushes: number;
-    // A result the SDK emitted for a finished task's report alone, with no
-    // model turn of its own. It is never the pod's last result: the real turn
-    // that carries every outstanding report still follows it.
-    placeholder: boolean;
     // What this pod had consumed when the hold started. A write from a dying
     // query uses it, not the current one: an entry taken in as the CLI died
     // lies above it, and core re-warms the run for that entry.
@@ -3151,17 +3142,17 @@ export async function runSession(): Promise<SessionResult> {
     | { kind: "timeout" }
     | { kind: "ended"; error?: unknown };
 
-  // The task_notification of a task that was in the set as a non-ambient entry
-  // since this turn's init: the turn it starts is still coming. A notification
-  // for a task that never joined the set is a foreground command's or a
-  // foreground subagent's, and starts no turn.
-  const reportOutstanding = () =>
-    [...notifiedThisTurn].some((id) => wasBackground.has(id));
+  // Whether a clean result must wait for a turn that may still come. Sticky for
+  // the pod's life: a pod that has ever had background work, or has pushed more
+  // than one message into its input, may have a turn in flight the result
+  // cannot see — the SDK counts only input it stamped human in
+  // queued_turn_count, so a message we pushed is invisible there.
+  const quietWait = (th: SdkThread) => hadBackground || th.input.pushes > 1;
 
   // The result the SDK emits for a finished background task's report alone: no
-  // model turn of its own (origin task-notification, zero turns). The real turn
-  // that carries every outstanding report still follows it, so it is never the
-  // pod's last result, whatever the task set says by then.
+  // model turn of its own (origin task-notification, zero turns) and no answer
+  // in it. It is never the pod's last word: the exit result carries the last
+  // real answer instead.
   const isTaskReport = (msg: {
     num_turns: number;
     origin?: { kind?: string };
@@ -3170,7 +3161,10 @@ export async function runSession(): Promise<SessionResult> {
   // The soonest deadline this hold waits on, or undefined when only a message
   // can end it (live work, or an entry still being handled).
   function holdDeadline(held: Held): number | undefined {
-    const now = Date.now();
+    // The verdict's own clock value, never a fresh read: a deadline that passes
+    // in between would arm no timer at all, and the hold would then wait for a
+    // message that may never come.
+    const now = held.tickedAt;
     // Only a deadline still in the future may arm a timer. An expired one is
     // not a wake-up: it would arm a 0 ms timer on every turn of the loop while
     // something else keeps the hold (an open decision, an entry being
@@ -3183,7 +3177,7 @@ export async function runSession(): Promise<SessionResult> {
       // Live work holds with no deadline of its own, so the limit is what
       // ends the wait: the verdict runs again when the budget is spent.
       add(held.tickedAt + (backgroundHoldLimitMs() - liveHoldMs));
-    if (held.clean && held.reportUntil !== undefined) add(held.reportUntil);
+    if (held.clean && held.quietUntil !== undefined) add(held.quietUntil);
     if (released.size > 0 || openQuestions > 0) add(held.openUntil);
     return soonest;
   }
@@ -3229,14 +3223,13 @@ export async function runSession(): Promise<SessionResult> {
       }
       return "hold";
     }
-    if (
-      held.clean &&
-      held.reportUntil === undefined &&
-      (held.placeholder || reportOutstanding())
-    )
-      held.reportUntil = now + reportWaitMs();
-    if (held.clean && held.reportUntil !== undefined && now < held.reportUntil)
-      return "hold";
+    // No live work: the quiet wait, armed when the verdict first runs without
+    // it (when the last task ended, if the hold was for live work) and kept for
+    // the rest of the hold.
+    if (held.clean && quietWait(th)) {
+      if (held.quietUntil === undefined) held.quietUntil = now + quietWaitMs();
+      if (now < held.quietUntil) return "hold";
+    }
     if ((released.size > 0 || openQuestions > 0) && now < held.openUntil)
       return "hold";
     if (handling > 0) return "hold";
@@ -3282,7 +3275,9 @@ export async function runSession(): Promise<SessionResult> {
   // empty text of a task-report-only result: it takes the last result that had
   // an answer.
   const exitMsg = (held: Held) =>
-    held.placeholder && lastAnswer !== undefined
+    isTaskReport(held.msg) &&
+    held.msg.subtype === "success" &&
+    lastAnswer !== undefined
       ? {
           ...held.msg,
           result: lastAnswer.result,
@@ -3594,34 +3589,19 @@ export async function runSession(): Promise<SessionResult> {
 
         // docs/adr/0070 §6 (amendment 2026-12-30): the SDK's own background work
         // is not used-up input. background_tasks_changed carries the full set
-        // after each change — replace, never pair edges — and an ambient entry is
-        // not work. A task_notification for a task that was in the set may still
-        // start a turn of its own.
-        if (msg.type === "system" && msg.subtype === "init")
-          notifiedThisTurn = new Set();
+        // after each change — replace, never pair edges — and an ambient entry
+        // is not work.
         if (
           msg.type === "system" &&
           msg.subtype === "background_tasks_changed"
         ) {
-          const before = liveTasks.size;
           liveTasks.clear();
           for (const t of msg.tasks) {
             if (t.ambient) continue;
             liveTasks.set(t.task_id, t.description || t.task_type || t.task_id);
-            wasBackground.add(t.task_id);
+            hadBackground = true;
           }
-          // The set went empty while a result was held: the turn the finished
-          // work starts is still coming.
-          if (
-            held?.clean &&
-            before > 0 &&
-            liveTasks.size === 0 &&
-            held.reportUntil === undefined
-          )
-            held.reportUntil = Date.now() + reportWaitMs();
         }
-        if (msg.type === "system" && msg.subtype === "task_notification")
-          notifiedThisTurn.add(msg.task_id);
 
         if (msg.type === "assistant") {
           const u = msg.message.usage;
@@ -3696,10 +3676,9 @@ export async function runSession(): Promise<SessionResult> {
               clean: endsCleanly(msg.subtype),
               startedAt: now,
               openUntil: now + waitMs,
-              reportUntil: undefined,
+              quietUntil: undefined,
               tickedAt: now,
               pushes: th.input.pushes,
-              placeholder: isTaskReport(msg),
               consumedAtStart: consumedSeq,
             };
             const verdict = holdVerdict(th, h);
@@ -3708,7 +3687,7 @@ export async function runSession(): Promise<SessionResult> {
               log("info", "background hold started", {
                 taskId: SESSION_ID,
                 tasks: [...liveTasks.values()],
-                reportOutstanding: h.clean && reportOutstanding(),
+                quiet: h.clean && quietWait(th),
                 openDecision: released.size > 0 || openQuestions > 0,
                 handling,
               });
