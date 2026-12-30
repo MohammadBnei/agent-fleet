@@ -220,6 +220,26 @@ function respondToPermission(
 
 // --- fake @anthropic-ai/claude-agent-sdk ---
 
+// A scripted pause inside a round: the fake yields nothing until it elapses,
+// and an abort ends it — the turn a finished background task starts never
+// arrives once the session is stopped.
+async function scriptedWait(
+  ms: number,
+  ac: AbortController | undefined,
+): Promise<boolean> {
+  if (ac?.signal.aborted) return false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const elapsed = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => resolve(true), ms);
+  });
+  const stopped = new Promise<boolean>((resolve) => {
+    ac?.signal.addEventListener("abort", () => resolve(false), { once: true });
+  });
+  const ok = await Promise.race([elapsed, stopped]);
+  clearTimeout(timer);
+  return ok;
+}
+
 // One "round" per message the fake session receives via the streamed
 // prompt — each round yields system init (first round only), an assistant
 // message (optionally followed by a tool_result user message), then a
@@ -291,6 +311,29 @@ mock.module("@anthropic-ai/claude-agent-sdk", () => ({
     let round = 0;
     let sessionId = "";
 
+    // Mirrors the real init's field set, not just session_id — the relay
+    // forwards the whole environment and a thinner fake would let a dropped
+    // field pass unnoticed.
+    const initMessage = (id: string) => ({
+      type: "system",
+      subtype: "init",
+      session_id: id,
+      model: "claude-opus-4-8",
+      permissionMode:
+        initPermissionMode ??
+        (queryOptions?.permissionMode as string | undefined) ??
+        "default",
+      slash_commands: ["/compact"],
+      skills: ["doubt-driven-development"],
+      tools: ["Bash", "Read"],
+      mcp_servers: [{ name: "agent-fleet-sidecar", status: "connected" }],
+      cwd: "/workspace",
+      claude_code_version: "2.1.0",
+      agents: [],
+      plugins: [],
+      output_style: "default",
+    });
+
     async function* generate() {
       for (;;) {
         // Mirrors a real aborted session: abortController.abort() rejects
@@ -331,36 +374,34 @@ mock.module("@anthropic-ai/claude-agent-sdk", () => ({
           sessionId = `agent-${crypto.randomUUID()}`;
           for (const pre of preInitMessages)
             yield { ...pre, session_id: sessionId };
-          // Mirrors the real init's field set, not just session_id — the
-          // relay forwards the whole environment and a thinner fake would
-          // let a dropped field pass unnoticed.
-          yield {
-            type: "system",
-            subtype: "init",
-            session_id: sessionId,
-            model: "claude-opus-4-8",
-            permissionMode:
-              initPermissionMode ??
-              (queryOptions?.permissionMode as string | undefined) ??
-              "default",
-            slash_commands: ["/compact"],
-            skills: ["doubt-driven-development"],
-            tools: ["Bash", "Read"],
-            mcp_servers: [{ name: "agent-fleet-sidecar", status: "connected" }],
-            cwd: "/workspace",
-            claude_code_version: "2.1.0",
-            agents: [],
-            plugins: [],
-            output_style: "default",
-          };
         }
+        // Every turn opens with init, as the real SDK's does — the turn a
+        // finished background task starts included.
+        yield initMessage(sessionId);
         if (round === crashOnRound) throw new Error("simulated session crash");
 
         for (const extra of extraMessages) yield extra;
         // A scripted round replaces the canned assistant/result entirely.
+        // A scripted round: plain objects are yielded as SDK messages, and
+        // three markers are instructions to the fake itself — `__wait` pauses
+        // (abort ends it), `__turn` opens a turn with no input (the SDK does
+        // that by itself when a background task ends), `__die` throws (the CLI
+        // died mid-hold).
         const script = roundScripts.shift();
         if (script) {
-          for (const m of script) yield m;
+          for (const m of script) {
+            if (typeof m.__wait === "number") {
+              if (!(await scriptedWait(m.__wait as number, abortController)))
+                return;
+              continue;
+            }
+            if (m.__die) throw new Error("simulated session crash");
+            if (m.__turn) {
+              yield initMessage(sessionId);
+              continue;
+            }
+            yield m;
+          }
           continue;
         }
 
@@ -515,6 +556,8 @@ beforeEach(() => {
   sessionAgentSpec = null;
   streamedSpecSha = undefined;
   sessionDecisionWaitMs = 60_000;
+  delete process.env.BACKGROUND_REPORT_WAIT_MS;
+  delete process.env.BACKGROUND_HOLD_LIMIT_MS;
   consumeGrantAnswer = async () => ({ granted: false, decisionId: "" });
   consumeGrantCalls.length = 0;
   forcedRequestSeq = null;
@@ -4003,6 +4046,37 @@ describe("single-shot exit", () => {
   // Resolves to whether runSession ended within ms.
   const endsWithin = (p: Promise<unknown>, ms: number) =>
     Promise.race([p.then(() => true), Bun.sleep(ms).then(() => false)]);
+  // The SDK's background-task level signal: the full set after each change, not
+  // a pair of edges. An ambient entry is not work.
+  const btc = (
+    ...tasks: { id: string; description: string; ambient?: boolean }[]
+  ) => ({
+    type: "system",
+    subtype: "background_tasks_changed",
+    tasks: tasks.map((t) => ({
+      task_id: t.id,
+      task_type: "shell",
+      description: t.description,
+      ...(t.ambient ? { ambient: true } : {}),
+    })),
+  });
+  const notif = (id: string) => ({
+    type: "system",
+    subtype: "task_notification",
+    task_id: id,
+    status: "completed",
+    output_file: "/tmp/out",
+    summary: "",
+  });
+  const TASK = { id: "t1", description: "bun run test" };
+  // The positions of the init entries the transcript carries (a turn's own
+  // open): one per turn, and a follow-on turn has one too.
+  const inits = () =>
+    pushedMessages
+      .map((m, i) =>
+        m.type === "system" && m.text.includes('"claudeCodeVersion"') ? i : -1,
+      )
+      .filter((i) => i >= 0);
 
   test("success with queued_turn_count 0 exits, and the last result says so", async () => {
     sessionAgentSpec = SINGLE;
@@ -4145,6 +4219,333 @@ describe("single-shot exit", () => {
     expect(results().length).toBe(1);
     expect(results()[0].exit).toBe(true);
   }, 30000);
+
+  // docs/adr/0070 §6 amendment 2026-12-30: the SDK starts a turn of its own
+  // when a background task ends, and a single-shot pod that exits at the result
+  // before it loses everything it has not pushed.
+  test("case A: a live task holds the result, and its report's turn exits", async () => {
+    sessionAgentSpec = SINGLE;
+    roundScripts = [
+      [
+        btc(TASK),
+        done(0),
+        { __wait: 80 },
+        notif("t1"),
+        btc(),
+        { __turn: true },
+        done(0),
+      ],
+    ];
+    const promise = runSession();
+    await Bun.sleep(20);
+    pushHuman("go", "discussion", undefined, 7100);
+    await Bun.sleep(40);
+    // Held, not written: the pod is still working, and a result in the
+    // transcript would read as an idle session.
+    expect(results().length).toBe(0);
+    expect(await endsWithin(promise, 3000)).toBe(true);
+    const r = results();
+    expect(r.map((x) => x.exit)).toEqual([undefined, true]);
+    expect(r[1].consumedSeq).toBe(7100);
+    expect((await promise).aborted).toBe(false);
+  }, 10000);
+
+  test("case B: the report came before the result and the set is empty", async () => {
+    sessionAgentSpec = SINGLE;
+    roundScripts = [
+      [
+        btc(TASK),
+        notif("t1"),
+        btc(),
+        done(0),
+        { __wait: 80 },
+        { __turn: true },
+        done(0),
+      ],
+    ];
+    const promise = runSession();
+    await Bun.sleep(20);
+    pushHuman("go", "discussion", undefined, 7110);
+    await Bun.sleep(40);
+    expect(results().length).toBe(0);
+    expect(await endsWithin(promise, 3000)).toBe(true);
+    expect(results().map((x) => x.exit)).toEqual([undefined, true]);
+  }, 10000);
+
+  test("the held result is written before anything of the new turn", async () => {
+    sessionAgentSpec = SINGLE;
+    roundScripts = [
+      [
+        btc(TASK),
+        done(0),
+        { __wait: 60 },
+        notif("t1"),
+        btc(),
+        { __turn: true },
+        done(0),
+      ],
+    ];
+    const promise = runSession();
+    await Bun.sleep(20);
+    pushHuman("go", "discussion", undefined, 7115);
+    expect(await endsWithin(promise, 3000)).toBe(true);
+    await promise;
+    const first = pushedMessages.findIndex((m) => m.type === "result");
+    const turn = inits();
+    expect(first).toBeGreaterThan(-1);
+    // Core reads the order of the entries: a result after the new init reads
+    // as idle while a turn runs.
+    expect(turn.length).toBe(2);
+    expect(turn[1]).toBeGreaterThan(first);
+  }, 10000);
+
+  test("tasks end and no turn follows: the short wait passes, then one exit result", async () => {
+    process.env.BACKGROUND_REPORT_WAIT_MS = "200";
+    sessionAgentSpec = SINGLE;
+    roundScripts = [[btc(TASK), done(0), { __wait: 20 }, notif("t1"), btc()]];
+    const promise = runSession();
+    await Bun.sleep(20);
+    const start = Date.now();
+    pushHuman("go", "discussion", undefined, 7120);
+    expect(await endsWithin(promise, 3000)).toBe(true);
+    expect(Date.now() - start).toBeGreaterThanOrEqual(150);
+    const r = results();
+    expect(r.length).toBe(1);
+    expect(r[0].exit).toBe(true);
+  }, 10000);
+
+  test("the hold limit: one message is pushed, then the next result exits with the task still live", async () => {
+    process.env.BACKGROUND_HOLD_LIMIT_MS = "400";
+    sessionAgentSpec = SINGLE;
+    roundScripts = [[btc(TASK), done(0)], [done(0)], [done(0)]];
+    const promise = runSession();
+    await Bun.sleep(20);
+    pushHuman("go", "discussion", undefined, 7130);
+    // The task is live, so the first result is held. A second entry ends that
+    // hold, and its own turn holds again: the two together reach the limit.
+    await Bun.sleep(250);
+    pushHuman("more", "discussion", undefined, 7131);
+    expect(await endsWithin(promise, 5000)).toBe(true);
+    const wrapped = consumedInputs.filter((c) =>
+      c.message.content.includes("Background work is still running"),
+    );
+    expect(wrapped.length).toBe(1);
+    expect(wrapped[0]!.message.content).toContain("bun run test");
+    const r = results();
+    expect(r.length).toBe(3);
+    expect(r.map((x) => x.exit)).toEqual([undefined, undefined, true]);
+  }, 15000);
+
+  test("after the limit, a finished task's outstanding report still gets its turn", async () => {
+    process.env.BACKGROUND_HOLD_LIMIT_MS = "200";
+    sessionAgentSpec = SINGLE;
+    roundScripts = [
+      [btc(TASK), done(0)],
+      [notif("t1"), btc(), done(0), { __wait: 60 }, { __turn: true }, done(0)],
+    ];
+    const promise = runSession();
+    await Bun.sleep(20);
+    pushHuman("go", "discussion", undefined, 7140);
+    expect(await endsWithin(promise, 5000)).toBe(true);
+    expect(results().map((x) => x.exit)).toEqual([undefined, undefined, true]);
+  }, 10000);
+
+  test("a set that goes empty with no report still waits the short wait", async () => {
+    process.env.BACKGROUND_REPORT_WAIT_MS = "200";
+    sessionAgentSpec = SINGLE;
+    roundScripts = [[btc(TASK), done(0), { __wait: 20 }, btc()]];
+    const promise = runSession();
+    await Bun.sleep(20);
+    const start = Date.now();
+    pushHuman("go", "discussion", undefined, 7125);
+    expect(await endsWithin(promise, 3000)).toBe(true);
+    expect(Date.now() - start).toBeGreaterThanOrEqual(150);
+    const r = results();
+    expect(r.length).toBe(1);
+    expect(r[0].exit).toBe(true);
+  }, 10000);
+
+  test("a foreground command's task_notification never delays the exit", async () => {
+    sessionAgentSpec = SINGLE;
+    roundScripts = [[notif("fg-1"), done(0)]];
+    const promise = runSession();
+    await Bun.sleep(20);
+    const start = Date.now();
+    pushHuman("go", "discussion", undefined, 7150);
+    expect(await endsWithin(promise, 1000)).toBe(true);
+    expect(Date.now() - start).toBeLessThan(500);
+    const r = results();
+    expect(r.length).toBe(1);
+    expect(r[0].exit).toBe(true);
+  }, 10000);
+
+  test("no background work at all: the exit takes no added wait", async () => {
+    sessionAgentSpec = SINGLE;
+    forceResult = { ...done(0) };
+    const promise = runSession();
+    await Bun.sleep(20);
+    const start = Date.now();
+    pushHuman("go", "discussion", undefined, 7155);
+    expect(await endsWithin(promise, 1000)).toBe(true);
+    expect(Date.now() - start).toBeLessThan(500);
+    expect(results()[0].exit).toBe(true);
+  }, 10000);
+
+  test("an ambient task alone does not hold", async () => {
+    sessionAgentSpec = SINGLE;
+    roundScripts = [[btc({ ...TASK, ambient: true }), done(0)]];
+    const promise = runSession();
+    await Bun.sleep(20);
+    const start = Date.now();
+    pushHuman("go", "discussion", undefined, 7160);
+    expect(await endsWithin(promise, 1000)).toBe(true);
+    expect(Date.now() - start).toBeLessThan(500);
+    expect(results().map((x) => x.exit)).toEqual([true]);
+  }, 10000);
+
+  test("an interrupt during a hold: the new turn's result still exits", async () => {
+    sessionAgentSpec = SINGLE;
+    roundScripts = [
+      [
+        btc(TASK),
+        done(0),
+        { __wait: 80 },
+        notif("t1"),
+        btc(),
+        { __turn: true },
+        done(0),
+      ],
+    ];
+    const promise = runSession();
+    await Bun.sleep(20);
+    pushHuman("go", "discussion", undefined, 7165);
+    await Bun.sleep(20);
+    // Nothing runs to interrupt; it only sets the soft-interrupt flag, and an
+    // interrupt during a hold has no turn to stop and gives no result.
+    pushHuman("", "interrupt", undefined, 7166);
+    expect(await endsWithin(promise, 3000)).toBe(true);
+    expect(results().map((x) => x.exit)).toEqual([undefined, true]);
+  }, 10000);
+
+  test("a turn-cap result with a live task is held too", async () => {
+    sessionAgentSpec = SINGLE;
+    roundScripts = [
+      [
+        btc(TASK),
+        {
+          type: "result",
+          subtype: "error_max_turns",
+          num_turns: 3,
+          total_cost_usd: 0.02,
+          queued_turn_count: 0,
+        },
+        { __wait: 60 },
+        notif("t1"),
+        btc(),
+        { __turn: true },
+        done(0),
+      ],
+    ];
+    const promise = runSession();
+    await Bun.sleep(20);
+    pushHuman("go", "discussion", undefined, 7170);
+    await Bun.sleep(40);
+    expect(results().length).toBe(0);
+    expect(await endsWithin(promise, 3000)).toBe(true);
+    const r = results();
+    expect(r.map((x) => x.exit)).toEqual([undefined, true]);
+    expect(r[0].subtype).toBe("error_max_turns");
+    expect((await promise).aborted).toBe(false);
+  }, 10000);
+
+  test("the query dies during a hold: the held result is written as the exit result", async () => {
+    sessionAgentSpec = SINGLE;
+    roundScripts = [[btc(TASK), done(0), { __wait: 30 }, { __die: true }]];
+    const promise = runSession();
+    await Bun.sleep(20);
+    pushHuman("go", "discussion", undefined, 7175);
+    expect(await endsWithin(promise, 3000)).toBe(true);
+    const r = results();
+    expect(r.length).toBe(1);
+    expect(r[0].exit).toBe(true);
+    expect((await promise).aborted).toBe(false);
+  }, 10000);
+
+  test("a human entry during a hold runs on this pod, and the exit covers it", async () => {
+    sessionAgentSpec = SINGLE;
+    roundScripts = [
+      [btc(TASK), done(0)],
+      [notif("t1"), btc(), done(0), { __wait: 60 }, { __turn: true }, done(0)],
+    ];
+    const promise = runSession();
+    await Bun.sleep(20);
+    pushHuman("go", "discussion", undefined, 7180);
+    await Bun.sleep(30);
+    pushHuman("more", "discussion", undefined, 7181);
+    expect(await endsWithin(promise, 3000)).toBe(true);
+    const r = results();
+    expect(r.at(-1)!.exit).toBe(true);
+    expect(r.at(-1)!.consumedSeq).toBe(7181);
+    expect(consumedInputs.some((c) => c.message.content.includes("more"))).toBe(
+      true,
+    );
+  }, 10000);
+
+  test("a Stop during a hold ends the pod promptly, the held result without exit", async () => {
+    sessionAgentSpec = SINGLE;
+    roundScripts = [[btc(TASK), done(0), { __wait: 5000 }]];
+    const promise = runSession();
+    await Bun.sleep(20);
+    pushHuman("go", "discussion", undefined, 7190);
+    await Bun.sleep(30);
+    const start = Date.now();
+    pushHuman("", "abort", undefined, 7191);
+    expect(await endsWithin(promise, 2000)).toBe(true);
+    expect(Date.now() - start).toBeLessThan(1000);
+    expect((await promise).aborted).toBe(true);
+    const r = results();
+    expect(r.length).toBe(1);
+    expect(r[0].exit).toBeUndefined();
+  }, 10000);
+
+  test("a result that does not end cleanly with a live task behaves as today", async () => {
+    sessionAgentSpec = SINGLE;
+    roundScripts = [
+      [
+        btc(TASK),
+        {
+          type: "result",
+          subtype: "error_during_execution",
+          num_turns: 1,
+          total_cost_usd: 0,
+          queued_turn_count: 0,
+        },
+        { __wait: 5000 },
+      ],
+    ];
+    const promise = runSession();
+    await Bun.sleep(20);
+    const start = Date.now();
+    pushHuman("go", "discussion", undefined, 7195);
+    await expect(promise).rejects.toThrow("error_during_execution");
+    // No hold for background work: the live task changes nothing here.
+    expect(Date.now() - start).toBeLessThan(1000);
+    expect(results()[0].exit).toBe(true);
+  }, 10000);
+
+  test("a resident session with a live task behaves as today", async () => {
+    sessionAgentSpec = DEF_SPEC;
+    roundScripts = [[btc(TASK), done(0)]];
+    const promise = runSession();
+    await Bun.sleep(20);
+    pushHuman("go", "discussion", undefined, 7200);
+    await Bun.sleep(100);
+    // Written at once, exactly as today: a resident session never holds.
+    expect(results().length).toBe(1);
+    expect(results()[0].exit).toBeUndefined();
+    pushHuman("", "abort");
+    await promise;
+  }, 10000);
 });
 
 test("questionPending reads the sidecar's pending reply only", () => {
