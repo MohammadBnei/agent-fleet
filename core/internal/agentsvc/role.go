@@ -61,6 +61,11 @@ func (s *Server) resolveTarget(ctx context.Context, p Principal, role, repo, mod
 	case repo == "" || strings.ContainsRune(role+repo+model, 0):
 		return target{}, invalid(errors.New("a role call names a repo"))
 	}
+	// The voice reads every log and holds set AB (docs/adr/0091 amendment 2026-12-30). It starts from the owner's characters
+	// row (StartCharacter, never this path); a call here gives it the call's own set, BC. Only the owner's Mac may name it.
+	if role == roles.Voice && p.Client != claudeClient {
+		return target{}, errkeys.Connect(connect.CodePermissionDenied, errkeys.KeyInternal, errors.New("the voice starts from a characters row, not from a client's call"))
+	}
 	spec, sha, err := roles.Spec(role, repo, model, trustSet, lifecycle)
 	if err != nil {
 		return target{}, invalid(err)
