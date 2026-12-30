@@ -465,7 +465,10 @@ permission tiers instead of a second, fleet-specific gate on top of them
   `tool_result` and keeps one in a user message, so a session that opened a PNG
   saw nothing and called the page blank
   ([`adr/0088`](adr/0088-fleet-sessions-on-non-claude-models-through-llm-gateway.md),
-  `sidecar/internal/gateway/pictures.go`).
+  `sidecar/internal/gateway/pictures.go`). A model that cannot be given one is
+  told so in its place; past the measured number of pictures a model takes, the
+  oldest are replaced in steps so the prompt cache survives, and a body over
+  10 MiB is left untouched.
 - Every SDK message (not just the final result) is logged
   (`worker/src/session.ts`'s `logSdkMessage`), and every assistant text
   block is relayed into the transcript (`sidecar.pushMessage`) — added
