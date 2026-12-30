@@ -608,3 +608,139 @@ func TestOnlyTheMessagesRouteIsRewritten(t *testing.T) {
 		}
 	}
 }
+
+const assistantTurn = `{"role":"assistant","content":[{"type":"text","text":"ok"}]}`
+
+// manyTurns is one picture per turn, an assistant message between them: a
+// session that opens one picture per turn grows its history this way, and every
+// picture is then a run of its own.
+func manyTurns(n int) string {
+	msgs := make([]string, 0, 2*n)
+	for i := 1; i <= n; i++ {
+		if i > 1 {
+			msgs = append(msgs, assistantTurn)
+		}
+		msgs = append(msgs, userMsg(toolResult("toolu_"+strconv.Itoa(i), testImage)))
+	}
+	return bodyOf(seeingModel, msgs...)
+}
+
+// The cap counts the pictures of the whole request, not of one run: a session
+// opens its pictures one per turn, and each turn is a run of its own.
+func TestTheCapCountsTheWholeRequest(t *testing.T) {
+	limit, step := sees[seeingModel], sees[seeingModel]/2
+	for _, tc := range []struct{ turns, sent int }{
+		{limit, limit},
+		{limit + 1, limit + 1 - step},
+		{limit + step, limit},
+		{limit + step + 1, limit + 1 - step},
+	} {
+		got := string(moved(t, manyTurns(tc.turns)))
+		if n := strings.Count(got, `"type":"image"`); n != tc.sent {
+			t.Errorf("%d turns: %d pictures sent, want %d", tc.turns, n, tc.sent)
+		}
+		if n := strings.Count(got, olderText); n != tc.turns-tc.sent {
+			t.Errorf("%d turns: %d dropped, want %d", tc.turns, n, tc.turns-tc.sent)
+		}
+	}
+}
+
+// The drop moves in steps of S, so a request that grows keeps the same start
+// for S pictures and the prompt cache lives.
+func TestTheWholeRequestKeepsItsStart(t *testing.T) {
+	limit, step := sees[seeingModel], sees[seeingModel]/2
+	first := messages(t, moved(t, manyTurns(limit+1)))
+	for n := limit + 2; n <= limit+step; n++ {
+		grown := messages(t, moved(t, manyTurns(n)))
+		for i, msg := range first {
+			if !bytes.Equal(msg, grown[i]) {
+				t.Fatalf("at %d turns message %d moved: %s -> %s", n, i, first[i], msg)
+			}
+		}
+	}
+	later := messages(t, moved(t, manyTurns(limit+step+1)))
+	same := true
+	for i, msg := range first {
+		if !bytes.Equal(msg, later[i]) {
+			same = false
+		}
+	}
+	if same {
+		t.Errorf("the start of the history never moves, so a session keeps dropping pictures one by one")
+	}
+}
+
+// A picture pasted by a person in an earlier turn counts towards the request's
+// total and is never dropped.
+func TestPastedPicturesInEarlierTurnsCountAndStay(t *testing.T) {
+	limit, step := sees[seeingModel], sees[seeingModel]/2
+	msgs := []string{userMsg(testImage), assistantTurn, userMsg(testImage), assistantTurn}
+	for i := 1; i <= limit; i++ {
+		msgs = append(msgs, userMsg(toolResult("toolu_"+strconv.Itoa(i), testImage)), assistantTurn)
+	}
+	got := moved(t, bodyOf(seeingModel, msgs...))
+	// Two pasted pictures and limit tool pictures: two over the cap, so the
+	// step's worth of the oldest tool pictures go and both pasted ones stay.
+	if n := strings.Count(string(got), `"type":"image"`); n != 2+limit-step {
+		t.Errorf("%d pictures sent, want %d", n, 2+limit-step)
+	}
+	if first := parts(t, got, 0); len(first) != 1 || string(first[0]) != testImage {
+		t.Errorf("the pasted picture moved: %s", first)
+	}
+}
+
+// An ordinary parallel call returns both its tool results in one message, the
+// text first and the picture second: the picture is handled there too, not only
+// in the message's first block.
+func TestABlindModelIsToldSoInAnyBlock(t *testing.T) {
+	in := bodyOf(blindModel, userMsg(toolResult("toolu_1", text("ok")), toolResult("toolu_2", testImage)))
+	got := moved(t, in)
+	if bytes.Contains(got, []byte(`"type":"image"`)) {
+		t.Errorf("a blind model kept the picture: %s", got)
+	}
+	if inner := innerBlocks(t, parts(t, got, 0)[1]); len(inner) != 1 || textOf(t, inner[0]) != hiddenText {
+		t.Errorf("the place kept no sentence: %s", got)
+	}
+}
+
+// The body sent once the gateway refuses the pictures handles that block too.
+func TestTheRetryBodyReplacesAnyBlock(t *testing.T) {
+	in := bodyOf(seeingModel, userMsg(toolResult("toolu_1", text("ok")), toolResult("toolu_2", testImage)))
+	got, _ := rewrite([]byte(in), true)
+	if bytes.Contains(got, []byte(`"type":"image"`)) {
+		t.Errorf("the retry body kept the picture: %s", got)
+	}
+	if inner := innerBlocks(t, parts(t, got, 0)[1]); len(inner) != 1 || textOf(t, inner[0]) != refusedText {
+		t.Errorf("the place kept no sentence: %s", got)
+	}
+}
+
+// A picture in an earlier message of the run is not sent a second time when a
+// later message of the run holds the last tool_result.
+func TestAPictureIsSentOnce(t *testing.T) {
+	in := bodyOf(seeingModel,
+		userMsg(toolResult("toolu_1", text("ok")), toolResult("toolu_2", testImage)),
+		userMsg(toolResult("toolu_3", text("ok"))))
+	got := moved(t, in)
+	if n := strings.Count(string(got), `"type":"image"`); n != 1 {
+		t.Errorf("%d pictures sent: %s", n, got)
+	}
+	if inner := innerBlocks(t, parts(t, got, 0)[1]); len(inner) != 1 || textOf(t, inner[0]) != "[picture 1 of this turn: shown below, after the tool results]" {
+		t.Errorf("the picture stayed in its tool_result: %s", got)
+	}
+}
+
+// Every dropped picture has its place replaced, even when it is not the first
+// block of its message.
+func TestEveryDroppedPictureIsReplaced(t *testing.T) {
+	msgs := []string{}
+	for i := 0; i < 9; i++ {
+		msgs = append(msgs, userMsg(testImage))
+	}
+	msgs = append(msgs, userMsg(toolResult("toolu_1", text("ok")), toolResult("toolu_2", testImage)))
+	got := moved(t, bodyOf(seeingModel, msgs...))
+	last := parts(t, got, len(msgs)-1)
+	if inner := innerBlocks(t, last[1]); len(inner) != 1 || textOf(t, inner[0]) != olderText {
+		t.Errorf("a dropped picture kept its place: %s", last[1])
+	}
+}
