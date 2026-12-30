@@ -22,6 +22,7 @@ const (
 	DisabledMsg = "gateway models are disabled (FLEET_GATEWAY_MODELS)"
 )
 
+// A new id here that can see pictures must also be added to sees in sidecar/internal/gateway/pictures.go, or its sessions are told they cannot see.
 var gateway = map[string]Info{
 	"zai-org-glm-5":                        {198000, 1.00, 3.20, 0.20},
 	"z-ai-glm-5-3":                         {1000000, 1.75, 5.50, 0.325},
