@@ -354,13 +354,19 @@ func (s *Server) result(ctx context.Context, t *sessions.Session) (*agentfleetv1
 	}
 	// An ended run with no exit result at all (a pod on an older worker at
 	// deploy, or a result without queued_turn_count) is judged by the seq
-	// rule from before slice 7 rather than read NO_RESULT.
-	if !ex.Found && ex.Legacy != "" && t.ArchivedAt != nil {
+	// rule from before slice 7 rather than read NO_RESULT. A crash and a Stop
+	// are not that case: a result without `exit` is common since the worker
+	// holds its last one while its own background work runs (docs/adr/0070
+	// §6), so the fallback would read a crash or a Stop after one as that
+	// run's answer.
+	phase := deref(t.PodPhase, "")
+	if !ex.Found && ex.Legacy != "" && t.ArchivedAt != nil && !ex.Stopped &&
+		phase != agentfleetv1.PodPhase_POD_PHASE_CRASHED.String() {
 		ex.Text, ex.Found = ex.Legacy, true
 	}
 	if (!ex.Found || ex.InputAfter) && t.ArchivedAt != nil {
 		e := &agentfleetv1.Status{State: "error", Message: "the run ended without a result"}
-		switch phase := deref(t.PodPhase, ""); {
+		switch {
 		case phase == agentfleetv1.PodPhase_POD_PHASE_CRASHED.String():
 			e = &agentfleetv1.Status{State: "error", Code: "AGENT_CRASHED", Message: "the run's pod crashed"}
 		case !ex.Found && !ex.Stopped && phase == agentfleetv1.PodPhase_POD_PHASE_TERMINATED.String():
