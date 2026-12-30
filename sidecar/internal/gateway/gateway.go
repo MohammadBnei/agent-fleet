@@ -1,6 +1,6 @@
 // Package gateway is the sidecar's loopback route to llm-gateway (docs/adr/0088):
 // the worker's ANTHROPIC_BASE_URL points here, and the sidecar, not the worker,
-// holds the key. Requests are streamed through unbuffered.
+// holds the key. Answers stream through unbuffered.
 package gateway
 
 import (
@@ -12,7 +12,6 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -69,9 +68,9 @@ func New(upstream *url.URL, keyFile, sessionID string) http.Handler {
 }
 
 // moveBody reads a small body to move its pictures, and hands the transport the
-// second body of rule 10 through the request's context. A body that is
-// compressed, over maxRewrite, or of unknown length streams through unread
-// (rule 11), which is logged: its length and nothing of its content.
+// client's own body through the request's context, for the one retry. A body
+// that is compressed, over maxRewrite, or of unknown length streams through
+// unread, which is logged: its length and nothing of its content.
 func moveBody(r *http.Request) (*http.Request, error) {
 	if enc := r.Header.Get("Content-Encoding"); enc != "" {
 		slog.Info("gateway: body left as it is, compressed", "encoding", enc, "bytes", r.ContentLength)
@@ -81,36 +80,42 @@ func moveBody(r *http.Request) (*http.Request, error) {
 		slog.Info("gateway: body left as it is, too big or of unknown length", "bytes", r.ContentLength)
 		return r, nil
 	}
+	rewriteMu.Lock()
+	defer rewriteMu.Unlock()
 	buf := make([]byte, r.ContentLength)
 	if _, err := io.ReadFull(r.Body, buf); err != nil {
 		return r, err
 	}
 	_ = r.Body.Close()
-	seen, pics := moveCounted(buf)
-	if pics == 0 {
-		r.Body = io.NopCloser(bytes.NewReader(buf))
-		return r, nil
+	seen, pics := rewrite(buf, false)
+	if seen == nil {
+		seen = buf
 	}
 	r.Body = io.NopCloser(bytes.NewReader(seen))
 	r.ContentLength = int64(len(seen))
-	r.Header.Set("Content-Length", strconv.Itoa(len(seen)))
-	return r.WithContext(context.WithValue(r.Context(), retryKey{}, retryBody{body: blindPictures(buf), pics: pics})), nil
+	if pics == 0 {
+		// Nothing was sent to the model, so there is nothing to retry: a blind
+		// model already got the sentence in the picture's place.
+		return r, nil
+	}
+	return r.WithContext(context.WithValue(r.Context(), retryKey{}, retryBody{original: buf, pics: pics})), nil
 }
 
-// retryKey carries rule 10's second body from the handler to the transport.
+// retryKey carries the client's body from the handler to the transport.
 type retryKey struct{}
 
-// retryBody is the same history with its pictures replaced by rule 3's
-// sentence, and how many pictures the first body moved.
+// retryBody is the body the client sent, before any picture moved, and how many
+// pictures the first body sent to the model.
 type retryBody struct {
-	body []byte
-	pics int
+	original []byte
+	pics     int
 }
 
-// pictureRetry sends that second body once, when the upstream refuses the first.
-// A gateway that refuses an image would otherwise fail every call of the
-// session, the whole history going again each time. No other status, never a
-// second time: the retry goes to the base transport, not through here.
+// pictureRetry sends the same history without its pictures once, when the
+// upstream refuses the first body. A gateway that refuses an image would
+// otherwise fail every call of the session, the whole history going again each
+// time. No other status, never a second time: the retry goes to the base
+// transport, not through here.
 type pictureRetry struct{ base http.RoundTripper }
 
 func (t *pictureRetry) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -118,22 +123,23 @@ func (t *pictureRetry) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err != nil {
 		return res, err
 	}
-	again, _ := req.Context().Value(retryKey{}).(retryBody)
-	if again.body == nil || !refusedPicture(res.StatusCode) {
+	first, _ := req.Context().Value(retryKey{}).(retryBody)
+	if first.original == nil || !refusedPicture(res.StatusCode) {
 		return res, nil
 	}
-	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 1<<20))
+	// Closed, not drained: draining an answer the upstream is still writing can
+	// hang.
 	_ = res.Body.Close()
-	slog.Warn("gateway: upstream refused the moved pictures, sending the turn without them", "status", res.StatusCode, "pictures", again.pics)
+	slog.Warn("gateway: upstream refused the moved pictures, sending the turn without them", "status", res.StatusCode, "pictures", first.pics)
+	body := blindBody(first.original)
 	req2 := req.Clone(req.Context())
-	req2.Body = io.NopCloser(bytes.NewReader(again.body))
-	req2.ContentLength = int64(len(again.body))
-	req2.Header.Set("Content-Length", strconv.Itoa(len(again.body)))
+	req2.Body = io.NopCloser(bytes.NewReader(body))
+	req2.ContentLength = int64(len(body))
 	return t.base.RoundTrip(req2)
 }
 
 // refusedPicture is the four statuses a gateway answers when it will not take
-// the picture: rule 10.
+// the picture.
 func refusedPicture(code int) bool {
 	switch code {
 	case http.StatusBadRequest, http.StatusRequestEntityTooLarge, http.StatusUnprocessableEntity, http.StatusBadGateway:
