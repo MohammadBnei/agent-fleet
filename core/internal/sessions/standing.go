@@ -166,7 +166,7 @@ type StandingRow struct {
 
 const standingRowCols = `SELECT id::text, COALESCE(pod_phase, ''), drain_started_at IS NOT NULL, COALESCE(fleet_version, ''),
 	last_active_at, pod_started_at FROM sessions
-	WHERE lifecycle = 'standing' AND stopped_at IS NULL AND archived_at IS NULL`
+	WHERE lifecycle = 'standing' AND stopped_at IS NULL AND archived_at IS NULL AND swept_at IS NULL`
 
 func scanStandingRow(r pgx.CollectableRow) (StandingRow, error) {
 	var c StandingRow
@@ -174,7 +174,8 @@ func scanStandingRow(r pgx.CollectableRow) (StandingRow, error) {
 	return c, err
 }
 
-// StandingRows lists the started (not stopped, not archived) characters.
+// StandingRows lists the started (not stopped, not archived) characters. A swept one is left out as in
+// ListRewarmStanding: it never gets a pod again, and rollStanding rolls nothing while a listed pod is not up.
 func (s *Store) StandingRows(ctx context.Context) ([]StandingRow, error) {
 	rows, err := s.pool.Query(ctx, standingRowCols)
 	if err != nil {

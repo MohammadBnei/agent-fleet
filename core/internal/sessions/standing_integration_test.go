@@ -506,6 +506,14 @@ func TestRollStanding_OneAtATime(t *testing.T) {
 	if len(g.fake.tornWorkers) != 0 {
 		t.Fatalf("rolled while another character's pod was coming up: %v", g.fake.tornWorkers)
 	}
+	// A swept character never gets a pod again: it must not hold every roll back for good.
+	if _, err := g.pool.Exec(ctx, `UPDATE sessions SET pod_phase = 'POD_PHASE_TERMINATED', swept_at = now() WHERE id = $1`, other); err != nil {
+		t.Fatal(err)
+	}
+	g.loop.keepStanding(ctx)
+	if !slices.Equal(g.fake.tornWorkers, []string{g.id}) {
+		t.Fatalf("torn %v; a swept character held the roll back", g.fake.tornWorkers)
+	}
 }
 
 // A tick cancelled while it tears down (shutdown) still ends the drain: it must not hold intake into the next core.

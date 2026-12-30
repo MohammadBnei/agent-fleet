@@ -627,8 +627,8 @@ owner had to Stop and Start ops-lead by hand, because nothing moved a character 
   left alone and looked at again on the next tick. The roll's drain is held only across its own two idle checks and
   its teardown, and ended the moment one of them fails.
 - **Roll:** `Loop.rollStanding`, at the start of `keepStanding`, so the same tick's re-warm starts the new pod —
-  except for a character at `MaxCrashes`, whose re-warm is backed off, so its pod comes up a tick or more later:
-  drain the character, check it is still idle, re-read the row and go on only while its phase is still
+  except after a recent crash or failed warm, whose back-off brings the pod up a tick or more later (a character at
+  `MaxCrashes` is not rolled at all). Drain the character, check it is still idle, re-read the row and go on only while its phase is still
   `POD_PHASE_RUNNING` and its release still the stale one (a drain is not instant, and a message may have started
   the new pod meanwhile), delete the Job, write `POD_PHASE_TERMINATED` guarded on the phase the row was read at, end
   the drain, count the roll. Threads, SDK session ids and cursors are kept, as with the console's Stop then Start,
