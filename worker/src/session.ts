@@ -3334,9 +3334,17 @@ export async function runSession(): Promise<SessionResult> {
     const it = th.q[Symbol.asyncIterator]();
     // A read left outstanding when the pod stops reading (an exit, a Stop) is
     // rejected by the abort that ends the session; it must not surface.
+    // Whether that read has already answered: a slow write (a core restart) can
+    // outlast the quiet wait while the next turn's init is already here, and the
+    // pod must not leave over it.
+    let arrived = false;
     const readNext = (): Promise<IteratorResult<SDKMessage>> => {
+      arrived = false;
       const p = it.next();
-      p.catch(() => {});
+      const mark = () => {
+        arrived = true;
+      };
+      p.then(mark, mark);
       return p;
     };
     let pending = readNext();
@@ -3346,7 +3354,7 @@ export async function runSession(): Promise<SessionResult> {
         let msg: SDKMessage;
         if (held) {
           const verdict = holdVerdict(th, held);
-          if (verdict === "hold") {
+          if (verdict === "hold" || (verdict === "exit" && arrived)) {
             const waited = await holdWait(held, pending);
             if (waited.kind === "message") {
               msg = waited.msg;

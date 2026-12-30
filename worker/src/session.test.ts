@@ -31,6 +31,8 @@ const pushedMessages: {
 // ones the fake sidecar refuses (docs/adr/0070 section 3 retry).
 const resultAttempts: (string | undefined)[] = [];
 let failResultPushes = 0;
+// A write to core that takes long (a core restart): entries whose text matches.
+let slowPush: { match: string; ms: number } | undefined;
 const savedSessionIds: string[] = [];
 let failSaveSessionId = false;
 const savedModels: string[] = [];
@@ -101,6 +103,8 @@ mock.module("./sidecarClient.js", () => ({
       replyTo?: number,
       key?: string,
     ) => {
+      if (slowPush && text.includes(slowPush.match))
+        await Bun.sleep(slowPush.ms);
       if (type === "result") {
         resultAttempts.push(key);
         if (failResultPushes > 0) {
@@ -574,6 +578,7 @@ beforeEach(() => {
   sessionDecisionWaitMs = 60_000;
   delete process.env.BACKGROUND_QUIET_WAIT_MS;
   delete process.env.BACKGROUND_HOLD_LIMIT_MS;
+  slowPush = undefined;
   consumeGrantAnswer = async () => ({ granted: false, decisionId: "" });
   consumeGrantCalls.length = 0;
   forcedRequestSeq = null;
@@ -4415,6 +4420,8 @@ describe("single-shot exit", () => {
   }, 10000);
 
   test("one message and no background work: the exit takes no added wait", async () => {
+    // Long enough that a wait taken by mistake cannot pass for none.
+    process.env.BACKGROUND_QUIET_WAIT_MS = "3000";
     sessionAgentSpec = SINGLE;
     forceResult = { ...done(0) };
     const promise = runSession();
@@ -4835,6 +4842,28 @@ describe("single-shot exit", () => {
     expect(r.map((x) => x.exit)).toEqual([undefined, true]);
     expect(r.at(-1)!.consumedSeq).toBe(7281);
     expect(consumedInputs.length).toBe(2);
+  }, 10000);
+
+  test("a write that outlasts the quiet wait: the turn that already came is not lost", async () => {
+    process.env.BACKGROUND_QUIET_WAIT_MS = "100";
+    slowPush = { match: "task_notification", ms: 300 };
+    sessionAgentSpec = SINGLE;
+    roundScripts = [
+      [
+        btc(TASK),
+        btc(),
+        done(0),
+        { __wait: 20 },
+        notif("t1"),
+        { __turn: true },
+        done(0),
+      ],
+    ];
+    const promise = runSession();
+    await Bun.sleep(20);
+    pushHuman("go", "discussion", undefined, 7300);
+    expect(await endsWithin(promise, 3000)).toBe(true);
+    expect(results().map((r) => r.exit)).toEqual([undefined, true]);
   }, 10000);
 
   test("background work long over, then a clean result, still waits", async () => {
