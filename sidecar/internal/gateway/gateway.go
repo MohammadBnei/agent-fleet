@@ -80,14 +80,14 @@ func moveBody(r *http.Request) (*http.Request, error) {
 		slog.Info("gateway: body left as it is, too big or of unknown length", "bytes", r.ContentLength)
 		return r, nil
 	}
-	rewriteMu.Lock()
-	defer rewriteMu.Unlock()
 	buf := make([]byte, r.ContentLength)
 	if _, err := io.ReadFull(r.Body, buf); err != nil {
 		return r, err
 	}
 	_ = r.Body.Close()
+	rewriteMu.Lock()
 	seen, pics := rewrite(buf, false)
+	rewriteMu.Unlock()
 	if seen == nil {
 		seen = buf
 	}

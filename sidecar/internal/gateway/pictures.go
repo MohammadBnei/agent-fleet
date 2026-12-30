@@ -47,9 +47,9 @@ var sees = map[string]int{
 // body goes upstream as it is, pictures and all.
 const maxRewrite = 10 << 20
 
-// rewriteMu holds one raw body in memory at a time: moveBody takes it around
-// the read and the rewrite, and blindBody around the retry's. The proxying
-// stays outside it, so an answer still streams.
+// rewriteMu holds one rewrite at a time: the read of the client's body is not
+// under it, so a client that stalls blocks nobody, and the proxying stays
+// outside it, so an answer still streams. GOMEMLIMIT bounds the raw bodies.
 var rewriteMu sync.Mutex
 
 // The text that takes a picture's place, and the one that names it where it
@@ -87,7 +87,7 @@ func rewrite(body []byte, blind bool) (out []byte, shown int) {
 	if blind {
 		limit, sentence = 0, refusedText
 	}
-	changed := false
+	var runs []*run
 	for i := 0; i < len(msgs); {
 		if fieldOf(msgs[i], "role") != "user" {
 			i++
@@ -97,10 +97,28 @@ func rewrite(body []byte, blind bool) (out []byte, shown int) {
 		for j < len(msgs) && fieldOf(msgs[j], "role") == "user" {
 			j++
 		}
-		s, c := moveRun(msgs[i:j], limit, sentence)
+		runs = append(runs, scanRun(msgs[i:j]))
+		i = j
+	}
+	// What is dropped depends on the whole request and not on one run: a session
+	// opens its pictures one per turn, and every turn is a run of its own.
+	total := 0
+	for _, r := range runs {
+		total += len(r.pics) + r.pasted
+	}
+	drop := 0
+	if limit > 0 && total > limit {
+		step := limit / 2
+		if step < 1 {
+			step = 1
+		}
+		drop = ((total - limit + step - 1) / step) * step
+	}
+	changed := false
+	for _, r := range runs {
+		s, c := r.move(limit, sentence, &drop)
 		shown += s
 		changed = changed || c
-		i = j
 	}
 	if !changed {
 		return nil, 0
@@ -154,65 +172,78 @@ type runMsg struct {
 	dirty  []bool
 }
 
-// moveRun handles the pictures of one run of consecutive user messages. They go
-// after the last tool_result block of the last message of the run that holds
-// one — not to the end of its content, so the reader's own words stay last and a
-// text appended later does not move them — which is what the prompt cache needs:
-// a user message added later leaves every earlier message byte for byte.
-//
-// When the run holds more pictures than the model takes, the oldest are
-// replaced instead of moved. How many depends on the total alone, in steps of
-// S, so the start of the history changes once every S pictures and not at each
-// one. Pasted pictures — ones standing directly in a user message — count in the
-// total and are never dropped.
-func moveRun(run []json.RawMessage, limit int, sentence string) (shown int, changed bool) {
-	ms := make([]*runMsg, len(run))
-	var pics []picture
-	total, target := 0, -1
-	for mi, raw := range run {
-		m := decodeMsg(raw)
+// run is one run of consecutive user messages, decoded once: the pictures its
+// tool_results returned, in order, and how many pictures stand directly in it,
+// pasted by a person.
+type run struct {
+	raw    []json.RawMessage
+	ms     []*runMsg
+	pics   []picture
+	pasted int
+}
+
+// scanRun decodes a run and lists what it holds.
+func scanRun(raw []json.RawMessage) *run {
+	r := &run{raw: raw, ms: make([]*runMsg, len(raw))}
+	for mi, msg := range raw {
+		m := decodeMsg(msg)
 		if m == nil {
 			continue
 		}
-		ms[mi] = m
+		r.ms[mi] = m
 		for bi, blk := range m.blocks {
 			switch fieldOf(blk, "type") {
 			case "tool_result":
-				target = mi
 				for pi, part := range m.inner[bi] {
 					if fieldOf(part, "type") == "image" {
-						pics = append(pics, picture{msg: mi, block: bi, part: pi, img: part,
+						r.pics = append(r.pics, picture{msg: mi, block: bi, part: pi, img: part,
 							toolUseID: stringOf(m.bobj[bi]["tool_use_id"])})
 					}
 				}
 			case "image":
-				total++
+				r.pasted++
 			}
 		}
 	}
-	if len(pics) == 0 {
+	return r
+}
+
+// move handles the pictures of one run. A moved picture goes right after the
+// last tool_result block of the last message of the run that holds one — not to
+// the end of its content, so the reader's own words stay last and a text
+// appended later does not move it — which is what the prompt cache needs: a
+// message added later leaves every earlier message byte for byte.
+//
+// drop is what is left of the request's drop, spent over the runs oldest first:
+// a picture is dropped in place of being moved, and keeps the number it was
+// given before dropping. A pasted picture is never dropped.
+func (r *run) move(limit int, sentence string, drop *int) (shown int, changed bool) {
+	if len(r.pics) == 0 {
 		return 0, false
 	}
-	total += len(pics)
-	for k := range pics {
-		pics[k].n = k + 1
+	for k := range r.pics {
+		r.pics[k].n = k + 1
 	}
-	dropped := 0
-	if limit > 0 && total > limit {
-		s := limit / 2 // the step the drop count moves in, so the cache survives
-		dropped = ((total - limit + s - 1) / s) * s
-		if dropped > len(pics) {
-			dropped = len(pics)
+	target := -1
+	for mi, m := range r.ms {
+		if m == nil {
+			continue
+		}
+		for _, blk := range m.blocks {
+			if fieldOf(blk, "type") == "tool_result" {
+				target = mi
+			}
 		}
 	}
 	var tail []json.RawMessage
-	for k, p := range pics {
-		m := ms[p.msg]
+	for _, p := range r.pics {
+		m := r.ms[p.msg]
 		m.dirty[p.block] = true
 		switch {
 		case limit == 0:
 			m.inner[p.block][p.part] = textBlock(sentence)
-		case k < dropped:
+		case *drop > 0:
+			*drop--
 			m.inner[p.block][p.part] = textBlock(olderText)
 		default:
 			m.inner[p.block][p.part] = textBlock(fmt.Sprintf(shownText, p.n))
@@ -220,7 +251,7 @@ func moveRun(run []json.RawMessage, limit int, sentence string) (shown int, chan
 			shown++
 		}
 	}
-	for mi, m := range ms {
+	for mi, m := range r.ms {
 		if m == nil {
 			continue
 		}
@@ -232,7 +263,7 @@ func moveRun(run []json.RawMessage, limit int, sentence string) (shown int, chan
 			continue
 		}
 		if raw, ok := m.rewritten(extra); ok {
-			run[mi] = raw
+			r.raw[mi] = raw
 			changed = true
 		}
 	}
@@ -266,7 +297,9 @@ func decodeMsg(raw json.RawMessage) *runMsg {
 
 func (m *runMsg) changed() bool {
 	for _, d := range m.dirty {
-		return d
+		if d {
+			return true
+		}
 	}
 	return false
 }
