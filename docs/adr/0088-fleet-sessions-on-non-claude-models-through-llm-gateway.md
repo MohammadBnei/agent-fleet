@@ -24,6 +24,16 @@ llm-gateway, which speaks the Anthropic Messages API, maps ids to providers and 
    streams. Per request it refuses any `Origin`, drops `Authorization` and `x-api-key`, sets `x-api-key` from the cred
    Secret file `GATEWAY_KEY` (read on every request, so a rotation needs no restart), and overwrites `X-Ukubi-Session`
    and `X-Ukubi-Tag: coding`. Upstream error bodies pass through unchanged. No key: 503 with an Anthropic-format error.
+   Amended 2026-12-30 (owner): the relay also moves pictures. agentgateway v1.7.0 drops an image that stands inside a
+   `tool_result` when it turns Messages into chat completions and keeps one that stands directly in a user message
+   (upstream [agentgateway#4754](https://github.com/agentgateway/agentgateway/issues/4754), open), so a session on a
+   gateway model that opened a PNG — `Read`, a playwright screenshot — saw nothing and reported the page as blank
+   (#651, #652). `sidecar/internal/gateway/pictures.go` takes each picture out of its `tool_result` and puts it at the
+   end of the same user turn, which is the order chat completions asks for; the set of models that may be given one was
+   measured, not guessed, and any other model is told in the picture's place that it cannot see it, because a picture
+   sent to a model that cannot take one is refused on every call. One 400/413/422/502 on a request that moved pictures
+   is retried once without them, so a refused picture never kills a session. **Delete that file, and its call, when
+   agentgateway keeps the media of a tool's reply and our pin has that version.**
 3. **Credential (amends 0065 §4).** The key is long-lived and budget-bounded, minted per definition and one shared key
    for repo sessions (`console`). It lives in Infisical `agent-fleet-nygh` as `LLM_GATEWAY_KEY_FLEET_CONSOLE` or
    `LLM_GATEWAY_KEY_FLEET_<DEFINITION, upper, dashes to underscores>`, reaches the provisioner through `envFrom`, and the

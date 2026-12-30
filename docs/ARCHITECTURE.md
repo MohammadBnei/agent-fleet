@@ -460,6 +460,12 @@ permission tiers instead of a second, fleet-specific gate on top of them
   results is notional, not a real charge. Non-Claude models are the exception:
   they go through llm-gateway on a budget-bounded key
   ([`adr/0088`](adr/0088-fleet-sessions-on-non-claude-models-through-llm-gateway.md)).
+- The gateway relay moves a picture out of a tool's reply into the same user
+  turn before the request goes upstream: agentgateway drops an image inside a
+  `tool_result` and keeps one in a user message, so a session that opened a PNG
+  saw nothing and called the page blank
+  ([`adr/0088`](adr/0088-fleet-sessions-on-non-claude-models-through-llm-gateway.md),
+  `sidecar/internal/gateway/pictures.go`).
 - Every SDK message (not just the final result) is logged
   (`worker/src/session.ts`'s `logSdkMessage`), and every assistant text
   block is relayed into the transcript (`sidecar.pushMessage`) — added
