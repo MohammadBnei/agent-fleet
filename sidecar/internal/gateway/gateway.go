@@ -4,26 +4,35 @@
 package gateway
 
 import (
+	"bytes"
+	"context"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
 
 const missingKey = `{"type":"error","error":{"type":"api_error","message":"fleet gateway key not provisioned for this session"}}`
 
+// bodyError is the one error this side answers itself: a body it could not
+// read, which therefore never reached the upstream.
+const bodyError = `{"type":"error","error":{"type":"invalid_request_error","message":"could not read the request body"}}`
+
 // New proxies to upstream. keyFile is read on every request; sessionID is
 // stamped over whatever identity the client sent.
 func New(upstream *url.URL, keyFile, sessionID string) http.Handler {
 	rp := &httputil.ReverseProxy{Rewrite: func(pr *httputil.ProxyRequest) { pr.SetURL(upstream) }}
 	rp.FlushInterval = -1 // SSE: every chunk goes out as it arrives
-	rp.Transport = &http.Transport{
+	rp.Transport = &pictureRetry{base: &http.Transport{
 		ResponseHeaderTimeout: 10 * time.Minute, // a long first token; the body streams for as long as it needs
 		IdleConnTimeout:       90 * time.Second,
 		DisableCompression:    true,
-	}
+	}}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// A browser page cannot reach this loopback listener's key.
 		if r.Header.Get("Origin") != "" {
@@ -42,6 +51,93 @@ func New(upstream *url.URL, keyFile, sessionID string) http.Handler {
 		r.Header.Set("x-api-key", key)
 		r.Header.Set("X-Ukubi-Session", sessionID)
 		r.Header.Set("X-Ukubi-Tag", "coding")
+		// An image inside a tool_result does not survive the gateway's
+		// conversion to chat completions (pictures.go), so it moves out of it
+		// before the request goes upstream. Only the messages route: the CLI
+		// sends the rest of the API as it is.
+		if r.Method == http.MethodPost && r.URL.Path == "/v1/messages" {
+			var err error
+			if r, err = moveBody(r); err != nil {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(bodyError))
+				return
+			}
+		}
 		rp.ServeHTTP(w, r)
 	})
+}
+
+// moveBody reads a small body to move its pictures, and hands the transport the
+// second body of rule 10 through the request's context. A body that is
+// compressed, over maxRewrite, or of unknown length streams through unread
+// (rule 11), which is logged: its length and nothing of its content.
+func moveBody(r *http.Request) (*http.Request, error) {
+	if enc := r.Header.Get("Content-Encoding"); enc != "" {
+		slog.Info("gateway: body left as it is, compressed", "encoding", enc, "bytes", r.ContentLength)
+		return r, nil
+	}
+	if r.ContentLength < 0 || r.ContentLength > maxRewrite {
+		slog.Info("gateway: body left as it is, too big or of unknown length", "bytes", r.ContentLength)
+		return r, nil
+	}
+	buf := make([]byte, r.ContentLength)
+	if _, err := io.ReadFull(r.Body, buf); err != nil {
+		return r, err
+	}
+	_ = r.Body.Close()
+	seen, pics := moveCounted(buf)
+	if pics == 0 {
+		r.Body = io.NopCloser(bytes.NewReader(buf))
+		return r, nil
+	}
+	r.Body = io.NopCloser(bytes.NewReader(seen))
+	r.ContentLength = int64(len(seen))
+	r.Header.Set("Content-Length", strconv.Itoa(len(seen)))
+	return r.WithContext(context.WithValue(r.Context(), retryKey{}, retryBody{body: blindPictures(buf), pics: pics})), nil
+}
+
+// retryKey carries rule 10's second body from the handler to the transport.
+type retryKey struct{}
+
+// retryBody is the same history with its pictures replaced by rule 3's
+// sentence, and how many pictures the first body moved.
+type retryBody struct {
+	body []byte
+	pics int
+}
+
+// pictureRetry sends that second body once, when the upstream refuses the first.
+// A gateway that refuses an image would otherwise fail every call of the
+// session, the whole history going again each time. No other status, never a
+// second time: the retry goes to the base transport, not through here.
+type pictureRetry struct{ base http.RoundTripper }
+
+func (t *pictureRetry) RoundTrip(req *http.Request) (*http.Response, error) {
+	res, err := t.base.RoundTrip(req)
+	if err != nil {
+		return res, err
+	}
+	again, _ := req.Context().Value(retryKey{}).(retryBody)
+	if again.body == nil || !refusedPicture(res.StatusCode) {
+		return res, nil
+	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 1<<20))
+	_ = res.Body.Close()
+	slog.Warn("gateway: upstream refused the moved pictures, sending the turn without them", "status", res.StatusCode, "pictures", again.pics)
+	req2 := req.Clone(req.Context())
+	req2.Body = io.NopCloser(bytes.NewReader(again.body))
+	req2.ContentLength = int64(len(again.body))
+	req2.Header.Set("Content-Length", strconv.Itoa(len(again.body)))
+	return t.base.RoundTrip(req2)
+}
+
+// refusedPicture is the four statuses a gateway answers when it will not take
+// the picture: rule 10.
+func refusedPicture(code int) bool {
+	switch code {
+	case http.StatusBadRequest, http.StatusRequestEntityTooLarge, http.StatusUnprocessableEntity, http.StatusBadGateway:
+		return true
+	}
+	return false
 }
