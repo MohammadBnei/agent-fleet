@@ -387,7 +387,7 @@ func (s *Server) scopeLogs(ctx context.Context, namespace, job string) (voice bo
 	if t.Role != nil && *t.Role == roles.Voice {
 		return true, nil
 	}
-	if t.Role != nil && namespace == "" && job == roleLogJob {
+	if t.Role != nil && job == roleLogJob { // the job query takes no namespace, so one given beside it changes nothing
 		return false, nil
 	}
 	return false, status.Error(codes.PermissionDenied, "view_logs reads only the CI log (job forgejo-actions); logs are not available to a definition session")
@@ -407,8 +407,9 @@ var voiceTimeout = 25 * time.Second
 
 // voiceText is what a voice read answers: every line raw (a JSON line with no msg too), newest first, each with its time,
 // level and source, cut at 500 characters (4000 with full) and the whole of it capped at maxVoiceText; when rows do not
-// fit it says how many of the oldest were left out. whole is the twin with lines cut at 4000, when a line was cut.
-func voiceText(entries []lokiclient.LogEntry, full bool) (text, whole string) {
+// fit it says how many of the oldest were left out, and when the read reached its limit that more may exist. whole is the
+// twin with lines cut at 4000, when a line was cut, counted and closed by its own rows.
+func voiceText(entries []lokiclient.LogEntry, limit int, full bool) (text, whole string) {
 	rows := make([]lokiclient.LogEntry, 0, len(entries))
 	for _, e := range entries {
 		if strings.TrimSpace(e.Line) != "" {
@@ -419,32 +420,41 @@ func voiceText(entries []lokiclient.LogEntry, full bool) (text, whole string) {
 		return "No logs found.", ""
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Timestamp.After(rows[j].Timestamp) })
-	render := func(lineMax, maxBytes int) (out string, cut, left int) {
+	// render is the answer with lines cut at lineMax and at most maxBytes of rows; the cut count is of the lines shown.
+	render := func(lineMax, maxBytes int) (answer string, cut int) {
 		var b strings.Builder
-		for i, e := range rows {
+		shown := 0
+		for _, e := range rows {
 			line := strings.TrimSpace(e.Line)
+			cutHere := false
 			if r := []rune(line); len(r) > lineMax {
-				line, cut = string(r[:lineMax-1])+"…", cut+1
+				line, cutHere = string(r[:lineMax-1])+"…", true
 			}
 			level := cmp.Or(strings.ToLower(e.Level), strings.ToLower(e.StreamLevel), "-")
 			row := fmt.Sprintf("%s %-5s [%s] %s\n", e.Timestamp.Format("01-02 15:04:05"), level, e.Source, line)
 			if b.Len()+len(row) > maxBytes {
-				return b.String(), cut, len(rows) - i
+				break
 			}
 			b.WriteString(row)
+			shown++
+			if cutHere {
+				cut++
+			}
 		}
-		return b.String(), cut, 0
+		tail := ""
+		if left := len(rows) - shown; left > 0 {
+			tail = fmt.Sprintf("[%d older rows left out: narrow the window, the labels or the word]\n", left)
+		}
+		if len(entries) >= limit {
+			tail += fmt.Sprintf("[limit of %d rows reached: older lines may exist; raise limit, narrow the window or the word]\n", limit)
+		}
+		return fmt.Sprintf("%d entries\n", shown) + b.String() + tail, cut
 	}
-	body, cut, left := render(logLineMax(full), maxVoiceText)
-	head := fmt.Sprintf("%d entries\n", len(rows)-left)
-	tail := ""
-	if left > 0 {
-		tail = fmt.Sprintf("[%d older rows left out: narrow the window, the labels or the word]\n", left)
-	}
-	text = cutNotice(cut, logLineMax(full)) + head + body + tail
+	body, cut := render(logLineMax(full), maxVoiceText)
+	text = cutNotice(cut, logLineMax(full)) + body
 	if cut > 0 && !full {
-		all, _, _ := render(wholeLineMax, maxWholeText)
-		whole = capWhole(head + all + tail)
+		all, _ := render(wholeLineMax, maxWholeText)
+		whole = capWhole(all)
 	}
 	return text, whole
 }
@@ -511,7 +521,7 @@ func (s *Server) voiceLogs(ctx context.Context, req *agentfleetv1.ViewLogsReques
 	if err != nil {
 		return nil, fmt.Errorf("query Loki: %w", err)
 	}
-	text, whole := voiceText(entries, req.GetFull())
+	text, whole := voiceText(entries, limit, req.GetFull())
 	if text == "No logs found." {
 		text = s.whyEmpty(ctx, labels, "", req, start, end)
 	}
@@ -552,9 +562,12 @@ func (s *Server) listLabel(ctx context.Context, name string, labels map[string]s
 // matched (the labels together, the word, the level). It answers in one line starting "No logs found", the shape the
 // sidecar's records read as empty. A name is known only for the window: Loki forgets a stream with its retention.
 func (s *Server) whyEmpty(ctx context.Context, labels map[string]string, extra string, req *agentfleetv1.ViewLogsRequest, start, end time.Time) string {
+	couldNot := func(err error) string {
+		return fmt.Sprintf("No logs found (could not tell whether the names exist: %v).", err)
+	}
 	names, err := s.loki.Labels(ctx, "", nil, start, end)
 	if err != nil {
-		return fmt.Sprintf("No logs found (could not tell whether the names exist: %v).", err)
+		return couldNot(err)
 	}
 	var gone []string
 	check := func(k string) {
@@ -576,7 +589,10 @@ func (s *Server) whyEmpty(ctx context.Context, labels map[string]string, extra s
 			continue
 		}
 		vals, err := s.loki.Labels(ctx, k, nil, start, end)
-		if err != nil || slices.Contains(vals, labels[k]) {
+		if err != nil {
+			return couldNot(err)
+		}
+		if slices.Contains(vals, labels[k]) {
 			continue
 		}
 		var near []string
@@ -593,7 +609,11 @@ func (s *Server) whyEmpty(ctx context.Context, labels map[string]string, extra s
 	if extra != "" {
 		return fmt.Sprintf("No logs found: label %s exists, but no stream with those labels carries it in this window.", extra)
 	}
-	if on, err := s.loki.Labels(ctx, "", labels, start, end); err == nil && len(on) == 0 {
+	on, err := s.loki.Labels(ctx, "", labels, start, end)
+	if err != nil {
+		return couldNot(err)
+	}
+	if len(on) == 0 {
 		return "No logs found: each name exists, but no stream carries all these labels together in this window."
 	}
 	var why []string

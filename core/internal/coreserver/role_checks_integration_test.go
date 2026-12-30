@@ -4,6 +4,7 @@ package coreserver
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -212,13 +213,16 @@ func TestViewLogs_RoleReadsCIJob(t *testing.T) {
 	if queried[1].ActionsTask != "7" {
 		t.Errorf("task read: %+v", queried[1])
 	}
+	// the sidecar forwards the namespace a caller gave beside the job; the job query takes none and still reads
+	if res, err := s.ViewLogs(ctx, &agentfleetv1.ViewLogsRequest{Job: "forgejo-actions", ActionsTask: sha, Namespace: "agent-fleet"}); err != nil || !strings.Contains(res.GetLogsText(), "job output") {
+		t.Errorf("a job with a namespace beside it: %v", err)
+	}
 	queried = nil
 	for name, r := range map[string]*agentfleetv1.ViewLogsRequest{
 		"an untrusted run":     {Job: "forgejo-actions", ActionsTask: bad},
 		"an unknown sha":       {Job: "forgejo-actions", ActionsTask: strings.Repeat("c", 40)},
 		"a task id":            {Job: "forgejo-actions", ActionsTask: "42"},
 		"another job":          {Job: "kube-apiserver-audit", ActionsTask: sha},
-		"a job with ns":        {Job: "forgejo-actions", ActionsTask: sha, Namespace: "agent-fleet"},
 		"a namespace":          {Component: "core", Namespace: "agent-fleet"},
 		"a level with the job": {Job: "forgejo-actions", ActionsTask: sha, Level: "error"},
 		"no task":              {Job: "forgejo-actions"},
@@ -447,5 +451,80 @@ func TestViewLogs_VoiceReadShape(t *testing.T) {
 	res, err = s.ViewLogs(voice, &agentfleetv1.ViewLogsRequest{Namespace: "n", Contains: "wait"})
 	if took := time.Since(begin); took > 3*time.Second || err != nil || !strings.HasPrefix(res.GetLogsText(), "No logs found (could not tell") {
 		t.Errorf("deadline: %v %q %v", took, res.GetLogsText(), err)
+	}
+}
+
+// A lookup that failed is not told as an empty answer: whichever call that explains an empty read fails, the answer says it
+// could not tell. A read that reached its limit says so, and the twin of a cut answer counts its own rows.
+func TestViewLogs_VoiceEmptyAnswerIsHonest(t *testing.T) {
+	pool := dbtest.NewPool(t)
+	store := sessions.NewStore(pool)
+	s := &Server{sessions: store}
+	var entries []lokiclient.LogEntry
+	m := &mockLokiClient{
+		queryFunc:  func(context.Context, lokiclient.QueryRequest) ([]lokiclient.LogEntry, error) { return entries, nil },
+		labelsFunc: func(name string, labels map[string]string) []string { return []string{"namespace"} },
+	}
+	s.loki = m
+	voice := metadata.NewIncomingContext(context.Background(), metadata.Pairs(mdSessionID, roleSessionOn(t, store, roles.Voice, "MohammadBnei/agent-fleet")))
+	m.labelsFunc = func(name string, labels map[string]string) []string {
+		if name == "namespace" {
+			return []string{"n"}
+		}
+		return []string{"namespace"}
+	}
+	req := &agentfleetv1.ViewLogsRequest{Namespace: "n", Contains: "zzz"}
+	if res, _ := s.ViewLogs(voice, req); !strings.Contains(res.GetLogsText(), "no line matched the word") {
+		t.Fatalf("the honest empty: %q", res.GetLogsText())
+	}
+	for _, fail := range []string{"-", "namespace", "*"} { // the names, a label's values, any
+		m.labelsFail = fail
+		if res, err := s.ViewLogs(voice, req); err != nil || !strings.HasPrefix(res.GetLogsText(), "No logs found (could not tell") {
+			t.Errorf("a failed lookup (%s) told as an answer: %q %v", fail, res.GetLogsText(), err)
+		}
+	}
+	m.labelsFail = ""
+	// the stream-together lookup is the last call: it fails alone when the names and the values answer
+	m.labelsFunc = func(name string, labels map[string]string) []string {
+		if name == "" && len(labels) > 0 {
+			return nil
+		}
+		if name == "namespace" {
+			return []string{"n"}
+		}
+		return []string{"namespace"}
+	}
+	m.labelsFail = ""
+	// a read at its limit says so
+	now := time.Now()
+	entries = []lokiclient.LogEntry{{Timestamp: now, Line: "a", Source: "p"}, {Timestamp: now.Add(-time.Second), Line: "b", Source: "p"}}
+	res, _ := s.ViewLogs(voice, &agentfleetv1.ViewLogsRequest{Namespace: "n", Limit: 2})
+	if !strings.Contains(res.GetLogsText(), "limit of 2 rows reached") {
+		t.Errorf("limit: %q", res.GetLogsText())
+	}
+	if res, _ := s.ViewLogs(voice, &agentfleetv1.ViewLogsRequest{Namespace: "n", Limit: 3}); strings.Contains(res.GetLogsText(), "limit of") {
+		t.Errorf("under the limit: %q", res.GetLogsText())
+	}
+}
+
+// The twin of a cut answer is counted from its own rows: rows that fit at 500 characters may not fit at 4000.
+func TestVoiceTextTwinCountsItsOwnRows(t *testing.T) {
+	now := time.Now()
+	var es []lokiclient.LogEntry
+	for i := range 60 { // 60 rows of 3000 characters: 14000 bytes holds 4, the twin's 256 KiB holds all
+		es = append(es, lokiclient.LogEntry{Timestamp: now.Add(-time.Duration(i) * time.Second), Line: strings.Repeat("x", 3000), Source: "p"})
+	}
+	es[0].Line = strings.Repeat("y", 3500) // cut at 500 in the text, whole in the twin
+	text, whole := voiceText(es, 1000, false)
+	rows := func(s string) int { return strings.Count(s, " [p] ") }
+	for name, s := range map[string]string{"text": text, "whole": whole} {
+		var n int
+		i := strings.Index(s, " entries")
+		if _, err := fmt.Sscanf(s[strings.LastIndex(s[:i], "\n")+1:], "%d entries", &n); err != nil || n != rows(s) {
+			t.Errorf("%s says %d entries and shows %d rows (%v)", name, n, rows(s), err)
+		}
+	}
+	if rows(whole) == rows(text) {
+		t.Errorf("the twin and the text fit the same rows, so the test shows nothing: %d", rows(text))
 	}
 }

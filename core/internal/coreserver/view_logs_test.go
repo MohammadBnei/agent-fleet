@@ -2,6 +2,7 @@ package coreserver
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -16,11 +17,16 @@ type mockLokiClient struct {
 	queryFunc func(ctx context.Context, req lokiclient.QueryRequest) ([]lokiclient.LogEntry, error)
 	// labelsFunc answers Labels: name "" asks for label names.
 	labelsFunc func(name string, labels map[string]string) []string
+	// labelsFail makes Labels fail for this label name ("-" for the names of labels, "*" for any).
+	labelsFail string
 }
 
 func (m *mockLokiClient) Labels(ctx context.Context, name string, labels map[string]string, _, _ time.Time) ([]string, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if m.labelsFail != "" && (m.labelsFail == "*" || m.labelsFail == name || (m.labelsFail == "-" && name == "")) {
+		return nil, errors.New("loki is down")
 	}
 	if m.labelsFunc != nil {
 		return m.labelsFunc(name, labels), nil
