@@ -3,6 +3,7 @@ package lokiclient
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -50,5 +51,18 @@ func TestLokiAnswerIsBounded(t *testing.T) {
 	}
 	if _, err := c.Labels(context.Background(), "a", nil, time.Now().Add(-time.Hour), time.Now()); !errors.Is(err, ErrTooLarge) {
 		t.Errorf("labels: %v", err)
+	}
+}
+
+// The body of a failing answer is bounded too.
+func TestLokiErrorBodyIsBounded(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(strings.Repeat("e", MaxBody*2)))
+	}))
+	defer srv.Close()
+	_, err := New(srv.URL).Query(context.Background(), QueryRequest{Labels: map[string]string{"a": "b"}, Start: time.Now().Add(-time.Hour), End: time.Now()})
+	if err == nil || len(err.Error()) > 1024 {
+		t.Errorf("the error carries the whole body: %d bytes", len(fmt.Sprint(err)))
 	}
 }

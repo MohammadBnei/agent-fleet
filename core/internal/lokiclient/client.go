@@ -115,7 +115,7 @@ func (c *Client) Query(ctx context.Context, req QueryRequest) ([]LogEntry, error
 	}()
 
 	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512)) // an error body is read to say what it says, never whole
 		return nil, fmt.Errorf("loki returned status %d: %s", resp.StatusCode, string(body))
 	}
 
