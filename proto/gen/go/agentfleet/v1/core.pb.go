@@ -4857,7 +4857,15 @@ type ViewLogsRequest struct {
 	Job         string `protobuf:"bytes,9,opt,name=job,proto3" json:"job,omitempty"`
 	ActionsTask string `protobuf:"bytes,10,opt,name=actions_task,json=actionsTask,proto3" json:"actions_task,omitempty"` // Optional with job: a Forgejo Actions task id (digits)
 	// Optional: whole lines (up to 4000 characters each) instead of lines cut at 500. An older core ignores it.
-	Full          bool `protobuf:"varint,11,opt,name=full,proto3" json:"full,omitempty"`
+	Full bool `protobuf:"varint,11,opt,name=full,proto3" json:"full,omitempty"`
+	// Optional, the voice's alone: a line filter, a literal word the line contains.
+	Contains string `protobuf:"bytes,12,opt,name=contains,proto3" json:"contains,omitempty"`
+	// Optional, the voice's alone: exact Loki stream labels (namespace, app, pod, container, job, host, unit, repo, ...)
+	// that name the streams to read, in place of component. Values are quoted by core, never spliced into a query.
+	Labels map[string]string `protobuf:"bytes,13,rep,name=labels,proto3" json:"labels,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// Optional, the voice's alone: the name of a label whose values to list (within the labels given and the time range)
+	// instead of reading lines; "labels" lists the label names themselves.
+	List          string `protobuf:"bytes,14,opt,name=list,proto3" json:"list,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4967,6 +4975,27 @@ func (x *ViewLogsRequest) GetFull() bool {
 		return x.Full
 	}
 	return false
+}
+
+func (x *ViewLogsRequest) GetContains() string {
+	if x != nil {
+		return x.Contains
+	}
+	return ""
+}
+
+func (x *ViewLogsRequest) GetLabels() map[string]string {
+	if x != nil {
+		return x.Labels
+	}
+	return nil
+}
+
+func (x *ViewLogsRequest) GetList() string {
+	if x != nil {
+		return x.List
+	}
+	return ""
 }
 
 type ViewLogsResponse struct {
@@ -5430,7 +5459,7 @@ const file_agentfleet_v1_core_proto_rawDesc = "" +
 	"\x11QueryLogsResponse\x121\n" +
 	"\aentries\x18\x01 \x03(\v2\x17.agentfleet.v1.LogEntryR\aentries\x12\x1f\n" +
 	"\vtotal_count\x18\x02 \x01(\x05R\n" +
-	"totalCount\"\xb3\x02\n" +
+	"totalCount\"\xe2\x03\n" +
 	"\x0fViewLogsRequest\x12\x1c\n" +
 	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x12\x19\n" +
 	"\bapp_name\x18\x02 \x01(\tR\aappName\x12\x1c\n" +
@@ -5444,7 +5473,13 @@ const file_agentfleet_v1_core_proto_rawDesc = "" +
 	"\x03job\x18\t \x01(\tR\x03job\x12!\n" +
 	"\factions_task\x18\n" +
 	" \x01(\tR\vactionsTask\x12\x12\n" +
-	"\x04full\x18\v \x01(\bR\x04full\"L\n" +
+	"\x04full\x18\v \x01(\bR\x04full\x12\x1a\n" +
+	"\bcontains\x18\f \x01(\tR\bcontains\x12B\n" +
+	"\x06labels\x18\r \x03(\v2*.agentfleet.v1.ViewLogsRequest.LabelsEntryR\x06labels\x12\x12\n" +
+	"\x04list\x18\x0e \x01(\tR\x04list\x1a9\n" +
+	"\vLabelsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"L\n" +
 	"\x10ViewLogsResponse\x12\x1b\n" +
 	"\tlogs_text\x18\x01 \x01(\tR\blogsText\x12\x1b\n" +
 	"\tfull_text\x18\x02 \x01(\tR\bfullText*d\n" +
@@ -5519,7 +5554,7 @@ func file_agentfleet_v1_core_proto_rawDescGZIP() []byte {
 }
 
 var file_agentfleet_v1_core_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_agentfleet_v1_core_proto_msgTypes = make([]protoimpl.MessageInfo, 73)
+var file_agentfleet_v1_core_proto_msgTypes = make([]protoimpl.MessageInfo, 74)
 var file_agentfleet_v1_core_proto_goTypes = []any{
 	(CoreErrorKey)(0),                    // 0: agentfleet.v1.CoreErrorKey
 	(PodPhase)(0),                        // 1: agentfleet.v1.PodPhase
@@ -5597,128 +5632,130 @@ var file_agentfleet_v1_core_proto_goTypes = []any{
 	nil,                                  // 73: agentfleet.v1.GetSessionResponse.ThreadSessionIdsEntry
 	nil,                                  // 74: agentfleet.v1.WorkerSpan.AttributesEntry
 	nil,                                  // 75: agentfleet.v1.WorkerSpan.IntAttributesEntry
-	(SessionKind)(0),                     // 76: agentfleet.v1.SessionKind
-	(TranscriptEntryType)(0),             // 77: agentfleet.v1.TranscriptEntryType
-	(*CardSubject)(nil),                  // 78: agentfleet.v1.CardSubject
-	(*CardOption)(nil),                   // 79: agentfleet.v1.CardOption
-	(*ReviewComment)(nil),                // 80: agentfleet.v1.ReviewComment
-	(*ReadTranscriptSinceRequest)(nil),   // 81: agentfleet.v1.ReadTranscriptSinceRequest
-	(*ListFilesRequest)(nil),             // 82: agentfleet.v1.ListFilesRequest
-	(*GetFileUploadUrlRequest)(nil),      // 83: agentfleet.v1.GetFileUploadUrlRequest
-	(*GetFileDownloadUrlRequest)(nil),    // 84: agentfleet.v1.GetFileDownloadUrlRequest
-	(*DeleteFileRequest)(nil),            // 85: agentfleet.v1.DeleteFileRequest
-	(*ReadTranscriptSinceResponse)(nil),  // 86: agentfleet.v1.ReadTranscriptSinceResponse
-	(*TranscriptEntry)(nil),              // 87: agentfleet.v1.TranscriptEntry
-	(*ListFilesResponse)(nil),            // 88: agentfleet.v1.ListFilesResponse
-	(*GetFileUploadUrlResponse)(nil),     // 89: agentfleet.v1.GetFileUploadUrlResponse
-	(*GetFileDownloadUrlResponse)(nil),   // 90: agentfleet.v1.GetFileDownloadUrlResponse
-	(*DeleteFileResponse)(nil),           // 91: agentfleet.v1.DeleteFileResponse
-	(*WaitForResultResponse)(nil),        // 92: agentfleet.v1.WaitForResultResponse
-	(*ListForgeItemsResponse)(nil),       // 93: agentfleet.v1.ListForgeItemsResponse
-	(*ReadForgeItemResponse)(nil),        // 94: agentfleet.v1.ReadForgeItemResponse
-	(*CommentForgeItemResponse)(nil),     // 95: agentfleet.v1.CommentForgeItemResponse
-	(*ReadForgeCIResponse)(nil),          // 96: agentfleet.v1.ReadForgeCIResponse
+	nil,                                  // 76: agentfleet.v1.ViewLogsRequest.LabelsEntry
+	(SessionKind)(0),                     // 77: agentfleet.v1.SessionKind
+	(TranscriptEntryType)(0),             // 78: agentfleet.v1.TranscriptEntryType
+	(*CardSubject)(nil),                  // 79: agentfleet.v1.CardSubject
+	(*CardOption)(nil),                   // 80: agentfleet.v1.CardOption
+	(*ReviewComment)(nil),                // 81: agentfleet.v1.ReviewComment
+	(*ReadTranscriptSinceRequest)(nil),   // 82: agentfleet.v1.ReadTranscriptSinceRequest
+	(*ListFilesRequest)(nil),             // 83: agentfleet.v1.ListFilesRequest
+	(*GetFileUploadUrlRequest)(nil),      // 84: agentfleet.v1.GetFileUploadUrlRequest
+	(*GetFileDownloadUrlRequest)(nil),    // 85: agentfleet.v1.GetFileDownloadUrlRequest
+	(*DeleteFileRequest)(nil),            // 86: agentfleet.v1.DeleteFileRequest
+	(*ReadTranscriptSinceResponse)(nil),  // 87: agentfleet.v1.ReadTranscriptSinceResponse
+	(*TranscriptEntry)(nil),              // 88: agentfleet.v1.TranscriptEntry
+	(*ListFilesResponse)(nil),            // 89: agentfleet.v1.ListFilesResponse
+	(*GetFileUploadUrlResponse)(nil),     // 90: agentfleet.v1.GetFileUploadUrlResponse
+	(*GetFileDownloadUrlResponse)(nil),   // 91: agentfleet.v1.GetFileDownloadUrlResponse
+	(*DeleteFileResponse)(nil),           // 92: agentfleet.v1.DeleteFileResponse
+	(*WaitForResultResponse)(nil),        // 93: agentfleet.v1.WaitForResultResponse
+	(*ListForgeItemsResponse)(nil),       // 94: agentfleet.v1.ListForgeItemsResponse
+	(*ReadForgeItemResponse)(nil),        // 95: agentfleet.v1.ReadForgeItemResponse
+	(*CommentForgeItemResponse)(nil),     // 96: agentfleet.v1.CommentForgeItemResponse
+	(*ReadForgeCIResponse)(nil),          // 97: agentfleet.v1.ReadForgeCIResponse
 }
 var file_agentfleet_v1_core_proto_depIdxs = []int32{
-	76, // 0: agentfleet.v1.PodEvent.kind:type_name -> agentfleet.v1.SessionKind
+	77, // 0: agentfleet.v1.PodEvent.kind:type_name -> agentfleet.v1.SessionKind
 	1,  // 1: agentfleet.v1.PodEvent.phase:type_name -> agentfleet.v1.PodPhase
-	77, // 2: agentfleet.v1.SendMessageRequest.type:type_name -> agentfleet.v1.TranscriptEntryType
+	78, // 2: agentfleet.v1.SendMessageRequest.type:type_name -> agentfleet.v1.TranscriptEntryType
 	16, // 3: agentfleet.v1.ListPeerSessionsResponse.sessions:type_name -> agentfleet.v1.SessionSummary
 	15, // 4: agentfleet.v1.GetSessionResponse.session:type_name -> agentfleet.v1.Session
 	25, // 5: agentfleet.v1.GetSessionResponse.agent_spec:type_name -> agentfleet.v1.AgentSpec
 	73, // 6: agentfleet.v1.GetSessionResponse.thread_session_ids:type_name -> agentfleet.v1.GetSessionResponse.ThreadSessionIdsEntry
-	78, // 7: agentfleet.v1.DraftCardRequest.subject:type_name -> agentfleet.v1.CardSubject
-	79, // 8: agentfleet.v1.DraftCardRequest.options:type_name -> agentfleet.v1.CardOption
-	80, // 9: agentfleet.v1.SubmitReviewRequest.comments:type_name -> agentfleet.v1.ReviewComment
+	79, // 7: agentfleet.v1.DraftCardRequest.subject:type_name -> agentfleet.v1.CardSubject
+	80, // 8: agentfleet.v1.DraftCardRequest.options:type_name -> agentfleet.v1.CardOption
+	81, // 9: agentfleet.v1.SubmitReviewRequest.comments:type_name -> agentfleet.v1.ReviewComment
 	57, // 10: agentfleet.v1.SearchJournalResponse.entries:type_name -> agentfleet.v1.JournalEntry
 	2,  // 11: agentfleet.v1.WorkerSpan.status:type_name -> agentfleet.v1.WorkerSpanStatus
 	74, // 12: agentfleet.v1.WorkerSpan.attributes:type_name -> agentfleet.v1.WorkerSpan.AttributesEntry
 	75, // 13: agentfleet.v1.WorkerSpan.int_attributes:type_name -> agentfleet.v1.WorkerSpan.IntAttributesEntry
 	65, // 14: agentfleet.v1.ExportSpansRequest.spans:type_name -> agentfleet.v1.WorkerSpan
 	69, // 15: agentfleet.v1.QueryLogsResponse.entries:type_name -> agentfleet.v1.LogEntry
-	3,  // 16: agentfleet.v1.CoreService.ReportPodEvents:input_type -> agentfleet.v1.PodEvent
-	5,  // 17: agentfleet.v1.CoreService.SendMessage:input_type -> agentfleet.v1.SendMessageRequest
-	81, // 18: agentfleet.v1.CoreService.WaitForMessages:input_type -> agentfleet.v1.ReadTranscriptSinceRequest
-	7,  // 19: agentfleet.v1.CoreService.AskUserQuestion:input_type -> agentfleet.v1.AskUserQuestionRequest
-	9,  // 20: agentfleet.v1.CoreService.Expose:input_type -> agentfleet.v1.ExposeRequest
-	11, // 21: agentfleet.v1.CoreService.Unexpose:input_type -> agentfleet.v1.UnexposeRequest
-	13, // 22: agentfleet.v1.CoreService.RequestService:input_type -> agentfleet.v1.RequestServiceRequest
-	23, // 23: agentfleet.v1.CoreService.GetSession:input_type -> agentfleet.v1.GetSessionRequest
-	28, // 24: agentfleet.v1.CoreService.SetPermissionMode:input_type -> agentfleet.v1.SetPermissionModeRequest
-	30, // 25: agentfleet.v1.CoreService.UpdateSessionMeta:input_type -> agentfleet.v1.UpdateSessionMetaRequest
-	51, // 26: agentfleet.v1.CoreService.AppendJournal:input_type -> agentfleet.v1.AppendJournalRequest
-	53, // 27: agentfleet.v1.CoreService.AuthorizeMemoryWrite:input_type -> agentfleet.v1.AuthorizeMemoryWriteRequest
-	55, // 28: agentfleet.v1.CoreService.AuthorizeKubeRead:input_type -> agentfleet.v1.AuthorizeKubeReadRequest
-	58, // 29: agentfleet.v1.CoreService.SearchJournal:input_type -> agentfleet.v1.SearchJournalRequest
-	60, // 30: agentfleet.v1.CoreService.SaveAgentSessionId:input_type -> agentfleet.v1.SaveAgentSessionIdRequest
-	62, // 31: agentfleet.v1.CoreService.PushToolTelemetry:input_type -> agentfleet.v1.PushToolTelemetryRequest
-	66, // 32: agentfleet.v1.CoreService.ExportSpans:input_type -> agentfleet.v1.ExportSpansRequest
-	64, // 33: agentfleet.v1.CoreService.StreamHumanMessages:input_type -> agentfleet.v1.StreamHumanMessagesRequest
-	82, // 34: agentfleet.v1.CoreService.ListFiles:input_type -> agentfleet.v1.ListFilesRequest
-	83, // 35: agentfleet.v1.CoreService.GetFileUploadUrl:input_type -> agentfleet.v1.GetFileUploadUrlRequest
-	84, // 36: agentfleet.v1.CoreService.GetFileDownloadUrl:input_type -> agentfleet.v1.GetFileDownloadUrlRequest
-	85, // 37: agentfleet.v1.CoreService.DeleteFile:input_type -> agentfleet.v1.DeleteFileRequest
-	71, // 38: agentfleet.v1.CoreService.ViewLogs:input_type -> agentfleet.v1.ViewLogsRequest
-	17, // 39: agentfleet.v1.CoreService.ListPeerSessions:input_type -> agentfleet.v1.ListPeerSessionsRequest
-	19, // 40: agentfleet.v1.CoreService.PromptSession:input_type -> agentfleet.v1.PromptSessionRequest
-	21, // 41: agentfleet.v1.CoreService.WaitForSessionState:input_type -> agentfleet.v1.WaitForSessionStateRequest
-	32, // 42: agentfleet.v1.CoreService.PublishEvent:input_type -> agentfleet.v1.PublishEventRequest
-	26, // 43: agentfleet.v1.CoreService.ConsumeGrant:input_type -> agentfleet.v1.ConsumeGrantRequest
-	33, // 44: agentfleet.v1.CoreService.DraftCard:input_type -> agentfleet.v1.DraftCardRequest
-	36, // 45: agentfleet.v1.CoreService.SubmitReview:input_type -> agentfleet.v1.SubmitReviewRequest
-	38, // 46: agentfleet.v1.CoreService.SpawnWorker:input_type -> agentfleet.v1.SpawnWorkerRequest
-	40, // 47: agentfleet.v1.CoreService.WaitForSpawn:input_type -> agentfleet.v1.WaitForSpawnRequest
-	41, // 48: agentfleet.v1.CoreService.OpenIssue:input_type -> agentfleet.v1.OpenIssueRequest
-	43, // 49: agentfleet.v1.CoreService.ForgeList:input_type -> agentfleet.v1.ForgeListRequest
-	44, // 50: agentfleet.v1.CoreService.ForgeRead:input_type -> agentfleet.v1.ForgeReadRequest
-	45, // 51: agentfleet.v1.CoreService.ForgeComment:input_type -> agentfleet.v1.ForgeCommentRequest
-	46, // 52: agentfleet.v1.CoreService.ForgeCI:input_type -> agentfleet.v1.ForgeCIRequest
-	47, // 53: agentfleet.v1.CoreService.QueryMetrics:input_type -> agentfleet.v1.CoreQueryMetricsRequest
-	49, // 54: agentfleet.v1.CoreService.Speak:input_type -> agentfleet.v1.SpeakRequest
-	4,  // 55: agentfleet.v1.CoreService.ReportPodEvents:output_type -> agentfleet.v1.ReportPodEventsResponse
-	6,  // 56: agentfleet.v1.CoreService.SendMessage:output_type -> agentfleet.v1.AppendResponse
-	86, // 57: agentfleet.v1.CoreService.WaitForMessages:output_type -> agentfleet.v1.ReadTranscriptSinceResponse
-	8,  // 58: agentfleet.v1.CoreService.AskUserQuestion:output_type -> agentfleet.v1.AskUserQuestionResponse
-	10, // 59: agentfleet.v1.CoreService.Expose:output_type -> agentfleet.v1.ExposeResponse
-	12, // 60: agentfleet.v1.CoreService.Unexpose:output_type -> agentfleet.v1.UnexposeResponse
-	14, // 61: agentfleet.v1.CoreService.RequestService:output_type -> agentfleet.v1.RequestServiceResponse
-	24, // 62: agentfleet.v1.CoreService.GetSession:output_type -> agentfleet.v1.GetSessionResponse
-	29, // 63: agentfleet.v1.CoreService.SetPermissionMode:output_type -> agentfleet.v1.SetPermissionModeResponse
-	31, // 64: agentfleet.v1.CoreService.UpdateSessionMeta:output_type -> agentfleet.v1.UpdateSessionMetaResponse
-	52, // 65: agentfleet.v1.CoreService.AppendJournal:output_type -> agentfleet.v1.AppendJournalResponse
-	54, // 66: agentfleet.v1.CoreService.AuthorizeMemoryWrite:output_type -> agentfleet.v1.AuthorizeMemoryWriteResponse
-	56, // 67: agentfleet.v1.CoreService.AuthorizeKubeRead:output_type -> agentfleet.v1.AuthorizeKubeReadResponse
-	59, // 68: agentfleet.v1.CoreService.SearchJournal:output_type -> agentfleet.v1.SearchJournalResponse
-	61, // 69: agentfleet.v1.CoreService.SaveAgentSessionId:output_type -> agentfleet.v1.SaveAgentSessionIdResponse
-	63, // 70: agentfleet.v1.CoreService.PushToolTelemetry:output_type -> agentfleet.v1.PushToolTelemetryResponse
-	67, // 71: agentfleet.v1.CoreService.ExportSpans:output_type -> agentfleet.v1.ExportSpansResponse
-	87, // 72: agentfleet.v1.CoreService.StreamHumanMessages:output_type -> agentfleet.v1.TranscriptEntry
-	88, // 73: agentfleet.v1.CoreService.ListFiles:output_type -> agentfleet.v1.ListFilesResponse
-	89, // 74: agentfleet.v1.CoreService.GetFileUploadUrl:output_type -> agentfleet.v1.GetFileUploadUrlResponse
-	90, // 75: agentfleet.v1.CoreService.GetFileDownloadUrl:output_type -> agentfleet.v1.GetFileDownloadUrlResponse
-	91, // 76: agentfleet.v1.CoreService.DeleteFile:output_type -> agentfleet.v1.DeleteFileResponse
-	72, // 77: agentfleet.v1.CoreService.ViewLogs:output_type -> agentfleet.v1.ViewLogsResponse
-	18, // 78: agentfleet.v1.CoreService.ListPeerSessions:output_type -> agentfleet.v1.ListPeerSessionsResponse
-	20, // 79: agentfleet.v1.CoreService.PromptSession:output_type -> agentfleet.v1.PromptSessionResponse
-	22, // 80: agentfleet.v1.CoreService.WaitForSessionState:output_type -> agentfleet.v1.WaitForSessionStateResponse
-	35, // 81: agentfleet.v1.CoreService.PublishEvent:output_type -> agentfleet.v1.PublishEventResponse
-	27, // 82: agentfleet.v1.CoreService.ConsumeGrant:output_type -> agentfleet.v1.ConsumeGrantResponse
-	34, // 83: agentfleet.v1.CoreService.DraftCard:output_type -> agentfleet.v1.DraftCardResponse
-	37, // 84: agentfleet.v1.CoreService.SubmitReview:output_type -> agentfleet.v1.SubmitReviewResponse
-	39, // 85: agentfleet.v1.CoreService.SpawnWorker:output_type -> agentfleet.v1.SpawnWorkerResponse
-	92, // 86: agentfleet.v1.CoreService.WaitForSpawn:output_type -> agentfleet.v1.WaitForResultResponse
-	42, // 87: agentfleet.v1.CoreService.OpenIssue:output_type -> agentfleet.v1.OpenIssueResponse
-	93, // 88: agentfleet.v1.CoreService.ForgeList:output_type -> agentfleet.v1.ListForgeItemsResponse
-	94, // 89: agentfleet.v1.CoreService.ForgeRead:output_type -> agentfleet.v1.ReadForgeItemResponse
-	95, // 90: agentfleet.v1.CoreService.ForgeComment:output_type -> agentfleet.v1.CommentForgeItemResponse
-	96, // 91: agentfleet.v1.CoreService.ForgeCI:output_type -> agentfleet.v1.ReadForgeCIResponse
-	48, // 92: agentfleet.v1.CoreService.QueryMetrics:output_type -> agentfleet.v1.CoreQueryMetricsResponse
-	50, // 93: agentfleet.v1.CoreService.Speak:output_type -> agentfleet.v1.SpeakResponse
-	55, // [55:94] is the sub-list for method output_type
-	16, // [16:55] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	76, // 16: agentfleet.v1.ViewLogsRequest.labels:type_name -> agentfleet.v1.ViewLogsRequest.LabelsEntry
+	3,  // 17: agentfleet.v1.CoreService.ReportPodEvents:input_type -> agentfleet.v1.PodEvent
+	5,  // 18: agentfleet.v1.CoreService.SendMessage:input_type -> agentfleet.v1.SendMessageRequest
+	82, // 19: agentfleet.v1.CoreService.WaitForMessages:input_type -> agentfleet.v1.ReadTranscriptSinceRequest
+	7,  // 20: agentfleet.v1.CoreService.AskUserQuestion:input_type -> agentfleet.v1.AskUserQuestionRequest
+	9,  // 21: agentfleet.v1.CoreService.Expose:input_type -> agentfleet.v1.ExposeRequest
+	11, // 22: agentfleet.v1.CoreService.Unexpose:input_type -> agentfleet.v1.UnexposeRequest
+	13, // 23: agentfleet.v1.CoreService.RequestService:input_type -> agentfleet.v1.RequestServiceRequest
+	23, // 24: agentfleet.v1.CoreService.GetSession:input_type -> agentfleet.v1.GetSessionRequest
+	28, // 25: agentfleet.v1.CoreService.SetPermissionMode:input_type -> agentfleet.v1.SetPermissionModeRequest
+	30, // 26: agentfleet.v1.CoreService.UpdateSessionMeta:input_type -> agentfleet.v1.UpdateSessionMetaRequest
+	51, // 27: agentfleet.v1.CoreService.AppendJournal:input_type -> agentfleet.v1.AppendJournalRequest
+	53, // 28: agentfleet.v1.CoreService.AuthorizeMemoryWrite:input_type -> agentfleet.v1.AuthorizeMemoryWriteRequest
+	55, // 29: agentfleet.v1.CoreService.AuthorizeKubeRead:input_type -> agentfleet.v1.AuthorizeKubeReadRequest
+	58, // 30: agentfleet.v1.CoreService.SearchJournal:input_type -> agentfleet.v1.SearchJournalRequest
+	60, // 31: agentfleet.v1.CoreService.SaveAgentSessionId:input_type -> agentfleet.v1.SaveAgentSessionIdRequest
+	62, // 32: agentfleet.v1.CoreService.PushToolTelemetry:input_type -> agentfleet.v1.PushToolTelemetryRequest
+	66, // 33: agentfleet.v1.CoreService.ExportSpans:input_type -> agentfleet.v1.ExportSpansRequest
+	64, // 34: agentfleet.v1.CoreService.StreamHumanMessages:input_type -> agentfleet.v1.StreamHumanMessagesRequest
+	83, // 35: agentfleet.v1.CoreService.ListFiles:input_type -> agentfleet.v1.ListFilesRequest
+	84, // 36: agentfleet.v1.CoreService.GetFileUploadUrl:input_type -> agentfleet.v1.GetFileUploadUrlRequest
+	85, // 37: agentfleet.v1.CoreService.GetFileDownloadUrl:input_type -> agentfleet.v1.GetFileDownloadUrlRequest
+	86, // 38: agentfleet.v1.CoreService.DeleteFile:input_type -> agentfleet.v1.DeleteFileRequest
+	71, // 39: agentfleet.v1.CoreService.ViewLogs:input_type -> agentfleet.v1.ViewLogsRequest
+	17, // 40: agentfleet.v1.CoreService.ListPeerSessions:input_type -> agentfleet.v1.ListPeerSessionsRequest
+	19, // 41: agentfleet.v1.CoreService.PromptSession:input_type -> agentfleet.v1.PromptSessionRequest
+	21, // 42: agentfleet.v1.CoreService.WaitForSessionState:input_type -> agentfleet.v1.WaitForSessionStateRequest
+	32, // 43: agentfleet.v1.CoreService.PublishEvent:input_type -> agentfleet.v1.PublishEventRequest
+	26, // 44: agentfleet.v1.CoreService.ConsumeGrant:input_type -> agentfleet.v1.ConsumeGrantRequest
+	33, // 45: agentfleet.v1.CoreService.DraftCard:input_type -> agentfleet.v1.DraftCardRequest
+	36, // 46: agentfleet.v1.CoreService.SubmitReview:input_type -> agentfleet.v1.SubmitReviewRequest
+	38, // 47: agentfleet.v1.CoreService.SpawnWorker:input_type -> agentfleet.v1.SpawnWorkerRequest
+	40, // 48: agentfleet.v1.CoreService.WaitForSpawn:input_type -> agentfleet.v1.WaitForSpawnRequest
+	41, // 49: agentfleet.v1.CoreService.OpenIssue:input_type -> agentfleet.v1.OpenIssueRequest
+	43, // 50: agentfleet.v1.CoreService.ForgeList:input_type -> agentfleet.v1.ForgeListRequest
+	44, // 51: agentfleet.v1.CoreService.ForgeRead:input_type -> agentfleet.v1.ForgeReadRequest
+	45, // 52: agentfleet.v1.CoreService.ForgeComment:input_type -> agentfleet.v1.ForgeCommentRequest
+	46, // 53: agentfleet.v1.CoreService.ForgeCI:input_type -> agentfleet.v1.ForgeCIRequest
+	47, // 54: agentfleet.v1.CoreService.QueryMetrics:input_type -> agentfleet.v1.CoreQueryMetricsRequest
+	49, // 55: agentfleet.v1.CoreService.Speak:input_type -> agentfleet.v1.SpeakRequest
+	4,  // 56: agentfleet.v1.CoreService.ReportPodEvents:output_type -> agentfleet.v1.ReportPodEventsResponse
+	6,  // 57: agentfleet.v1.CoreService.SendMessage:output_type -> agentfleet.v1.AppendResponse
+	87, // 58: agentfleet.v1.CoreService.WaitForMessages:output_type -> agentfleet.v1.ReadTranscriptSinceResponse
+	8,  // 59: agentfleet.v1.CoreService.AskUserQuestion:output_type -> agentfleet.v1.AskUserQuestionResponse
+	10, // 60: agentfleet.v1.CoreService.Expose:output_type -> agentfleet.v1.ExposeResponse
+	12, // 61: agentfleet.v1.CoreService.Unexpose:output_type -> agentfleet.v1.UnexposeResponse
+	14, // 62: agentfleet.v1.CoreService.RequestService:output_type -> agentfleet.v1.RequestServiceResponse
+	24, // 63: agentfleet.v1.CoreService.GetSession:output_type -> agentfleet.v1.GetSessionResponse
+	29, // 64: agentfleet.v1.CoreService.SetPermissionMode:output_type -> agentfleet.v1.SetPermissionModeResponse
+	31, // 65: agentfleet.v1.CoreService.UpdateSessionMeta:output_type -> agentfleet.v1.UpdateSessionMetaResponse
+	52, // 66: agentfleet.v1.CoreService.AppendJournal:output_type -> agentfleet.v1.AppendJournalResponse
+	54, // 67: agentfleet.v1.CoreService.AuthorizeMemoryWrite:output_type -> agentfleet.v1.AuthorizeMemoryWriteResponse
+	56, // 68: agentfleet.v1.CoreService.AuthorizeKubeRead:output_type -> agentfleet.v1.AuthorizeKubeReadResponse
+	59, // 69: agentfleet.v1.CoreService.SearchJournal:output_type -> agentfleet.v1.SearchJournalResponse
+	61, // 70: agentfleet.v1.CoreService.SaveAgentSessionId:output_type -> agentfleet.v1.SaveAgentSessionIdResponse
+	63, // 71: agentfleet.v1.CoreService.PushToolTelemetry:output_type -> agentfleet.v1.PushToolTelemetryResponse
+	67, // 72: agentfleet.v1.CoreService.ExportSpans:output_type -> agentfleet.v1.ExportSpansResponse
+	88, // 73: agentfleet.v1.CoreService.StreamHumanMessages:output_type -> agentfleet.v1.TranscriptEntry
+	89, // 74: agentfleet.v1.CoreService.ListFiles:output_type -> agentfleet.v1.ListFilesResponse
+	90, // 75: agentfleet.v1.CoreService.GetFileUploadUrl:output_type -> agentfleet.v1.GetFileUploadUrlResponse
+	91, // 76: agentfleet.v1.CoreService.GetFileDownloadUrl:output_type -> agentfleet.v1.GetFileDownloadUrlResponse
+	92, // 77: agentfleet.v1.CoreService.DeleteFile:output_type -> agentfleet.v1.DeleteFileResponse
+	72, // 78: agentfleet.v1.CoreService.ViewLogs:output_type -> agentfleet.v1.ViewLogsResponse
+	18, // 79: agentfleet.v1.CoreService.ListPeerSessions:output_type -> agentfleet.v1.ListPeerSessionsResponse
+	20, // 80: agentfleet.v1.CoreService.PromptSession:output_type -> agentfleet.v1.PromptSessionResponse
+	22, // 81: agentfleet.v1.CoreService.WaitForSessionState:output_type -> agentfleet.v1.WaitForSessionStateResponse
+	35, // 82: agentfleet.v1.CoreService.PublishEvent:output_type -> agentfleet.v1.PublishEventResponse
+	27, // 83: agentfleet.v1.CoreService.ConsumeGrant:output_type -> agentfleet.v1.ConsumeGrantResponse
+	34, // 84: agentfleet.v1.CoreService.DraftCard:output_type -> agentfleet.v1.DraftCardResponse
+	37, // 85: agentfleet.v1.CoreService.SubmitReview:output_type -> agentfleet.v1.SubmitReviewResponse
+	39, // 86: agentfleet.v1.CoreService.SpawnWorker:output_type -> agentfleet.v1.SpawnWorkerResponse
+	93, // 87: agentfleet.v1.CoreService.WaitForSpawn:output_type -> agentfleet.v1.WaitForResultResponse
+	42, // 88: agentfleet.v1.CoreService.OpenIssue:output_type -> agentfleet.v1.OpenIssueResponse
+	94, // 89: agentfleet.v1.CoreService.ForgeList:output_type -> agentfleet.v1.ListForgeItemsResponse
+	95, // 90: agentfleet.v1.CoreService.ForgeRead:output_type -> agentfleet.v1.ReadForgeItemResponse
+	96, // 91: agentfleet.v1.CoreService.ForgeComment:output_type -> agentfleet.v1.CommentForgeItemResponse
+	97, // 92: agentfleet.v1.CoreService.ForgeCI:output_type -> agentfleet.v1.ReadForgeCIResponse
+	48, // 93: agentfleet.v1.CoreService.QueryMetrics:output_type -> agentfleet.v1.CoreQueryMetricsResponse
+	50, // 94: agentfleet.v1.CoreService.Speak:output_type -> agentfleet.v1.SpeakResponse
+	56, // [56:95] is the sub-list for method output_type
+	17, // [17:56] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_agentfleet_v1_core_proto_init() }
@@ -5739,7 +5776,7 @@ func file_agentfleet_v1_core_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_agentfleet_v1_core_proto_rawDesc), len(file_agentfleet_v1_core_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   73,
+			NumMessages:   74,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

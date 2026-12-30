@@ -875,6 +875,14 @@ message ViewLogsRequest {
   string actions_task = 10;   // Optional with job: a Forgejo Actions task id (digits)
   // Optional: whole lines (up to 4000 characters each) instead of lines cut at 500. An older core ignores it.
   bool full = 11;
+  // Optional, the voice's alone: a line filter, a literal word the line contains.
+  string contains = 12;
+  // Optional, the voice's alone: exact Loki stream labels (namespace, app, pod, container, job, host, unit, repo, ...)
+  // that name the streams to read, in place of component. Values are quoted by core, never spliced into a query.
+  map<string, string> labels = 13;
+  // Optional, the voice's alone: the name of a label whose values to list (within the labels given and the time range)
+  // instead of reading lines; "labels" lists the label names themselves.
+  string list = 14;
 }
 
 message ViewLogsResponse {
