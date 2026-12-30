@@ -181,6 +181,10 @@
                 "name": "LOG_LEVEL"
               },
               {
+                "name": "GOMEMLIMIT",
+                "value": "375809638"
+              },
+              {
                 "name": "CORE_GRPC_ADDR"
               },
               {

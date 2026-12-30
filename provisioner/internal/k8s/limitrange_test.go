@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
@@ -189,6 +190,61 @@ func TestCreateWorkerPod_WorkerResources(t *testing.T) {
 		want := resource.MustParse(tc.want)
 		if tc.got.Cmp(want) != 0 {
 			t.Errorf("worker %s = %s, want %s", tc.name, tc.got.String(), tc.want)
+		}
+	}
+}
+
+// TestCreateWorkerPod_SidecarGoMemLimit pins GOMEMLIMIT on the sidecar of both
+// pod sizes: the sidecar rewrites a request body of up to 10 MiB, and a Go
+// runtime that only learns the container's memory limit when the kernel kills
+// it takes every connection of the worker down with it. 70% of the limit is the
+// room the collector gets.
+func TestCreateWorkerPod_SidecarGoMemLimit(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		spec WorkerPodSpec
+		mem  string
+	}{
+		{"repo pod", WorkerPodSpec{SessionID: "task-gm", Repo: "r", LeaseID: "l"}, "512Mi"},
+		{"guaranteed pod", WorkerPodSpec{
+			SessionID: "task-gmg", Repo: "r", LeaseID: "l", Role: "ops", Memory: &MemoryProfile{Agent: "kai", Set: "BC"},
+			RepoVault: &RepoVault{Vault: "owner-o", ProxyURL: "http://tok@vault:1", DeadlineSeconds: 60, VaultLabel: "task-gmg.1"},
+		}, sidecarGuaranteedMemory},
+	} {
+		c := newTestClient()
+		if err := c.CreateWorkerPod(context.Background(), tc.spec); err != nil {
+			t.Fatalf("%s: CreateWorkerPod: %v", tc.name, err)
+		}
+		job, err := c.Core.BatchV1().Jobs("agent-fleet").Get(context.Background(), WorkerResourceName(tc.spec.SessionID), metav1.GetOptions{})
+		if err != nil {
+			t.Fatalf("%s: get job: %v", tc.name, err)
+		}
+		// The sidecar is a native sidecar: an init container with a restart
+		// policy, not a plain container.
+		var sidecar *corev1.Container
+		all := append(append([]corev1.Container{}, job.Spec.Template.Spec.InitContainers...), job.Spec.Template.Spec.Containers...)
+		for i := range all {
+			if all[i].Name == "sidecar" {
+				sidecar = &all[i]
+			}
+		}
+		if sidecar == nil {
+			t.Fatalf("%s: no sidecar container", tc.name)
+		}
+		limit := sidecar.Resources.Limits[corev1.ResourceMemory]
+		if limit.Cmp(resource.MustParse(tc.mem)) != 0 {
+			t.Errorf("%s: sidecar memory limit = %s, want %s", tc.name, limit.String(), tc.mem)
+		}
+		mem := resource.MustParse(tc.mem)
+		want := strconv.FormatInt(mem.Value()*7/10, 10)
+		var got string
+		for _, e := range sidecar.Env {
+			if e.Name == "GOMEMLIMIT" {
+				got = e.Value
+			}
+		}
+		if got != want {
+			t.Errorf("%s: GOMEMLIMIT = %q, want %q", tc.name, got, want)
 		}
 	}
 }
