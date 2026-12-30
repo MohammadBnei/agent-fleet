@@ -69,6 +69,16 @@ type Loop struct {
 	// autoResume resumes a crashed session (SetAutoResume). Atomic like rewarm.
 	autoResume atomic.Pointer[AutoResumeFunc]
 
+	// release is core's own FLEET_VERSION (SetAutoRoll) and rolled the rolls made per character for it: the release
+	// roll (docs/adr/0084 A12). Both are in memory only, so a core restart resets the guard — and a restart is a
+	// release.
+	release string
+	rolled  map[string]rollRecord
+
+	// afterIdle runs inside a wanted roll's first idle check, before its drain: a test lands a message between the
+	// two checks with it.
+	afterIdle func()
+
 	// alert and alerted serve a character's alerts (standing.go).
 	alert   func(ctx context.Context, sessionID, summary string)
 	alerted map[string]map[string]bool // session -> alert kind
@@ -129,6 +139,7 @@ func NewLoop(store *Store, p Provisioner, stopGrace, startupStall, idleTimeout, 
 		turnStall:    turnStall,
 
 		jobMissingSince: map[string]time.Time{},
+		rolled:          map[string]rollRecord{},
 		alerted:         map[string]map[string]bool{},
 	}
 }

@@ -174,6 +174,12 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, version str
 	// bug.
 	sessionLoop := sessions.NewLoop(sessionStore, provisioner,
 		cfg.StopGrace, cfg.StartupStall, cfg.IdleTimeout, cfg.SessionRetention, cfg.TurnStall)
+	// The release roll (docs/adr/0084 A12): an idle standing character whose pod was built by an older release is
+	// replaced by itself. Off with FLEET_AUTO_ROLL_CHARACTERS=off, and with no FLEET_VERSION there is nothing to
+	// compare a pod's release against.
+	if cfg.AutoRollCharacters && cfg.Version != "" {
+		sessionLoop.SetAutoRoll(cfg.Version)
+	}
 	// Every tick core sends the provisioner an EMPTY vault set: definitions are retired (docs/adr/0091 step 12), and
 	// the provisioner prunes any vault no longer listed, so the old definition vaults are emptied and removed. Core
 	// sends key names, never values. Off the sessions loop: a hung vault (30s client budget) must not delay the

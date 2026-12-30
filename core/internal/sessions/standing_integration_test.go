@@ -220,6 +220,43 @@ func (f *pinFixture) live(t *testing.T) {
 	}
 }
 
+// release stamps the release that built the character's live pod, as SetPodImages does.
+func (f *pinFixture) release(t *testing.T, v string) {
+	t.Helper()
+	if _, err := f.pool.Exec(context.Background(), `UPDATE sessions SET fleet_version = $2 WHERE id = $1`, f.id, v); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (f *pinFixture) phase(t *testing.T) string {
+	t.Helper()
+	var p string
+	if err := f.pool.QueryRow(context.Background(), `SELECT COALESCE(pod_phase, '') FROM sessions WHERE id = $1`, f.id).Scan(&p); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func (f *pinFixture) draining(t *testing.T) bool {
+	t.Helper()
+	d, err := f.store.Draining(context.Background(), f.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+// newRollFixture is a live character built by v1, with auto-roll on to v2 and a second thread open.
+func newRollFixture(t *testing.T) *pinFixture {
+	t.Helper()
+	f := newPinFixture(t)
+	f.live(t)
+	f.release(t, "v1")
+	f.loop.SetAutoRoll("v2")
+	openThread(t, f.pool, f.id, "main2", 0)
+	return f
+}
+
 // A failed warm stamps the clock, and a startup stall alerts once and tears nothing down.
 func TestKeepStanding_FailedWarmDefersAndAStallAlertsOnce(t *testing.T) {
 	ctx := context.Background()
@@ -321,6 +358,238 @@ func TestSetPodImages_StampsPodStart(t *testing.T) {
 	var fresh bool
 	if err := pool.QueryRow(ctx, `SELECT pod_started_at > now() - interval '1 minute' FROM sessions WHERE id = $1`, id).Scan(&fresh); err != nil || !fresh {
 		t.Fatalf("pod_started_at not stamped: %v %v", fresh, err)
+	}
+}
+
+// ADR-0084 A12: an idle character whose live pod was built by another release is replaced, and the same tick warms
+// the new pod (keepStanding reads the re-warm list after the roll).
+func TestRollStanding_StaleIdleRollsAndWarmsOnTheSameTick(t *testing.T) {
+	ctx := context.Background()
+	f := newRollFixture(t)
+	var atWarm string
+	f.loop.SetRewarm(func(ctx context.Context, id string) error {
+		f.warm = append(f.warm, id)
+		atWarm = f.phase(t)
+		return nil
+	})
+	f.loop.keepStanding(ctx)
+	if !slices.Equal(f.fake.tornWorkers, []string{f.id}) || !slices.Equal(f.warm, []string{f.id}) {
+		t.Fatalf("torn %v warm %v; want the character rolled and warmed on the same tick", f.fake.tornWorkers, f.warm)
+	}
+	if f.draining(t) {
+		t.Fatal("a rolled character was left draining")
+	}
+	if atWarm != "POD_PHASE_TERMINATED" {
+		t.Fatalf("the warm saw phase %q; want the row terminated before it", atWarm)
+	}
+}
+
+// The provisioner deploys on its own pin, so it still builds pods of the older release: nothing rolls inside the
+// spacing window, and at most MaxRolls per character per release.
+func TestRollStanding_SpacedAndAtMostMaxRolls(t *testing.T) {
+	ctx := context.Background()
+	f := newRollFixture(t)
+	f.loop.keepStanding(ctx)
+	if len(f.fake.tornWorkers) != 1 {
+		t.Fatalf("a stale idle character was not rolled: %v", f.fake.tornWorkers)
+	}
+	for range 2 {
+		f.live(t)
+		f.loop.keepStanding(ctx)
+	}
+	if len(f.fake.tornWorkers) != 1 {
+		t.Fatalf("rolled inside the spacing window: %v", f.fake.tornWorkers)
+	}
+	age := func() {
+		g := f.loop.rolled[f.id]
+		g.at = time.Now().Add(-RollSpacing - time.Minute)
+		f.loop.rolled[f.id] = g
+	}
+	for want := 2; want <= MaxRolls; want++ {
+		age()
+		f.live(t)
+		f.loop.keepStanding(ctx)
+		if len(f.fake.tornWorkers) != want {
+			t.Fatalf("roll %d after the window: torn %d", want, len(f.fake.tornWorkers))
+		}
+	}
+	age()
+	f.live(t)
+	f.loop.keepStanding(ctx)
+	if len(f.fake.tornWorkers) != MaxRolls {
+		t.Fatalf("rolled past the %dth attempt: %d", MaxRolls, len(f.fake.tornWorkers))
+	}
+}
+
+// A message that lands between the two idle checks is not rolled over, and its drain does not outlive the tick.
+func TestRollStanding_AMessageBetweenTheIdleChecks(t *testing.T) {
+	ctx := context.Background()
+	f := newRollFixture(t)
+	f.loop.afterIdle = func() { put(t, f.pool, f.id, 1, "main2", "human", "discussion", "late") }
+	f.loop.keepStanding(ctx)
+	if len(f.fake.tornWorkers) != 0 {
+		t.Fatalf("rolled over a late message: %v", f.fake.tornWorkers)
+	}
+	if f.draining(t) {
+		t.Fatal("an abandoned drain must not hold intake")
+	}
+}
+
+// Every guard on its own: with its condition taken out, that case rolls.
+func TestRollStanding_NotRolled(t *testing.T) {
+	ctx := context.Background()
+	rolled := func(f *pinFixture) bool { return len(f.fake.tornWorkers) != 0 }
+
+	t.Run("the same release", func(t *testing.T) {
+		f := newRollFixture(t)
+		f.release(t, "v2")
+		f.loop.keepStanding(ctx)
+		if rolled(f) {
+			t.Fatal("a current pod was rolled")
+		}
+	})
+	t.Run("an unknown release", func(t *testing.T) {
+		f := newRollFixture(t)
+		f.release(t, "")
+		f.loop.keepStanding(ctx)
+		if rolled(f) {
+			t.Fatal("a pod with no recorded release was rolled")
+		}
+	})
+	t.Run("a running turn", func(t *testing.T) {
+		f := newRollFixture(t)
+		put(t, f.pool, f.id, 1, "main2", "human", "discussion", "go")
+		put(t, f.pool, f.id, 2, "main2", "agent", "assistant", "working")
+		f.loop.keepStanding(ctx)
+		if rolled(f) {
+			t.Fatal("rolled during a turn")
+		}
+		if f.draining(t) {
+			t.Fatal("a roll must not hold intake")
+		}
+	})
+	t.Run("a waiting message", func(t *testing.T) {
+		f := newRollFixture(t)
+		put(t, f.pool, f.id, 1, "main2", "human", "discussion", "hello")
+		f.loop.keepStanding(ctx)
+		if rolled(f) {
+			t.Fatal("rolled with a message waiting")
+		}
+	})
+	t.Run("an open decision", func(t *testing.T) {
+		f := newRollFixture(t)
+		if _, err := f.pool.Exec(ctx, `INSERT INTO decisions (session_id, request_seq, kind, state) VALUES ($1, 1, 'question', 'open')`, f.id); err != nil {
+			t.Fatal(err)
+		}
+		f.loop.keepStanding(ctx)
+		if rolled(f) {
+			t.Fatal("rolled with an open decision")
+		}
+	})
+	t.Run("a stopped character", func(t *testing.T) {
+		f := newRollFixture(t)
+		if _, err := f.pool.Exec(ctx, `UPDATE sessions SET stopped_at = now() WHERE id = $1`, f.id); err != nil {
+			t.Fatal(err)
+		}
+		f.loop.keepStanding(ctx)
+		if rolled(f) {
+			t.Fatal("rolled a stopped character")
+		}
+	})
+	t.Run("a pod still provisioning", func(t *testing.T) {
+		f := newRollFixture(t)
+		if _, err := f.pool.Exec(ctx, `UPDATE sessions SET pod_phase = 'POD_PHASE_PROVISIONING' WHERE id = $1`, f.id); err != nil {
+			t.Fatal(err)
+		}
+		f.loop.keepStanding(ctx)
+		if rolled(f) {
+			t.Fatal("rolled a row whose pod is still coming up")
+		}
+	})
+	t.Run("three crashes in the last hour", func(t *testing.T) {
+		f := newRollFixture(t)
+		for i, age := range []string{"1 minute", "2 minutes", "3 minutes"} {
+			crash(t, f.pool, f.id, int64(10+i), age)
+		}
+		f.loop.keepStanding(ctx)
+		if rolled(f) {
+			t.Fatal("rolled a character whose re-warm has stopped")
+		}
+	})
+	t.Run("auto-roll not wired", func(t *testing.T) {
+		f := newPinFixture(t)
+		f.live(t)
+		f.release(t, "v1")
+		f.loop.keepStanding(ctx)
+		if rolled(f) {
+			t.Fatal("rolled with auto-roll off")
+		}
+	})
+}
+
+// A teardown that fails ends the drain, is not counted as a roll, and is retried on the next tick.
+func TestRollStanding_FailingTeardownEndsTheDrainAndRetries(t *testing.T) {
+	ctx := context.Background()
+	f := newRollFixture(t)
+	f.fake.tearErr = context.DeadlineExceeded
+	f.loop.keepStanding(ctx)
+	if len(f.fake.tornWorkers) != 0 || f.draining(t) {
+		t.Fatalf("torn %v draining %v; want no teardown and no drain held", f.fake.tornWorkers, f.draining(t))
+	}
+	if len(f.loop.rolled) != 0 {
+		t.Fatalf("a failed teardown counted as a roll: %v", f.loop.rolled)
+	}
+	f.fake.tearErr = nil
+	f.loop.keepStanding(ctx)
+	if !slices.Equal(f.fake.tornWorkers, []string{f.id}) {
+		t.Fatalf("the next tick did not try again: %v", f.fake.tornWorkers)
+	}
+}
+
+// A drain a roll did not finish never outlives the tick: ended for a current pod, and with auto-roll unwired.
+func TestRollStanding_ALeftoverDrainIsEnded(t *testing.T) {
+	ctx := context.Background()
+	f := newRollFixture(t)
+	f.release(t, "v2")
+	if _, err := f.pool.Exec(ctx, `UPDATE sessions SET drain_started_at = now() WHERE id = $1`, f.id); err != nil {
+		t.Fatal(err)
+	}
+	f.loop.keepStanding(ctx)
+	if f.draining(t) || len(f.fake.tornWorkers) != 0 {
+		t.Fatalf("draining %v torn %v", f.draining(t), f.fake.tornWorkers)
+	}
+	g := newPinFixture(t)
+	g.live(t)
+	g.release(t, "v1")
+	if _, err := g.pool.Exec(ctx, `UPDATE sessions SET drain_started_at = now() WHERE id = $1`, g.id); err != nil {
+		t.Fatal(err)
+	}
+	g.loop.keepStanding(ctx)
+	if g.draining(t) || len(g.fake.tornWorkers) != 0 {
+		t.Fatalf("with auto-roll off: draining %v torn %v", g.draining(t), g.fake.tornWorkers)
+	}
+}
+
+// A warm that starts the new pod before the phase is written keeps its phase and its lease: the write is guarded on
+// the phase the row was read at, and never clears a lease.
+func TestRollStanding_ANewPodStartingKeepsItsPhaseAndLease(t *testing.T) {
+	ctx := context.Background()
+	f := newRollFixture(t)
+	f.loop.afterIdle = func() {
+		if _, err := f.pool.Exec(context.Background(), `UPDATE sessions SET pod_phase = 'POD_PHASE_PROVISIONING', lease_id = gen_random_uuid() WHERE id = $1`, f.id); err != nil {
+			t.Error(err)
+		}
+	}
+	f.loop.keepStanding(ctx)
+	if got := f.phase(t); got != "POD_PHASE_PROVISIONING" {
+		t.Fatalf("phase = %s; the new pod's phase was overwritten", got)
+	}
+	var lease *string
+	if err := f.pool.QueryRow(ctx, `SELECT lease_id::text FROM sessions WHERE id = $1`, f.id).Scan(&lease); err != nil {
+		t.Fatal(err)
+	}
+	if lease == nil {
+		t.Fatal("the new pod's lease was cleared")
 	}
 }
 

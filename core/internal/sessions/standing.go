@@ -147,6 +147,32 @@ func (s *Store) Repin(ctx context.Context, id, sha string) error {
 	return nil
 }
 
+// StandingRow is a started character, for the release roll (docs/adr/0084 A12).
+type StandingRow struct {
+	ID string
+	// Phase is the pod phase on the row. Only POD_PHASE_RUNNING is a pod that is up and built: in the phases before
+	// it the row still carries the previous pod's release, and a warm is under way.
+	Phase string
+	// Draining: intake is stopped on the character's threads, and a roll that core did not finish must end it.
+	Draining bool
+	// Release is the fleet release that built the live pod (sessions.fleet_version), "" when unknown.
+	Release string
+}
+
+// StandingRows lists the started (not stopped, not archived) characters.
+func (s *Store) StandingRows(ctx context.Context) ([]StandingRow, error) {
+	rows, err := s.pool.Query(ctx, `SELECT id::text, COALESCE(pod_phase, ''), drain_started_at IS NOT NULL,
+		COALESCE(fleet_version, '') FROM sessions
+		WHERE lifecycle = 'standing' AND stopped_at IS NULL AND archived_at IS NULL`)
+	if err != nil {
+		return nil, fmt.Errorf("standing rows: %w", err)
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (c StandingRow, err error) {
+		err = r.Scan(&c.ID, &c.Phase, &c.Draining, &c.Release)
+		return
+	})
+}
+
 // SetAlert wires the owner notification: a stalled start, a refused re-pin, a revoked character.
 func (l *Loop) SetAlert(f func(ctx context.Context, sessionID, summary string)) { l.alert = f }
 
@@ -165,13 +191,119 @@ func (l *Loop) alertOnce(ctx context.Context, id, key, summary string) {
 	}
 }
 
-// keepStanding is docs/adr/0084 §3: a started character without a pod is warmed again, and its pin follows its
-// definition. Runs before the sweeps, so a drain that tears a pod down re-warms it on the same tick.
+// SetAutoRoll turns on the release roll (docs/adr/0084 amendment A12): a started character whose live pod was built
+// by a release other than release is replaced through a drain once it is idle. Call before Run. Unset or "", no pod
+// is rolled for its release, but a leftover drain is still ended.
+func (l *Loop) SetAutoRoll(release string) { l.release = release }
+
+// rollRecord is the rolls made for one release: rel, how many (n), and when the last one was (at).
+type rollRecord struct {
+	rel string
+	n   int
+	at  time.Time
+}
+
+const (
+	// MaxRolls and RollSpacing bound the rolls of one character per release: a provisioner behind core still builds
+	// pods of the older release, and each roll would only repeat that.
+	MaxRolls    = 3
+	RollSpacing = 10 * time.Minute
+)
+
+// staleIdle reports whether r's live pod is from another release than core's, the guard allows a roll (fewer than
+// MaxRolls for this release, the last one RollSpacing ago), the character is not crash-looping, and it is idle.
+// Unknown (no recorded release) is not stale.
+func (l *Loop) staleIdle(ctx context.Context, r StandingRow) bool {
+	if l.release == "" || r.Phase != "POD_PHASE_RUNNING" || r.Release == "" || r.Release == l.release {
+		return false
+	}
+	if g := l.rolled[r.ID]; g.rel == l.release && (g.n >= MaxRolls || time.Since(g.at) < RollSpacing) {
+		return false
+	}
+	// The re-warm skips a character at MaxCrashes, so tearing its pod down here would leave it down.
+	if n, err := l.sessions.CrashesInWindow(ctx, r.ID); err != nil {
+		slog.Warn("sessions loop: crash count failed, not rolling", "sessionId", r.ID, "error", err)
+		return false
+	} else if n >= MaxCrashes {
+		return false
+	}
+	idle, err := l.sessions.CharacterIdle(ctx, r.ID)
+	if err != nil {
+		slog.Warn("sessions loop: idle check failed, not rolling", "sessionId", r.ID, "error", err)
+		return false
+	}
+	if idle && l.afterIdle != nil {
+		l.afterIdle()
+	}
+	return idle
+}
+
+// rollStanding replaces every idle character whose live pod was built by another release (docs/adr/0084 A12). One
+// character's failure never stops the others.
+func (l *Loop) rollStanding(ctx context.Context) {
+	rows, err := l.sessions.StandingRows(ctx)
+	if err != nil {
+		slog.Error("sessions loop: standing rows failed", "error", err)
+		return
+	}
+	for _, r := range rows {
+		if r.Draining {
+			// A roll core did not finish must not hold intake.
+			l.endDrain(ctx, r.ID)
+			continue
+		}
+		if !l.staleIdle(ctx, r) {
+			continue
+		}
+		if _, err := l.sessions.Drain(ctx, r.ID); err != nil {
+			slog.Warn("sessions loop: drain failed", "sessionId", r.ID, "error", err)
+			continue
+		}
+		// Intake is stopped now; a message that landed since the idle check has no turn yet, so RunningThreads
+		// cannot see it. Not idle: keep the pod, resume intake, and let the next tick decide again.
+		if idle, err := l.sessions.CharacterIdle(ctx, r.ID); err != nil || !idle {
+			slog.Info("sessions loop: character no longer idle, not rolling", "sessionId", r.ID, "error", err)
+			l.endDrain(ctx, r.ID)
+			continue
+		}
+		if err := l.provisioner.TearDownWorker(ctx, r.ID); err != nil {
+			slog.Warn("sessions loop: roll teardown failed", "sessionId", r.ID, "error", err)
+			l.endDrain(ctx, r.ID)
+			continue
+		}
+		// Never ClearLease here: a message may already have started the new pod, and clearing its lease would strip
+		// it — the next warm rotates the lease anyway. False is fine: the provisioner has already reported the pod
+		// gone, or that warm has already written the new phase.
+		if _, err := l.sessions.SetPodPhaseIf(ctx, r.ID, &r.Phase, "POD_PHASE_TERMINATED", "replaced by the new release"); err != nil {
+			slog.Error("sessions loop: roll phase failed", "sessionId", r.ID, "error", err)
+		}
+		l.endDrain(ctx, r.ID)
+		g := l.rolled[r.ID]
+		if g.rel != l.release {
+			g = rollRecord{rel: l.release}
+		}
+		l.rolled[r.ID] = rollRecord{rel: l.release, n: g.n + 1, at: time.Now()}
+		slog.Info("sessions loop: rolled an idle character onto the new release", "sessionId", r.ID, "from", r.Release, "to", l.release)
+	}
+}
+
+// endDrain resumes intake on a character whose drain will not end in a new pod. Logged rather than propagated: the
+// next tick ends it again.
+func (l *Loop) endDrain(ctx context.Context, id string) {
+	if err := l.sessions.EndDrain(ctx, id); err != nil {
+		slog.Error("sessions loop: ending a drain failed", "sessionId", id, "error", err)
+	}
+}
+
+// keepStanding is docs/adr/0084 §3 and A12: a started character whose live pod was built by another release is
+// rolled onto this one, and a started character without a pod is warmed again. Runs before the sweeps, so a pod the
+// roll or a drain tears down is re-warmed on the same tick.
 func (l *Loop) keepStanding(ctx context.Context) {
 	f := l.rewarm.Load()
 	if f == nil {
 		return
 	}
+	l.rollStanding(ctx)
 	ids, err := l.sessions.ListRewarmStanding(ctx)
 	if err != nil {
 		slog.Error("sessions loop: list standing rewarm failed", "error", err)

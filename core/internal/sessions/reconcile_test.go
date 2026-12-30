@@ -20,6 +20,7 @@ type fakeProvisioner struct {
 	livePods    map[string]string
 	listErr     error
 	sweepErr    error
+	tearErr     error
 	tornWorkers []string
 	swept       []string
 	calls       []string // "teardown:<id>" and "sweep:<id>", in call order
@@ -37,6 +38,9 @@ func (f *fakeProvisioner) ListWorkerPods(ctx context.Context) (map[string]string
 }
 
 func (f *fakeProvisioner) TearDownWorker(ctx context.Context, id string) error {
+	if f.tearErr != nil {
+		return f.tearErr
+	}
 	f.tornWorkers = append(f.tornWorkers, id)
 	f.calls = append(f.calls, "teardown:"+id)
 	return nil
