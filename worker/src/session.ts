@@ -1859,6 +1859,12 @@ export async function runSession(): Promise<SessionResult> {
   // hold limit was already reported (at most once per pod).
   let liveHoldMs = 0;
   let holdLimitReached = false;
+  // The last result that carried an answer (a real turn's text or its
+  // structured output). A task-report-only result carries neither, and the
+  // exit result must not be the one core reads as no answer at all.
+  let lastAnswer:
+    | { result: unknown; structured_output: unknown }
+    | undefined;
 
   // Takes a parked call out of the map before anything else happens to it, so
   // a timer, an abort and an answer can never resolve one call twice.
@@ -3131,6 +3137,14 @@ export async function runSession(): Promise<SessionResult> {
     tickedAt: number;
     // The input push count when the hold started.
     pushes: number;
+    // A result the SDK emitted for a finished task's report alone, with no
+    // model turn of its own. It is never the pod's last result: the real turn
+    // that carries every outstanding report still follows it.
+    placeholder: boolean;
+    // What this pod had consumed when the hold started. A write from a dying
+    // query uses it, not the current one: an entry taken in as the CLI died
+    // lies above it, and core re-warms the run for that entry.
+    consumedAtStart: number;
   };
 
   type Waited =
@@ -3146,21 +3160,33 @@ export async function runSession(): Promise<SessionResult> {
   const reportOutstanding = () =>
     [...notifiedThisTurn].some((id) => wasBackground.has(id));
 
+  // The result the SDK emits for a finished background task's report alone: no
+  // model turn of its own (origin task-notification, zero turns). The real turn
+  // that carries every outstanding report still follows it, so it is never the
+  // pod's last result, whatever the task set says by then.
+  const isTaskReport = (msg: {
+    num_turns: number;
+    origin?: { kind?: string };
+  }) => msg.num_turns === 0 && msg.origin?.kind === "task-notification";
+
   // The soonest deadline this hold waits on, or undefined when only a message
   // can end it (live work, or an entry still being handled).
   function holdDeadline(held: Held): number | undefined {
+    const now = Date.now();
+    // Only a deadline still in the future may arm a timer. An expired one is
+    // not a wake-up: it would arm a 0 ms timer on every turn of the loop while
+    // something else keeps the hold (an open decision, an entry being
+    // handled), spinning the pod for as long as that lasts.
+    let soonest: number | undefined;
+    const add = (t: number) => {
+      if (t > now && (soonest === undefined || t < soonest)) soonest = t;
+    };
     if (held.clean && !holdLimitReached && liveTasks.size > 0)
       // Live work holds with no deadline of its own, so the limit is what
       // ends the wait: the verdict runs again when the budget is spent.
-      return held.tickedAt + (backgroundHoldLimitMs() - liveHoldMs);
-    let soonest: number | undefined;
-    if (held.clean && held.reportUntil !== undefined)
-      soonest = held.reportUntil;
-    if (released.size > 0 || openQuestions > 0)
-      soonest =
-        soonest === undefined
-          ? held.openUntil
-          : Math.min(soonest, held.openUntil);
+      add(held.tickedAt + (backgroundHoldLimitMs() - liveHoldMs));
+    if (held.clean && held.reportUntil !== undefined) add(held.reportUntil);
+    if (released.size > 0 || openQuestions > 0) add(held.openUntil);
     return soonest;
   }
 
@@ -3205,7 +3231,11 @@ export async function runSession(): Promise<SessionResult> {
       }
       return "hold";
     }
-    if (held.clean && held.reportUntil === undefined && reportOutstanding())
+    if (
+      held.clean &&
+      held.reportUntil === undefined &&
+      (held.placeholder || reportOutstanding())
+    )
       held.reportUntil = now + reportWaitMs();
     if (held.clean && held.reportUntil !== undefined && now < held.reportUntil)
       return "hold";
@@ -3250,11 +3280,28 @@ export async function runSession(): Promise<SessionResult> {
     });
   }
 
-  const writeHeld = (th: SdkThread, held: Held, exit: boolean) =>
+  // Core judges the run on the exit result, so that one never carries the
+  // empty text of a task-report-only result: it takes the last result that had
+  // an answer.
+  const exitMsg = (held: Held) =>
+    held.placeholder && lastAnswer !== undefined
+      ? {
+          ...held.msg,
+          result: lastAnswer.result,
+          structured_output: lastAnswer.structured_output,
+        }
+      : held.msg;
+
+  const writeHeld = (
+    th: SdkThread,
+    held: Held,
+    exit: boolean,
+    consumed?: number,
+  ) =>
     pushResult(
       "agent",
-      held.msg,
-      standing ? consumedFor(th) : consumedSeq,
+      exit ? exitMsg(held) : held.msg,
+      standing ? consumedFor(th) : (consumed ?? consumedSeq),
       exit,
       standing ? th : undefined,
     );
@@ -3266,13 +3313,14 @@ export async function runSession(): Promise<SessionResult> {
     held: Held,
     how: string,
     exit: boolean,
+    consumed?: number,
   ): Promise<void> {
     log("info", "background hold ended", {
       taskId: SESSION_ID,
       how,
       heldForMs: Date.now() - held.startedAt,
     });
-    await writeHeld(th, held, exit);
+    await writeHeld(th, held, exit, consumed);
   }
 
   // A new turn's init or a result ends a hold: the held result is written
@@ -3326,15 +3374,22 @@ export async function runSession(): Promise<SessionResult> {
                 await endHold(th, h, "stop", false);
                 return;
               }
-              // The CLI died: the held result is never lost.
+              // The CLI died: the held result is never lost. It goes out with
+              // what this pod had consumed when the hold started, so an entry
+              // taken in as the CLI died lies above it and core re-warms the
+              // run for it (docs/adr/0070 §6).
               log("error", "the SDK query ended while a result was held", {
                 taskId: SESSION_ID,
                 heldForMs: Date.now() - h.startedAt,
                 error:
                   waited.error === undefined ? undefined : String(waited.error),
               });
-              await endHold(th, h, "query ended", true);
-              return;
+              exiting = true;
+              await endHold(th, h, "query ended", true, h.consumedAtStart);
+              if (h.clean) return;
+              throw new Error(
+                `session stopped: ${h.msg.subtype} after ${h.msg.num_turns} turns, $${h.msg.total_cost_usd}`,
+              );
             } else {
               // A wake or a timer: judge the hold again.
               continue;
@@ -3617,6 +3672,22 @@ export async function runSession(): Promise<SessionResult> {
             th.cut = false;
             continue;
           }
+          // The last result that carried an answer: a task-report-only result
+          // carries none, and the exit result must not be an empty one.
+          const answered = msg as {
+            result?: unknown;
+            structured_output?: unknown;
+          };
+          if (
+            !isTaskReport(msg) &&
+            ((typeof answered.result === "string" &&
+              answered.result !== "") ||
+              answered.structured_output !== undefined)
+          )
+            lastAnswer = {
+              result: answered.result,
+              structured_output: answered.structured_output,
+            };
           // docs/adr/0070 §6: a single-shot pod's last result says so, and is
           // written only once this pod is sure it is the last — and, since the
           // 2026-12-30 amendment, only once its own background work is over.
@@ -3631,6 +3702,8 @@ export async function runSession(): Promise<SessionResult> {
               reportUntil: undefined,
               tickedAt: now,
               pushes: th.input.pushes,
+              placeholder: isTaskReport(msg),
+              consumedAtStart: consumedSeq,
             };
             const verdict = holdVerdict(th, h);
             if (verdict === "hold") {

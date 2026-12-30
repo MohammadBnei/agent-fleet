@@ -4069,6 +4069,20 @@ describe("single-shot exit", () => {
     summary: "",
   });
   const TASK = { id: "t1", description: "bun run test" };
+  const TASK2 = { id: "t2", description: "bun run build" };
+  const TASK3 = { id: "t3", description: "bun run lint" };
+  // The result the SDK emits for a finished task's report alone: no model turn
+  // of its own (origin task-notification, zero turns). The real turn that
+  // carries every outstanding report still follows it.
+  const reportOnly = () => ({
+    type: "result",
+    subtype: "success",
+    num_turns: 0,
+    total_cost_usd: 0,
+    queued_turn_count: 0,
+    result: "",
+    origin: { kind: "task-notification" },
+  });
   // The positions of the init entries the transcript carries (a turn's own
   // open): one per turn, and a follow-on turn has one too.
   const inits = () =>
@@ -4545,6 +4559,185 @@ describe("single-shot exit", () => {
     expect(results()[0].exit).toBeUndefined();
     pushHuman("", "abort");
     await promise;
+  }, 10000);
+
+  // The SDK plays one empty turn per extra report before the real turn that
+  // carries them all. An empty report turn is not the end of a turn of the
+  // model: it opens the short wait again, whatever the task set says by then.
+  test("two finished tasks: the empty report turn does not end the pod", async () => {
+    sessionAgentSpec = SINGLE;
+    roundScripts = [
+      [
+        btc(TASK, TASK2),
+        notif("t1"),
+        notif("t2"),
+        btc(),
+        { ...done(0), result: "waiting" },
+        { __turn: true },
+        reportOnly(),
+        { __turn: true },
+        { ...done(0), result: "r1" },
+      ],
+    ];
+    const promise = runSession();
+    await Bun.sleep(20);
+    pushHuman("go", "discussion", undefined, 7210);
+    expect(await endsWithin(promise, 3000)).toBe(true);
+    const r = results();
+    expect(r.map((x) => x.exit)).toEqual([undefined, undefined, true]);
+    expect(r[0].result_text).toBe("waiting");
+    expect(r[2].result_text).toBe("r1");
+  }, 10000);
+
+  test("three finished tasks: each empty report turn opens the wait again", async () => {
+    sessionAgentSpec = SINGLE;
+    roundScripts = [
+      [
+        btc(TASK, TASK2, TASK3),
+        notif("t1"),
+        notif("t2"),
+        notif("t3"),
+        btc(),
+        { ...done(0), result: "waiting" },
+        { __turn: true },
+        reportOnly(),
+        { __turn: true },
+        reportOnly(),
+        { __turn: true },
+        { ...done(0), result: "r1" },
+      ],
+    ];
+    const promise = runSession();
+    await Bun.sleep(20);
+    pushHuman("go", "discussion", undefined, 7215);
+    expect(await endsWithin(promise, 3000)).toBe(true);
+    expect(results().map((x) => x.exit)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      true,
+    ]);
+  }, 10000);
+
+  test("reports that end during a hold: the empty report turn does not end the pod", async () => {
+    sessionAgentSpec = SINGLE;
+    roundScripts = [
+      [
+        btc(TASK, TASK2),
+        { ...done(0), result: "waiting" },
+        { __wait: 40 },
+        notif("t1"),
+        notif("t2"),
+        btc(),
+        { __turn: true },
+        reportOnly(),
+        { __turn: true },
+        { ...done(0), result: "r1" },
+      ],
+    ];
+    const promise = runSession();
+    await Bun.sleep(20);
+    pushHuman("go", "discussion", undefined, 7217);
+    expect(await endsWithin(promise, 3000)).toBe(true);
+    expect(results().map((x) => x.exit)).toEqual([undefined, undefined, true]);
+  }, 10000);
+
+  test("an empty report turn no turn follows: the exit carries the last answer", async () => {
+    process.env.BACKGROUND_REPORT_WAIT_MS = "150";
+    sessionAgentSpec = SINGLE;
+    roundScripts = [
+      [
+        btc(TASK, TASK2),
+        { ...done(0), result: "waiting" },
+        { __wait: 30 },
+        notif("t1"),
+        notif("t2"),
+        btc(),
+        { __turn: true },
+        reportOnly(),
+      ],
+    ];
+    const promise = runSession();
+    await Bun.sleep(20);
+    const start = Date.now();
+    pushHuman("go", "discussion", undefined, 7219);
+    expect(await endsWithin(promise, 3000)).toBe(true);
+    // The short wait really ran: the empty report turn is not the end.
+    expect(Date.now() - start).toBeGreaterThanOrEqual(100);
+    const r = results();
+    expect(r.length).toBe(2);
+    expect(r[0].exit).toBeUndefined();
+    expect(r[1].exit).toBe(true);
+    expect(r[1].result_text).toBe("waiting");
+  }, 10000);
+
+  // An expired report deadline is not a wake-up: arming a 0 ms timer on it
+  // spins the loop for as long as the open decision keeps the hold.
+  test("an expired report deadline arms no timer while a decision is open", async () => {
+    process.env.BACKGROUND_REPORT_WAIT_MS = "60";
+    sessionAgentSpec = SINGLE;
+    sessionDecisionWaitMs = 700;
+    roundScripts = [[btc(TASK), notif("t1"), btc(), ...askedPending]];
+    const realSetTimeout = globalThis.setTimeout;
+    let zeroDelays = 0;
+    globalThis.setTimeout = ((fn: () => void, ms?: number) => {
+      if (!ms) zeroDelays++;
+      return realSetTimeout.call(globalThis, fn, ms);
+    }) as unknown as typeof setTimeout;
+    try {
+      const promise = runSession();
+      await Bun.sleep(20);
+      pushHuman("go", "discussion", undefined, 7230);
+      expect(await endsWithin(promise, 3000)).toBe(true);
+    } finally {
+      globalThis.setTimeout = realSetTimeout;
+    }
+    expect(zeroDelays).toBe(0);
+    const r = results();
+    expect(r.length).toBe(1);
+    expect(r[0].exit).toBe(true);
+  }, 10000);
+
+  test("a query that dies during a hold fails a held result that does not end cleanly", async () => {
+    sessionAgentSpec = SINGLE;
+    sessionDecisionWaitMs = 5000;
+    roundScripts = [
+      [
+        askedPending[0],
+        askedPending[1],
+        {
+          type: "result",
+          subtype: "error_during_execution",
+          num_turns: 1,
+          total_cost_usd: 0,
+          queued_turn_count: 0,
+        },
+        { __wait: 50 },
+        { __die: true },
+      ],
+    ];
+    const promise = runSession();
+    await Bun.sleep(20);
+    pushHuman("go", "discussion", undefined, 7240);
+    await expect(promise).rejects.toThrow("error_during_execution");
+    expect(results()[0].exit).toBe(true);
+  }, 10000);
+
+  test("a query that dies during a hold writes the seq the hold started at", async () => {
+    sessionAgentSpec = SINGLE;
+    roundScripts = [[btc(TASK), done(0), { __wait: 200 }, { __die: true }]];
+    const promise = runSession();
+    await Bun.sleep(20);
+    pushHuman("go", "discussion", undefined, 7250);
+    await Bun.sleep(60);
+    // Taken in during the hold: it moves consumedSeq, and the turn it would
+    // have run never comes — the CLI dies first. Core must re-warm for it.
+    pushHuman("", "interrupt", undefined, 7251);
+    expect(await endsWithin(promise, 3000)).toBe(true);
+    const r = results();
+    expect(r.length).toBe(1);
+    expect(r[0].exit).toBe(true);
+    expect(r[0].consumedSeq).toBe(7250);
   }, 10000);
 });
 
