@@ -16,6 +16,7 @@ import {
   type PermissionResult,
   type Query,
   query,
+  type SDKMessage,
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import { gitIn, tendCopy, withCopyNote } from "./copy.js";
@@ -1643,6 +1644,15 @@ function consumedFor(th: SdkThread): number {
 const turnDeadlineMs = () =>
   Number(process.env.TURN_DEADLINE_MS) || 15 * 60_000;
 
+// docs/adr/0070 §6 (amendment 2026-12-30): how long a single-shot pod waits for
+// the turn a finished background task's report starts, and how much time it may
+// spend holding for live background work before it tells the model to wrap up.
+// Read per call so a test can shorten them.
+const reportWaitMs = () =>
+  Number(process.env.BACKGROUND_REPORT_WAIT_MS) || 5_000;
+const backgroundHoldLimitMs = () =>
+  Number(process.env.BACKGROUND_HOLD_LIMIT_MS) || 20 * 60_000;
+
 export type SessionResult = { aborted: boolean; summary: string };
 
 // runTask is the continuous-session driver (docs/adr/0021, reliability-
@@ -1825,13 +1835,30 @@ export async function runSession(): Promise<SessionResult> {
   // call runs): the turn that ends after one ends on an open decision.
   const askCalls = new Set<string>();
   let openQuestions = 0;
-  // Wakes exitWhenDone on a push or a finished entry.
+  // Wakes a hold on a push or a finished entry.
   let wakeExit: (() => void) | undefined;
   const wake = () => {
     const w = wakeExit;
     wakeExit = undefined;
     w?.();
   };
+
+  // docs/adr/0070 §6 (amendment 2026-12-30): the SDK's live background tasks,
+  // replaced wholesale on each background_tasks_changed (a level signal, never
+  // a pair of edges) and excluding ambient entries, which are not work. A
+  // single-shot pod with live work has not used up its input: the task's own
+  // end starts a turn with no input from anyone.
+  const liveTasks = new Map<string, string>(); // task_id -> description
+  // Task ids that have been in the set as non-ambient entries: only their
+  // task_notification is a report a turn follows (a foreground command and a
+  // foreground subagent emit one too and never join the set).
+  const wasBackground = new Set<string>();
+  // Task ids notified since the current turn's init.
+  let notifiedThisTurn = new Set<string>();
+  // Time spent holding for live work over this pod's life, and whether the
+  // hold limit was already reported (at most once per pod).
+  let liveHoldMs = 0;
+  let holdLimitReached = false;
 
   // Takes a parked call out of the map before anything else happens to it, so
   // a timer, an abort and an answer can never resolve one call twice.
@@ -3071,197 +3098,369 @@ export async function runSession(): Promise<SessionResult> {
       }),
     );
 
-  // docs/adr/0070 §6: whether a single-shot pod exits after the result just
-  // in, with queuedTurns its queued_turn_count. It exits only when its input
-  // is used up: nothing queued in the SDK (absent counts as not 0), nothing
-  // pushed since the result or still unpulled, and no entry mid-handling.
-  // When the turn ended on an open decision it first holds up to the decision
-  // wait for a live answer, so a quick answer costs no new pod. true sets
-  // `exiting`, in the same tick as the last check: no entry is taken in
-  // after it.
-  async function exitWhenDone(
-    queuedTurns: number | undefined,
-  ): Promise<boolean> {
-    const input = threads.get("main")?.input ?? new InputQueue();
-    const pushes = input.pushes;
-    const holdUntil = Date.now() + waitMs;
-    for (;;) {
-      if (
-        aborted ||
-        queuedTurns !== 0 ||
-        input.pushes !== pushes ||
-        input.pending > 0
-      )
-        return false;
-      const open = released.size > 0 || openQuestions > 0;
-      const hold = open ? holdUntil - Date.now() : 0;
-      if (handling === 0 && hold <= 0) {
-        exiting = true;
-        return true;
-      }
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      await Promise.race([
-        new Promise<void>((resolve) => {
-          wakeExit = resolve;
-        }),
-        ...(hold > 0
-          ? [
-              new Promise<void>(
-                (resolve) => (timer = setTimeout(resolve, hold)),
-              ),
-            ]
-          : []),
-      ]);
-      clearTimeout(timer);
-    }
+  // docs/adr/0070 §6: whether a single-shot pod exits after the result just in,
+  // with queued its queued_turn_count. It exits only when its input is used up:
+  // nothing queued in the SDK (absent counts as not 0), nothing pushed since
+  // the result or still unpulled, and no entry mid-handling. When the turn
+  // ended on an open decision it first holds up to the decision wait for a live
+  // answer, so a quick answer costs no new pod.
+  //
+  // Amendment 2026-12-30: the result is held, not written, while this pod's own
+  // background work is live or its finished work has not been reported to the
+  // model yet. The SDK starts a turn of its own when a background task ends,
+  // and a result written now would read as an idle session while the pod is
+  // still working.
+  type Held = {
+    msg: Record<string, unknown> & {
+      subtype: string;
+      num_turns: number;
+      total_cost_usd: number;
+    };
+    queued: number | undefined;
+    // A result that ends its turn cleanly holds for background work too; one
+    // that does not keeps today's behaviour, the open-decision hold alone.
+    clean: boolean;
+    startedAt: number;
+    // Absolute deadline of the open-decision hold, from the result: an open
+    // decision holds the pod up to DECISION_WAIT_MS for its answer.
+    openUntil: number;
+    // Absolute deadline of the wait for the turn a finished task's report
+    // starts; undefined while no report is outstanding.
+    reportUntil: number | undefined;
+    // When this hold's live-work time was last accounted.
+    tickedAt: number;
+    // The input push count when the hold started.
+    pushes: number;
+  };
+
+  type Waited =
+    | { kind: "message"; msg: SDKMessage }
+    | { kind: "wake" }
+    | { kind: "timeout" }
+    | { kind: "ended"; error?: unknown };
+
+  // The task_notification of a task that was in the set as a non-ambient entry
+  // since this turn's init: the turn it starts is still coming. A notification
+  // for a task that never joined the set is a foreground command's or a
+  // foreground subagent's, and starts no turn.
+  const reportOutstanding = () =>
+    [...notifiedThisTurn].some((id) => wasBackground.has(id));
+
+  // The soonest deadline this hold waits on, or undefined when only a message
+  // can end it (live work, or an entry still being handled).
+  function holdDeadline(held: Held): number | undefined {
+    if (held.clean && !holdLimitReached && liveTasks.size > 0)
+      // Live work holds with no deadline of its own, so the limit is what
+      // ends the wait: the verdict runs again when the budget is spent.
+      return held.tickedAt + (backgroundHoldLimitMs() - liveHoldMs);
+    let soonest: number | undefined;
+    if (held.clean && held.reportUntil !== undefined)
+      soonest = held.reportUntil;
+    if (released.size > 0 || openQuestions > 0)
+      soonest =
+        soonest === undefined
+          ? held.openUntil
+          : Math.min(soonest, held.openUntil);
+    return soonest;
   }
+
+  // Whether the held result can still wait. "input" means this pod's input is
+  // not used up after all (a queued turn, a pushed entry), "limit" that the
+  // hold limit was just reported, "stop" that a Stop arrived: the held result
+  // is written without `exit` and the pod goes on, except after a Stop, which
+  // ends it.
+  function holdVerdict(
+    th: SdkThread,
+    held: Held,
+  ): "exit" | "hold" | "stop" | "input" | "limit" {
+    const now = Date.now();
+    // The limit counts the time a hold spends with live work, over the pod's
+    // life — accounted before any early return, or a hold ended by a pushed
+    // entry would count for nothing.
+    if (held.clean && !holdLimitReached && liveTasks.size > 0)
+      liveHoldMs += now - held.tickedAt;
+    held.tickedAt = now;
+    if (aborted) return "stop";
+    if (
+      held.queued !== 0 ||
+      th.input.pushes !== held.pushes ||
+      th.input.pending > 0
+    )
+      return "input";
+    const live = held.clean && !holdLimitReached ? [...liveTasks.values()] : [];
+    if (live.length > 0) {
+      if (liveHoldMs >= backgroundHoldLimitMs()) {
+        // At the limit the pod says so once and stops holding for live work:
+        // the model is asked to push what it has and finish.
+        holdLimitReached = true;
+        log("info", "background hold limit reached", {
+          taskId: SESSION_ID,
+          tasks: live,
+        });
+        push(
+          th,
+          `Background work is still running (${live.join("; ")}). This run ends with this turn: push what you have and finish.`,
+        );
+        return "limit";
+      }
+      return "hold";
+    }
+    if (held.clean && held.reportUntil === undefined && reportOutstanding())
+      held.reportUntil = now + reportWaitMs();
+    if (held.clean && held.reportUntil !== undefined && now < held.reportUntil)
+      return "hold";
+    if ((released.size > 0 || openQuestions > 0) && now < held.openUntil)
+      return "hold";
+    if (handling > 0) return "hold";
+    return "exit";
+  }
+
+  // One wait inside a hold. The pending read is passed in and left pending when
+  // nothing arrived, so a message that comes during the wait is never dropped.
+  function holdWait(
+    held: Held,
+    pending: Promise<IteratorResult<SDKMessage>>,
+  ): Promise<Waited> {
+    const deadline = holdDeadline(held);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const races: Promise<Waited>[] = [
+      pending.then(
+        (res) =>
+          res.done
+            ? { kind: "ended" as const }
+            : { kind: "message" as const, msg: res.value },
+        (error) => ({ kind: "ended" as const, error }),
+      ),
+      new Promise<Waited>((resolve) => {
+        wakeExit = () => resolve({ kind: "wake" });
+      }),
+    ];
+    if (deadline !== undefined)
+      races.push(
+        new Promise<Waited>((resolve) => {
+          timer = setTimeout(
+            () => resolve({ kind: "timeout" }),
+            Math.max(0, deadline - Date.now()),
+          );
+        }),
+      );
+    return Promise.race(races).finally(() => {
+      clearTimeout(timer);
+      wakeExit = undefined;
+    });
+  }
+
+  const writeHeld = (th: SdkThread, held: Held, exit: boolean) =>
+    pushResult(
+      "agent",
+      held.msg,
+      standing ? consumedFor(th) : consumedSeq,
+      exit,
+      standing ? th : undefined,
+    );
+
+  // Writes the held result and logs why the hold ended. `exit` marks it the
+  // pod's last one.
+  async function endHold(
+    th: SdkThread,
+    held: Held,
+    how: string,
+    exit: boolean,
+  ): Promise<void> {
+    log("info", "background hold ended", {
+      taskId: SESSION_ID,
+      how,
+      heldForMs: Date.now() - held.startedAt,
+    });
+    await writeHeld(th, held, exit);
+  }
+
+  // A new turn's init or a result ends a hold: the held result is written
+  // before either is logged or processed, because core reads the order of the
+  // entries — a result after an init reads as idle while a turn runs.
+  const endsHold = (msg: SDKMessage) =>
+    msg.type === "result" || (msg.type === "system" && msg.subtype === "init");
 
   // The SDK re-emits init every turn; only the first one says what launch got.
   let launchChecked = false;
 
   async function driveQuery(th: SdkThread): Promise<void> {
-    for await (const msg of th.q) {
-      if (firstMessage) {
-        firstMessage = false;
-        const m = msg as { type: string; subtype?: unknown };
-        spans.startupStep(
-          "worker.first_sdk_message",
-          queryReturnedNs,
-          nowNs(),
-          {
-            "sdk.message.type": m.type,
-            ...(typeof m.subtype === "string"
-              ? { "sdk.message.subtype": m.subtype }
-              : {}),
-          },
-        );
-      }
-      if (!th.sessionId && "session_id" in msg) {
-        const sessionId = msg.session_id as string;
-        th.sessionId = sessionId;
-        if (th.primary) spans.startupStep("worker.session_id", queryReturnedNs);
-        // Identity re-check (docs/adr/0041). We asked the SDK to resume a
-        // specific session; if what came back is a different id, the resume
-        // did not happen and this agent is starting from nothing — no prior
-        // context, no history — while every outside signal (task row, pod,
-        // transcript) still says "resumed". Overwriting tasks.session_id
-        // silently, as this used to, made the two cases identical.
-        //
-        // The new session is still saved and the run continues: a fresh
-        // session that works beats refusing to run. But it says so, loudly
-        // and durably, so a session that quietly forgot everything is
-        // visible rather than merely confusing.
-        if (th.resumeId && th.resumeId !== sessionId) {
-          log("error", "resume failed: SDK returned a different session id", {
-            taskId: SESSION_ID,
-            requested: th.resumeId,
-            got: sessionId,
-          });
-          await sidecar
-            .pushMessage(
-              "agent",
-              JSON.stringify({
-                sdk: "resume_failed",
-                requested: th.resumeId,
-                got: sessionId,
-              }),
-              "system",
-            )
-            .catch(() => {});
+    // Driven by hand, not `for await`: while the pod holds a result it must go
+    // on reading the query, or the very messages that end the hold — a task's
+    // report, the new turn's init — could never arrive (docs/adr/0070 §6
+    // amendment 2026-12-30). The pending read is created once and kept across a
+    // hold's wake-ups, so no message is dropped.
+    const it = th.q[Symbol.asyncIterator]();
+    // A read left outstanding when the pod stops reading (an exit, a Stop) is
+    // rejected by the abort that ends the session; it must not surface.
+    const readNext = (): Promise<IteratorResult<SDKMessage>> => {
+      const p = it.next();
+      p.catch(() => {});
+      return p;
+    };
+    let pending = readNext();
+    let held: Held | undefined;
+    try {
+      for (;;) {
+        let msg: SDKMessage;
+        if (held) {
+          const verdict = holdVerdict(th, held);
+          if (verdict === "hold") {
+            const waited = await holdWait(held, pending);
+            if (waited.kind === "message") {
+              msg = waited.msg;
+              pending = readNext();
+              if (endsHold(msg)) {
+                const h = held;
+                held = undefined;
+                // An interrupt taken in during a hold has no turn to stop and
+                // gives no result, so the flag would otherwise keep the next
+                // result from ever exiting.
+                softInterrupted = false;
+                await endHold(th, h, "new turn", false);
+              }
+            } else if (waited.kind === "ended") {
+              const h = held;
+              held = undefined;
+              if (aborted) {
+                await endHold(th, h, "stop", false);
+                return;
+              }
+              // The CLI died: the held result is never lost.
+              log("error", "the SDK query ended while a result was held", {
+                taskId: SESSION_ID,
+                heldForMs: Date.now() - h.startedAt,
+                error:
+                  waited.error === undefined ? undefined : String(waited.error),
+              });
+              await endHold(th, h, "query ended", true);
+              return;
+            } else {
+              // A wake or a timer: judge the hold again.
+              continue;
+            }
+          } else {
+            const h = held;
+            held = undefined;
+            if (verdict === "stop") {
+              await endHold(th, h, "stop", false);
+              return;
+            }
+            if (verdict === "exit") {
+              exiting = true;
+              await endHold(th, h, "no turn came", true);
+              if (h.clean) return;
+              throw new Error(
+                `session stopped: ${h.msg.subtype} after ${h.msg.num_turns} turns, $${h.msg.total_cost_usd}`,
+              );
+            }
+            // "input" | "limit": this result is not the pod's last one.
+            softInterrupted = false;
+            await endHold(
+              th,
+              h,
+              verdict === "limit" ? "limit" : "human entry",
+              false,
+            );
+            continue;
+          }
+        } else {
+          let res: IteratorResult<SDKMessage>;
+          try {
+            res = await pending;
+          } catch (err) {
+            if (aborted) return;
+            throw err;
+          }
+          if (res.done) return;
+          pending = readNext();
+          msg = res.value;
         }
-        th.input.setSessionId(sessionId);
-        // Save the session ID now, with init's model when this message is
-        // init. If it is not (a SessionStart/Setup hook message carries a
-        // session_id too and can arrive first), "" leaves the row's model
-        // untouched and the init branch below saves it.
-        if (msg.type === "system" && msg.subtype === "init")
-          initModel = msg.model;
-        const saveStartNs = nowNs();
-        let saved = true;
-        await sidecar
-          .saveSessionId(
-            sessionId,
-            initModel,
-            th.key === "main" ? undefined : th.key,
-          )
-          .catch((err) => {
-            saved = false;
-            log("warn", "saveSessionId failed", {
-              taskId: SESSION_ID,
-              error: String(err),
-            });
-          });
-        if (th.primary) {
+        if (firstMessage) {
+          firstMessage = false;
+          const m = msg as { type: string; subtype?: unknown };
           spans.startupStep(
-            "worker.save_session_id",
-            saveStartNs,
-            undefined,
-            saved ? {} : { "error.type": "save_failed" },
-            saved ? "ok" : "error",
+            "worker.first_sdk_message",
+            queryReturnedNs,
+            nowNs(),
+            {
+              "sdk.message.type": m.type,
+              ...(typeof m.subtype === "string"
+                ? { "sdk.message.subtype": m.subtype }
+                : {}),
+            },
           );
-          spans.startupEnd();
         }
-        // Also persist the initial permission mode if not already set. This
-        // ensures the mode shows up in the dashboard instead of "?".
-        if (!session.permissionMode) {
-          await sidecar.savePermissionMode("default").catch((err) =>
-            log("warn", "savePermissionMode failed", {
+        if (!th.sessionId && "session_id" in msg) {
+          const sessionId = msg.session_id as string;
+          th.sessionId = sessionId;
+          if (th.primary)
+            spans.startupStep("worker.session_id", queryReturnedNs);
+          // Identity re-check (docs/adr/0041). We asked the SDK to resume a
+          // specific session; if what came back is a different id, the resume
+          // did not happen and this agent is starting from nothing — no prior
+          // context, no history — while every outside signal (task row, pod,
+          // transcript) still says "resumed". Overwriting tasks.session_id
+          // silently, as this used to, made the two cases identical.
+          //
+          // The new session is still saved and the run continues: a fresh
+          // session that works beats refusing to run. But it says so, loudly
+          // and durably, so a session that quietly forgot everything is
+          // visible rather than merely confusing.
+          if (th.resumeId && th.resumeId !== sessionId) {
+            log("error", "resume failed: SDK returned a different session id", {
               taskId: SESSION_ID,
-              error: String(err),
-            }),
-          );
-        }
-      }
-      // The launch-time twin of the refused-switch write-back above: "auto"
-      // can be refused at boot too (model allow-list, circuit breaker), and
-      // since docs/adr/0061 most sessions launch in it. Without this the gate
-      // would read `currentMode` as "auto" and answer prompts the SDK never
-      // stopped asking — and the badge would say auto for a session that isn't.
-      if (msg.type === "system" && msg.subtype === "init" && !launchChecked) {
-        launchChecked = true;
-        // The model Claude Code actually runs, for the row (docs/adr/0077),
-        // unless the session-id save above already sent it.
-        if (!initModel) {
-          initModel = msg.model;
+              requested: th.resumeId,
+              got: sessionId,
+            });
+            await sidecar
+              .pushMessage(
+                "agent",
+                JSON.stringify({
+                  sdk: "resume_failed",
+                  requested: th.resumeId,
+                  got: sessionId,
+                }),
+                "system",
+              )
+              .catch(() => {});
+          }
+          th.input.setSessionId(sessionId);
+          // Save the session ID now, with init's model when this message is
+          // init. If it is not (a SessionStart/Setup hook message carries a
+          // session_id too and can arrive first), "" leaves the row's model
+          // untouched and the init branch below saves it.
+          if (msg.type === "system" && msg.subtype === "init")
+            initModel = msg.model;
+          const saveStartNs = nowNs();
+          let saved = true;
           await sidecar
             .saveSessionId(
-              th.sessionId,
+              sessionId,
               initModel,
               th.key === "main" ? undefined : th.key,
             )
-            .catch((err) =>
-              log("warn", "saveSessionId(init) failed", {
+            .catch((err) => {
+              saved = false;
+              log("warn", "saveSessionId failed", {
                 taskId: SESSION_ID,
                 error: String(err),
-              }),
+              });
+            });
+          if (th.primary) {
+            spans.startupStep(
+              "worker.save_session_id",
+              saveStartNs,
+              undefined,
+              saved ? {} : { "error.type": "save_failed" },
+              saved ? "ok" : "error",
             );
-        }
-        // Not awaited: a control request can hang with the CLI (see q.interrupt).
-        void reportContext(th.q).catch((err) =>
-          log("warn", "context report failed", {
-            taskId: SESSION_ID,
-            error: String(err),
-          }),
-        );
-        // A definition session in auto runs the SDK in default (sdkMode), so
-        // that is what it must report, or every auto session is saved as
-        // default.
-        if (
-          msg.permissionMode &&
-          msg.permissionMode !==
-            (spec || gatewayRoute ? sdkMode(currentMode) : currentMode)
-        ) {
-          log("warn", "SDK launched in a different permission mode", {
-            taskId: SESSION_ID,
-            requested: currentMode,
-            got: msg.permissionMode,
-          });
-          // A definition session never adopts what the SDK reports: the gate
-          // keeps reading the mode the spec allowed (definitionDecision is
-          // what decides there, not the SDK's mode).
-          if (!spec && !gatewayRoute) {
-            currentMode = msg.permissionMode;
-            await sidecar.savePermissionMode(currentMode).catch((err) =>
+            spans.startupEnd();
+          }
+          // Also persist the initial permission mode if not already set. This
+          // ensures the mode shows up in the dashboard instead of "?".
+          if (!session.permissionMode) {
+            await sidecar.savePermissionMode("default").catch((err) =>
               log("warn", "savePermissionMode failed", {
                 taskId: SESSION_ID,
                 error: String(err),
@@ -3269,125 +3468,249 @@ export async function runSession(): Promise<SessionResult> {
             );
           }
         }
-      }
-      await logSdkMessage(
-        "agent",
-        // Where the SDK runs in default for the fleet's own auto (the gateway
-        // route, a definition), the init line says the fleet's mode: "default"
-        // there is an internal detail that read as a contradiction.
-        msg.type === "system" &&
-          msg.subtype === "init" &&
-          (spec || gatewayRoute) &&
-          msg.permissionMode === sdkMode(currentMode)
-          ? { ...msg, permissionMode: currentMode }
-          : (msg as { type: string; [key: string]: unknown }),
-      );
-
-      if (msg.type === "assistant") {
-        const u = msg.message.usage;
-        if (u && !msg.parent_tool_use_id)
-          lastContext.set(
-            th.key,
-            (u.input_tokens ?? 0) +
-              (u.cache_read_input_tokens ?? 0) +
-              (u.cache_creation_input_tokens ?? 0),
+        // The launch-time twin of the refused-switch write-back above: "auto"
+        // can be refused at boot too (model allow-list, circuit breaker), and
+        // since docs/adr/0061 most sessions launch in it. Without this the gate
+        // would read `currentMode` as "auto" and answer prompts the SDK never
+        // stopped asking — and the badge would say auto for a session that isn't.
+        if (msg.type === "system" && msg.subtype === "init" && !launchChecked) {
+          launchChecked = true;
+          // The model Claude Code actually runs, for the row (docs/adr/0077),
+          // unless the session-id save above already sent it.
+          if (!initModel) {
+            initModel = msg.model;
+            await sidecar
+              .saveSessionId(
+                th.sessionId,
+                initModel,
+                th.key === "main" ? undefined : th.key,
+              )
+              .catch((err) =>
+                log("warn", "saveSessionId(init) failed", {
+                  taskId: SESSION_ID,
+                  error: String(err),
+                }),
+              );
+          }
+          // Not awaited: a control request can hang with the CLI (see q.interrupt).
+          void reportContext(th.q).catch((err) =>
+            log("warn", "context report failed", {
+              taskId: SESSION_ID,
+              error: String(err),
+            }),
           );
-        for (const block of msg.message.content ?? []) {
-          if (block.type === "text") finalText = block.text;
-          if (block.type === "tool_use" && block.name === SIDECAR_ASK)
-            askCalls.add(block.id);
-          // The SDK can enter plan without asking canUseTool: the stream is
-          // where scripts learn of it (scriptPlan).
-          if (block.type === "tool_use" && block.name === "EnterPlanMode")
-            scriptPlan = true;
-          if (block.type === "tool_use" && block.name === "ExitPlanMode")
-            exitPlanCalls.add(block.id);
-        }
-      }
-      if (msg.type === "user" && Array.isArray(msg.message.content)) {
-        for (const block of msg.message.content)
+          // A definition session in auto runs the SDK in default (sdkMode), so
+          // that is what it must report, or every auto session is saved as
+          // default.
           if (
-            block.type === "tool_result" &&
-            exitPlanCalls.delete(block.tool_use_id) &&
-            !block.is_error
-          )
-            scriptPlan = false;
-      }
-      if (msg.type === "user" && Array.isArray(msg.message.content)) {
-        for (const block of msg.message.content) {
-          if (
-            block.type !== "tool_result" ||
-            !askCalls.delete(block.tool_use_id)
-          )
-            continue;
-          if (questionPending(block.content)) openQuestions++;
+            msg.permissionMode &&
+            msg.permissionMode !==
+              (spec || gatewayRoute ? sdkMode(currentMode) : currentMode)
+          ) {
+            log("warn", "SDK launched in a different permission mode", {
+              taskId: SESSION_ID,
+              requested: currentMode,
+              got: msg.permissionMode,
+            });
+            // A definition session never adopts what the SDK reports: the gate
+            // keeps reading the mode the spec allowed (definitionDecision is
+            // what decides there, not the SDK's mode).
+            if (!spec && !gatewayRoute) {
+              currentMode = msg.permissionMode;
+              await sidecar.savePermissionMode(currentMode).catch((err) =>
+                log("warn", "savePermissionMode failed", {
+                  taskId: SESSION_ID,
+                  error: String(err),
+                }),
+              );
+            }
+          }
         }
-      }
-
-      if (msg.type === "result") {
-        // The late result of a turn the deadline already cut: that turn ended and its result was written then.
-        if (standing && (th.cut || th.ended)) {
-          th.cut = false;
-          continue;
-        }
-        // docs/adr/0070 §6: a single-shot pod's last result says so, and is
-        // written only once this pod is sure it is the last.
-        const exit =
-          singleShot && !aborted && !softInterrupted
-            ? await exitWhenDone(msg.queued_turn_count)
-            : false;
-        await pushResult(
+        await logSdkMessage(
           "agent",
-          msg as unknown as Record<string, unknown>,
-          standing ? consumedFor(th) : consumedSeq,
-          exit,
-          standing ? th : undefined,
+          // Where the SDK runs in default for the fleet's own auto (the gateway
+          // route, a definition), the init line says the fleet's mode: "default"
+          // there is an internal detail that read as a contradiction.
+          msg.type === "system" &&
+            msg.subtype === "init" &&
+            (spec || gatewayRoute) &&
+            msg.permissionMode === sdkMode(currentMode)
+            ? { ...msg, permissionMode: currentMode }
+            : (msg as { type: string; [key: string]: unknown }),
         );
-        if (aborted) break;
-        if (standing) {
-          // A failed turn ends the turn, never the character: the thread's next entry runs (docs/adr/0084 §4).
-          softInterrupted = false;
-          await turnEnded(th, msg.queued_turn_count);
-          continue;
+
+        // docs/adr/0070 §6 (amendment 2026-12-30): the SDK's own background work
+        // is not used-up input. background_tasks_changed carries the full set
+        // after each change — replace, never pair edges — and an ambient entry is
+        // not work. A task_notification for a task that was in the set may still
+        // start a turn of its own.
+        if (msg.type === "system" && msg.subtype === "init")
+          notifiedThisTurn = new Set();
+        if (
+          msg.type === "system" &&
+          msg.subtype === "background_tasks_changed"
+        ) {
+          const before = liveTasks.size;
+          liveTasks.clear();
+          for (const t of msg.tasks) {
+            if (t.ambient) continue;
+            liveTasks.set(t.task_id, t.description || t.task_type || t.task_id);
+            wasBackground.add(t.task_id);
+          }
+          // The set went empty while a result was held: the turn the finished
+          // work starts is still coming.
+          if (
+            held?.clean &&
+            before > 0 &&
+            liveTasks.size === 0 &&
+            held.reportUntil === undefined
+          )
+            held.reportUntil = Date.now() + reportWaitMs();
         }
-        if (exit) {
-          // The pod's input is used up: end the query, then index.ts exits
-          // explicitly. A non-success exit still fails the pod (the throw
-          // below); core judges the run on the exit result either way.
-          // Checked before softInterrupted: an interrupt taken in during the
-          // hold set it without a turn to stop, and no result follows.
-          if (endsCleanly(msg.subtype)) break;
-        } else if (softInterrupted) {
-          softInterrupted = false;
-          continue;
-        } else if (singleShot) {
-          // Not the last result: a queued turn (a live answer) runs next,
-          // whatever this one's subtype. Its own result decides.
-          continue;
+        if (msg.type === "system" && msg.subtype === "task_notification")
+          notifiedThisTurn.add(msg.task_id);
+
+        if (msg.type === "assistant") {
+          const u = msg.message.usage;
+          if (u && !msg.parent_tool_use_id)
+            lastContext.set(
+              th.key,
+              (u.input_tokens ?? 0) +
+                (u.cache_read_input_tokens ?? 0) +
+                (u.cache_creation_input_tokens ?? 0),
+            );
+          for (const block of msg.message.content ?? []) {
+            if (block.type === "text") finalText = block.text;
+            if (block.type === "tool_use" && block.name === SIDECAR_ASK)
+              askCalls.add(block.id);
+            // The SDK can enter plan without asking canUseTool: the stream is
+            // where scripts learn of it (scriptPlan).
+            if (block.type === "tool_use" && block.name === "EnterPlanMode")
+              scriptPlan = true;
+            if (block.type === "tool_use" && block.name === "ExitPlanMode")
+              exitPlanCalls.add(block.id);
+          }
         }
-        // Uniform non-success handling (reliability-findings.md #8) — no
-        // more approved/!approved branch split, since there's no longer a
-        // fleet-imposed phase boundary to split on. A non-success result
-        // at any point in the session is treated the same way.
-        if (endsCleanly(msg.subtype)) {
-          // No automated completion detection at all (no PR_READY: text
-          // match, no PR-existence check) — a session only ever ends via
-          // aborted above (the human's own Stop) or a genuinely thrown
-          // error below. Such a result just means this round is done;
-          // the session pauses naturally, waiting for the next streamed
-          // input, exactly like an idle terminal `claude` session.
-          continue;
+        if (msg.type === "user" && Array.isArray(msg.message.content)) {
+          for (const block of msg.message.content)
+            if (
+              block.type === "tool_result" &&
+              exitPlanCalls.delete(block.tool_use_id) &&
+              !block.is_error
+            )
+              scriptPlan = false;
         }
-        // The 0-turns/$0 "transient" classification used to split this into
-        // two error types so core's reclaim could re-dispatch one of them.
-        // Nothing reclaims a session now, so both outcomes are identical:
-        // the pod exits non-zero and a human sees why. The turn/cost figures
-        // stay in the message, since they are what distinguishes "the SDK
-        // never got started" from "it ran and failed".
-        throw new Error(
-          `session stopped: ${msg.subtype} after ${msg.num_turns} turns, $${msg.total_cost_usd}`,
-        );
+        if (msg.type === "user" && Array.isArray(msg.message.content)) {
+          for (const block of msg.message.content) {
+            if (
+              block.type !== "tool_result" ||
+              !askCalls.delete(block.tool_use_id)
+            )
+              continue;
+            if (questionPending(block.content)) openQuestions++;
+          }
+        }
+
+        if (msg.type === "result") {
+          // The late result of a turn the deadline already cut: that turn ended and its result was written then.
+          if (standing && (th.cut || th.ended)) {
+            th.cut = false;
+            continue;
+          }
+          // docs/adr/0070 §6: a single-shot pod's last result says so, and is
+          // written only once this pod is sure it is the last — and, since the
+          // 2026-12-30 amendment, only once its own background work is over.
+          if (singleShot && !aborted && !softInterrupted) {
+            const now = Date.now();
+            const h: Held = {
+              msg: msg as unknown as Held["msg"],
+              queued: msg.queued_turn_count,
+              clean: endsCleanly(msg.subtype),
+              startedAt: now,
+              openUntil: now + waitMs,
+              reportUntil: undefined,
+              tickedAt: now,
+              pushes: th.input.pushes,
+            };
+            const verdict = holdVerdict(th, h);
+            if (verdict === "hold") {
+              held = h;
+              log("info", "background hold started", {
+                taskId: SESSION_ID,
+                tasks: [...liveTasks.values()],
+                reportOutstanding: h.clean && reportOutstanding(),
+                openDecision: released.size > 0 || openQuestions > 0,
+                handling,
+              });
+              continue;
+            }
+            if (verdict === "exit") {
+              // The pod's input is used up: end the query, then index.ts exits
+              // explicitly. A non-success exit still fails the pod (the throw
+              // below); core judges the run on the exit result either way.
+              exiting = true;
+              await writeHeld(th, h, true);
+              if (h.clean) break;
+              throw new Error(
+                `session stopped: ${msg.subtype} after ${msg.num_turns} turns, $${msg.total_cost_usd}`,
+              );
+            }
+            // "input" | "limit" | "stop": not the last result. A queued turn (a
+            // live answer) or a pushed entry runs next, whatever this one's
+            // subtype; its own result decides.
+            await writeHeld(th, h, false);
+            continue;
+          }
+          // Resident and standing sessions, and a single-shot result that ends
+          // with an interrupt or a Stop: exactly as before.
+          await pushResult(
+            "agent",
+            msg as unknown as Record<string, unknown>,
+            standing ? consumedFor(th) : consumedSeq,
+            false,
+            standing ? th : undefined,
+          );
+          if (aborted) break;
+          if (standing) {
+            // A failed turn ends the turn, never the character: the thread's next entry runs (docs/adr/0084 §4).
+            softInterrupted = false;
+            await turnEnded(th, msg.queued_turn_count);
+            continue;
+          }
+          if (softInterrupted) {
+            softInterrupted = false;
+            continue;
+          }
+          // Uniform non-success handling (reliability-findings.md #8) — no
+          // more approved/!approved branch split, since there's no longer a
+          // fleet-imposed phase boundary to split on. A non-success result
+          // at any point in the session is treated the same way.
+          if (endsCleanly(msg.subtype)) {
+            // No automated completion detection at all (no PR_READY: text
+            // match, no PR-existence check) — a session only ever ends via
+            // aborted above (the human's own Stop) or a genuinely thrown
+            // error below. Such a result just means this round is done;
+            // the session pauses naturally, waiting for the next streamed
+            // input, exactly like an idle terminal `claude` session.
+            continue;
+          }
+          // The 0-turns/$0 "transient" classification used to split this into
+          // two error types so core's reclaim could re-dispatch one of them.
+          // Nothing reclaims a session now, so both outcomes are identical:
+          // the pod exits non-zero and a human sees why. The turn/cost figures
+          // stay in the message, since they are what distinguishes "the SDK
+          // never got started" from "it ran and failed".
+          throw new Error(
+            `session stopped: ${msg.subtype} after ${msg.num_turns} turns, $${msg.total_cost_usd}`,
+          );
+        }
       }
+    } finally {
+      // `for await` used to close the query on the way out. Not awaited: a hold
+      // leaves a read outstanding, and an async generator queues `return()`
+      // behind it (the SDK's own stream answers at once) — awaiting it would
+      // deadlock the exit.
+      void Promise.resolve(it.return?.()).catch(() => {});
     }
   }
 
