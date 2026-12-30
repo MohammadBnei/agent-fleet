@@ -261,6 +261,17 @@ func guaranteedResources(cpu, memory string) corev1.ResourceRequirements {
 	return corev1.ResourceRequirements{Requests: l, Limits: l.DeepCopy()}
 }
 
+// goMemLimit is 70% of a container's memory limit, in bytes: the soft ceiling
+// GOMEMLIMIT takes, leaving the runtime room to collect before the hard limit
+// kills the container.
+func goMemLimit(res corev1.ResourceRequirements) string {
+	m, ok := res.Limits[corev1.ResourceMemory]
+	if !ok {
+		return ""
+	}
+	return strconv.FormatInt(m.Value()*7/10, 10)
+}
+
 // characterCPU/characterMemory size a character's role pod (docs/adr/0091 step 6b), until a character carries its own.
 const (
 	characterCPU    = "500m"
@@ -652,6 +663,12 @@ func (c *Client) CreateWorkerPod(ctx context.Context, spec WorkerPodSpec) error 
 					{Name: LeaseIDFileEnv, Value: credDir + "/" + credKeyLease},
 					{Name: "WORKTREE_PATH", Value: sessionWorkdir},
 					{Name: "LOG_LEVEL", Value: c.LogLevel},
+					// The sidecar rewrites a request body of up to 10 MiB
+					// (sidecar/internal/gateway/pictures.go), and Go's GC only
+					// learns the container is out of memory when the kernel
+					// kills it — which takes every connection of the worker
+					// with it. GOMEMLIMIT is the ceiling it can see.
+					{Name: "GOMEMLIMIT", Value: goMemLimit(sidecarResources)},
 					// Without this, the sidecar falls back to its own
 					// separately-hardcoded default, which only happens to
 					// match prod's release-prefixed core Service name — it
