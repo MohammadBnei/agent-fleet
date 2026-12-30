@@ -3,6 +3,7 @@ package lokiclient
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -59,11 +60,16 @@ type QueryRequest struct {
 
 // LogEntry represents a single log entry returned from Loki.
 type LogEntry struct {
-	Timestamp   time.Time
-	Level       string
-	Msg         string
-	Component   string
-	PodName     string
+	Timestamp time.Time
+	Level     string
+	Msg       string
+	Component string
+	PodName   string
+	// The voice's read shows the line whole and says where it came from; the entry's Msg is what a fleet component's
+	// JSON line says, "" when it has no msg field.
+	Line        string
+	Source      string // pod/container, host/unit, or task N: where the line came from
+	StreamLevel string // the stream's level label, else the level Loki detected
 	Namespace   string
 	ActionsTask string // the stream's actions_task label (a forgejo-actions job)
 	FieldsJSON  string // All other slog fields as JSON
@@ -114,9 +120,9 @@ func (c *Client) Query(ctx context.Context, req QueryRequest) ([]LogEntry, error
 	}
 
 	// Parse response
-	body, err := io.ReadAll(resp.Body)
+	body, err := readCapped(resp.Body)
 	if err != nil {
-		return nil, fmt.Errorf("read response body: %w", err)
+		return nil, err
 	}
 
 	entries, err := parseResponse(body, req.Namespace, req.Component)
@@ -154,9 +160,9 @@ func (c *Client) Labels(ctx context.Context, name string, labels map[string]stri
 		return nil, fmt.Errorf("query Loki: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	body, err := io.ReadAll(resp.Body)
+	body, err := readCapped(resp.Body)
 	if err != nil {
-		return nil, fmt.Errorf("read response body: %w", err)
+		return nil, err
 	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("loki returned status %d: %s", resp.StatusCode, string(body))
@@ -169,6 +175,23 @@ func (c *Client) Labels(ctx context.Context, name string, labels map[string]stri
 		return nil, fmt.Errorf("parse Loki response: %v", err)
 	}
 	return out.Data, nil
+}
+
+// MaxBody bounds what core reads of one Loki answer (as promclient's does): a body over it is refused, never held.
+const MaxBody = 3 << 20
+
+// ErrTooLarge is an answer over MaxBody.
+var ErrTooLarge = errors.New("the Loki answer is over 3 MiB: lower the limit, shorten the window or name the stream more closely")
+
+func readCapped(r io.Reader) ([]byte, error) {
+	body, err := io.ReadAll(io.LimitReader(r, MaxBody+1))
+	if err != nil {
+		return nil, fmt.Errorf("read response body: %w", err)
+	}
+	if len(body) > MaxBody {
+		return nil, ErrTooLarge
+	}
+	return body, nil
 }
 
 // lokiResponse matches Loki's /loki/api/v1/query_range JSON structure.
@@ -201,18 +224,22 @@ func parseResponse(body []byte, namespace, component string) ([]LogEntry, error)
 		if podName == "" {
 			podName = result.Stream["pod"]
 		}
-		// What a line came from, when the stream has no pod: a machine's host (and unit), or a CI task.
+		source := podName
 		switch {
 		case podName != "" && result.Stream["container"] != "":
-			podName += "/" + result.Stream["container"]
+			source += "/" + result.Stream["container"]
 		case podName != "":
 		case result.Stream["host"] != "":
-			podName = result.Stream["host"]
+			source = result.Stream["host"]
 			if u := result.Stream["unit"]; u != "" {
-				podName += "/" + u
+				source += "/" + u
 			}
 		case result.Stream["actions_task"] != "":
-			podName = "task " + result.Stream["actions_task"]
+			source = "task " + result.Stream["actions_task"]
+		}
+		streamLevel := result.Stream["level"]
+		if streamLevel == "" {
+			streamLevel = result.Stream["detected_level"]
 		}
 
 		for _, value := range result.Values {
@@ -230,11 +257,6 @@ func parseResponse(body []byte, namespace, component string) ([]LogEntry, error)
 			// Parse log line as JSON
 			logLine := value[1]
 			level, msg, fieldsJSON := parseLogLine(logLine)
-			if level == "" { // a plain line has the level its stream carries or Loki detected, when any
-				if level = result.Stream["level"]; level == "" {
-					level = result.Stream["detected_level"]
-				}
-			}
 
 			entries = append(entries, LogEntry{
 				Timestamp:   ts,
@@ -242,6 +264,9 @@ func parseResponse(body []byte, namespace, component string) ([]LogEntry, error)
 				Msg:         msg,
 				Component:   component,
 				PodName:     podName,
+				Line:        logLine,
+				Source:      source,
+				StreamLevel: streamLevel,
 				Namespace:   namespace,
 				ActionsTask: result.Stream["actions_task"],
 				FieldsJSON:  fieldsJSON,

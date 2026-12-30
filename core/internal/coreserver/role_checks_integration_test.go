@@ -270,7 +270,7 @@ func TestViewLogs_VoiceReadsEveryLog(t *testing.T) {
 	}
 
 	// another namespace, by a word and a level, plain lines back
-	lines = []lokiclient.LogEntry{{Timestamp: time.Now(), Msg: "plain line, not json", PodName: "authentik-server/server"}}
+	lines = []lokiclient.LogEntry{{Timestamp: time.Now(), Line: "plain line, not json", Source: "authentik-server/server"}}
 	out, err := view(voice, &agentfleetv1.ViewLogsRequest{Namespace: "authentik", Labels: map[string]string{"pod": "authentik-server"}, Contains: "plain", Level: "error"})
 	q := queried[len(queried)-1]
 	if err != nil || !strings.Contains(out, "plain line, not json") || q.Labels["namespace"] != "authentik" || q.Labels["pod"] != "authentik-server" || q.Contains != "plain" || q.Level != "error" {
@@ -291,7 +291,7 @@ func TestViewLogs_VoiceReadsEveryLog(t *testing.T) {
 			"a namespace": {Component: "app", Namespace: "authentik"},
 			"labels":      {Labels: map[string]string{"host": "pihole"}},
 			"a list":      {List: "namespace"},
-			"a word":      {Job: "forgejo-actions", ActionsTask: strings.Repeat("a", 40), Contains: "x", Namespace: "authentik"},
+			"a word":      {Job: "forgejo-actions", ActionsTask: strings.Repeat("a", 40), Namespace: "authentik"},
 		} {
 			if _, err := view(as(role), r); err == nil {
 				t.Errorf("%s allowed for %s", name, role)
@@ -345,5 +345,107 @@ func TestViewLogs_VoiceReadsEveryLog(t *testing.T) {
 	}
 	if out, _ := view(voice, &agentfleetv1.ViewLogsRequest{List: "labels"}); !strings.Contains(out, "2 label names") {
 		t.Errorf("list labels: %q", out)
+	}
+}
+
+// A session that is not the voice and passes a word, labels or a list is refused, never answered as if it had not: the
+// request that fails without the check is one that passes every other rule (a trusted run of its own repo; a repo session).
+func TestViewLogs_OthersAreRefusedTheVoicesFields(t *testing.T) {
+	const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	pool := dbtest.NewPool(t)
+	store := sessions.NewStore(pool)
+	s := &Server{sessions: store}
+	var queried []lokiclient.QueryRequest
+	s.loki = &mockLokiClient{queryFunc: func(_ context.Context, r lokiclient.QueryRequest) ([]lokiclient.LogEntry, error) {
+		queried = append(queried, r)
+		return []lokiclient.LogEntry{{ActionsTask: "7", Msg: sha, Timestamp: time.Now()}}, nil
+	}}
+	s.SetForgeProse(&ciRuns{runs: []*agentfleetv1.ForgeCIRun{{Id: 1, HeadSha: sha, TriggerUser: "ukubi-fleet", Created: time.Now().Add(-time.Hour).Format(time.RFC3339)}}})
+	dev := metadata.NewIncomingContext(context.Background(), metadata.Pairs(mdSessionID, roleSessionOn(t, store, roles.Dev, "MohammadBnei/agent-fleet")))
+	if _, err := s.ViewLogs(dev, &agentfleetv1.ViewLogsRequest{Job: "forgejo-actions", ActionsTask: sha}); err != nil {
+		t.Fatalf("the plain read is allowed: %v", err)
+	}
+	queried = nil
+	for name, r := range map[string]*agentfleetv1.ViewLogsRequest{
+		"a word":   {Job: "forgejo-actions", ActionsTask: sha, Contains: "x"},
+		"labels":   {Job: "forgejo-actions", ActionsTask: sha, Labels: map[string]string{"repo": "o/other"}},
+		"a list":   {Job: "forgejo-actions", ActionsTask: sha, List: "repo"},
+		"a repo's": {Component: "worker", Contains: "x"},
+	} {
+		ctx := dev
+		if name == "a repo's" {
+			ctx = context.Background()
+		}
+		if _, err := s.ViewLogs(ctx, r); code(err) != codes.InvalidArgument {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if len(queried) != 0 {
+		t.Errorf("a refused read reached Loki: %+v", queried)
+	}
+}
+
+// What the voice's read is bounded by and says: a JSON line with no msg is shown raw and found by its word, newest first
+// across streams, a head sha is not a task id, a window in days is read (and a bad one refused), and the whole read, the
+// explaining of an empty answer included, has one deadline.
+func TestViewLogs_VoiceReadShape(t *testing.T) {
+	pool := dbtest.NewPool(t)
+	store := sessions.NewStore(pool)
+	s := &Server{sessions: store}
+	now := time.Now()
+	var q lokiclient.QueryRequest
+	var entries []lokiclient.LogEntry
+	s.loki = &mockLokiClient{queryFunc: func(ctx context.Context, r lokiclient.QueryRequest) ([]lokiclient.LogEntry, error) {
+		q = r
+		if r.Contains == "wait" { // waits for the deadline, and gives up itself if there is none
+			select {
+			case <-ctx.Done():
+			case <-time.After(3 * time.Second):
+			}
+		}
+		return entries, nil
+	}, labelsFunc: func(string, map[string]string) []string { return []string{"namespace"} }}
+	voice := metadata.NewIncomingContext(context.Background(), metadata.Pairs(mdSessionID, roleSessionOn(t, store, roles.Voice, "MohammadBnei/agent-fleet")))
+	// two streams, older first in the first one: the answer is by time
+	entries = []lokiclient.LogEntry{
+		{Timestamp: now.Add(-3 * time.Minute), Line: "old line", Source: "a/x"},
+		{Timestamp: now.Add(-1 * time.Minute), Line: `{"level":"error","event":"boom needle"}`, Source: "b/y"},
+		{Timestamp: now.Add(-2 * time.Minute), Line: "middle", Source: "a/x", StreamLevel: "warn"},
+	}
+	res, err := s.ViewLogs(voice, &agentfleetv1.ViewLogsRequest{Namespace: "n", Contains: "needle", Duration: "7d"})
+	out := res.GetLogsText()
+	if err != nil || !strings.Contains(out, `boom needle`) || strings.Index(out, "boom needle") > strings.Index(out, "middle") || strings.Index(out, "middle") > strings.Index(out, "old line") {
+		t.Fatalf("raw lines, newest first: %q %v", out, err)
+	}
+	if !strings.Contains(out, "[b/y]") || !strings.Contains(out, "warn") {
+		t.Errorf("source and level: %q", out)
+	}
+	if d := time.Since(q.Start); d < 7*24*time.Hour-time.Minute || d > 7*24*time.Hour+time.Minute {
+		t.Errorf("a window of 7d started %v ago", d)
+	}
+	if _, err := s.ViewLogs(voice, &agentfleetv1.ViewLogsRequest{Namespace: "n", Duration: "7 days"}); err == nil {
+		t.Error("a duration that cannot be read was answered")
+	}
+	if _, err := s.ViewLogs(voice, &agentfleetv1.ViewLogsRequest{Job: "forgejo-actions", ActionsTask: strings.Repeat("a", 40)}); code(err) != codes.InvalidArgument {
+		t.Errorf("a head sha as a task id: %v", err)
+	}
+	// more rows than fit: the oldest are left out and it says how many
+	entries = nil
+	for i := range 400 {
+		entries = append(entries, lokiclient.LogEntry{Timestamp: now.Add(-time.Duration(i) * time.Second), Line: strings.Repeat("x", 300), Source: "p"})
+	}
+	res, _ = s.ViewLogs(voice, &agentfleetv1.ViewLogsRequest{Namespace: "n", Limit: 1000})
+	if out := res.GetLogsText(); len(out) > maxVoiceText+600 || !strings.Contains(out, "older rows left out") {
+		t.Errorf("bounded, saying so: %d bytes, %q", len(out), out[max(0, len(out)-120):])
+	}
+	// one deadline for the read and the explanation of an empty answer
+	old := voiceTimeout
+	voiceTimeout = 100 * time.Millisecond
+	defer func() { voiceTimeout = old }()
+	entries = nil
+	begin := time.Now()
+	res, err = s.ViewLogs(voice, &agentfleetv1.ViewLogsRequest{Namespace: "n", Contains: "wait"})
+	if took := time.Since(begin); took > 3*time.Second || err != nil || !strings.HasPrefix(res.GetLogsText(), "No logs found (could not tell") {
+		t.Errorf("deadline: %v %q %v", took, res.GetLogsText(), err)
 	}
 }

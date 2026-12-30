@@ -18,7 +18,10 @@ type mockLokiClient struct {
 	labelsFunc func(name string, labels map[string]string) []string
 }
 
-func (m *mockLokiClient) Labels(_ context.Context, name string, labels map[string]string, _, _ time.Time) ([]string, error) {
+func (m *mockLokiClient) Labels(ctx context.Context, name string, labels map[string]string, _, _ time.Time) ([]string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if m.labelsFunc != nil {
 		return m.labelsFunc(name, labels), nil
 	}
@@ -209,27 +212,17 @@ func TestViewLogs(t *testing.T) {
 	}
 }
 
-func TestParseDuration(t *testing.T) {
-	tests := []struct {
-		input    string
-		fallback time.Duration
-		want     time.Duration
-	}{
-		{"1h", time.Hour, time.Hour},
-		{"30m", time.Hour, 30 * time.Minute},
-		{"6h", time.Hour, 6 * time.Hour},
-		{"24h", time.Hour, 24 * time.Hour},
-		{"invalid", time.Hour, time.Hour},
-		{"", 2 * time.Hour, 2 * time.Hour},
+// A duration is read or refused, never replaced by another range: days work, and an unreadable one is an error.
+func TestReadDuration(t *testing.T) {
+	for in, want := range map[string]time.Duration{"": time.Hour, "1h": time.Hour, "30m": 30 * time.Minute, "36h": 36 * time.Hour, "7d": 7 * 24 * time.Hour} {
+		if got, err := readDuration(in); err != nil || got != want {
+			t.Errorf("readDuration(%q) = %v, %v; want %v", in, got, err, want)
+		}
 	}
-
-	for _, tt := range tests {
-		t.Run(tt.input, func(t *testing.T) {
-			got := parseDuration(tt.input, tt.fallback)
-			if got != tt.want {
-				t.Errorf("parseDuration(%q, %v) = %v, want %v", tt.input, tt.fallback, got, tt.want)
-			}
-		})
+	for _, in := range []string{"invalid", "-1h", "0d", "7days", "1.5d", "99999d"} {
+		if got, err := readDuration(in); err == nil {
+			t.Errorf("readDuration(%q) = %v, want an error", in, got)
+		}
 	}
 }
 

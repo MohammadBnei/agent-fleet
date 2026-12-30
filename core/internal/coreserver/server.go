@@ -18,6 +18,7 @@ import (
 	"log/slog"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -1119,6 +1120,9 @@ func (s *Server) ViewLogs(ctx context.Context, req *agentfleetv1.ViewLogsRequest
 	if voice {
 		return s.voiceLogs(ctx, req)
 	}
+	if req.GetContains() != "" || len(req.GetLabels()) > 0 || req.GetList() != "" {
+		return nil, status.Error(codes.InvalidArgument, "contains, labels and list are the voice's: this session reads by component, namespace and level")
+	}
 	if req.GetComponent() == "" && req.GetJob() == "" {
 		return nil, fmt.Errorf("component is required")
 	}
@@ -1197,6 +1201,22 @@ func (s *Server) ViewLogs(ctx context.Context, req *agentfleetv1.ViewLogsRequest
 	return &agentfleetv1.ViewLogsResponse{LogsText: text, FullText: whole}, nil
 }
 
+// readDuration reads a read's duration: "" is 1h, "7d" is days, anything else time.ParseDuration reads ("90m", "36h"). A
+// value it cannot read is an error, never another range than the one asked.
+func readDuration(s string) (time.Duration, error) {
+	if s == "" {
+		return time.Hour, nil
+	}
+	if n, ok := strings.CutSuffix(s, "d"); ok {
+		if days, err := strconv.Atoi(n); err == nil && days > 0 && days <= 3650 {
+			return time.Duration(days) * 24 * time.Hour, nil
+		}
+	} else if d, err := time.ParseDuration(s); err == nil && d > 0 {
+		return d, nil
+	}
+	return 0, fmt.Errorf("invalid duration %q (use 90m, 36h or 7d)", s)
+}
+
 // logWindow is the time range of a read: explicit timestamps override the duration (default 1h), the end defaults to now.
 func logWindow(req *agentfleetv1.ViewLogsRequest) (start, end time.Time, err error) {
 	if v := req.GetStartTime(); v != "" {
@@ -1204,7 +1224,11 @@ func logWindow(req *agentfleetv1.ViewLogsRequest) (start, end time.Time, err err
 			return start, end, fmt.Errorf("invalid start_time (must be RFC3339): %w", err)
 		}
 	} else {
-		start = time.Now().Add(-parseDuration(req.GetDuration(), time.Hour))
+		d, err := readDuration(req.GetDuration())
+		if err != nil {
+			return start, end, err
+		}
+		start = time.Now().Add(-d)
 	}
 	if v := req.GetEndTime(); v != "" {
 		if end, err = time.Parse(time.RFC3339, v); err != nil {
@@ -1255,19 +1279,6 @@ func extractTaskIDFromMetadata(ctx context.Context) string {
 	// For now, return empty - this will cause Loki to query all pods
 	// of the specified component
 	return ""
-}
-
-// parseDuration parses a duration string like "1h", "30m", "24h".
-func parseDuration(s string, defaultDur time.Duration) time.Duration {
-	if s == "" {
-		return defaultDur
-	}
-	d, err := time.ParseDuration(s)
-	if err != nil {
-		slog.Warn("invalid duration, using default", "duration", s, "default", defaultDur)
-		return defaultDur
-	}
-	return d
 }
 
 const (

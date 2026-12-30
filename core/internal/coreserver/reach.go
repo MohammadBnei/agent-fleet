@@ -1,6 +1,7 @@
 package coreserver
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"log/slog"
 	"path"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -395,7 +397,57 @@ const (
 	maxVoiceLabels = 8
 	maxVoiceValue  = 512
 	maxListed      = 300
+	// maxVoiceText bounds the answer's text, under the sidecar's 15000-byte cut: what does not fit is the oldest rows, and
+	// the answer says how many.
+	maxVoiceText = 14000
 )
+
+// voiceTimeout bounds the whole of a voice read: the query and the calls that say why it came back empty.
+var voiceTimeout = 25 * time.Second
+
+// voiceText is what a voice read answers: every line raw (a JSON line with no msg too), newest first, each with its time,
+// level and source, cut at 500 characters (4000 with full) and the whole of it capped at maxVoiceText; when rows do not
+// fit it says how many of the oldest were left out. whole is the twin with lines cut at 4000, when a line was cut.
+func voiceText(entries []lokiclient.LogEntry, full bool) (text, whole string) {
+	rows := make([]lokiclient.LogEntry, 0, len(entries))
+	for _, e := range entries {
+		if strings.TrimSpace(e.Line) != "" {
+			rows = append(rows, e)
+		}
+	}
+	if len(rows) == 0 {
+		return "No logs found.", ""
+	}
+	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Timestamp.After(rows[j].Timestamp) })
+	render := func(lineMax, maxBytes int) (out string, cut, left int) {
+		var b strings.Builder
+		for i, e := range rows {
+			line := strings.TrimSpace(e.Line)
+			if r := []rune(line); len(r) > lineMax {
+				line, cut = string(r[:lineMax-1])+"…", cut+1
+			}
+			level := cmp.Or(strings.ToLower(e.Level), strings.ToLower(e.StreamLevel), "-")
+			row := fmt.Sprintf("%s %-5s [%s] %s\n", e.Timestamp.Format("01-02 15:04:05"), level, e.Source, line)
+			if b.Len()+len(row) > maxBytes {
+				return b.String(), cut, len(rows) - i
+			}
+			b.WriteString(row)
+		}
+		return b.String(), cut, 0
+	}
+	body, cut, left := render(logLineMax(full), maxVoiceText)
+	head := fmt.Sprintf("%d entries\n", len(rows)-left)
+	tail := ""
+	if left > 0 {
+		tail = fmt.Sprintf("[%d older rows left out: narrow the window, the labels or the word]\n", left)
+	}
+	text = cutNotice(cut, logLineMax(full)) + head + body + tail
+	if cut > 0 && !full {
+		all, _, _ := render(wholeLineMax, maxWholeText)
+		whole = capWhole(head + all + tail)
+	}
+	return text, whole
+}
 
 // voiceLogs is the voice's view_logs: any log Loki holds, named by exact stream labels (namespace, app, pod, container,
 // job, host, unit, repo, actions_task, ...), by time and by a word the line contains; or, with list, the values of a
@@ -407,10 +459,15 @@ func (s *Server) voiceLogs(ctx context.Context, req *agentfleetv1.ViewLogsReques
 	if req.GetComponent() != "" {
 		return nil, status.Error(codes.InvalidArgument, "name the logs by labels (namespace, app, pod, container, job, host, unit, repo, actions_task), not component; list=<label> shows which exist")
 	}
+	if headSHARe.MatchString(req.GetActionsTask()) {
+		return nil, status.Error(codes.InvalidArgument, "actions_task is a task id (digits): a head sha is found with labels {repo} and contains=<sha>, and list=actions_task shows the task ids")
+	}
 	start, end, err := logWindow(req)
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
+	ctx, cancel := context.WithTimeout(ctx, voiceTimeout) // the read and every call that explains an empty one
+	defer cancel()
 	labels := map[string]string{}
 	set := func(k, v string) error {
 		switch {
@@ -454,7 +511,7 @@ func (s *Server) voiceLogs(ctx context.Context, req *agentfleetv1.ViewLogsReques
 	if err != nil {
 		return nil, fmt.Errorf("query Loki: %w", err)
 	}
-	text, whole := viewLogsText([]logBlock{{entries: entries}}, req.GetFull())
+	text, whole := voiceText(entries, req.GetFull())
 	if text == "No logs found." {
 		text = s.whyEmpty(ctx, labels, "", req, start, end)
 	}
@@ -477,8 +534,13 @@ func (s *Server) listLabel(ctx context.Context, name string, labels map[string]s
 		return s.whyEmpty(ctx, labels, query, nil, start, end), nil
 	}
 	slices.Sort(vals)
-	more := len(vals) - min(len(vals), maxListed)
-	out := fmt.Sprintf("%d %s in the window:\n%s\n", len(vals), map[bool]string{true: "label names", false: "values of " + name}[query == ""], strings.Join(vals[:len(vals)-more], "\n"))
+	shown, size := 0, 0
+	for shown < min(len(vals), maxListed) && size+len(vals[shown])+1 <= maxVoiceText {
+		size += len(vals[shown]) + 1
+		shown++
+	}
+	more := len(vals) - shown
+	out := fmt.Sprintf("%d %s in the window:\n%s\n", len(vals), map[bool]string{true: "label names", false: "values of " + name}[query == ""], strings.Join(vals[:shown], "\n"))
 	if more > 0 {
 		out += fmt.Sprintf("[%d more left out: add labels to narrow]\n", more)
 	}
