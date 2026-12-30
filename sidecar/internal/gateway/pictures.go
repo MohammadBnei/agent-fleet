@@ -7,7 +7,7 @@
 //
 // So every picture moves out of its tool_result into the same user turn, where
 // the gateway keeps it: the tool_result says a picture came back, and the
-// pictures follow every tool result of that turn, the order chat completions
+// pictures follow the last tool result of that turn, the order chat completions
 // asks for. A model that cannot be given a picture is told so in the
 // tool_result's place instead, never sent one it might refuse.
 //
@@ -22,75 +22,117 @@ import (
 	"sync"
 )
 
-// sees names the gateway models that can be given a picture. Measured
-// 2026-12-30 through this pod's relay (docs/adr/0088, amendment of that date):
-// each id of core/internal/models was sent a large PNG of five random capital
-// letters directly in a user message and asked for the word.
+// sees names the gateway models that can be given a picture, and the most
+// pictures one request to that model may hold. Measured 2026-12-30
+// (docs/adr/0088, amendment of that date): each id of core/internal/models was
+// sent a large PNG of five random capital letters directly in a user message
+// and asked for the word.
 // deepseek-v4-1-flash and kimi-k2-7-code read it back; zai-org-glm-5,
 // z-ai-glm-5-3 and qwen3-coder-480b-a35b-instruct-turbo answer 200 to text and
 // 502 to the same request with the picture in it, so they cannot be given one.
-// A blind id and an id nobody measured are treated the same (rule 3), because a
-// picture sent to a model that cannot see it can be refused on every call — the
-// whole history goes again each time.
-var sees = map[string]bool{
-	"deepseek-v4-1-flash": true,
-	"kimi-k2-7-code":      true,
+// Both of those that read took 10 pictures and refused 11, twice each, and took
+// 10 pictures of 270 KB, so the ceiling is a count and not a size; 8 leaves two
+// for safety.
+//
+// A blind id and an id nobody measured are treated the same, because a picture
+// sent to a model that cannot see it can be refused on every call — the whole
+// history goes again each time.
+var sees = map[string]int{
+	"deepseek-v4-1-flash": 8,
+	"kimi-k2-7-code":      8,
 }
 
 // maxRewrite bounds what this file reads at once: the sidecar has 256Mi in some
-// pods, and an OOM there drops every connection of the worker (rule 11).
+// pods, and an OOM there drops every connection of the worker. Above it the
+// body goes upstream as it is, pictures and all.
 const maxRewrite = 10 << 20
 
-// rewriteMu holds one rewrite in memory at a time. It is not around the
-// proxying: an answer still streams (rule 11).
+// rewriteMu holds one raw body in memory at a time: moveBody takes it around
+// the read and the rewrite, and blindBody around the retry's. The proxying
+// stays outside it, so an answer still streams.
 var rewriteMu sync.Mutex
 
-// movePictures returns body with every picture taken out of its tool_result
-// blocks — moved to the end of the turn for a model that sees, replaced by a
-// sentence for one that cannot. It returns body itself when there is nothing to
-// move, and never an error: a body it does not understand goes upstream as it
-// is (rule 6).
-func movePictures(body []byte) []byte {
-	out, _ := moveCounted(body)
-	return out
+// The text that takes a picture's place, and the one that names it where it
+// lands. The hidden sentence also tells the model what to do instead, because
+// "the page is blank" is what a session reported before this file existed.
+const (
+	shownText   = "[picture %d of this turn: shown below, after the tool results]"
+	hiddenText  = "[picture not shown: it cannot be given to this model. Do not describe it or call it blank; check by other means, such as the page's text or measured values.]"
+	refusedText = "[picture not shown: the gateway refused it on this call. Do not describe it or call it blank; check by other means, or open it again.]"
+	olderText   = "[older picture, not sent again. Open the file or take the picture again if you need it.]"
+	tailText    = "[picture %d, returned by tool call %s]"
+)
+
+// rewrite returns body with every picture handled and how many pictures it sent
+// to the model; out is nil when the body needs no rewrite. blind is the retry's
+// body: the same history with every picture replaced, whatever the model could
+// have done with it.
+//
+// A rewritten body keeps every value, though not every byte: only the objects
+// on the path are decoded and encoded again. The same history always gives the
+// same bytes, because nothing here reads a clock or keeps state.
+func rewrite(body []byte, blind bool) (out []byte, shown int) {
+	if !mayHoldPicture(body) {
+		return nil, 0
+	}
+	var top map[string]json.RawMessage
+	if json.Unmarshal(body, &top) != nil {
+		return nil, 0
+	}
+	var msgs []json.RawMessage
+	if json.Unmarshal(top["messages"], &msgs) != nil {
+		return nil, 0
+	}
+	limit, sentence := sees[stringOf(top["model"])], hiddenText
+	if blind {
+		limit, sentence = 0, refusedText
+	}
+	changed := false
+	for i := 0; i < len(msgs); {
+		if fieldOf(msgs[i], "role") != "user" {
+			i++
+			continue
+		}
+		j := i
+		for j < len(msgs) && fieldOf(msgs[j], "role") == "user" {
+			j++
+		}
+		s, c := moveRun(msgs[i:j], limit, sentence)
+		shown += s
+		changed = changed || c
+		i = j
+	}
+	if !changed {
+		return nil, 0
+	}
+	raw, err := encode(msgs)
+	if err != nil {
+		return nil, 0
+	}
+	top["messages"] = raw
+	rewritten, err := encode(top)
+	if err != nil {
+		return nil, 0
+	}
+	return append(rewritten, '\n'), shown
 }
 
-// moveCounted is movePictures plus how many pictures it moved, which the retry
-// logs and nothing else reads.
-func moveCounted(body []byte) ([]byte, int) {
-	if !mayHoldPicture(body) {
-		return body, 0
-	}
+// blindBody is the body the transport sends when the upstream refuses the one
+// with the pictures in it.
+func blindBody(body []byte) []byte {
 	rewriteMu.Lock()
 	defer rewriteMu.Unlock()
-	return rewrite(body, sees[modelID(body)])
-}
-
-// blindPictures is the same body with every picture replaced by rule 3's
-// sentence, whatever the model: the one retry of rule 10.
-func blindPictures(body []byte) []byte {
-	if !mayHoldPicture(body) {
+	out, _ := rewrite(body, true)
+	if out == nil {
 		return body
 	}
-	rewriteMu.Lock()
-	defer rewriteMu.Unlock()
-	out, _ := rewrite(body, false)
 	return out
 }
 
-// mayHoldPicture is the cheap way out, before any decoding (rule 7).
+// mayHoldPicture is the cheap way out, before any decoding.
 func mayHoldPicture(body []byte) bool {
 	return bytes.Contains(body, []byte("tool_result")) && bytes.Contains(body, []byte(`"image"`))
 }
-
-// The text that takes a picture's place, and the one that names it where it
-// lands. Rule 3's sentence also tells the model what to do instead, because
-// "the page is blank" is what a session reported before this file existed.
-const (
-	shownText  = "[picture %d of this turn: shown below, after the tool results]"
-	hiddenText = "[picture not shown: it cannot be given to this model. Do not describe it or call it blank; check by other means, such as the page's text or measured values.]"
-	tailText   = "[picture %d, returned by tool call %s]"
-)
 
 // picture is one image block inside a tool_result, where it stood, and the
 // number it takes in its run.
@@ -101,158 +143,178 @@ type picture struct {
 	toolUseID        string
 }
 
-// rewrite is movePictures' body: it returns body itself, and 0 pictures, for
-// anything it cannot read or has nothing to do with. A rewritten body keeps
-// every value, though not every byte: only the objects on the path are decoded
-// and encoded again (rule 6).
-func rewrite(body []byte, seeing bool) ([]byte, int) {
-	var top map[string]json.RawMessage
-	if json.Unmarshal(body, &top) != nil {
-		return body, 0
-	}
-	var msgs []json.RawMessage
-	if json.Unmarshal(top["messages"], &msgs) != nil {
-		return body, 0
-	}
-	moved := 0
-	for i := 0; i < len(msgs); {
-		if roleOf(msgs[i]) != "user" {
-			i++
-			continue
-		}
-		j := i
-		for j < len(msgs) && roleOf(msgs[j]) == "user" {
-			j++
-		}
-		moved += moveRun(msgs[i:j], seeing)
-		i = j
-	}
-	if moved == 0 {
-		return body, 0
-	}
-	raw, err := encode(msgs)
-	if err != nil {
-		return body, 0
-	}
-	top["messages"] = raw
-	out, err := encode(top)
-	if err != nil {
-		return body, 0
-	}
-	return append(out, '\n'), moved
+// runMsg is one user message of a run, decoded once: the rewrite asks a block
+// and a message for their fields several times, and decoding each of them again
+// per question would read the whole body over and over.
+type runMsg struct {
+	obj    map[string]json.RawMessage
+	blocks []json.RawMessage
+	bobj   []map[string]json.RawMessage
+	inner  [][]json.RawMessage // nil where the block has no content array
+	dirty  []bool
 }
 
-// moveRun takes the pictures out of one run of consecutive user messages. They
-// go to the end of the last message of the run that holds a tool_result — not
-// to the last message of the run — so a user message appended later leaves
-// every earlier message byte for byte, which the prompt cache depends on
-// (rule 5).
-func moveRun(run []json.RawMessage, seeing bool) int {
+// moveRun handles the pictures of one run of consecutive user messages. They go
+// after the last tool_result block of the last message of the run that holds
+// one — not to the end of its content, so the reader's own words stay last and a
+// text appended later does not move them — which is what the prompt cache needs:
+// a user message added later leaves every earlier message byte for byte.
+//
+// When the run holds more pictures than the model takes, the oldest are
+// replaced instead of moved. How many depends on the total alone, in steps of
+// S, so the start of the history changes once every S pictures and not at each
+// one. Pasted pictures — ones standing directly in a user message — count in the
+// total and are never dropped.
+func moveRun(run []json.RawMessage, limit int, sentence string) (shown int, changed bool) {
+	ms := make([]*runMsg, len(run))
 	var pics []picture
-	last := -1
-	for mi, msg := range run {
-		blocks, ok := blocksOf(msg)
-		if !ok {
+	total, target := 0, -1
+	for mi, raw := range run {
+		m := decodeMsg(raw)
+		if m == nil {
 			continue
 		}
-		for bi, blk := range blocks {
-			var b map[string]json.RawMessage
-			if json.Unmarshal(blk, &b) != nil || stringOf(b["type"]) != "tool_result" {
-				continue
-			}
-			last = mi
-			var inner []json.RawMessage
-			if json.Unmarshal(b["content"], &inner) != nil {
-				continue // a string content holds no block to take out
-			}
-			for pi, part := range inner {
-				if blockType(part) == "image" {
-					pics = append(pics, picture{msg: mi, block: bi, part: pi, img: part, toolUseID: stringOf(b["tool_use_id"])})
+		ms[mi] = m
+		for bi, blk := range m.blocks {
+			switch fieldOf(blk, "type") {
+			case "tool_result":
+				target = mi
+				for pi, part := range m.inner[bi] {
+					if fieldOf(part, "type") == "image" {
+						pics = append(pics, picture{msg: mi, block: bi, part: pi, img: part,
+							toolUseID: stringOf(m.bobj[bi]["tool_use_id"])})
+					}
 				}
+			case "image":
+				total++
 			}
 		}
 	}
 	if len(pics) == 0 {
-		return 0
+		return 0, false
 	}
+	total += len(pics)
 	for k := range pics {
 		pics[k].n = k + 1
 	}
-	for mi, msg := range run {
-		blocks, ok := blocksOf(msg)
-		if !ok {
+	dropped := 0
+	if limit > 0 && total > limit {
+		s := limit / 2 // the step the drop count moves in, so the cache survives
+		dropped = ((total - limit + s - 1) / s) * s
+		if dropped > len(pics) {
+			dropped = len(pics)
+		}
+	}
+	var tail []json.RawMessage
+	for k, p := range pics {
+		m := ms[p.msg]
+		m.dirty[p.block] = true
+		switch {
+		case limit == 0:
+			m.inner[p.block][p.part] = textBlock(sentence)
+		case k < dropped:
+			m.inner[p.block][p.part] = textBlock(olderText)
+		default:
+			m.inner[p.block][p.part] = textBlock(fmt.Sprintf(shownText, p.n))
+			tail = append(tail, textBlock(fmt.Sprintf(tailText, p.n, p.toolUseID)), p.img)
+			shown++
+		}
+	}
+	for mi, m := range ms {
+		if m == nil {
 			continue
 		}
-		var mine []picture
-		for _, p := range pics {
-			if p.msg == mi {
-				mine = append(mine, p)
-			}
+		var extra []json.RawMessage
+		if mi == target {
+			extra = tail
 		}
-		if len(mine) == 0 && (mi != last || !seeing) {
+		if !m.changed() && extra == nil {
 			continue
 		}
-		for _, p := range mine {
-			inner := innerOf(blocks[p.block])
-			if seeing {
-				inner[p.part] = textBlock(fmt.Sprintf(shownText, p.n))
-			} else {
-				inner[p.part] = textBlock(hiddenText)
-			}
-			blocks[p.block] = withContent(blocks[p.block], inner)
+		if raw, ok := m.rewritten(extra); ok {
+			run[mi] = raw
+			changed = true
 		}
-		if seeing && mi == last {
-			for _, p := range pics {
-				blocks = append(blocks, textBlock(fmt.Sprintf(tailText, p.n, p.toolUseID)), p.img)
-			}
-		}
-		run[mi] = withContent(msg, blocks)
 	}
-	return len(pics)
+	return shown, changed
 }
 
-// blocksOf returns a message's content as an array; false when it is a string
-// or the message is not an object.
-func blocksOf(msg json.RawMessage) ([]json.RawMessage, bool) {
-	var m map[string]json.RawMessage
-	if json.Unmarshal(msg, &m) != nil {
-		return nil, false
-	}
-	var blocks []json.RawMessage
-	if json.Unmarshal(m["content"], &blocks) != nil {
-		return nil, false
-	}
-	return blocks, true
-}
-
-// innerOf returns the content array of a block that has one, nil otherwise.
-func innerOf(blk json.RawMessage) []json.RawMessage {
-	var b map[string]json.RawMessage
-	if json.Unmarshal(blk, &b) != nil {
+func decodeMsg(raw json.RawMessage) *runMsg {
+	var obj map[string]json.RawMessage
+	if json.Unmarshal(raw, &obj) != nil {
 		return nil
 	}
-	var inner []json.RawMessage
-	_ = json.Unmarshal(b["content"], &inner)
-	return inner
+	var blocks []json.RawMessage
+	if json.Unmarshal(obj["content"], &blocks) != nil {
+		return nil // a string content holds no block to take out
+	}
+	m := &runMsg{
+		obj:    obj,
+		blocks: blocks,
+		bobj:   make([]map[string]json.RawMessage, len(blocks)),
+		inner:  make([][]json.RawMessage, len(blocks)),
+		dirty:  make([]bool, len(blocks)),
+	}
+	for bi, blk := range blocks {
+		if json.Unmarshal(blk, &m.bobj[bi]) != nil {
+			continue
+		}
+		_ = json.Unmarshal(m.bobj[bi]["content"], &m.inner[bi])
+	}
+	return m
 }
 
-// withContent is a block or a message with its content array replaced; blk
-// itself when it cannot be read.
-func withContent(blk json.RawMessage, inner []json.RawMessage) json.RawMessage {
-	var b map[string]json.RawMessage
-	if json.Unmarshal(blk, &b) != nil {
-		return blk
+func (m *runMsg) changed() bool {
+	for _, d := range m.dirty {
+		return d
 	}
-	raw, err := encode(inner)
+	return false
+}
+
+// rewritten is the message with its changed blocks, and extra's blocks right
+// after its last tool_result; ok is false when it could not be encoded, which
+// leaves the message as it came in.
+func (m *runMsg) rewritten(extra []json.RawMessage) (json.RawMessage, bool) {
+	blocks := m.blocks
+	for bi := range blocks {
+		if !m.dirty[bi] {
+			continue
+		}
+		inner, err := encode(m.inner[bi])
+		if err != nil {
+			return nil, false
+		}
+		m.bobj[bi]["content"] = inner
+		blk, err := encode(m.bobj[bi])
+		if err != nil {
+			return nil, false
+		}
+		blocks[bi] = blk
+	}
+	if extra != nil {
+		at := lastToolResult(m) + 1
+		blocks = append(append(append([]json.RawMessage{}, blocks[:at]...), extra...), blocks[at:]...)
+	}
+	content, err := encode(blocks)
 	if err != nil {
-		return blk
+		return nil, false
 	}
-	b["content"] = raw
-	out, err := encode(b)
+	m.obj["content"] = content
+	out, err := encode(m.obj)
 	if err != nil {
-		return blk
+		return nil, false
 	}
-	return out
+	return out, true
+}
+
+func lastToolResult(m *runMsg) int {
+	last := -1
+	for bi, blk := range m.blocks {
+		if fieldOf(blk, "type") == "tool_result" {
+			last = bi
+		}
+	}
+	return last
 }
 
 func textBlock(text string) json.RawMessage {
@@ -263,20 +325,14 @@ func textBlock(text string) json.RawMessage {
 	return b
 }
 
-func blockType(raw json.RawMessage) string {
+// fieldOf is a JSON object's string field, "" when the object or the field is
+// not a string.
+func fieldOf(raw json.RawMessage, key string) string {
 	var m map[string]json.RawMessage
 	if json.Unmarshal(raw, &m) != nil {
 		return ""
 	}
-	return stringOf(m["type"])
-}
-
-func roleOf(raw json.RawMessage) string {
-	var m map[string]json.RawMessage
-	if json.Unmarshal(raw, &m) != nil {
-		return ""
-	}
-	return stringOf(m["role"])
+	return stringOf(m[key])
 }
 
 func stringOf(raw json.RawMessage) string {
@@ -285,16 +341,6 @@ func stringOf(raw json.RawMessage) string {
 		return ""
 	}
 	return s
-}
-
-// modelID is the body's model, "" when it does not say: an unknown id is a
-// model nobody measured, and is treated as blind.
-func modelID(body []byte) string {
-	var top map[string]json.RawMessage
-	if json.Unmarshal(body, &top) != nil {
-		return ""
-	}
-	return stringOf(top["model"])
 }
 
 // encode writes JSON without HTML escaping, so a text holding < or & comes back
