@@ -393,6 +393,20 @@ does not wait for the next message after a turn ends.
   it flushes anything it buffers for core (the planned worker span
   recorder's spans included), then exits explicitly (verification trap:
   `process.exitCode` is not an exit).
+- **Background work is not used-up input (amended 2026-12-30).** A
+  single-shot pod whose own background work is live, or whose finished work
+  has not been reported to the model yet, has not used up its input: the SDK
+  starts a turn of its own when a task ends, so the result is held, unwritten,
+  while a non-ambient task is in the SDK's `background_tasks_changed` set (a
+  level signal: replace the set, never pair its edges), or while a finished
+  task's `task_notification` may still start a turn (5 s). The held result is
+  written without `exit` when that turn's `init`, or a human entry, arrives,
+  and the run goes on; the pod exits when no turn comes, after the same checks
+  as above. A pod may hold for live work 20 minutes in total, below
+  `IDLE_TIMEOUT_MS`; at that limit it pushes one message naming the running
+  tasks and asking the model to push what it has and finish, and holds for
+  live work no more. The hold keeps reading the query — a `for await` never
+  sees the messages that end it.
 - **A permission parks on its stamp.** The call asks, holds for
   `DECISION_WAIT_MS`, and is denied "Pending (request seq N) … end your
   turn"; the turn ends with the stamped request open; the worker holds up to
