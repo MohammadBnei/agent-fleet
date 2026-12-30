@@ -210,13 +210,50 @@ func newPinFixture(t *testing.T) *pinFixture {
 	f.loop = NewLoop(store, f.fake, time.Minute, time.Minute, time.Hour, time.Hour, time.Minute)
 	f.loop.SetAlert(func(_ context.Context, _ string, summary string) { f.alert = append(f.alert, summary) })
 	f.loop.SetRewarm(func(_ context.Context, id string) error { f.warm = append(f.warm, id); return nil })
+	// Every roll drains before it tears down, and each roll test checks that at the teardown itself.
+	f.fake.onTearDown = func(string) { f.assertDraining(t) }
 	return f
 }
 
+// live is a pod that is up and settled: the character has been quiet well past RollQuiet.
 func (f *pinFixture) live(t *testing.T) {
 	t.Helper()
-	if _, err := f.pool.Exec(context.Background(), `UPDATE sessions SET pod_phase = 'POD_PHASE_RUNNING' WHERE id = $1`, f.id); err != nil {
+	if _, err := f.pool.Exec(context.Background(), `UPDATE sessions SET pod_phase = 'POD_PHASE_RUNNING',
+		last_active_at = now() - interval '1 hour' WHERE id = $1`, f.id); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// started stamps the live pod's own clock, as SetPodImages does when the provisioner creates it.
+func (f *pinFixture) started(t *testing.T, ago string) {
+	t.Helper()
+	if _, err := f.pool.Exec(context.Background(), `UPDATE sessions SET pod_started_at = now() - $2::interval WHERE id = $1`, f.id, ago); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// second starts another character on the same store: live, built by v1 and quiet, so it is stale as well.
+func (f *pinFixture) second(t *testing.T) string {
+	t.Helper()
+	id, err := f.store.Create(context.Background(), CreateParams{TrustSet: "BC", Repo: "dream-analyst",
+		PermissionMode: "default", Role: "dev", AgentSpec: []byte("{}"), AgentSpecSHA: "sha-a", Character: "b",
+		Owner: "client:standing:b", Visibility: "private", Lifecycle: Standing, Invoker: "standing:b",
+		ThreadKey: "main", StartedBy: "root"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(context.Background(), `UPDATE sessions SET pod_phase = 'POD_PHASE_RUNNING',
+		fleet_version = 'v1', last_active_at = now() - interval '1 hour' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// assertDraining runs inside a teardown: the roll stops intake before it deletes the Job.
+func (f *pinFixture) assertDraining(t *testing.T) {
+	t.Helper()
+	if !f.draining(t) {
+		t.Error("the character was not draining when its pod was torn down")
 	}
 }
 
@@ -384,8 +421,9 @@ func TestRollStanding_StaleIdleRollsAndWarmsOnTheSameTick(t *testing.T) {
 	}
 }
 
-// The provisioner deploys on its own pin, so it still builds pods of the older release: nothing rolls inside the
-// spacing window, and at most MaxRolls per character per release.
+// The provisioner deploys on its own pin, so it still builds pods of the older release: nothing rolls a pod younger
+// than RollSpacing — a clock the pod carries itself, so a core restart does not shorten it — and at most MaxRolls
+// per character per release.
 func TestRollStanding_SpacedAndAtMostMaxRolls(t *testing.T) {
 	ctx := context.Background()
 	f := newRollFixture(t)
@@ -393,31 +431,97 @@ func TestRollStanding_SpacedAndAtMostMaxRolls(t *testing.T) {
 	if len(f.fake.tornWorkers) != 1 {
 		t.Fatalf("a stale idle character was not rolled: %v", f.fake.tornWorkers)
 	}
-	for range 2 {
-		f.live(t)
-		f.loop.keepStanding(ctx)
-	}
+	// The new pod is up and young: the count in memory would allow the roll, the pod's own clock does not.
+	f.live(t)
+	f.started(t, "1 minute")
+	f.loop.keepStanding(ctx)
 	if len(f.fake.tornWorkers) != 1 {
-		t.Fatalf("rolled inside the spacing window: %v", f.fake.tornWorkers)
-	}
-	age := func() {
-		g := f.loop.rolled[f.id]
-		g.at = time.Now().Add(-RollSpacing - time.Minute)
-		f.loop.rolled[f.id] = g
+		t.Fatalf("rolled a pod younger than the spacing: %v", f.fake.tornWorkers)
 	}
 	for want := 2; want <= MaxRolls; want++ {
-		age()
 		f.live(t)
+		f.started(t, "11 minutes")
 		f.loop.keepStanding(ctx)
 		if len(f.fake.tornWorkers) != want {
-			t.Fatalf("roll %d after the window: torn %d", want, len(f.fake.tornWorkers))
+			t.Fatalf("roll %d past the spacing: torn %d", want, len(f.fake.tornWorkers))
 		}
 	}
-	age()
 	f.live(t)
+	f.started(t, "11 minutes")
 	f.loop.keepStanding(ctx)
 	if len(f.fake.tornWorkers) != MaxRolls {
 		t.Fatalf("rolled past the %dth attempt: %d", MaxRolls, len(f.fake.tornWorkers))
+	}
+}
+
+// The drain is not instant, and the tick reads its rows before it: a pod that started while the drain ran is not
+// torn down, and the drain does not outlive the tick.
+func TestRollStanding_ANewPodUpBeforeTheReReadIsNotTornDown(t *testing.T) {
+	ctx := context.Background()
+	f := newRollFixture(t)
+	f.loop.afterIdle = func() {
+		if _, err := f.pool.Exec(context.Background(), `UPDATE sessions SET pod_phase = 'POD_PHASE_PROVISIONING' WHERE id = $1`, f.id); err != nil {
+			t.Error(err)
+		}
+	}
+	f.loop.keepStanding(ctx)
+	if len(f.fake.tornWorkers) != 0 {
+		t.Fatalf("tore down a pod that was already being replaced: %v", f.fake.tornWorkers)
+	}
+	if f.draining(t) {
+		t.Fatal("an abandoned drain must not hold intake")
+	}
+	// The same, with the new pod built by the new release.
+	g := newRollFixture(t)
+	g.loop.afterIdle = func() {
+		if _, err := g.pool.Exec(context.Background(), `UPDATE sessions SET fleet_version = 'v2' WHERE id = $1`, g.id); err != nil {
+			t.Error(err)
+		}
+	}
+	g.loop.keepStanding(ctx)
+	if len(g.fake.tornWorkers) != 0 {
+		t.Fatalf("tore down a pod that already runs the new release: %v", g.fake.tornWorkers)
+	}
+	if g.draining(t) {
+		t.Fatal("an abandoned drain must not hold intake")
+	}
+}
+
+// One at a time: a second stale idle character waits for a later tick, and a started character whose pod is not up
+// holds the whole tick, so one bad release takes down one character rather than all of them.
+func TestRollStanding_OneAtATime(t *testing.T) {
+	ctx := context.Background()
+	f := newRollFixture(t)
+	f.second(t)
+	f.loop.keepStanding(ctx)
+	if len(f.fake.tornWorkers) != 1 {
+		t.Fatalf("torn %v; want one character per tick", f.fake.tornWorkers)
+	}
+	g := newRollFixture(t)
+	other := g.second(t)
+	if _, err := g.pool.Exec(ctx, `UPDATE sessions SET pod_phase = 'POD_PHASE_PROVISIONING' WHERE id = $1`, other); err != nil {
+		t.Fatal(err)
+	}
+	g.loop.keepStanding(ctx)
+	if len(g.fake.tornWorkers) != 0 {
+		t.Fatalf("rolled while another character's pod was coming up: %v", g.fake.tornWorkers)
+	}
+}
+
+// A tick cancelled while it tears down (shutdown) still ends the drain: it must not hold intake into the next core.
+func TestRollStanding_ACancelledTickStillEndsTheDrain(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	f := newRollFixture(t)
+	f.fake.onTearDown = func(string) {
+		f.assertDraining(t)
+		cancel()
+	}
+	f.loop.keepStanding(ctx)
+	if !slices.Equal(f.fake.tornWorkers, []string{f.id}) {
+		t.Fatalf("torn %v; want the teardown", f.fake.tornWorkers)
+	}
+	if f.draining(t) {
+		t.Fatal("a cancelled tick left the drain set")
 	}
 }
 
@@ -484,6 +588,16 @@ func TestRollStanding_NotRolled(t *testing.T) {
 		f.loop.keepStanding(ctx)
 		if rolled(f) {
 			t.Fatal("rolled with an open decision")
+		}
+	})
+	t.Run("a message a moment ago", func(t *testing.T) {
+		f := newRollFixture(t)
+		if _, err := f.pool.Exec(ctx, `UPDATE sessions SET last_active_at = now() WHERE id = $1`, f.id); err != nil {
+			t.Fatal(err)
+		}
+		f.loop.keepStanding(ctx)
+		if rolled(f) {
+			t.Fatal("rolled a character mid-conversation")
 		}
 	})
 	t.Run("a stopped character", func(t *testing.T) {
@@ -570,12 +684,13 @@ func TestRollStanding_ALeftoverDrainIsEnded(t *testing.T) {
 	}
 }
 
-// A warm that starts the new pod before the phase is written keeps its phase and its lease: the write is guarded on
-// the phase the row was read at, and never clears a lease.
+// A warm that starts the new pod under the teardown keeps its phase and its lease: the write is guarded on the
+// phase the row was read at, and never clears a lease.
 func TestRollStanding_ANewPodStartingKeepsItsPhaseAndLease(t *testing.T) {
 	ctx := context.Background()
 	f := newRollFixture(t)
-	f.loop.afterIdle = func() {
+	f.fake.onTearDown = func(string) {
+		f.assertDraining(t)
 		if _, err := f.pool.Exec(context.Background(), `UPDATE sessions SET pod_phase = 'POD_PHASE_PROVISIONING', lease_id = gen_random_uuid() WHERE id = $1`, f.id); err != nil {
 			t.Error(err)
 		}

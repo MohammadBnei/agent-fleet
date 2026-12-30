@@ -157,20 +157,46 @@ type StandingRow struct {
 	Draining bool
 	// Release is the fleet release that built the live pod (sessions.fleet_version), "" when unknown.
 	Release string
+	// LastActive is the character's last transcript activity, NULL when it never had any. A roll waits RollQuiet.
+	LastActive *time.Time
+	// PodStarted is when the live pod was created (SetPodImages), NULL when the row has no recorded start. The roll
+	// spaces itself off this clock rather than off core's memory (RollSpacing).
+	PodStarted *time.Time
+}
+
+const standingRowCols = `SELECT id::text, COALESCE(pod_phase, ''), drain_started_at IS NOT NULL, COALESCE(fleet_version, ''),
+	last_active_at, pod_started_at FROM sessions
+	WHERE lifecycle = 'standing' AND stopped_at IS NULL AND archived_at IS NULL`
+
+func scanStandingRow(r pgx.CollectableRow) (StandingRow, error) {
+	var c StandingRow
+	err := r.Scan(&c.ID, &c.Phase, &c.Draining, &c.Release, &c.LastActive, &c.PodStarted)
+	return c, err
 }
 
 // StandingRows lists the started (not stopped, not archived) characters.
 func (s *Store) StandingRows(ctx context.Context) ([]StandingRow, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id::text, COALESCE(pod_phase, ''), drain_started_at IS NOT NULL,
-		COALESCE(fleet_version, '') FROM sessions
-		WHERE lifecycle = 'standing' AND stopped_at IS NULL AND archived_at IS NULL`)
+	rows, err := s.pool.Query(ctx, standingRowCols)
 	if err != nil {
 		return nil, fmt.Errorf("standing rows: %w", err)
 	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (c StandingRow, err error) {
-		err = r.Scan(&c.ID, &c.Phase, &c.Draining, &c.Release)
-		return
-	})
+	return pgx.CollectRows(rows, scanStandingRow)
+}
+
+// StandingRowOf re-reads one character's row: a drain is not instant, and the pod can change under a roll.
+func (s *Store) StandingRowOf(ctx context.Context, id string) (StandingRow, error) {
+	rows, err := s.pool.Query(ctx, standingRowCols+` AND id = $1`, id)
+	if err != nil {
+		return StandingRow{}, fmt.Errorf("standing row: %w", err)
+	}
+	got, err := pgx.CollectRows(rows, scanStandingRow)
+	if err != nil {
+		return StandingRow{}, fmt.Errorf("standing row: %w", err)
+	}
+	if len(got) == 0 {
+		return StandingRow{}, fmt.Errorf("standing row: %w", pgx.ErrNoRows)
+	}
+	return got[0], nil
 }
 
 // SetAlert wires the owner notification: a stalled start, a refused re-pin, a revoked character.
@@ -196,28 +222,39 @@ func (l *Loop) alertOnce(ctx context.Context, id, key, summary string) {
 // is rolled for its release, but a leftover drain is still ended.
 func (l *Loop) SetAutoRoll(release string) { l.release = release }
 
-// rollRecord is the rolls made for one release: rel, how many (n), and when the last one was (at).
+// rollRecord is the rolls made for one release: rel, and how many (n). The spacing is not here: it reads the pod's
+// own clock, so a core restart does not shorten it.
 type rollRecord struct {
 	rel string
 	n   int
-	at  time.Time
 }
 
 const (
-	// MaxRolls and RollSpacing bound the rolls of one character per release: a provisioner behind core still builds
-	// pods of the older release, and each roll would only repeat that.
-	MaxRolls    = 3
+	// MaxRolls bounds the rolls of one character per release: a provisioner behind core still builds pods of the
+	// older release, and each roll would only repeat that. In memory only, so a core restart forgets it.
+	MaxRolls = 3
+	// RollSpacing is how long a pod must have been up before a roll replaces it, and RollQuiet how long the
+	// character must have been silent. A roll in between loses the pod that was answering the owner.
 	RollSpacing = 10 * time.Minute
+	RollQuiet   = 10 * time.Minute
 )
 
 // staleIdle reports whether r's live pod is from another release than core's, the guard allows a roll (fewer than
-// MaxRolls for this release, the last one RollSpacing ago), the character is not crash-looping, and it is idle.
-// Unknown (no recorded release) is not stale.
+// MaxRolls for this release), the pod has been up RollSpacing and the character quiet RollQuiet, it is not
+// crash-looping, and it is idle. Unknown (no recorded release) is not stale.
 func (l *Loop) staleIdle(ctx context.Context, r StandingRow) bool {
 	if l.release == "" || r.Phase != "POD_PHASE_RUNNING" || r.Release == "" || r.Release == l.release {
 		return false
 	}
-	if g := l.rolled[r.ID]; g.rel == l.release && (g.n >= MaxRolls || time.Since(g.at) < RollSpacing) {
+	if g := l.rolled[r.ID]; g.rel == l.release && g.n >= MaxRolls {
+		return false
+	}
+	// Spacing reads the pod's own clock: a core restart is not always a release, and memory would forget that this
+	// pod was rolled a moment ago. A row with no recorded start is old enough.
+	if r.PodStarted != nil && time.Since(*r.PodStarted) < RollSpacing {
+		return false
+	}
+	if r.LastActive != nil && time.Since(*r.LastActive) < RollQuiet {
 		return false
 	}
 	// The re-warm skips a character at MaxCrashes, so tearing its pod down here would leave it down.
@@ -238,21 +275,31 @@ func (l *Loop) staleIdle(ctx context.Context, r StandingRow) bool {
 	return idle
 }
 
-// rollStanding replaces every idle character whose live pod was built by another release (docs/adr/0084 A12). One
-// character's failure never stops the others.
+// rollStanding replaces one idle character whose live pod was built by another release (docs/adr/0084 A12). A
+// failure for one character never stops the others, and one tick rolls at most one: a release that turns out bad
+// then takes down one character, not every character at once.
 func (l *Loop) rollStanding(ctx context.Context) {
 	rows, err := l.sessions.StandingRows(ctx)
 	if err != nil {
 		slog.Error("sessions loop: standing rows failed", "error", err)
 		return
 	}
+	// A roll core did not finish must not hold intake, whatever else this tick does with the other rows.
 	for _, r := range rows {
 		if r.Draining {
-			// A roll core did not finish must not hold intake.
 			l.endDrain(ctx, r.ID)
-			continue
 		}
-		if !l.staleIdle(ctx, r) {
+	}
+	// Nothing is rolled while a started character's pod is not up: it is warming, and a roll now would tear down a
+	// pod that is still being built, or empty the whole fleet of characters on one bad release.
+	for _, r := range rows {
+		if r.Phase != "POD_PHASE_RUNNING" {
+			return
+		}
+	}
+	for _, r := range rows {
+		// The pass above ended this row's leftover drain; the next tick may roll the character.
+		if r.Draining || !l.staleIdle(ctx, r) {
 			continue
 		}
 		if _, err := l.sessions.Drain(ctx, r.ID); err != nil {
@@ -263,6 +310,20 @@ func (l *Loop) rollStanding(ctx context.Context) {
 		// cannot see it. Not idle: keep the pod, resume intake, and let the next tick decide again.
 		if idle, err := l.sessions.CharacterIdle(ctx, r.ID); err != nil || !idle {
 			slog.Info("sessions loop: character no longer idle, not rolling", "sessionId", r.ID, "error", err)
+			l.endDrain(ctx, r.ID)
+			continue
+		}
+		// Re-read after the drain: a message may have started the new pod since the rows were read, and tearing that
+		// pod down would leave the character without one. Only a pod that is still up, still on the stale release,
+		// is replaced — otherwise this tick ends the drain and leaves the character alone.
+		now, err := l.sessions.StandingRowOf(ctx, r.ID)
+		if err != nil {
+			slog.Warn("sessions loop: standing row re-read failed, not rolling", "sessionId", r.ID, "error", err)
+			l.endDrain(ctx, r.ID)
+			continue
+		}
+		if now.Phase != "POD_PHASE_RUNNING" || now.Release != r.Release {
+			slog.Info("sessions loop: a new pod is already starting, not rolling", "sessionId", r.ID)
 			l.endDrain(ctx, r.ID)
 			continue
 		}
@@ -282,14 +343,22 @@ func (l *Loop) rollStanding(ctx context.Context) {
 		if g.rel != l.release {
 			g = rollRecord{rel: l.release}
 		}
-		l.rolled[r.ID] = rollRecord{rel: l.release, n: g.n + 1, at: time.Now()}
+		l.rolled[r.ID] = rollRecord{rel: l.release, n: g.n + 1}
 		slog.Info("sessions loop: rolled an idle character onto the new release", "sessionId", r.ID, "from", r.Release, "to", l.release)
+		// One character per tick.
+		return
 	}
 }
+
+// drainEndTimeout bounds the EndDrain of a tick that is being cancelled (shutdown).
+const drainEndTimeout = 5 * time.Second
 
 // endDrain resumes intake on a character whose drain will not end in a new pod. Logged rather than propagated: the
 // next tick ends it again.
 func (l *Loop) endDrain(ctx context.Context, id string) {
+	// WithoutCancel: a shutdown cancels the tick, and the drain must not outlive it into the next core.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), drainEndTimeout)
+	defer cancel()
 	if err := l.sessions.EndDrain(ctx, id); err != nil {
 		slog.Error("sessions loop: ending a drain failed", "sessionId", id, "error", err)
 	}

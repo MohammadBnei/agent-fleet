@@ -69,9 +69,9 @@ type Loop struct {
 	// autoResume resumes a crashed session (SetAutoResume). Atomic like rewarm.
 	autoResume atomic.Pointer[AutoResumeFunc]
 
-	// release is core's own FLEET_VERSION (SetAutoRoll) and rolled the rolls made per character for it: the release
-	// roll (docs/adr/0084 A12). Both are in memory only, so a core restart resets the guard — and a restart is a
-	// release.
+	// release is core's own FLEET_VERSION (SetAutoRoll) and rolled how many rolls each character has had for it:
+	// the release roll (docs/adr/0084 A12). In memory only, so a core restart forgets the count — the spacing is
+	// not here, it reads the pod's own start (StandingRow.PodStarted).
 	release string
 	rolled  map[string]rollRecord
 

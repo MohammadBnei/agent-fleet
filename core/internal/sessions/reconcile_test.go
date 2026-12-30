@@ -23,8 +23,9 @@ type fakeProvisioner struct {
 	tearErr     error
 	tornWorkers []string
 	swept       []string
-	calls       []string // "teardown:<id>" and "sweep:<id>", in call order
-	onList      func()   // runs inside ListWorkerPods: a write landing between the reconcile's two reads
+	calls       []string        // "teardown:<id>" and "sweep:<id>", in call order
+	onList      func()          // runs inside ListWorkerPods: a write landing between the reconcile's two reads
+	onTearDown  func(id string) // runs inside TearDownWorker: a write landing under the roll's teardown
 }
 
 func (f *fakeProvisioner) ListWorkerPods(ctx context.Context) (map[string]string, error) {
@@ -38,6 +39,9 @@ func (f *fakeProvisioner) ListWorkerPods(ctx context.Context) (map[string]string
 }
 
 func (f *fakeProvisioner) TearDownWorker(ctx context.Context, id string) error {
+	if f.onTearDown != nil {
+		f.onTearDown(id)
+	}
 	if f.tearErr != nil {
 		return f.tearErr
 	}
