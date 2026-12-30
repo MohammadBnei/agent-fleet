@@ -23,17 +23,26 @@ llm-gateway, which speaks the Anthropic Messages API, maps ids to providers and 
    listener to `FLEET_GATEWAY_URL` (default `http://llm-gateway.llm-gateway.svc.cluster.local:8080`), unbuffered so SSE
    streams. Per request it refuses any `Origin`, drops `Authorization` and `x-api-key`, sets `x-api-key` from the cred
    Secret file `GATEWAY_KEY` (read on every request, so a rotation needs no restart), and overwrites `X-Ukubi-Session`
-   and `X-Ukubi-Tag: coding`. Upstream error bodies pass through unchanged. No key: 503 with an Anthropic-format error.
+   and `X-Ukubi-Tag: coding`. Upstream error bodies pass through unchanged — except the answer to a request whose
+   pictures were moved, which the relay closes and answers itself (below). No key: 503 with an Anthropic-format error.
    Amended 2026-12-30 (owner): the relay also moves pictures. agentgateway v1.7.0 drops an image that stands inside a
    `tool_result` when it turns Messages into chat completions and keeps one that stands directly in a user message
    (upstream [agentgateway#4754](https://github.com/agentgateway/agentgateway/issues/4754), open), so a session on a
    gateway model that opened a PNG — `Read`, a playwright screenshot — saw nothing and reported the page as blank
-   (#651, #652). `sidecar/internal/gateway/pictures.go` takes each picture out of its `tool_result` and puts it at the
-   end of the same user turn, which is the order chat completions asks for; the set of models that may be given one was
-   measured, not guessed, and any other model is told in the picture's place that it cannot see it, because a picture
-   sent to a model that cannot take one is refused on every call. One 400/413/422/502 on a request that moved pictures
-   is retried once without them, so a refused picture never kills a session. **Delete that file, and its call, when
-   agentgateway keeps the media of a tool's reply and our pin has that version.**
+   (#651, #652). `sidecar/internal/gateway/pictures.go` takes each picture out of its `tool_result` and puts it right
+   after the last tool result of the same user turn, which is the order chat completions asks for. What each model may
+   be given was measured, not guessed: `deepseek-v4-1-flash` and `kimi-k2-7-code` read a word out of a picture and took
+   10 of them in one request (11 refused, twice each), while `zai-org-glm-5`, `z-ai-glm-5-3` and
+   `qwen3-coder-480b-a35b-instruct-turbo` answer 502 to the same request, so those and every unmeasured id are told in
+   the picture's place that they cannot see it — a picture sent to a model that cannot take one is refused on every
+   call, the whole history going again each time. Above the measured cap (8, two under it) the oldest pictures are
+   replaced by a sentence, in steps of half the cap, so the start of the history changes once every few pictures and
+   the prompt cache lives; a picture pasted by a person counts towards the cap and is never dropped. One
+   400/413/422/502 on a request that moved pictures is answered by sending the same turn once more without them, so a
+   refused picture never kills a session: that answer is closed before a byte of it reaches the client, and the client
+   gets the second one. A body over 10 MiB is not rewritten at all — the pictures are lost exactly as they were before
+   this file, with one line in the log. **Delete that file, and its call, when agentgateway keeps the media of a tool's
+   reply and our pin has that version.**
 3. **Credential (amends 0065 §4).** The key is long-lived and budget-bounded, minted per definition and one shared key
    for repo sessions (`console`). It lives in Infisical `agent-fleet-nygh` as `LLM_GATEWAY_KEY_FLEET_CONSOLE` or
    `LLM_GATEWAY_KEY_FLEET_<DEFINITION, upper, dashes to underscores>`, reaches the provisioner through `envFrom`, and the
