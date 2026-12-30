@@ -14,6 +14,15 @@ import (
 // mockLokiClient is a test double for lokiclient.Client
 type mockLokiClient struct {
 	queryFunc func(ctx context.Context, req lokiclient.QueryRequest) ([]lokiclient.LogEntry, error)
+	// labelsFunc answers Labels: name "" asks for label names.
+	labelsFunc func(name string, labels map[string]string) []string
+}
+
+func (m *mockLokiClient) Labels(_ context.Context, name string, labels map[string]string, _, _ time.Time) ([]string, error) {
+	if m.labelsFunc != nil {
+		return m.labelsFunc(name, labels), nil
+	}
+	return nil, nil
 }
 
 func (m *mockLokiClient) Query(ctx context.Context, req lokiclient.QueryRequest) ([]lokiclient.LogEntry, error) {

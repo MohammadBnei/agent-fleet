@@ -21,6 +21,7 @@ import (
 
 	"github.com/MohammadBnei/agent-fleet/core/internal/lokiclient"
 	"github.com/MohammadBnei/agent-fleet/core/internal/promclient"
+	"github.com/MohammadBnei/agent-fleet/core/internal/roles"
 	"github.com/MohammadBnei/agent-fleet/core/internal/sessions"
 	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
 )
@@ -358,32 +359,192 @@ func (s *Server) roleCILogs(ctx context.Context, t *sessions.Session, sha string
 	return text, whole, nil
 }
 
-// scopeLogs is ViewLogs' rule for a definition or role session: it needs the view_logs grant, and the one thing it
-// reads is the CI log of a role session (job forgejo-actions, no namespace; ViewLogs still needs the task id). A
-// namespace's logs are read with kubectl and its RBAC (ADR-0091 ruling 8: cluster.logNamespaces and logJobs are
-// gone). A repo session or the provisioner is unchanged, except that a job is a role session's alone.
-func (s *Server) scopeLogs(ctx context.Context, namespace, job string) error {
+// scopeLogs is ViewLogs' rule for a definition or role session: it needs the view_logs grant. The voice, which writes
+// nothing, reads every log Loki holds (voice true: voiceLogs). Any other role session reads only the CI log of its own
+// repo (job forgejo-actions, no namespace; ViewLogs still needs the task id): a namespace's logs are read with kubectl
+// and its RBAC (ADR-0091 ruling 8: cluster.logNamespaces and logJobs are gone). A repo session or the provisioner is
+// unchanged, except that a job is a role session's alone.
+func (s *Server) scopeLogs(ctx context.Context, namespace, job string) (voice bool, err error) {
 	sid := callerSession(ctx)
 	var t *sessions.Session
 	if sid != "" {
 		var err error
 		if t, err = s.sessions.Get(ctx, sid); err != nil {
-			return status.Errorf(codes.NotFound, "session %s: %v", sid, err)
+			return false, status.Errorf(codes.NotFound, "session %s: %v", sid, err)
 		}
 	}
 	if t == nil || !t.HasSpec() {
 		if job != "" {
-			return status.Error(codes.PermissionDenied, "only a role session may read a log job")
+			return false, status.Error(codes.PermissionDenied, "only a role session may read a log job")
 		}
-		return nil
+		return false, nil
 	}
 	if err := s.granted(ctx, sid, "view_logs"); err != nil {
-		return err
+		return false, err
+	}
+	if t.Role != nil && *t.Role == roles.Voice {
+		return true, nil
 	}
 	if t.Role != nil && namespace == "" && job == roleLogJob {
+		return false, nil
+	}
+	return false, status.Error(codes.PermissionDenied, "view_logs reads only the CI log (job forgejo-actions); logs are not available to a definition session")
+}
+
+const (
+	maxVoiceLabels = 8
+	maxVoiceValue  = 512
+	maxListed      = 300
+)
+
+// voiceLogs is the voice's view_logs: any log Loki holds, named by exact stream labels (namespace, app, pod, container,
+// job, host, unit, repo, actions_task, ...), by time and by a word the line contains; or, with list, the values of a
+// label, so it finds what exists instead of guessing. Nothing here is the voice's to write, so nothing is withheld: not
+// another namespace, not a machine, not the CI log of any repo, and not the guard roleCILogs puts on a fork's job (it
+// keeps a stranger's text from a role that can push, merge or spawn; the voice only reads, and what it proposes waits
+// for the owner's yes). Every value goes into the query quoted (lokiclient.Selector), and a name must be a label name.
+func (s *Server) voiceLogs(ctx context.Context, req *agentfleetv1.ViewLogsRequest) (*agentfleetv1.ViewLogsResponse, error) {
+	if req.GetComponent() != "" {
+		return nil, status.Error(codes.InvalidArgument, "name the logs by labels (namespace, app, pod, container, job, host, unit, repo, actions_task), not component; list=<label> shows which exist")
+	}
+	start, end, err := logWindow(req)
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+	labels := map[string]string{}
+	set := func(k, v string) error {
+		switch {
+		case v == "":
+			return nil
+		case !lokiclient.ValidLabel(k):
+			return status.Errorf(codes.InvalidArgument, "%q is not a label name", k)
+		case len(v) > maxVoiceValue:
+			return status.Errorf(codes.InvalidArgument, "the value of %s is over %d bytes", k, maxVoiceValue)
+		case labels[k] != "" && labels[k] != v:
+			return status.Errorf(codes.InvalidArgument, "label %s is given twice with different values", k)
+		}
+		labels[k] = v
 		return nil
 	}
-	return status.Error(codes.PermissionDenied, "view_logs reads only the CI log (job forgejo-actions); logs are not available to a definition session")
+	for k, v := range map[string]string{"namespace": req.GetNamespace(), "app": req.GetAppName(), "job": req.GetJob(), "actions_task": req.GetActionsTask()} {
+		if err := set(k, v); err != nil {
+			return nil, err
+		}
+	}
+	for k, v := range req.GetLabels() {
+		if err := set(k, v); err != nil {
+			return nil, err
+		}
+	}
+	if len(labels) > maxVoiceLabels || len(req.GetContains()) > maxVoiceValue {
+		return nil, status.Errorf(codes.InvalidArgument, "at most %d labels, and a word of at most %d bytes", maxVoiceLabels, maxVoiceValue)
+	}
+	if name := req.GetList(); name != "" {
+		text, err := s.listLabel(ctx, name, labels, start, end)
+		return &agentfleetv1.ViewLogsResponse{LogsText: text}, err
+	}
+	if len(labels) == 0 {
+		return nil, status.Error(codes.InvalidArgument, "give at least one label (list=namespace, list=job, list=host show what exists)")
+	}
+	limit := min(max(int(req.GetLimit()), 0), 1000)
+	if limit == 0 {
+		limit = 50
+	}
+	entries, err := s.loki.Query(ctx, lokiclient.QueryRequest{Labels: labels, Contains: req.GetContains(), Level: req.GetLevel(), Start: start, End: end, Limit: limit})
+	if err != nil {
+		return nil, fmt.Errorf("query Loki: %w", err)
+	}
+	text, whole := viewLogsText([]logBlock{{entries: entries}}, req.GetFull())
+	if text == "No logs found." {
+		text = s.whyEmpty(ctx, labels, "", req, start, end)
+	}
+	return &agentfleetv1.ViewLogsResponse{LogsText: text, FullText: whole}, nil
+}
+
+// listLabel answers list: the label names ("labels") or the values of one label, in the streams the labels select.
+func (s *Server) listLabel(ctx context.Context, name string, labels map[string]string, start, end time.Time) (string, error) {
+	query := name
+	if name == "labels" {
+		query = ""
+	} else if !lokiclient.ValidLabel(name) {
+		return "", status.Errorf(codes.InvalidArgument, "%q is not a label name", name)
+	}
+	vals, err := s.loki.Labels(ctx, query, labels, start, end)
+	if err != nil {
+		return "", fmt.Errorf("query Loki: %w", err)
+	}
+	if len(vals) == 0 {
+		return s.whyEmpty(ctx, labels, query, nil, start, end), nil
+	}
+	slices.Sort(vals)
+	more := len(vals) - min(len(vals), maxListed)
+	out := fmt.Sprintf("%d %s in the window:\n%s\n", len(vals), map[bool]string{true: "label names", false: "values of " + name}[query == ""], strings.Join(vals[:len(vals)-more], "\n"))
+	if more > 0 {
+		out += fmt.Sprintf("[%d more left out: add labels to narrow]\n", more)
+	}
+	return out, nil
+}
+
+// whyEmpty is the one line a read with no lines answers, and it says which empty it is: a name Loki has no stream for in
+// the window (a label, or the value of one; extra is a label name asked by list), or names that exist while nothing
+// matched (the labels together, the word, the level). It answers in one line starting "No logs found", the shape the
+// sidecar's records read as empty. A name is known only for the window: Loki forgets a stream with its retention.
+func (s *Server) whyEmpty(ctx context.Context, labels map[string]string, extra string, req *agentfleetv1.ViewLogsRequest, start, end time.Time) string {
+	names, err := s.loki.Labels(ctx, "", nil, start, end)
+	if err != nil {
+		return fmt.Sprintf("No logs found (could not tell whether the names exist: %v).", err)
+	}
+	var gone []string
+	check := func(k string) {
+		if !slices.Contains(names, k) {
+			gone = append(gone, fmt.Sprintf("no label %q (labels in this window: %s)", k, strings.Join(names, ", ")))
+		}
+	}
+	if extra != "" {
+		check(extra)
+	}
+	keys := make([]string, 0, len(labels))
+	for k := range labels {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	for _, k := range keys {
+		if !slices.Contains(names, k) {
+			check(k)
+			continue
+		}
+		vals, err := s.loki.Labels(ctx, k, nil, start, end)
+		if err != nil || slices.Contains(vals, labels[k]) {
+			continue
+		}
+		var near []string
+		for _, v := range vals {
+			if len(near) < 8 && (strings.Contains(strings.ToLower(v), strings.ToLower(labels[k])) || strings.Contains(strings.ToLower(labels[k]), strings.ToLower(v))) {
+				near = append(near, v)
+			}
+		}
+		gone = append(gone, fmt.Sprintf("no %s=%q (similar: %s)", k, labels[k], strings.Join(near, ", ")))
+	}
+	if len(gone) > 0 {
+		return "No logs found: the name does not exist in this window: " + strings.Join(gone, "; ") + ". list=<label> shows what does."
+	}
+	if extra != "" {
+		return fmt.Sprintf("No logs found: label %s exists, but no stream with those labels carries it in this window.", extra)
+	}
+	if on, err := s.loki.Labels(ctx, "", labels, start, end); err == nil && len(on) == 0 {
+		return "No logs found: each name exists, but no stream carries all these labels together in this window."
+	}
+	var why []string
+	if req.GetContains() != "" {
+		why = append(why, "the word")
+	}
+	if req.GetLevel() != "" {
+		why = append(why, "the level (Loki's detected level, which not every old line has)")
+	}
+	if len(why) == 0 {
+		return "No logs found: the stream exists but wrote no line in this window."
+	}
+	return "No logs found: the stream exists and wrote in this window, but no line matched " + strings.Join(why, " and ") + "."
 }
 
 // Speak is a character's line for the owner's browser (docs/adr/0084 §7), granted per definition through the speak

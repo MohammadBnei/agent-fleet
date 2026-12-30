@@ -1112,11 +1112,15 @@ var actionsTask = regexp.MustCompile(`^[0-9]{1,12}$`)
 // ViewLogs queries Loki for logs and returns formatted text for agent consumption.
 // Supports both duration-based queries (e.g., "last 1h") and explicit timestamp ranges.
 func (s *Server) ViewLogs(ctx context.Context, req *agentfleetv1.ViewLogsRequest) (*agentfleetv1.ViewLogsResponse, error) {
+	voice, err := s.scopeLogs(ctx, req.GetNamespace(), req.GetJob())
+	if err != nil {
+		return nil, err
+	}
+	if voice {
+		return s.voiceLogs(ctx, req)
+	}
 	if req.GetComponent() == "" && req.GetJob() == "" {
 		return nil, fmt.Errorf("component is required")
-	}
-	if err := s.scopeLogs(ctx, req.GetNamespace(), req.GetJob()); err != nil {
-		return nil, err
 	}
 	// A role session reads a run's CI logs by head sha (roleCILogs); any other session by task id.
 	var role *sessions.Session
@@ -1141,31 +1145,9 @@ func (s *Server) ViewLogs(ctx context.Context, req *agentfleetv1.ViewLogsRequest
 	// Extract taskId from context metadata (sidecar includes it)
 	taskID := extractTaskIDFromMetadata(ctx)
 
-	// Determine time range: explicit timestamps override duration
-	var start, end time.Time
-	if req.GetStartTime() != "" {
-		// Parse explicit start timestamp (RFC3339)
-		var err error
-		start, err = time.Parse(time.RFC3339, req.GetStartTime())
-		if err != nil {
-			return nil, fmt.Errorf("invalid start_time (must be RFC3339): %w", err)
-		}
-	} else {
-		// Use duration to calculate start time
-		duration := parseDuration(req.GetDuration(), time.Hour) // default 1h
-		start = time.Now().Add(-duration)
-	}
-
-	if req.GetEndTime() != "" {
-		// Parse explicit end timestamp (RFC3339)
-		var err error
-		end, err = time.Parse(time.RFC3339, req.GetEndTime())
-		if err != nil {
-			return nil, fmt.Errorf("invalid end_time (must be RFC3339): %w", err)
-		}
-	} else {
-		// Default to now
-		end = time.Now()
+	start, end, err := logWindow(req)
+	if err != nil {
+		return nil, err
 	}
 
 	// Apply defaults
@@ -1213,6 +1195,25 @@ func (s *Server) ViewLogs(ctx context.Context, req *agentfleetv1.ViewLogsRequest
 	// gets the whole lines in FullText, whenever a line was cut.
 	text, whole := viewLogsText([]logBlock{{entries: entries}}, req.GetFull())
 	return &agentfleetv1.ViewLogsResponse{LogsText: text, FullText: whole}, nil
+}
+
+// logWindow is the time range of a read: explicit timestamps override the duration (default 1h), the end defaults to now.
+func logWindow(req *agentfleetv1.ViewLogsRequest) (start, end time.Time, err error) {
+	if v := req.GetStartTime(); v != "" {
+		if start, err = time.Parse(time.RFC3339, v); err != nil {
+			return start, end, fmt.Errorf("invalid start_time (must be RFC3339): %w", err)
+		}
+	} else {
+		start = time.Now().Add(-parseDuration(req.GetDuration(), time.Hour))
+	}
+	if v := req.GetEndTime(); v != "" {
+		if end, err = time.Parse(time.RFC3339, v); err != nil {
+			return start, end, fmt.Errorf("invalid end_time (must be RFC3339): %w", err)
+		}
+	} else {
+		end = time.Now()
+	}
+	return start, end, nil
 }
 
 // logBlock is the entries of one read, between a head and a tail line (a CI task has both, a plain read neither).

@@ -14,6 +14,9 @@ import (
 // Implemented by *Client and can be mocked in tests.
 type Querier interface {
 	Query(ctx context.Context, req QueryRequest) ([]LogEntry, error)
+	// Labels lists the label names (name "") or the values of one label, in the streams the exact labels select
+	// (none: all), over [start, end].
+	Labels(ctx context.Context, name string, labels map[string]string, start, end time.Time) ([]string, error)
 }
 
 // Client queries Loki for log entries via its HTTP API.
@@ -43,13 +46,15 @@ type QueryRequest struct {
 	Job         string
 	ActionsTask string
 	Repo        string // with Job: the "owner/name" of the stream's repo label
-	Contains    string // with Job: a line filter (a literal), to find which tasks mention it
-	Component   string // "worker", "sidecar", "core", "provisioner", "app"
-	AppName     string // Optional - for component="app"
-	Level       string // "debug", "info", "warn", "error" (empty = all)
-	Start       time.Time
-	End         time.Time
-	Limit       int // Max 1000
+	Contains    string // a line filter (a literal): with Job to find which tasks mention it, with Labels the voice's word
+	// Labels are exact stream labels (the voice's read); every value is quoted into the query.
+	Labels    map[string]string
+	Component string // "worker", "sidecar", "core", "provisioner", "app"
+	AppName   string // Optional - for component="app"
+	Level     string // "debug", "info", "warn", "error" (empty = all)
+	Start     time.Time
+	End       time.Time
+	Limit     int // Max 1000
 }
 
 // LogEntry represents a single log entry returned from Loki.
@@ -122,6 +127,50 @@ func (c *Client) Query(ctx context.Context, req QueryRequest) ([]LogEntry, error
 	return entries, nil
 }
 
+// Labels asks Loki which label names (name "") or which values of a label exist, in the streams the exact labels select.
+func (c *Client) Labels(ctx context.Context, name string, labels map[string]string, start, end time.Time) ([]string, error) {
+	if c.baseURL == "" {
+		return nil, fmt.Errorf("loki not configured (LOKI_URL is empty)")
+	}
+	if name != "" && !ValidLabel(name) {
+		return nil, fmt.Errorf("%q is not a label name", name)
+	}
+	p := "/loki/api/v1/labels"
+	if name != "" {
+		p = "/loki/api/v1/label/" + url.PathEscape(name) + "/values"
+	}
+	values := url.Values{}
+	values.Set("start", fmt.Sprintf("%d", start.UnixNano()))
+	values.Set("end", fmt.Sprintf("%d", end.UnixNano()))
+	if len(labels) > 0 {
+		values.Set("query", Selector(labels))
+	}
+	httpReq, err := http.NewRequestWithContext(ctx, "GET", c.baseURL+p+"?"+values.Encode(), nil)
+	if err != nil {
+		return nil, fmt.Errorf("create HTTP request: %w", err)
+	}
+	resp, err := c.httpClient.Do(httpReq)
+	if err != nil {
+		return nil, fmt.Errorf("query Loki: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("read response body: %w", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("loki returned status %d: %s", resp.StatusCode, string(body))
+	}
+	var out struct {
+		Status string   `json:"status"`
+		Data   []string `json:"data"`
+	}
+	if err := json.Unmarshal(body, &out); err != nil || out.Status != "success" {
+		return nil, fmt.Errorf("parse Loki response: %v", err)
+	}
+	return out.Data, nil
+}
+
 // lokiResponse matches Loki's /loki/api/v1/query_range JSON structure.
 type lokiResponse struct {
 	Status string `json:"status"`
@@ -152,6 +201,19 @@ func parseResponse(body []byte, namespace, component string) ([]LogEntry, error)
 		if podName == "" {
 			podName = result.Stream["pod"]
 		}
+		// What a line came from, when the stream has no pod: a machine's host (and unit), or a CI task.
+		switch {
+		case podName != "" && result.Stream["container"] != "":
+			podName += "/" + result.Stream["container"]
+		case podName != "":
+		case result.Stream["host"] != "":
+			podName = result.Stream["host"]
+			if u := result.Stream["unit"]; u != "" {
+				podName += "/" + u
+			}
+		case result.Stream["actions_task"] != "":
+			podName = "task " + result.Stream["actions_task"]
+		}
 
 		for _, value := range result.Values {
 			if len(value) != 2 {
@@ -168,6 +230,11 @@ func parseResponse(body []byte, namespace, component string) ([]LogEntry, error)
 			// Parse log line as JSON
 			logLine := value[1]
 			level, msg, fieldsJSON := parseLogLine(logLine)
+			if level == "" { // a plain line has the level its stream carries or Loki detected, when any
+				if level = result.Stream["level"]; level == "" {
+					level = result.Stream["detected_level"]
+				}
+			}
 
 			entries = append(entries, LogEntry{
 				Timestamp:   ts,

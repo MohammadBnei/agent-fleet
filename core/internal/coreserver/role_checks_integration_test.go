@@ -231,3 +231,119 @@ func TestViewLogs_RoleReadsCIJob(t *testing.T) {
 		}
 	}
 }
+
+// The voice writes nothing, so view_logs reads every log Loki holds for it: another namespace, a machine, the CI log of
+// any repo, by a word and a level, and says what exists. Dev and reviewer keep the old rule. A value cannot change the
+// query (core hands every value to lokiclient quoted; a label name must be a name), and an empty answer says whether
+// the name does not exist or nothing matched.
+func TestViewLogs_VoiceReadsEveryLog(t *testing.T) {
+	pool := dbtest.NewPool(t)
+	store := sessions.NewStore(pool)
+	s := &Server{sessions: store}
+	var queried []lokiclient.QueryRequest
+	var lines []lokiclient.LogEntry
+	streams := map[string][]string{"namespace": {"argocd", "authentik"}, "job": {"journal", "forgejo-actions"}}
+	s.loki = &mockLokiClient{
+		queryFunc: func(_ context.Context, r lokiclient.QueryRequest) ([]lokiclient.LogEntry, error) {
+			queried = append(queried, r)
+			return lines, nil
+		},
+		labelsFunc: func(name string, labels map[string]string) []string {
+			switch {
+			case name == "":
+				if len(labels) > 0 && labels["namespace"] == "argocd" && labels["job"] != "" {
+					return nil // each exists, never together
+				}
+				return []string{"job", "namespace"}
+			default:
+				return streams[name]
+			}
+		},
+	}
+	as := func(role string) context.Context {
+		return metadata.NewIncomingContext(context.Background(), metadata.Pairs(mdSessionID, roleSessionOn(t, store, role, "MohammadBnei/agent-fleet")))
+	}
+	voice := as(roles.Voice)
+	view := func(ctx context.Context, r *agentfleetv1.ViewLogsRequest) (string, error) {
+		res, err := s.ViewLogs(ctx, r)
+		return res.GetLogsText(), err
+	}
+
+	// another namespace, by a word and a level, plain lines back
+	lines = []lokiclient.LogEntry{{Timestamp: time.Now(), Msg: "plain line, not json", PodName: "authentik-server/server"}}
+	out, err := view(voice, &agentfleetv1.ViewLogsRequest{Namespace: "authentik", Labels: map[string]string{"pod": "authentik-server"}, Contains: "plain", Level: "error"})
+	q := queried[len(queried)-1]
+	if err != nil || !strings.Contains(out, "plain line, not json") || q.Labels["namespace"] != "authentik" || q.Labels["pod"] != "authentik-server" || q.Contains != "plain" || q.Level != "error" {
+		t.Fatalf("voice, another namespace: %q %v %+v", out, err, q)
+	}
+	// a machine, and the CI log of another repo with no forge or sha check
+	if _, err := view(voice, &agentfleetv1.ViewLogsRequest{Labels: map[string]string{"job": "journal", "host": "pihole"}}); err != nil {
+		t.Errorf("a machine: %v", err)
+	}
+	if _, err := view(voice, &agentfleetv1.ViewLogsRequest{Job: "forgejo-actions", Labels: map[string]string{"repo": "MohammadBnei/ukubi-game"}, Contains: "FAIL"}); err != nil {
+		t.Errorf("another repo's CI log: %v", err)
+	}
+
+	// the others stay as they were: no namespace, no machine, no other repo
+	for _, role := range []string{roles.Dev, roles.Reviewer} {
+		before := len(queried)
+		for name, r := range map[string]*agentfleetv1.ViewLogsRequest{
+			"a namespace": {Component: "app", Namespace: "authentik"},
+			"labels":      {Labels: map[string]string{"host": "pihole"}},
+			"a list":      {List: "namespace"},
+			"a word":      {Job: "forgejo-actions", ActionsTask: strings.Repeat("a", 40), Contains: "x", Namespace: "authentik"},
+		} {
+			if _, err := view(as(role), r); err == nil {
+				t.Errorf("%s allowed for %s", name, role)
+			}
+		}
+		if len(queried) != before {
+			t.Errorf("%s reached Loki", role)
+		}
+	}
+
+	// a value cannot change the query, a name must be a label name
+	before := len(queried)
+	evil := `x"} or {job=~".+"} |= "`
+	if _, err := view(voice, &agentfleetv1.ViewLogsRequest{Labels: map[string]string{`job"}`: "x"}}); code(err) != codes.InvalidArgument {
+		t.Errorf("a bad label name: %v", err)
+	}
+	if _, err := view(voice, &agentfleetv1.ViewLogsRequest{Component: "core"}); code(err) != codes.InvalidArgument {
+		t.Errorf("component: %v", err)
+	}
+	if _, err := view(voice, &agentfleetv1.ViewLogsRequest{Labels: map[string]string{"pod": evil}, Namespace: "a", Contains: evil}); err != nil {
+		t.Fatal(err)
+	}
+	if q := queried[len(queried)-1]; len(queried) != before+1 || q.Labels["pod"] != evil || q.Contains != evil {
+		t.Errorf("the value was changed on its way to the query: %+v", q)
+	}
+
+	// an empty answer says which empty it is
+	lines = nil
+	for name, c := range map[string]struct {
+		req  *agentfleetv1.ViewLogsRequest
+		want string
+	}{
+		"unknown value":   {&agentfleetv1.ViewLogsRequest{Namespace: "argocdd"}, "does not exist"},
+		"unknown label":   {&agentfleetv1.ViewLogsRequest{Labels: map[string]string{"colour": "red"}}, "no label \"colour\""},
+		"together":        {&agentfleetv1.ViewLogsRequest{Namespace: "argocd", Job: "journal"}, "together"},
+		"nothing matched": {&agentfleetv1.ViewLogsRequest{Namespace: "argocd", Contains: "zzz"}, "no line matched the word"},
+	} {
+		out, err := view(voice, c.req)
+		if err != nil || !strings.HasPrefix(out, "No logs found") || !strings.Contains(out, c.want) || strings.Contains(strings.TrimSpace(out), "\n") {
+			t.Errorf("%s: %q %v", name, out, err)
+		}
+	}
+	if out, _ := view(voice, &agentfleetv1.ViewLogsRequest{Namespace: "argocdd"}); !strings.Contains(out, "argocd") { // the nearest names
+		t.Errorf("no similar name: %q", out)
+	}
+
+	// what exists
+	out, err = view(voice, &agentfleetv1.ViewLogsRequest{List: "namespace"})
+	if err != nil || !strings.Contains(out, "2 values of namespace") || !strings.Contains(out, "argocd\nauthentik") {
+		t.Errorf("list: %q %v", out, err)
+	}
+	if out, _ := view(voice, &agentfleetv1.ViewLogsRequest{List: "labels"}); !strings.Contains(out, "2 label names") {
+		t.Errorf("list labels: %q", out)
+	}
+}

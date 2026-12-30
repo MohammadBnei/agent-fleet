@@ -23,6 +23,10 @@ func (m *mockLokiClient) Query(ctx context.Context, req lokiclient.QueryRequest)
 	return nil, nil
 }
 
+func (m *mockLokiClient) Labels(context.Context, string, map[string]string, time.Time, time.Time) ([]string, error) {
+	return nil, nil
+}
+
 func TestQueryLogs(t *testing.T) {
 	now := time.Now()
 	start := now.Add(-1 * time.Hour)

@@ -1,6 +1,8 @@
 package lokiclient
 
 import (
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -37,7 +39,7 @@ func TestBuildLogQL(t *testing.T) {
 				Component: "worker",
 				Level:     "error",
 			},
-			want: `{namespace="agent-fleet", job=~".*/worker-.*"} | json | level="ERROR"`,
+			want: `{namespace="agent-fleet", job=~".*/worker-.*"} | detected_level=~"(?i)error"`,
 		},
 		{
 			name: "core without filters",
@@ -45,7 +47,7 @@ func TestBuildLogQL(t *testing.T) {
 				Namespace: "agent-fleet",
 				Component: "core",
 			},
-			want: `{namespace="agent-fleet", app="agent-fleet-core"} | json`,
+			want: `{namespace="agent-fleet", app="agent-fleet-core"}`,
 		},
 		{
 			name: "deployed app",
@@ -54,7 +56,7 @@ func TestBuildLogQL(t *testing.T) {
 				Component: "app",
 				AppName:   "dream-analyst",
 			},
-			want: `{namespace="default", app="dream-analyst"} | json`,
+			want: `{namespace="default", app="dream-analyst"}`,
 		},
 		{
 			// The regression that made every task-scoped query empty. task_id
@@ -68,7 +70,7 @@ func TestBuildLogQL(t *testing.T) {
 				TaskID:    "abc-123",
 				Level:     "warn",
 			},
-			want: `{namespace="agent-fleet", task_id="abc-123", job=~".*/worker-.*"} | json | level="WARN"`,
+			want: `{namespace="agent-fleet", task_id="abc-123", job=~".*/worker-.*"} | detected_level=~"(?i)warn"`,
 		},
 		{
 			// The "e2e" component is gone with the pod it selected
@@ -82,14 +84,14 @@ func TestBuildLogQL(t *testing.T) {
 				Component: "e2e",
 				TaskID:    "abc-123",
 			},
-			want: `{namespace="agent-fleet", task_id="abc-123"} | json`,
+			want: `{namespace="agent-fleet", task_id="abc-123"}`,
 		},
 		{
 			name: "default namespace",
 			req: QueryRequest{
 				Component: "provisioner",
 			},
-			want: `{namespace="agent-fleet", job=~".*/provisioner-.*"} | json`,
+			want: `{namespace="agent-fleet", job=~".*/provisioner-.*"}`,
 		},
 	}
 
@@ -138,17 +140,37 @@ func TestBuildSelector_JobPatternsTolerateNamespacePrefix(t *testing.T) {
 	}
 }
 
-// LogQL string equality is case-sensitive and every fleet logger emits
-// uppercase (slog writes "INFO"; the worker calls .toUpperCase() to match).
-// The request contract is lowercase, so `| level="info"` matched nothing while
-// the logs were full of "INFO".
-func TestBuildLogQL_LevelIsUppercased(t *testing.T) {
+// The request contract is lowercase and loggers differ in case (slog writes "INFO"), so the level matches whatever its
+// case, on Loki's detected_level, which plain lines have too. No query parses lines as JSON.
+func TestBuildLogQL_Level(t *testing.T) {
 	for _, lvl := range []string{"info", "Warn", "ERROR"} {
 		got := buildLogQL(QueryRequest{Component: "core", Level: lvl})
-		want := `| level="` + strings.ToUpper(lvl) + `"`
+		want := `| detected_level=~"(?i)` + lvl + `"`
 		if !strings.Contains(got, want) {
 			t.Errorf("level %q: expected %s in %q", lvl, want, got)
 		}
+	}
+	for _, r := range []QueryRequest{{Component: "core"}, {Labels: map[string]string{"host": "pihole"}, Contains: "x"}} {
+		if got := buildLogQL(r); strings.Contains(got, "json") || strings.Contains(got, "detected_level") {
+			t.Errorf("no level, yet parsed: %s", got)
+		}
+	}
+}
+
+// A value from the model is quoted into the selector and the line filter, never spliced: a quote, a brace or a
+// backslash stays inside its string.
+func TestBuildLogQL_LabelsAreQuoted(t *testing.T) {
+	evil := `x"} or {job=~".+"} |= "`
+	got := buildLogQL(QueryRequest{Labels: map[string]string{"namespace": evil, "app": "a\\b{c}"}, Contains: evil, Level: evil})
+	want := `{app="a\\b{c}", namespace=` + strconv.Quote(evil) + `} |= ` + strconv.Quote(evil) + ` | detected_level=~` + strconv.Quote("(?i)"+regexp.QuoteMeta(evil))
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+	if !ValidLabel("pod") || ValidLabel(`a"}`) || ValidLabel("") || ValidLabel("1a") {
+		t.Error("ValidLabel")
+	}
+	if got := buildSelector(evil, "app", evil, evil); got != `{namespace=`+strconv.Quote(evil)+`, task_id=`+strconv.Quote(evil)+`, app=`+strconv.Quote(evil)+`}` {
+		t.Errorf("selector: %s", got)
 	}
 }
 
@@ -221,7 +243,7 @@ func TestBuildLogQL_Job(t *testing.T) {
 	if got := buildLogQL(QueryRequest{Job: "forgejo-actions", Repo: "o/r", Contains: "abc"}); got != `{job="forgejo-actions", repo="o/r"} |= "abc"` {
 		t.Errorf("repo-scoped find: %s", got)
 	}
-	if got := buildLogQL(QueryRequest{Job: "forgejo-actions", ActionsTask: "42"}); got != `{job="forgejo-actions", actions_task="42"}` {
+	if got := buildLogQL(QueryRequest{Job: "forgejo-actions", ActionsTask: "42"}); got != `{actions_task="42", job="forgejo-actions"}` {
 		t.Errorf("job query: %s", got)
 	}
 }

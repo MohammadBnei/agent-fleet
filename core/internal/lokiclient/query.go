@@ -2,6 +2,8 @@ package lokiclient
 
 import (
 	"fmt"
+	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -20,40 +22,58 @@ func buildLogQL(req QueryRequest) string {
 	// A stream label is also the only thing that works for e2e-preview pods:
 	// their output is the target app's (vite, code-server, Chromium), not the
 	// fleet's JSON, so any `| json`-based filter discards all of it.
+	// A read by labels (the voice's) and an off-cluster job both name their streams by exact label matchers.
+	labels := req.Labels
 	if req.Job != "" {
-		sel := fmt.Sprintf(`{job=%q`, req.Job)
+		labels = map[string]string{"job": req.Job}
 		if req.Repo != "" { // the stream's repo label is "owner/name"
-			sel += fmt.Sprintf(`, repo=%q`, req.Repo)
+			labels["repo"] = req.Repo
 		}
 		if req.ActionsTask != "" {
-			sel += fmt.Sprintf(`, actions_task=%q`, req.ActionsTask)
+			labels["actions_task"] = req.ActionsTask
 		}
-		sel += "}"
+	}
+	if len(labels) > 0 {
+		parts = append(parts, Selector(labels))
 		if req.Contains != "" {
-			sel += fmt.Sprintf(` |= %q`, req.Contains)
+			parts = append(parts, fmt.Sprintf(`|= %q`, req.Contains))
 		}
-		return sel // plain lines, no `| json`; core checked every value
+		return strings.Join(append(parts, levelFilter(req.Level)...), " ")
 	}
 	selector := buildSelector(req.Namespace, req.Component, req.AppName, req.TaskID)
 	parts = append(parts, selector)
 
-	// JSON parsing. Must precede any field filter below; only meaningful for
-	// the fleet's own Go/TS services, and harmless for e2e's plain-text lines
-	// (unparseable lines pass through with no extracted labels).
-	parts = append(parts, `| json`)
+	return strings.Join(append(parts, levelFilter(req.Level)...), " ")
+}
 
-	// Level filter. Uppercased because LogQL string equality is case-sensitive
-	// and every fleet logger emits uppercase — Go's slog writes "INFO", and the
-	// worker's logger calls .toUpperCase() for exactly that parity. The
-	// QueryRequest contract stays lowercase ("info"), which is what the API
-	// documents and the dashboard sends, so the normalisation belongs here.
-	// Without it `| level="info"` matched zero lines while `| level="INFO"`
-	// matched everything.
-	if req.Level != "" {
-		parts = append(parts, fmt.Sprintf(`| level="%s"`, strings.ToUpper(req.Level)))
+// Selector is a stream selector of exact matchers. Every value is quoted, so a quote, a brace or a backslash in one
+// stays inside its string and cannot change the query; names are checked by ValidLabel before they get here.
+func Selector(labels map[string]string) string {
+	keys := make([]string, 0, len(labels))
+	for k := range labels {
+		keys = append(keys, k)
 	}
+	sort.Strings(keys)
+	for i, k := range keys {
+		keys[i] = fmt.Sprintf("%s=%q", k, labels[k])
+	}
+	return "{" + strings.Join(keys, ", ") + "}"
+}
 
-	return strings.Join(parts, " ")
+var labelName = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]{0,63}$`)
+
+// ValidLabel is whether s can be a label name in a selector (a value is quoted, a name cannot be).
+func ValidLabel(s string) bool { return labelName.MatchString(s) }
+
+// levelFilter is the level filter, nothing when no level is asked. It matches Loki's own detected_level (set for JSON and
+// plain lines alike: slog's "INFO", a journal's text, a CI line), whatever the case of the request. There is no `| json`:
+// the entries are parsed here, and it is the level filter's old way that dropped every plain line, which has no
+// "level" field to extract (checked against the live Loki: `| json` itself keeps plain lines, with an __error__ label).
+func levelFilter(level string) []string {
+	if level == "" {
+		return nil
+	}
+	return []string{fmt.Sprintf(`| detected_level=~%q`, "(?i)"+regexp.QuoteMeta(level))}
 }
 
 // buildSelector constructs the log stream selector part of LogQL.
@@ -63,13 +83,13 @@ func buildSelector(namespace, component, appName, taskID string) string {
 	}
 
 	// Start with namespace
-	selector := fmt.Sprintf(`{namespace="%s"`, namespace)
+	selector := fmt.Sprintf(`{namespace=%q`, namespace)
 
 	// task_id is a real stream label (Alloy promotes the pod label), so this
 	// narrows at the index rather than after parsing — and works for every
 	// component, including e2e pods whose lines are not JSON.
 	if taskID != "" {
-		selector += fmt.Sprintf(`, task_id="%s"`, taskID)
+		selector += fmt.Sprintf(`, task_id=%q`, taskID)
 	}
 
 	// Every value below was verified against the live Loki label set. Alloy
@@ -97,7 +117,7 @@ func buildSelector(namespace, component, appName, taskID string) string {
 	case "app":
 		// Deployed app: use appName for app label
 		if appName != "" {
-			selector += fmt.Sprintf(`, app="%s"`, appName)
+			selector += fmt.Sprintf(`, app=%q`, appName)
 		}
 	default:
 		// No app filter - returns all pods in namespace
