@@ -467,7 +467,7 @@ func (c *Client) ViewLogs(ctx context.Context, component, appName, namespace, le
 // ViewLogsFull is ViewLogs with full (whole lines instead of lines cut at 500 characters) and the whole-line twin of the
 // text core sends when it cut a line, "" when it cut none or is an older core.
 func (c *Client) ViewLogsFull(ctx context.Context, component, appName, namespace, level, duration string, limit int32, startTime, endTime, job, actionsTask string, full bool) (text, whole string, err error) {
-	resp, err := c.rpc.ViewLogs(ctx, &agentfleetv1.ViewLogsRequest{
+	return c.ViewLogsBy(ctx, &agentfleetv1.ViewLogsRequest{
 		Full:        full,
 		Component:   component,
 		AppName:     appName,
@@ -480,6 +480,11 @@ func (c *Client) ViewLogsFull(ctx context.Context, component, appName, namespace
 		Job:         job,
 		ActionsTask: actionsTask,
 	})
+}
+
+// ViewLogsBy is the read with every field of the request: labels, a word, a list of what exists (the voice's reach).
+func (c *Client) ViewLogsBy(ctx context.Context, req *agentfleetv1.ViewLogsRequest) (text, whole string, err error) {
+	resp, err := c.rpc.ViewLogs(ctx, req)
 	if err != nil {
 		return "", "", fmt.Errorf("ViewLogs: %w", err)
 	}

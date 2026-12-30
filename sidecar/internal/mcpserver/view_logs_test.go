@@ -2,10 +2,13 @@ package mcpserver
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/mark3labs/mcp-go/mcp"
+
+	agentfleetv1 "github.com/MohammadBnei/agent-fleet/proto/gen/go/agentfleet/v1"
 )
 
 // mockCoreClient is a test double for coreclient.Client
@@ -171,5 +174,45 @@ func TestViewLogsHandler(t *testing.T) {
 				tt.checkResult(t, result)
 			}
 		})
+	}
+}
+
+type byCore struct {
+	mockCoreClient
+	got *agentfleetv1.ViewLogsRequest
+}
+
+func (b *byCore) ViewLogsBy(_ context.Context, r *agentfleetv1.ViewLogsRequest) (string, string, error) {
+	b.got = r
+	return "ok", "", nil
+}
+
+// The voice's read reaches core whole: labels, the word, the list, and no namespace the caller did not give.
+func TestViewLogsHandler_ByLabels(t *testing.T) {
+	core := &byCore{}
+	var req mcp.CallToolRequest
+	req.Params.Arguments = map[string]any{"labels": map[string]any{"host": "pihole", "unit": "x.service"}, "contains": "NTP", "level": "info", "list": ""}
+	if res, err := viewLogsHandler(core)(context.Background(), req); err != nil || res.IsError {
+		t.Fatalf("%v %v", res, err)
+	}
+	want := &agentfleetv1.ViewLogsRequest{Labels: map[string]string{"host": "pihole", "unit": "x.service"}, Contains: "NTP", Level: "info", Duration: "1h", Limit: 50}
+	if !reflect.DeepEqual(core.got.GetLabels(), want.Labels) || core.got.GetContains() != "NTP" || core.got.GetNamespace() != "" || core.got.GetComponent() != "" {
+		t.Errorf("request: %+v", core.got)
+	}
+	req.Params.Arguments = map[string]any{"labels": map[string]any{"pod": 3.0}}
+	if res, _ := viewLogsHandler(core)(context.Background(), req); !res.IsError {
+		t.Error("a label value that is not a string")
+	}
+	req.Params.Arguments = map[string]any{}
+	if res, _ := viewLogsHandler(core)(context.Background(), req); !res.IsError {
+		t.Error("nothing named")
+	}
+	req.Params.Arguments = map[string]any{"component": "app"}
+	_, _ = viewLogsHandler(core)(context.Background(), req)
+	if core.got.GetNamespace() != "agent-fleet" {
+		t.Errorf("a component read keeps its default namespace: %+v", core.got)
+	}
+	if p, src := where("view_logs", map[string]any{"labels": map[string]any{"pod": "p"}, "namespace": "n"}); p["pod"] != "p" || p["namespace"] != "n" || src != "logs/n" {
+		t.Errorf("place: %v %q", p, src)
 	}
 }

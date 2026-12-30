@@ -376,12 +376,15 @@ func newMCPServer(core *coreclient.Client, mem MemoryWriter, optFns ...Option) *
 	), waitForSessionHandler(core))
 
 	s.AddTool(mcp.NewTool("view_logs",
-		mcp.WithDescription("View recent logs from fleet components or deployed apps. Supports duration-based queries (duration) or explicit ranges (start_time/end_time, RFC3339). Your own session's logs are the \"worker\" component — including whatever your app writes to stdout, since it runs in this same pod."),
+		mcp.WithDescription("View recent logs from fleet components or deployed apps. Supports duration-based queries (duration) or explicit ranges (start_time/end_time, RFC3339). Your own session's logs are the \"worker\" component — including whatever your app writes to stdout, since it runs in this same pod. A role that reads every log (the voice) names the streams by labels instead of component: namespace, app_name, job, actions_task and labels (exact Loki labels: pod, container, host, unit, repo, role, ...), narrowed by contains (a word the line holds) and level; list=<label> (or list=labels) says which names exist, within the labels given, so ask it before guessing a name. Machines and CI are jobs (journal, pihole-ftl, forgejo-actions with labels repo); an empty answer says whether the name does not exist or nothing matched. Plain lines work like JSON ones."),
 		mcp.WithString("component", mcp.Description("Which component: worker|sidecar|core|provisioner|app. Required unless job is set.")),
 		mcp.WithString("job", mcp.Description("An off-cluster Loki job, only forgejo-actions (a role session's CI log), instead of component and namespace. Needs actions_task; level, component and app_name are refused with it.")),
 		mcp.WithString("actions_task", mcp.Description("With job=forgejo-actions: the Forgejo Actions task id (digits), from the alert's log hint. A role session passes instead the 40-hex head_sha of a run from forge_ci (kind runs): it gets the logs of every job of that run of its own repo, if the run is trusted. Required with job.")),
 		mcp.WithString("app_name", mcp.Description("For component=app, the deployed app's name — usually this task's own repo name. Repos are dashboard-managed (docs/adr/0028), so there is no fixed list.")),
-		mcp.WithString("namespace", mcp.Description("Kubernetes namespace (default: agent-fleet, use 'default' for deployed apps)")),
+		mcp.WithString("namespace", mcp.Description("Kubernetes namespace (default with component: agent-fleet, use 'default' for deployed apps)")),
+		mcp.WithObject("labels", mcp.Description("The voice's: exact Loki stream labels to read, for example {\"pod\": \"...\", \"container\": \"sidecar\"} or {\"job\": \"forgejo-actions\", \"repo\": \"owner/name\"}. Used instead of component.")),
+		mcp.WithString("contains", mcp.Description("The voice's: only lines that contain this word (literal, case-sensitive)")),
+		mcp.WithString("list", mcp.Description("The voice's: instead of lines, list the values of this label (namespace, app, pod, container, job, host, unit, repo, ...) in the window and the labels given; \"labels\" lists the label names.")),
 		mcp.WithString("level", mcp.Description("Filter by level: debug|info|warn|error (default: all)")),
 		mcp.WithString("duration", mcp.Description("How far back: 1h|30m|6h|24h (default: 1h) - ignored if start_time is set")),
 		mcp.WithNumber("limit", mcp.Description("Max entries to return (default 50, max 1000)")),
@@ -1146,16 +1149,34 @@ type LogViewerFull interface {
 	ViewLogsFull(ctx context.Context, component, appName, namespace, level, duration string, limit int32, startTime, endTime, job, actionsTask string, full bool) (text, whole string, err error)
 }
 
+// LogViewerLabels is a LogViewer that can also read by labels, a word, or a list of what exists (the voice's reach).
+type LogViewerLabels interface {
+	ViewLogsBy(ctx context.Context, req *agentfleetv1.ViewLogsRequest) (text, whole string, err error)
+}
+
 func viewLogsHandler(core LogViewer) server.ToolHandlerFunc {
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		component := req.GetString("component", "")
 		job, actionsTask := req.GetString("job", ""), req.GetString("actions_task", "")
-		if component == "" && job == "" {
-			return mcp.NewToolResultError("component (or job) is required"), nil
+		labels := map[string]string{}
+		given, _ := req.GetArguments()["labels"].(map[string]any)
+		for k, v := range given {
+			s, ok := v.(string)
+			if !ok {
+				return mcp.NewToolResultError(fmt.Sprintf("labels.%s must be a string", k)), nil
+			}
+			labels[k] = s
+		}
+		contains, list := req.GetString("contains", ""), req.GetString("list", "")
+		if component == "" && job == "" && len(labels) == 0 && req.GetString("namespace", "") == "" && req.GetString("app_name", "") == "" && list == "" {
+			return mcp.NewToolResultError("component (or job, labels, list) is required"), nil
 		}
 
 		appName := req.GetString("app_name", "")
-		namespace := req.GetString("namespace", "agent-fleet")
+		namespace := req.GetString("namespace", "")
+		if namespace == "" && component != "" {
+			namespace = "agent-fleet"
+		}
 		if job != "" {
 			namespace = "" // a job has no namespace
 		}
@@ -1169,7 +1190,15 @@ func viewLogsHandler(core LogViewer) server.ToolHandlerFunc {
 
 		var logsText string
 		var err error
-		if lv, ok := core.(LogViewerFull); ok {
+		if lv, ok := core.(LogViewerLabels); ok {
+			var whole string
+			logsText, whole, err = lv.ViewLogsBy(ctx, &agentfleetv1.ViewLogsRequest{
+				Component: component, AppName: appName, Namespace: namespace, Level: level, Duration: duration, Limit: limit,
+				StartTime: startTime, EndTime: endTime, Job: job, ActionsTask: actionsTask, Full: req.GetBool("full", false),
+				Contains: contains, Labels: labels, List: list,
+			})
+			offerWhole(ctx, whole) // for a record of this read, never for the model
+		} else if lv, ok := core.(LogViewerFull); ok {
 			var whole string
 			logsText, whole, err = lv.ViewLogsFull(ctx, component, appName, namespace, level, duration, limit, startTime, endTime, job, actionsTask, req.GetBool("full", false))
 			offerWhole(ctx, whole) // for a record of this read, never for the model

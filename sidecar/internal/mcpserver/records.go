@@ -97,6 +97,21 @@ func where(tool string, a map[string]any) (place, string) {
 			return place{"query": q}, "metrics/" + q
 		}
 	case "view_logs":
+		// the voice's read by labels, or of what exists: its place is every name it gave
+		if l, _ := a["labels"].(map[string]any); len(l) > 0 || s("list") != "" || (s("component") == "" && (s("namespace") != "" || s("app_name") != "")) {
+			p := place{}
+			for k, v := range l {
+				if v, _ := v.(string); v != "" {
+					p[capField(k)] = capField(v)
+				}
+			}
+			for _, k := range []string{"namespace", "app_name", "job", "actions_task", "list"} {
+				if v := s(k); v != "" {
+					p[k] = v
+				}
+			}
+			return p, join("logs", s("job"), s("namespace"), s("app_name"), s("list"))
+		}
 		if job := s("job"); job != "" {
 			return place{"job": job, "actions_task": s("actions_task")}, join("logs", job, s("actions_task"))
 		}

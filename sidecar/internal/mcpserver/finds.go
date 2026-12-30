@@ -233,10 +233,19 @@ func logFacts(answer string, args map[string]any, logBytes int) map[string]any {
 		out["cut"] = true // the tool itself cut the answer: it had more than it returns
 	}
 	sel := map[string]any{}
-	for _, k := range []string{"component", "app_name", "namespace", "level", "duration", "start_time", "end_time", "job", "actions_task"} {
+	for _, k := range []string{"component", "app_name", "namespace", "level", "duration", "start_time", "end_time", "job", "actions_task", "contains", "list"} {
 		if s, _ := args[k].(string); s != "" {
 			sel[k] = clean(s)
 		}
+	}
+	if l, _ := args["labels"].(map[string]any); len(l) > 0 {
+		labels := map[string]any{}
+		for k, v := range l {
+			if s, _ := v.(string); s != "" {
+				labels[clean(k)] = clean(s)
+			}
+		}
+		sel["labels"] = labels
 	}
 	out["selector"], out["at"] = sel, now().UTC().Format(time.RFC3339)
 	return out
