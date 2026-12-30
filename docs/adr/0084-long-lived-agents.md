@@ -617,19 +617,21 @@ minimal `persona` (`home: world`; a display name, role and traits; it adds no li
 ### A12. Release roll
 
 A new fleet release changes the worker and sidecar images and the packs, and a running pod keeps the old ones: the
-owner had to Stop and Start ops-lead by hand. A definition change already moves a character (§3's re-pin drain);
-only the release did not.
+owner had to Stop and Start ops-lead by hand, because nothing moved a character onto the new release by itself.
 
 - **Stale:** the live pod's `sessions.fleet_version` (stamped by `SetPodImages` from the provisioner's
   `CreateWorkerPodResponse`, the same value as the pod's `agent-fleet.dev/version` label) differs from core's own
-  `FLEET_VERSION`. A pod with no recorded release is not stale. A definition sha that differs from the synced
-  current one is the existing re-pin and is unchanged.
+  `FLEET_VERSION`. A pod with no recorded release is not stale.
 - **Idle:** `Store.CharacterIdle`: no turn running (`RunningThreads`), no turn-starting entry waiting at or above a
   thread's cursor (`ResumeFrom`), and no open decision (question, permission, plan or card). A busy character is
-  left alone and looked at again on the next tick; the roll never starts a drain, so intake is never held for it.
-- **Roll:** the sweep that re-pins (`repinStanding`, run from `Loop.tick`) takes the replacement path it already
-  has for a pod near its token cap (§9): drain, delete the Job, re-pin at the same sha, re-warm on the same tick.
-  Threads, SDK session ids and cursors are kept, as with the console's Stop then Start. No new provisioner path.
+  left alone and looked at again on the next tick. The roll's drain is held only across its own two idle checks and
+  its teardown, and ended the moment one of them fails.
+- **Roll:** `Loop.rollStanding`, at the start of `keepStanding` so the same tick's re-warm starts the new pod:
+  drain the character, check it is still idle, delete the Job, write `POD_PHASE_TERMINATED` guarded on the phase the
+  row was read at, end the drain, count the roll. Threads, SDK session ids and cursors are kept, as with the
+  console's Stop then Start, and the lease is left alone — a message may already have started the new pod. It rode on
+  the re-pin sweep until ADR-0091 slice 12e deleted that (2026-12-17) and took the roll with it; this is it back, on
+  its own. No new provisioner path.
 - **Bounded:** core remembers, in memory, per character the rolls made for this release: at most three, ten minutes
   apart (`MaxRolls`, `RollSpacing`). The provisioner deploys on its own pin, so a core ahead of it still gets pods of
   the older release and may roll a character on them, and a core running behind the provisioner rolls newer pods
