@@ -1862,9 +1862,7 @@ export async function runSession(): Promise<SessionResult> {
   // The last result that carried an answer (a real turn's text or its
   // structured output). A task-report-only result carries neither, and the
   // exit result must not be the one core reads as no answer at all.
-  let lastAnswer:
-    | { result: unknown; structured_output: unknown }
-    | undefined;
+  let lastAnswer: { result: unknown; structured_output: unknown } | undefined;
 
   // Takes a parked call out of the map before anything else happens to it, so
   // a timer, an abort and an answer can never resolve one call twice.
@@ -3680,8 +3678,7 @@ export async function runSession(): Promise<SessionResult> {
           };
           if (
             !isTaskReport(msg) &&
-            ((typeof answered.result === "string" &&
-              answered.result !== "") ||
+            ((typeof answered.result === "string" && answered.result !== "") ||
               answered.structured_output !== undefined)
           )
             lastAnswer = {
