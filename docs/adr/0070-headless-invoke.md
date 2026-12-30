@@ -394,19 +394,26 @@ does not wait for the next message after a turn ends.
   recorder's spans included), then exits explicitly (verification trap:
   `process.exitCode` is not an exit).
 - **Background work is not used-up input (amended 2026-12-30).** A
-  single-shot pod whose own background work is live, or whose finished work
-  has not been reported to the model yet, has not used up its input: the SDK
-  starts a turn of its own when a task ends, so the result is held, unwritten,
-  while a non-ambient task is in the SDK's `background_tasks_changed` set (a
-  level signal: replace the set, never pair its edges), or while a finished
-  task's `task_notification` may still start a turn (5 s). The held result is
-  written without `exit` when that turn's `init`, or a human entry, arrives,
-  and the run goes on; the pod exits when no turn comes, after the same checks
-  as above. A pod may hold for live work 20 minutes in total, below
-  `IDLE_TIMEOUT_MS`; at that limit it pushes one message naming the running
-  tasks and asking the model to push what it has and finish, and holds for
-  live work no more. The hold keeps reading the query — a `for await` never
-  sees the messages that end it.
+  single-shot pod whose own background work is live has not used up its input:
+  the SDK starts a turn of its own when a task ends, so the result is held,
+  unwritten, while a non-ambient task is in the SDK's `background_tasks_changed`
+  set (a level signal: replace the set, never pair its edges). When no live task
+  holds it, a clean result takes a **quiet wait** of 5 s, and the worker does
+  not try to predict from single reports whether a turn will follow: a pod that
+  has ever had background work, or has pushed more than one message into its
+  input, may have a turn in flight the result cannot see — the SDK counts only
+  input it stamped human in `queued_turn_count`, so a message the worker pushed
+  is invisible there, and a report can land between another report's turn and
+  that turn's `init`. The held result is written without `exit` when that turn's
+  `init`, or a human entry, arrives, and the run goes on; 5 s without one, the
+  pod exits, after the same checks as above. A pod may hold for live work 20
+  minutes in total, below `IDLE_TIMEOUT_MS`; at that limit it pushes one message
+  naming the running tasks and asking the model to push what it has and finish,
+  and holds for live work no more. The hold keeps reading the query — a
+  `for await` never sees the messages that end it. Core reads a result without
+  `exit` as what it is: an ended run is judged on it only when its pod ended the
+  ordinary way, so a crash after one is `AGENT_CRASHED` and a Stop is failed,
+  never the held text read as the run's answer.
 - **A permission parks on its stamp.** The call asks, holds for
   `DECISION_WAIT_MS`, and is denied "Pending (request seq N) … end your
   turn"; the turn ends with the stamped request open; the worker holds up to
