@@ -626,20 +626,31 @@ owner had to Stop and Start ops-lead by hand, because nothing moved a character 
   thread's cursor (`ResumeFrom`), and no open decision (question, permission, plan or card). A busy character is
   left alone and looked at again on the next tick. The roll's drain is held only across its own two idle checks and
   its teardown, and ended the moment one of them fails.
-- **Roll:** `Loop.rollStanding`, at the start of `keepStanding` so the same tick's re-warm starts the new pod:
-  drain the character, check it is still idle, delete the Job, write `POD_PHASE_TERMINATED` guarded on the phase the
-  row was read at, end the drain, count the roll. Threads, SDK session ids and cursors are kept, as with the
-  console's Stop then Start, and the lease is left alone — a message may already have started the new pod. It rode on
-  the re-pin sweep until ADR-0091 slice 12e deleted that (2026-12-17) and took the roll with it; this is it back, on
-  its own. No new provisioner path.
-- **Bounded:** core remembers, in memory, per character the rolls made for this release: at most three, ten minutes
-  apart (`MaxRolls`, `RollSpacing`). The provisioner deploys on its own pin, so a core ahead of it still gets pods of
-  the older release and may roll a character on them, and a core running behind the provisioner rolls newer pods
-  during a rollout; the guard bounds both. It resets on a core restart, which is a release.
+- **Roll:** `Loop.rollStanding`, at the start of `keepStanding`, so the same tick's re-warm starts the new pod —
+  except for a character at `MaxCrashes`, whose re-warm is backed off, so its pod comes up a tick or more later:
+  drain the character, check it is still idle, re-read the row and go on only while its phase is still
+  `POD_PHASE_RUNNING` and its release still the stale one (a drain is not instant, and a message may have started
+  the new pod meanwhile), delete the Job, write `POD_PHASE_TERMINATED` guarded on the phase the row was read at, end
+  the drain, count the roll. Threads, SDK session ids and cursors are kept, as with the console's Stop then Start,
+  and the lease is left alone — a message may already have started the new pod. It rode on the re-pin sweep until
+  ADR-0091 slice 12e deleted that (2026-12-17) and took the roll with it; this is it back, on its own. No new
+  provisioner path.
+- **One at a time:** one character per tick, and none at all while any started character's pod is not up (warming,
+  or waiting on its re-warm). A release that turns out bad then takes down one character, not every character at
+  once.
+- **Quiet:** `last_active_at` NULL or older than `RollQuiet` (ten minutes). A roll must not restart a character
+  between two messages of one conversation.
+- **Bounded:** core remembers, in memory, per character the rolls made for this release: at most three (`MaxRolls`).
+  The spacing is the pod's own clock, `sessions.pod_started_at` (stamped by `SetPodImages`): no roll of a pod that
+  started less than `RollSpacing` (ten minutes) ago, and a row with no recorded start counts as old enough. A core
+  restart forgets the count, but not the spacing. The provisioner deploys on its own pin, so a core ahead of it still
+  gets pods of the older release and may roll a character on them, and a core running behind the provisioner rolls
+  newer pods during a rollout; the guard bounds both.
 - **Off:** `FLEET_AUTO_ROLL_CHARACTERS=off` (default on). Also off when core has no `FLEET_VERSION`.
 - Each roll is logged (`rolled an idle character onto the new release`, from release, to release). No transcript
   entry: Stop and Start's entries are the owner's own abort and close, and a roll is neither.
-- A definition change that widens the ceiling, the vault or `cluster.read` still needs the owner's Stop and Start (A11).
+- A drain the tick did not finish is ended with `context.WithoutCancel` and a five-second timeout, so a shutdown
+  mid-teardown cannot leave a character holding intake until the next core.
 
 ## Appendix: build slices, in order
 
