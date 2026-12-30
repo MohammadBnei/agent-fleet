@@ -114,7 +114,7 @@ func TestManifestsLoad(t *testing.T) {
 	}
 	// The land's own address is an admin origin in production: CORS, the member check, the sign-in return and the confirm
 	// page's form-action all read this list.
-	if cc, err := Load(env(core)); err != nil || !slices.Equal(cc.AdminOrigins, []string{"https://game.bnei.dev", "https://mountain.bnei.dev", "https://naqsh.bnei.dev", "https://kargah.bnei.dev"}) {
+	if cc, err := Load(env(core)); err != nil || !slices.Equal(cc.AdminOrigins, []string{"https://game.bnei.dev", "https://mountain.bnei.dev", "https://kargah.bnei.dev"}) {
 		t.Errorf("k8s/core.yaml FLEET_ADMIN_ORIGINS loads as %v (%v)", cc.AdminOrigins, err)
 	}
 	// The positive control: the reader sees a value, and Load refuses a bad required one in the same map.
