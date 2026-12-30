@@ -158,8 +158,8 @@ func (c *wholeCore) ViewLogs(context.Context, string, string, string, string, st
 	return "", nil
 }
 
-func (c *wholeCore) ViewLogsFull(_ context.Context, _, _, _, _, _ string, _ int32, _, _, _, _ string, full bool) (string, string, error) {
-	c.asked = full
+func (c *wholeCore) ViewLogsBy(_ context.Context, r *agentfleetv1.ViewLogsRequest) (string, string, error) {
+	c.asked = r.GetFull()
 	return "1 entries · p · 2026-12-25\n12:00:01 error panic: xx…\n[1 line(s) cut at 500 characters; call view_logs again with full=true]\n",
 		"1 entries · p · 2026-12-25\n12:00:01 error panic: xxxxxxxxxxxxxxxxxxxxxxx END\n", nil
 }
@@ -245,5 +245,13 @@ func TestLogLinesBelongToTheVoiceAndAreBoundedForARun(t *testing.T) {
 	}
 	if got := run(false); got > 50*2000 || strings.Contains(strings.Join(rows, ""), "yyyy") {
 		t.Errorf("another role's records hold log lines: %d bytes", got)
+	}
+}
+
+// The voice's answer says when it left rows out ("[N older rows left out ...]"), and the find records that it was cut.
+func TestLogFactsKnowsTheVoicesCutNotice(t *testing.T) {
+	f := logFacts("2 entries\n12-30 10:00:02 info  [p] b\n12-30 10:00:01 info  [p] a\n[7 older rows left out: narrow the window, the labels or the word]\n", map[string]any{}, 20000)
+	if f["cut"] != true || f["entries"] != 2 {
+		t.Errorf("%v", f)
 	}
 }

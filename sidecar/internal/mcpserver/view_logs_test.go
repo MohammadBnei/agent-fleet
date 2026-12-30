@@ -212,6 +212,11 @@ func TestViewLogsHandler_ByLabels(t *testing.T) {
 	if core.got.GetNamespace() != "agent-fleet" {
 		t.Errorf("a component read keeps its default namespace: %+v", core.got)
 	}
+	req.Params.Arguments = map[string]any{"job": "forgejo-actions", "namespace": "n", "labels": map[string]any{"repo": "o/r"}}
+	_, _ = viewLogsHandler(core)(context.Background(), req)
+	if core.got.GetNamespace() != "n" || core.got.GetJob() != "forgejo-actions" || core.got.GetLabels()["repo"] != "o/r" {
+		t.Errorf("the namespace the caller gave is dropped when a job is set: %+v", core.got)
+	}
 	if p, src := where("view_logs", map[string]any{"labels": map[string]any{"pod": "p"}, "namespace": "n"}); p["pod"] != "p" || p["namespace"] != "n" || src != "logs/n" {
 		t.Errorf("place: %v %q", p, src)
 	}

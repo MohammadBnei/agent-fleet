@@ -156,7 +156,7 @@ func factsOf(tool, answer string, args map[string]any, logBytes int) map[string]
 
 var (
 	logRow    = regexp.MustCompile(`^(\d{2}-\d{2} )?\d{2}:\d{2}:\d{2} `)
-	cutLine   = regexp.MustCompile(`^\[\d+ line\(s\) cut at `)
+	cutLine   = regexp.MustCompile(`^\[\d+ (line\(s\) cut at |older rows left out)`)
 	logHeader = regexp.MustCompile(`^(\d+) entries(?: · .*)?$`)
 )
 
