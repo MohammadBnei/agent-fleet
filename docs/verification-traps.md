@@ -262,3 +262,18 @@ since the feature was written.
   old tag's files with the new loader and marks every definition invalid (seen deploying
   7.22.0, ADR-0070 slice 12). Harmless that time because valid stored rows are kept, but
   warms would fail closed meanwhile.
+
+- **A registry row and the handler that reads it can disagree, and only the handler
+  runs.** `roles.sidecarTools` offered `open_issue` to every session while
+  `mayOpenIssue` still required a characters row, so a session with no preset passed
+  the authority check and was then refused — the very "offered but refused" mismatch
+  PR #660 existed to remove, and it was introduced *by* that PR while it fixed a
+  different check. When a list decides what may be called, check the pair (row,
+  handler guard), never either alone.
+- **An invariant that holds because one variable is used in two places is unpinned
+  until a test can see both places.** `ciLogs` asks the forge for one repo's runs (to
+  decide trust) and reads Loki for that same repo; the test's fake discarded the
+  forge request, so a mutation that asked the forge about one repo while reading
+  another's streams passed every test in the package — the cross-repo bypass in
+  miniature (PR #662). The builder cannot see the gap: they know which variable goes
+  where.

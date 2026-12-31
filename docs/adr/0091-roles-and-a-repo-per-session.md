@@ -380,6 +380,34 @@ range and by a word the line contains, up to what Loki keeps.
   a model that can only propose; what the voice's records keep of a read is
   bounded: at most 200 rows and 20000 bytes per find, and 60000 bytes of lines in one `run_code`.
 
+## Amendment 2026-12-31: the preset decides, not the session's kind
+
+Authority in core keyed on what a session **is** — `Role != nil`, `HasSpec()`, `Character != nil` — and a session the
+console creates has none of those, so it was refused every forge tool and every CI log read. The pod's own reach was
+already owner-wide (a repo pod's owner vault carries the token on every `/<owner>/*` path), so the checks stopped the
+tidy path and nothing else. PR #660.
+
+- **One registry, one selector.** `roles.sidecarTools` is a registry of typed entries (name, the presets it is offered
+  to, whether it is standing-only); `roles.Spec` and `roles.ConsoleTools` read that one registry, so the list a session
+  is offered and the list core accepts cannot drift apart.
+- **One authority check.** `granted()` (which required `Role != nil`) becomes `mayReach()`: the session's own pinned
+  preset when it has one, `roles.ConsoleTools` when it has none. Session kind is not an input. `role` and
+  `definition_name` keep meaning only "narrow pod shape", which is why the worker, the provisioner, the schema and the
+  proto are untouched.
+- **A session with no preset is offered** `forge_list`, `forge_read`, `forge_ci`, `forge_comment`, `query_metrics`,
+  `open_issue` (its own repo), `publish_event`, `draft_card`, and the CI log. Not `submit_review` (a reviewer's), not
+  `spawn_worker`/`speak`/`memory_write` (standing), not `arrange`/`propose_work`/`show` (the voice's).
+- **The repo a handler hands the provisioner is the repos row's own owner/name**, never the request string
+  (`repoOfURL`): `open_issue` had lost that check while gaining a characters row the run of any active repo, which let
+  one owner's repo name another's.
+
+The CI-log rule above changes with it. **Any session** reads the CI log of trusted runs, and `view_logs` takes a `repo`
+(field 15, PR #662): empty is the session's own repo, a named one is any repo the fleet can reach — the same reach
+`forge_ci` already had, so a session can no longer list another repo's failing run and be unable to read its log. One
+value feeds both halves, the runs listing that decides trust and the Loki streams read, so a trusted run of one repo can
+never vouch for another repo's job output. The head-sha requirement, the trusted-run guard and the run-lifetime window
+are unchanged.
+
 ## Amendment 2026-12-23: the `mender` role
 
 The owner lets a game send an agent to repair one small app in `fleet-sandbox`. `dev` could do it, but `dev` also writes
