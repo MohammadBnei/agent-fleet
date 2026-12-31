@@ -293,9 +293,10 @@ func callerSession(ctx context.Context) string {
 	return first(md, mdSessionID)
 }
 
-// roleLogJob is the off-cluster Loki job (Forgejo Actions task logs) a role session may read through view_logs.
-// Its streams carry repo ("owner/name") and actions_task labels (infra-bootstrap ADR-0090). A role reads only its
-// own repo's, by a run's head sha, and only runs the provisioner's trust rule shows (roleCILogs).
+// roleLogJob is the off-cluster Loki job (Forgejo Actions task logs) a session may read through view_logs.
+// Its streams carry repo ("owner/name") and actions_task labels (infra-bootstrap ADR-0090). The read is by a run's
+// head sha, for the repo the request names or the session's own, and only runs the provisioner's trust rule shows
+// (ciLogs).
 const roleLogJob = "forgejo-actions"
 
 // ciUntrusted is the trigger_user the provisioner shows for a run it does not trust (provisioner forge.Untrusted).
@@ -333,12 +334,13 @@ func (s *Server) sessionRepo(ctx context.Context, t *sessions.Session) (string, 
 	return "", status.Errorf(codes.FailedPrecondition, "cannot resolve the owner of repo %q", t.Repo)
 }
 
-// roleCILogs is a role session's CI log read: the logs of every job of the runs of its own repo at head sha,
-// when every such run is one forge_ci shows as trusted, inside the runs' lifetime (ciWindow). A job log is text a
-// fork PR's job can write, so a run the provisioner withholds is never read, and neither is a window in which one
-// ran. ponytail: the run list is the newest 30 only, and a trusted job could itself print another job's text.
+// ciLogs is a session's CI log read: the logs of every job of the runs of one repo at head sha, when every such run
+// is one forge_ci shows as trusted, inside the runs' lifetime (ciWindow). The repo is the one the request names, or
+// the session's own when it names none. A job log is text a fork PR's job can write, so a run the provisioner
+// withholds is never read, and neither is a window in which one ran. ponytail: the run list is the newest 30 only,
+// and a trusted job could itself print another job's text.
 // It returns the text the model reads (a line cut at lineMax) and, when a line was cut, the same with whole lines.
-func (s *Server) roleCILogs(ctx context.Context, t *sessions.Session, repo, sha string, start, end time.Time, limit, lineMax int) (text, whole string, err error) {
+func (s *Server) ciLogs(ctx context.Context, t *sessions.Session, repo, sha string, start, end time.Time, limit, lineMax int) (text, whole string, err error) {
 	if !headSHARe.MatchString(sha) {
 		return "", "", status.Error(codes.InvalidArgument, "a CI log is read by actions_task = the 40-hex head sha of a run forge_ci lists")
 	}
@@ -400,11 +402,11 @@ func (s *Server) roleCILogs(ctx context.Context, t *sessions.Session, repo, sha 
 	return text, whole, nil
 }
 
-// scopeLogs is ViewLogs' rule for a definition or role session: it needs the view_logs grant. The voice, which writes
-// nothing, reads every log Loki holds (voice true: voiceLogs). Any other role session reads only the CI log of its own
-// repo (job forgejo-actions, no namespace; ViewLogs still needs the task id): a namespace's logs are read with kubectl
-// and its RBAC (ADR-0091 ruling 8: cluster.logNamespaces and logJobs are gone). A repo session or the provisioner is
-// unchanged, except that a job is a role session's alone.
+// scopeLogs is ViewLogs' rule for a session: it needs the view_logs grant. The voice, which writes nothing, reads
+// every log Loki holds (voice true: voiceLogs). Any other session reads only the CI log (job forgejo-actions, no
+// namespace; ViewLogs still needs the head sha): a namespace's logs are read with kubectl and its RBAC (ADR-0091
+// ruling 8: cluster.logNamespaces and logJobs are gone). A definition session reads no job at all, and the
+// provisioner, which has no session, none either.
 func (s *Server) scopeLogs(ctx context.Context, namespace, job string) (voice bool, err error) {
 	sid := callerSession(ctx)
 	var t *sessions.Session
@@ -423,7 +425,7 @@ func (s *Server) scopeLogs(ctx context.Context, namespace, job string) (voice bo
 	}
 	if !t.HasSpec() {
 		// A session with no preset reads any component's log, as it always could, and its own repo's CI log
-		// (roleCILogs, chosen in ViewLogs): the CI job is the one job it may name. Any other job is a preset
+		// (ciLogs, chosen in ViewLogs): the CI job is the one job it may name. Any other job is a preset
 		// session's, and a namespace's logs are read with kubectl and its RBAC (ADR-0091 ruling 8).
 		if job != "" && job != roleLogJob {
 			return false, status.Errorf(codes.PermissionDenied, "a job log is read only as %s", roleLogJob)
@@ -511,7 +513,7 @@ func voiceText(entries []lokiclient.LogEntry, limit int, full bool) (text, whole
 // voiceLogs is the voice's view_logs: any log Loki holds, named by exact stream labels (namespace, app, pod, container,
 // job, host, unit, repo, actions_task, ...), by time and by a word the line contains; or, with list, the values of a
 // label, so it finds what exists instead of guessing. Nothing here is the voice's to write, so nothing is withheld: not
-// another namespace, not a machine, not the CI log of any repo, and not the guard roleCILogs puts on a fork's job (it
+// another namespace, not a machine, not the CI log of any repo, and not the guard ciLogs puts on a fork's job (it
 // keeps a stranger's text from a role that can push, merge or spawn; the voice only reads, and what it proposes waits
 // for the owner's yes). Every value goes into the query quoted (lokiclient.Selector), and a name must be a label name.
 func (s *Server) voiceLogs(ctx context.Context, req *agentfleetv1.ViewLogsRequest) (*agentfleetv1.ViewLogsResponse, error) {

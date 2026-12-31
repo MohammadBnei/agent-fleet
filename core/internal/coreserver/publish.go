@@ -18,8 +18,8 @@ import (
 // reads what they write.
 type PublishFunc func(ctx context.Context, sessionID, definition, typ, subject, text, key string) (id string, trusted bool, hops int32, err error)
 
-// publisherKey is the name a session publishes under: its definition, or role@repo for a role session (docs/adr/0091
-// §4), taken from the stored row, never from the text.
+// publisherKey is the name a session publishes under: its definition or character name, role@repo for a role
+// session, or console@repo for one with no preset (docs/adr/0091 §4), taken from the stored row, never the text.
 func publisherKey(t *sessions.Session) string {
 	if n := t.StandingName(); n != "" {
 		return n // a characters row publishes under its own name, as a definition does (docs/adr/0091 step 6b-2)

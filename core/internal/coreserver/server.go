@@ -1126,7 +1126,7 @@ func (s *Server) ViewLogs(ctx context.Context, req *agentfleetv1.ViewLogsRequest
 	if req.GetComponent() == "" && req.GetJob() == "" {
 		return nil, fmt.Errorf("component is required")
 	}
-	// A role session reads a run's CI logs by head sha (roleCILogs); any other session by task id.
+	// A session naming the CI job reads a run's logs by head sha (ciLogs); anything else is a task id.
 	var role *sessions.Session
 	if sid := callerSession(ctx); sid != "" && req.GetJob() == roleLogJob {
 		t, err := s.sessions.Get(ctx, sid)
@@ -1147,8 +1147,6 @@ func (s *Server) ViewLogs(ctx context.Context, req *agentfleetv1.ViewLogsRequest
 	}
 
 	// Extract taskId from context metadata (sidecar includes it)
-	taskID := extractTaskIDFromMetadata(ctx)
-
 	start, end, err := logWindow(req)
 	if err != nil {
 		return nil, err
@@ -1171,7 +1169,7 @@ func (s *Server) ViewLogs(ctx context.Context, req *agentfleetv1.ViewLogsRequest
 		if req.GetLevel() != "" || req.GetComponent() != "" || req.GetAppName() != "" {
 			return nil, fmt.Errorf("job takes no level, component or app_name")
 		}
-		text, whole, err := s.roleCILogs(ctx, role, req.GetRepo(), req.GetActionsTask(), start, end, limit, logLineMax(req.GetFull()))
+		text, whole, err := s.ciLogs(ctx, role, req.GetRepo(), req.GetActionsTask(), start, end, limit, logLineMax(req.GetFull()))
 		if err != nil {
 			return nil, err
 		}
@@ -1180,7 +1178,6 @@ func (s *Server) ViewLogs(ctx context.Context, req *agentfleetv1.ViewLogsRequest
 
 	// Query Loki
 	entries, err := s.loki.Query(ctx, lokiclient.QueryRequest{
-		TaskID:      taskID,
 		Namespace:   namespace,
 		Job:         req.GetJob(),
 		ActionsTask: req.GetActionsTask(),
@@ -1270,15 +1267,6 @@ func viewLogsText(blocks []logBlock, full bool) (text, whole string) {
 		whole = capWhole(w.String())
 	}
 	return text, whole
-}
-
-// extractTaskIDFromMetadata extracts task_id from gRPC metadata.
-// The sidecar includes this in every call.
-func extractTaskIDFromMetadata(ctx context.Context) string {
-	// TODO: Extract from gRPC metadata when sidecar implementation is done
-	// For now, return empty - this will cause Loki to query all pods
-	// of the specified component
-	return ""
 }
 
 const (

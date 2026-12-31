@@ -68,7 +68,7 @@ func TestConsolePreset_ReadsTheForgeAndRefusesARolesOwn(t *testing.T) {
 	}
 }
 
-// A session with no preset reads its own repo's CI log: the same roleCILogs a role session reads, keyed on the
+// A session with no preset reads its own repo's CI log: the same ciLogs a role session reads, keyed on the
 // session's repo (sessionRepo), with the same trusted-run guard. This is the capability the whole change is for.
 func TestConsolePreset_ReadsItsOwnCILog(t *testing.T) {
 	const sha = "cccccccccccccccccccccccccccccccccccccccc"
