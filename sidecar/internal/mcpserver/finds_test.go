@@ -154,7 +154,7 @@ func TestDirectCallLeavesTheSameFind(t *testing.T) {
 
 type wholeCore struct{ asked bool }
 
-func (c *wholeCore) ViewLogs(context.Context, string, string, string, string, string, int32, string, string, string, string) (string, error) {
+func (c *wholeCore) ViewLogs(context.Context, string, string, string, string, string, int32, string, string, string, string, string) (string, error) {
 	return "", nil
 }
 

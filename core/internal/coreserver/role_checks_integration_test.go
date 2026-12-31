@@ -172,13 +172,16 @@ func TestPromptSession_RefusesClientThreads(t *testing.T) {
 	}
 }
 
-// ciRuns is a ForgeProse whose runs listing is fixed.
+// ciRuns is a ForgeProse whose runs listing is fixed, and which records the repo it was asked about. The trust
+// window and the streams read must be the same repo, so a test has to be able to see both halves.
 type ciRuns struct {
 	fakeProse
 	runs []*agentfleetv1.ForgeCIRun
+	got  *agentfleetv1.ReadForgeCIRequest
 }
 
-func (f *ciRuns) ReadForgeCI(context.Context, *agentfleetv1.ReadForgeCIRequest) (*agentfleetv1.ReadForgeCIResponse, error) {
+func (f *ciRuns) ReadForgeCI(_ context.Context, r *agentfleetv1.ReadForgeCIRequest) (*agentfleetv1.ReadForgeCIResponse, error) {
+	f.got = r
 	return &agentfleetv1.ReadForgeCIResponse{Runs: f.runs}, nil
 }
 

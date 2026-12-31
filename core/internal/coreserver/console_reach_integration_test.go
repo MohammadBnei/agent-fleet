@@ -102,6 +102,44 @@ func TestConsolePreset_ReadsItsOwnCILog(t *testing.T) {
 	}
 }
 
+// A session reads another fleet repo's CI log by naming it — the reach forge_ci already has — and a malformed repo
+// is refused before the forge or Loki is asked.
+func TestConsolePreset_ReadsAnotherReposCILog(t *testing.T) {
+	const sha = "dddddddddddddddddddddddddddddddddddddddd"
+	s, id := consoleSession(t, "MohammadBnei/agent-fleet")
+	var queried []lokiclient.QueryRequest
+	s.loki = &mockLokiClient{queryFunc: func(_ context.Context, r lokiclient.QueryRequest) ([]lokiclient.LogEntry, error) {
+		queried = append(queried, r)
+		return []lokiclient.LogEntry{{ActionsTask: "9", Msg: "boom", Timestamp: time.Now()}}, nil
+	}}
+	prose := &ciRuns{runs: []*agentfleetv1.ForgeCIRun{{Id: 3, HeadSha: sha, TriggerUser: "ukubi-fleet", Created: time.Now().Add(-time.Hour).Format(time.RFC3339)}}}
+	s.SetForgeProse(prose)
+	res, err := s.ViewLogs(consoleCaller(id), &agentfleetv1.ViewLogsRequest{Job: "forgejo-actions", ActionsTask: sha, Repo: "MohammadBnei/other"})
+	if err != nil {
+		t.Fatalf("a session reads another repo's CI log: %v", err)
+	}
+	if res.GetLogsText() == "" || len(queried) == 0 {
+		t.Fatalf("the read reached no Loki: %q %+v", res.GetLogsText(), queried)
+	}
+	for _, r := range queried {
+		if r.Repo != "MohammadBnei/other" {
+			t.Errorf("the read did not use the repo the request named: %+v", r)
+		}
+	}
+	// The trust window must be asked about the same repo whose streams are read: decoupled, a trusted run of one repo
+	// would vouch for another repo's job output.
+	if prose.got.GetRepo() != "MohammadBnei/other" {
+		t.Errorf("the trust window was asked about %q, not the repo whose streams were read", prose.got.GetRepo())
+	}
+	queried = nil
+	if _, err := s.ViewLogs(consoleCaller(id), &agentfleetv1.ViewLogsRequest{Job: "forgejo-actions", ActionsTask: sha, Repo: "no-slash"}); status.Code(err) != codes.InvalidArgument {
+		t.Errorf("a malformed repo: %v", err)
+	}
+	if len(queried) != 0 {
+		t.Error("a refused read reached Loki")
+	}
+}
+
 // publisherKey used to dereference a nil Role, which panics core (there is no recovery interceptor): the moment
 // publish_event is offered to a session with no preset, an ordinary tool call would take the process down.
 func TestPublishEvent_NoPresetDoesNotPanic(t *testing.T) {

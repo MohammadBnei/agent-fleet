@@ -4852,8 +4852,9 @@ type ViewLogsRequest struct {
 	Limit     int32                  `protobuf:"varint,6,opt,name=limit,proto3" json:"limit,omitempty"`                         // Default 50, max 1000
 	StartTime string                 `protobuf:"bytes,7,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"` // Optional: RFC3339 timestamp, overrides duration
 	EndTime   string                 `protobuf:"bytes,8,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`       // Optional: RFC3339 timestamp (default: now)
-	// Optional: an off-cluster Loki job (e.g. "forgejo-actions"), instead of component and namespace. Only a
-	// definition session whose cluster.logJobs names it may read one (docs/adr/0087 amendment).
+	// Optional: an off-cluster Loki job, only "forgejo-actions" (a CI log), instead of component and namespace. A
+	// session with a preset and one with none may name it; a definition session may not. Core reads the run's repo
+	// (repo below, or the session's own) and only a run the provisioner shows as trusted (docs/adr/0091 §1).
 	Job         string `protobuf:"bytes,9,opt,name=job,proto3" json:"job,omitempty"`
 	ActionsTask string `protobuf:"bytes,10,opt,name=actions_task,json=actionsTask,proto3" json:"actions_task,omitempty"` // Optional with job: a Forgejo Actions task id (digits)
 	// Optional: whole lines (up to 4000 characters each) instead of lines cut at 500. An older core ignores it.
@@ -4865,7 +4866,10 @@ type ViewLogsRequest struct {
 	Labels map[string]string `protobuf:"bytes,13,rep,name=labels,proto3" json:"labels,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// Optional, the voice's alone: the name of a label whose values to list (within the labels given and the time range)
 	// instead of reading lines; "labels" lists the label names themselves.
-	List          string `protobuf:"bytes,14,opt,name=list,proto3" json:"list,omitempty"`
+	List string `protobuf:"bytes,14,opt,name=list,proto3" json:"list,omitempty"`
+	// Optional with job=forgejo-actions: the repo whose CI log to read, "owner/name". Empty is the session's own
+	// repo. The run must still be one the provisioner shows as trusted for that repo.
+	Repo          string `protobuf:"bytes,15,opt,name=repo,proto3" json:"repo,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4994,6 +4998,13 @@ func (x *ViewLogsRequest) GetLabels() map[string]string {
 func (x *ViewLogsRequest) GetList() string {
 	if x != nil {
 		return x.List
+	}
+	return ""
+}
+
+func (x *ViewLogsRequest) GetRepo() string {
+	if x != nil {
+		return x.Repo
 	}
 	return ""
 }
@@ -5459,7 +5470,7 @@ const file_agentfleet_v1_core_proto_rawDesc = "" +
 	"\x11QueryLogsResponse\x121\n" +
 	"\aentries\x18\x01 \x03(\v2\x17.agentfleet.v1.LogEntryR\aentries\x12\x1f\n" +
 	"\vtotal_count\x18\x02 \x01(\x05R\n" +
-	"totalCount\"\xe2\x03\n" +
+	"totalCount\"\xf6\x03\n" +
 	"\x0fViewLogsRequest\x12\x1c\n" +
 	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x12\x19\n" +
 	"\bapp_name\x18\x02 \x01(\tR\aappName\x12\x1c\n" +
@@ -5476,7 +5487,8 @@ const file_agentfleet_v1_core_proto_rawDesc = "" +
 	"\x04full\x18\v \x01(\bR\x04full\x12\x1a\n" +
 	"\bcontains\x18\f \x01(\tR\bcontains\x12B\n" +
 	"\x06labels\x18\r \x03(\v2*.agentfleet.v1.ViewLogsRequest.LabelsEntryR\x06labels\x12\x12\n" +
-	"\x04list\x18\x0e \x01(\tR\x04list\x1a9\n" +
+	"\x04list\x18\x0e \x01(\tR\x04list\x12\x12\n" +
+	"\x04repo\x18\x0f \x01(\tR\x04repo\x1a9\n" +
 	"\vLabelsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"L\n" +

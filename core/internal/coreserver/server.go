@@ -1171,7 +1171,7 @@ func (s *Server) ViewLogs(ctx context.Context, req *agentfleetv1.ViewLogsRequest
 		if req.GetLevel() != "" || req.GetComponent() != "" || req.GetAppName() != "" {
 			return nil, fmt.Errorf("job takes no level, component or app_name")
 		}
-		text, whole, err := s.roleCILogs(ctx, role, req.GetActionsTask(), start, end, limit, logLineMax(req.GetFull()))
+		text, whole, err := s.roleCILogs(ctx, role, req.GetRepo(), req.GetActionsTask(), start, end, limit, logLineMax(req.GetFull()))
 		if err != nil {
 			return nil, err
 		}

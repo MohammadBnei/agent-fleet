@@ -338,16 +338,22 @@ func (s *Server) sessionRepo(ctx context.Context, t *sessions.Session) (string, 
 // fork PR's job can write, so a run the provisioner withholds is never read, and neither is a window in which one
 // ran. ponytail: the run list is the newest 30 only, and a trusted job could itself print another job's text.
 // It returns the text the model reads (a line cut at lineMax) and, when a line was cut, the same with whole lines.
-func (s *Server) roleCILogs(ctx context.Context, t *sessions.Session, sha string, start, end time.Time, limit, lineMax int) (text, whole string, err error) {
+func (s *Server) roleCILogs(ctx context.Context, t *sessions.Session, repo, sha string, start, end time.Time, limit, lineMax int) (text, whole string, err error) {
 	if !headSHARe.MatchString(sha) {
-		return "", "", status.Error(codes.InvalidArgument, "a role reads CI logs by actions_task = the 40-hex head sha of a run forge_ci lists")
+		return "", "", status.Error(codes.InvalidArgument, "a CI log is read by actions_task = the 40-hex head sha of a run forge_ci lists")
 	}
 	if s.forgeProse == nil {
 		return "", "", status.Error(codes.Unavailable, "the provisioner is not configured")
 	}
-	repo, err := s.sessionRepo(ctx, t)
-	if err != nil {
-		return "", "", err
+	// The repo the request names when it names one — a session reads another fleet repo's CI log, the reach forge_ci
+	// already has — else the session's own.
+	switch {
+	case repo == "":
+		if repo, err = s.sessionRepo(ctx, t); err != nil {
+			return "", "", err
+		}
+	case !reviewRepoRe.MatchString(repo):
+		return "", "", status.Error(codes.InvalidArgument, "repo must be owner/name")
 	}
 	res, err := s.forgeProse.ReadForgeCI(ctx, &agentfleetv1.ReadForgeCIRequest{Repo: repo, Kind: "runs"})
 	if err != nil {

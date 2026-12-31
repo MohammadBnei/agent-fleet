@@ -459,7 +459,7 @@ func (c *Client) StreamHumanMessages(ctx context.Context, sinceSeq int64, onEntr
 // logs from worker, sidecar, or deployed applications during e2e tests.
 // Supports both duration-based queries and explicit RFC3339 timestamp ranges.
 // Returns formatted log text suitable for agent consumption.
-func (c *Client) ViewLogs(ctx context.Context, component, appName, namespace, level, duration string, limit int32, startTime, endTime, job, actionsTask string) (string, error) {
+func (c *Client) ViewLogs(ctx context.Context, component, appName, namespace, level, duration string, limit int32, startTime, endTime, job, actionsTask, repo string) (string, error) {
 	text, _, err := c.ViewLogsBy(ctx, &agentfleetv1.ViewLogsRequest{
 		Component:   component,
 		AppName:     appName,
@@ -471,6 +471,7 @@ func (c *Client) ViewLogs(ctx context.Context, component, appName, namespace, le
 		EndTime:     endTime,
 		Job:         job,
 		ActionsTask: actionsTask,
+		Repo:        repo,
 	})
 	return text, err
 }

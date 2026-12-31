@@ -869,8 +869,9 @@ message ViewLogsRequest {
   int32 limit = 6;            // Default 50, max 1000
   string start_time = 7;      // Optional: RFC3339 timestamp, overrides duration
   string end_time = 8;        // Optional: RFC3339 timestamp (default: now)
-  // Optional: an off-cluster Loki job (e.g. "forgejo-actions"), instead of component and namespace. Only a
-  // definition session whose cluster.logJobs names it may read one (docs/adr/0087 amendment).
+  // Optional: an off-cluster Loki job, only "forgejo-actions" (a CI log), instead of component and namespace. A
+  // session with a preset and one with none may name it; a definition session may not. Core reads the run's repo
+  // (repo below, or the session's own) and only a run the provisioner shows as trusted (docs/adr/0091 §1).
   string job = 9;
   string actions_task = 10;   // Optional with job: a Forgejo Actions task id (digits)
   // Optional: whole lines (up to 4000 characters each) instead of lines cut at 500. An older core ignores it.
@@ -883,6 +884,9 @@ message ViewLogsRequest {
   // Optional, the voice's alone: the name of a label whose values to list (within the labels given and the time range)
   // instead of reading lines; "labels" lists the label names themselves.
   string list = 14;
+  // Optional with job=forgejo-actions: the repo whose CI log to read, "owner/name". Empty is the session's own
+  // repo. The run must still be one the provisioner shows as trusted for that repo.
+  string repo = 15;
 }
 
 message ViewLogsResponse {

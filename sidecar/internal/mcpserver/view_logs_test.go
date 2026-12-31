@@ -16,7 +16,7 @@ type mockCoreClient struct {
 	viewLogsFunc func(ctx context.Context, component, appName, namespace, level, duration string, limit int32, startTime, endTime string) (string, error)
 }
 
-func (m *mockCoreClient) ViewLogs(ctx context.Context, component, appName, namespace, level, duration string, limit int32, startTime, endTime, job, actionsTask string) (string, error) {
+func (m *mockCoreClient) ViewLogs(ctx context.Context, component, appName, namespace, level, duration string, limit int32, startTime, endTime, job, actionsTask, repo string) (string, error) {
 	if m.viewLogsFunc != nil {
 		return m.viewLogsFunc(ctx, component, appName, namespace, level, duration, limit, startTime, endTime)
 	}
@@ -185,6 +185,21 @@ type byCore struct {
 func (b *byCore) ViewLogsBy(_ context.Context, r *agentfleetv1.ViewLogsRequest) (string, string, error) {
 	b.got = r
 	return "ok", "", nil
+}
+
+// A CI read names the repo it is for, and the handler passes it through: a session reads any fleet repo's CI log,
+// the reach forge_ci already has (docs/adr/0091 §1).
+func TestViewLogsHandler_CIReadNamesTheRepo(t *testing.T) {
+	const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	core := &byCore{}
+	var req mcp.CallToolRequest
+	req.Params.Arguments = map[string]any{"job": "forgejo-actions", "actions_task": sha, "repo": "MohammadBnei/other"}
+	if res, err := viewLogsHandler(core)(context.Background(), req); err != nil || res.IsError {
+		t.Fatalf("%v %v", res, err)
+	}
+	if core.got.GetJob() != "forgejo-actions" || core.got.GetActionsTask() != sha || core.got.GetRepo() != "MohammadBnei/other" {
+		t.Errorf("request: %+v", core.got)
+	}
 }
 
 // The voice's read reaches core whole: labels, the word, the list, and no namespace the caller did not give.
