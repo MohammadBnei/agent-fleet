@@ -1133,8 +1133,8 @@ func (s *Server) ViewLogs(ctx context.Context, req *agentfleetv1.ViewLogsRequest
 		if err != nil {
 			return nil, err // never fall back to the task-id path a role session's grant does not cover
 		}
-		if t.Role != nil {
-			role = t
+		if t.Role != nil || !t.HasSpec() {
+			role = t // a session with no preset reads its own repo's CI log too (mayReach, scopeLogs)
 		}
 	}
 	if t := req.GetActionsTask(); role == nil && t != "" && (req.GetJob() == "" || !actionsTask.MatchString(t)) {

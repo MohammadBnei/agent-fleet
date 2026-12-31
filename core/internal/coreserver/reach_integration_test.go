@@ -168,8 +168,9 @@ func TestOpenIssue_ActiveRepoOnly(t *testing.T) {
 		mut  func(*agentfleetv1.OpenIssueRequest)
 		want codes.Code
 	}{
-		"not owned": {func(r *agentfleetv1.OpenIssueRequest) { r.Repo = "MohammadBnei/unknown" }, codes.PermissionDenied},
-		"bad repo":  {func(r *agentfleetv1.OpenIssueRequest) { r.Repo = "no-slash" }, codes.InvalidArgument},
+		"not owned":     {func(r *agentfleetv1.OpenIssueRequest) { r.Repo = "MohammadBnei/unknown" }, codes.PermissionDenied},
+		"another owner": {func(r *agentfleetv1.OpenIssueRequest) { r.Repo = "other-owner/notes" }, codes.PermissionDenied},
+		"bad repo":      {func(r *agentfleetv1.OpenIssueRequest) { r.Repo = "no-slash" }, codes.InvalidArgument},
 		"dotdot":    {func(r *agentfleetv1.OpenIssueRequest) { r.Repo = "../x" }, codes.PermissionDenied},
 		"no title":  {func(r *agentfleetv1.OpenIssueRequest) { r.Title = "" }, codes.InvalidArgument},
 		"multiline": {func(r *agentfleetv1.OpenIssueRequest) { r.Title = "a\nb" }, codes.InvalidArgument},
@@ -194,7 +195,7 @@ func TestOpenIssue_ActiveRepoOnly(t *testing.T) {
 
 // ADR-0091 ruling 8: cluster.logNamespaces and logJobs are gone, so a definition session's view_logs reads no
 // namespace and no job (a role session's CI log is covered in role_checks). A repo session and the provisioner keep the
-// unscoped namespace read; neither may read a job.
+// unscoped namespace read, and only a session with a preset may name a job other than the CI one.
 func TestViewLogs_DefinitionReadsNothing(t *testing.T) {
 	s, id, repoID := reachCharacter(t, reachSpec)
 	var queried []lokiclient.QueryRequest
@@ -229,10 +230,17 @@ func TestViewLogs_DefinitionReadsNothing(t *testing.T) {
 	if err := view(context.Background(), &agentfleetv1.ViewLogsRequest{Component: "app"}); err != nil {
 		t.Errorf("the provisioner is unchanged: %v", err)
 	}
+	// docs/adr/0091 §1: the CI log job is no longer a role session's alone — a session with no preset reads its own
+	// repo's (TestConsolePreset_ReadsItsOwnCILog). Every other job is refused, and the provisioner, which has no
+	// session at all, may name none.
 	for _, ctx := range []context.Context{as(repoID), context.Background()} {
-		if err := view(ctx, &agentfleetv1.ViewLogsRequest{Job: "forgejo-actions"}); code(err) != codes.PermissionDenied {
-			t.Errorf("a job without a role session: %v", err)
+		if err := view(ctx, &agentfleetv1.ViewLogsRequest{Job: "pihole-ftl", ActionsTask: "7"}); code(err) != codes.PermissionDenied {
+			t.Errorf("a job that is not the CI log: %v", err)
 		}
+	}
+	// The provisioner, which has no session at all, may name no job — the CI one included: nothing scopes it to a repo.
+	if err := view(context.Background(), &agentfleetv1.ViewLogsRequest{Job: "forgejo-actions", ActionsTask: "7"}); code(err) != codes.PermissionDenied {
+		t.Errorf("a job without a session: %v", err)
 	}
 }
 

@@ -39,9 +39,12 @@ func TestStandingToolsFollowTheLifecycle(t *testing.T) {
 	for _, role := range []string{Dev, Reviewer, Ops} {
 		for _, lc := range []string{"resident", "single-shot", Standing} {
 			tools, _, _ := mustSpec(t, role, "agent-fleet", "", "BC", lc)
-			for _, tool := range standingOnly {
-				if got := slices.Contains(tools, tool); got != (lc == Standing) {
-					t.Errorf("%s/%s: %s = %v", role, lc, tool, got)
+			for _, tool := range sidecarTools {
+				if !tool.standing {
+					continue
+				}
+				if got := slices.Contains(tools, tool.name); got != (lc == Standing) {
+					t.Errorf("%s/%s: %s = %v", role, lc, tool.name, got)
 				}
 			}
 			if !slices.Contains(tools, "send_message") {

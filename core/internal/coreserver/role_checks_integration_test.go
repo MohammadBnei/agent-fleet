@@ -125,17 +125,22 @@ func TestRoleSessionChecks(t *testing.T) {
 	}
 
 	// No owned repo for a role.
-	if err := s.granted(ctx, dev, "submit_review"); status.Code(err) != codes.PermissionDenied {
+	if err := s.mayReach(ctx, dev, "submit_review"); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("a dev is granted submit_review: %v", err)
 	}
-	if err := s.granted(ctx, rev, "submit_review"); err != nil {
+	if err := s.mayReach(ctx, rev, "submit_review"); err != nil {
 		t.Fatalf("a reviewer is granted submit_review: %v", err)
 	}
-	// A role session is an agent session for the sidecar, so the repo session's old pass is gone: ViewLogs on a
-	// namespace is refused for a role (only the CI log job is read).
+	// docs/adr/0091 §1: a session with no preset is judged by the console preset, never by what it is. It is offered
+	// what a pod on its own repo can use, and never a role's own or a standing one.
 	repoOnly, _ := store.Create(ctx, sessions.CreateParams{TrustSet: "BC", Repo: "r"})
-	if err := s.granted(ctx, repoOnly, "view_logs"); status.Code(err) != codes.PermissionDenied {
-		t.Fatalf("a console session is neither: %v", err)
+	if err := s.mayReach(ctx, repoOnly, "view_logs"); err != nil {
+		t.Fatalf("a session with no preset is offered view_logs: %v", err)
+	}
+	for _, tool := range []string{"submit_review", "spawn_worker", "speak", "arrange"} {
+		if err := s.mayReach(ctx, repoOnly, tool); status.Code(err) != codes.PermissionDenied {
+			t.Errorf("a session with no preset is offered %s: %v", tool, err)
+		}
 	}
 }
 

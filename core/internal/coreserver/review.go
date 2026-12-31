@@ -26,7 +26,7 @@ var (
 )
 
 // SubmitReview posts one GitHub review on the PR this session was woken for
-// (docs/adr/0082 slice 5). Only an open definition session whose pinned spec
+// (docs/adr/0082 slice 5). Only an open session whose pinned preset
 // grants submit_review may call it, and only on its own thread: a reviewer
 // woken on PR 7 cannot review PR 8. Core holds no GitHub credential, so the
 // provisioner posts it.
@@ -42,15 +42,8 @@ func (s *Server) SubmitReview(ctx context.Context, req *agentfleetv1.SubmitRevie
 	if err != nil {
 		return nil, status.Errorf(codes.NotFound, "session %s: %v", req.GetSessionId(), err)
 	}
-	if !t.HasSpec() || t.ArchivedAt != nil {
-		return nil, status.Error(codes.PermissionDenied, "only an open definition or role session may submit reviews")
-	}
-	spec, _, err := s.agentSpecOf(ctx, req.GetSessionId())
-	if err != nil {
+	if err := s.mayReach(ctx, req.GetSessionId(), "submit_review"); err != nil {
 		return nil, err
-	}
-	if spec == nil || !slices.Contains(spec.GetSidecarTools(), "submit_review") {
-		return nil, status.Error(codes.PermissionDenied, "this definition does not grant submit_review")
 	}
 	// The provisioner mints a review token for whatever repo it is handed: a
 	// reviewer reviews only the repo its reviewed file names, whatever threads

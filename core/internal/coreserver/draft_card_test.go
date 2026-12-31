@@ -17,9 +17,10 @@ import (
 	"github.com/MohammadBnei/agent-fleet/core/internal/transcript"
 )
 
-// docs/adr/0082 §6: only an open definition session granting draft_card
-// drafts, and the card it drafts is an open decision in its own thread.
-func TestDraftCard_GrantedRolesOnly(t *testing.T) {
+// docs/adr/0082 §6: only an open session whose preset grants draft_card drafts, and the card it drafts is an open
+// decision in its own thread. docs/adr/0091 §1: a session with no preset is judged by the console preset, which lists
+// draft_card — a card is a session asking the owner a question, not an effect on the fleet.
+func TestDraftCard_GrantedByThePreset(t *testing.T) {
 	ctx := context.Background()
 	pool := dbtest.NewPool(t)
 	store := sessions.NewStore(pool)
@@ -42,10 +43,11 @@ func TestDraftCard_GrantedRolesOnly(t *testing.T) {
 		t.Fatalf("no decisions wired: %v", err)
 	}
 	s.SetDecisions(dec)
-	for _, id := range []string{quiet, repo} {
-		if _, err := s.DraftCard(ctx, req(id)); status.Code(err) != codes.PermissionDenied {
-			t.Fatalf("%s drafted: %v", id, err)
-		}
+	if _, err := s.DraftCard(ctx, req(quiet)); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("a preset without the tool drafted: %v", err)
+	}
+	if _, err := s.DraftCard(ctx, req(repo)); err != nil {
+		t.Fatalf("a session with no preset drafted: %v", err)
 	}
 	res, err := s.DraftCard(ctx, req(carder))
 	if err != nil || res.GetDecisionId() == "" || res.GetExpiresAt() == "" {

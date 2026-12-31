@@ -18,6 +18,7 @@ func TestPublisherKey(t *testing.T) {
 		{"definition", sessions.Session{DefinitionName: s("ops-lead")}, "ops-lead"},
 		{"character row", sessions.Session{Role: s("ops"), Repo: "wird", Character: s("ada")}, "ada"},
 		{"role", sessions.Session{Role: s("dev"), Repo: "wird"}, "dev@wird"},
+		{"no preset", sessions.Session{Repo: "wird"}, "console@wird"},
 	} {
 		if got := publisherKey(&tc.t); got != tc.want {
 			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)

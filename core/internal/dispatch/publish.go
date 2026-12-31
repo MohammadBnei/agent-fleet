@@ -65,7 +65,7 @@ type PublishResult struct {
 }
 
 // Publish is PublishEvent (docs/adr/0078 §8). The caller has checked that the
-// session is a definition session granting publish_event; this sets what the
+// session's preset grants publish_event; this sets what the
 // agent cannot: the actor, the causation (the bridge event behind the
 // session's latest waking entry written by the dispatcher), hops (one more
 // than that event's) and trust: true when a bridge event caused the session,

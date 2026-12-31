@@ -41,14 +41,62 @@ const Standing = "standing"
 var ModelCeiling = []string{"claude-opus-5-5", "claude-opus-5", "claude-sonnet-5", "claude-haiku-4-5",
 	"zai-org-glm-5", "z-ai-glm-5-3", "kimi-k2-7-code", "qwen3-coder-480b-a35b-instruct-turbo", "deepseek-v4-1-flash"}
 
-// SidecarTools is every sidecar tool a session can be offered. Core checks each call against the session's trust set
-// (ADR-0086 §2); that check is the wall, not this list.
-var SidecarTools = []string{"AskUserQuestion", "send_message", "wait_for_messages", "set_session_meta", "publish_event", "draft_card", "submit_review", "memory_write",
-	"spawn_worker", "wait_for_result", "open_issue", "view_logs", "query_metrics", "speak", "run_code",
-	"forge_list", "forge_read", "forge_comment", "forge_ci", "arrange", "propose_work", "show"}
+// tool is one sidecar tool and who is offered it (ADR-0091 §1). This is a registry, not a switch: a new tool is a new
+// row, and the selectors below name none of them.
+//
+// only is the presets it is offered to, and empty is every preset AND the console (a session with no preset). The
+// spec a preset session carries holds these names, and core's per-call check (coreserver.mayReach) reads that same
+// spec, so the list a session is offered and the list core accepts are one list.
+type tool struct {
+	name     string
+	only     []string // presets; nil is every preset and the console
+	standing bool     // a standing lifecycle only (ADR-0084 §6)
+}
 
-// standingOnly follow the lifecycle (ADR-0084 §6); submitReview follows the reviewer role alone.
-var standingOnly = []string{"spawn_worker", "memory_write", "speak"}
+var sidecarTools = []tool{
+	{name: "AskUserQuestion"},
+	{name: "send_message"},
+	{name: "wait_for_messages"},
+	{name: "set_session_meta"},
+	{name: "publish_event"},
+	{name: "draft_card"},
+	{name: submitReview, only: []string{Reviewer}},
+	{name: "memory_write", standing: true},
+	{name: "spawn_worker", standing: true},
+	{name: "wait_for_result"},
+	{name: "open_issue"},
+	{name: "view_logs"},
+	{name: "query_metrics"},
+	{name: "speak", standing: true},
+	{name: "run_code"},
+	{name: "forge_list"},
+	{name: "forge_read"},
+	{name: "forge_comment"},
+	{name: "forge_ci"},
+	{name: "arrange", only: []string{Voice}},
+	{name: "propose_work", only: []string{Voice}},
+	{name: "show", only: []string{Voice}},
+}
+
+// SidecarTools is every sidecar tool a session can be offered, in registry order. Core checks each call against the
+// session's own list (coreserver.mayReach); that check is the wall, not this list.
+var SidecarTools = toolNames(sidecarTools)
+
+// ConsoleTools is what a session with no preset is offered: the same registry read with no preset, so a tool cannot
+// be offered here and refused there. The console is a principal, not a session kind (docs/adr/0091 §1).
+var ConsoleTools = consoleTools()
+
+func consoleTools() []string {
+	return toolNames(slices.DeleteFunc(slices.Clone(sidecarTools), func(t tool) bool { return len(t.only) > 0 || t.standing }))
+}
+
+func toolNames(ts []tool) []string {
+	out := make([]string, 0, len(ts))
+	for _, t := range ts {
+		out = append(out, t.name)
+	}
+	return out
+}
 
 const (
 	submitReview = "submit_review"
@@ -234,17 +282,17 @@ func Spec(role, repo, model, trustSet, lifecycle string) (*agentfleetv1.AgentSpe
 	return spec, sha, err
 }
 
-// offered is SidecarTools by role and lifecycle, for a preset that names no tools of its own.
+// offered is the registry by role and lifecycle, for a preset that names no tools of its own.
 func offered(role, lifecycle string) []string {
 	var tools []string
-	for _, t := range SidecarTools {
-		switch {
-		case t == submitReview && role != Reviewer:
-		case (t == arrange || t == proposeWork || t == show) && role != Voice:
-		case slices.Contains(standingOnly, t) && lifecycle != Standing:
-		default:
-			tools = append(tools, t)
+	for _, t := range sidecarTools {
+		if len(t.only) > 0 && !slices.Contains(t.only, role) {
+			continue
 		}
+		if t.standing && lifecycle != Standing {
+			continue
+		}
+		tools = append(tools, t.name)
 	}
 	return tools
 }

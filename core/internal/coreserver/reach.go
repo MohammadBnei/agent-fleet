@@ -19,7 +19,6 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/MohammadBnei/agent-fleet/core/internal/lokiclient"
 	"github.com/MohammadBnei/agent-fleet/core/internal/promclient"
@@ -66,24 +65,29 @@ func (s *Server) SetForgeProse(f ForgeProse) { s.forgeProse = f }
 // SetMetrics is core's promclient, for QueryMetrics.
 func (s *Server) SetMetrics(q promclient.Querier) { s.metrics = q }
 
-// granted is nil when the session is an open role session whose stored spec lists tool in sidecarTools.
-func (s *Server) granted(ctx context.Context, sessionID, tool string) error {
+// mayReach is the one answer to whether this session may call tool: its own pinned preset when it has one, and the
+// console preset (roles.ConsoleTools) when it has none. Session kind is not an input — a session is refused for what
+// it was not offered, never for what it is (docs/adr/0091 §1). Nothing about the pod changes: a session with no
+// preset keeps its full built-in surface, so this is authority only, never shape.
+func (s *Server) mayReach(ctx context.Context, sessionID, tool string) error {
 	t, err := s.sessions.Get(ctx, sessionID)
 	if err != nil {
 		return status.Errorf(codes.NotFound, "session %s: %v", sessionID, err)
 	}
-	if t.Role == nil || t.ArchivedAt != nil {
-		return status.Error(codes.PermissionDenied, "only an open role session may do this")
+	if t.ArchivedAt != nil {
+		return status.Error(codes.PermissionDenied, "this session is archived")
 	}
-	_, raw, _, err := s.sessions.RoleSpec(ctx, sessionID)
+	if !t.HasSpec() {
+		if !slices.Contains(roles.ConsoleTools, tool) {
+			return status.Errorf(codes.PermissionDenied, "a session with no preset is not offered %s", tool)
+		}
+		return nil
+	}
+	spec, _, err := s.agentSpecOf(ctx, sessionID)
 	if err != nil {
-		return status.Errorf(codes.FailedPrecondition, "role spec of %s: %v", sessionID, err)
+		return err
 	}
-	var spec agentfleetv1.AgentSpec
-	if err := protojson.Unmarshal(raw, &spec); err != nil {
-		return fmt.Errorf("stored role spec of %s: %w", sessionID, err)
-	}
-	if !slices.Contains(spec.GetSidecarTools(), tool) {
+	if spec == nil || !slices.Contains(spec.GetSidecarTools(), tool) {
 		return status.Errorf(codes.PermissionDenied, "this session does not grant %s", tool)
 	}
 	return nil
@@ -104,7 +108,7 @@ func (s *Server) SpawnWorker(ctx context.Context, req *agentfleetv1.SpawnWorkerR
 	if s.spawner == nil {
 		return nil, status.Error(codes.Unavailable, "spawning is not wired")
 	}
-	if err := s.granted(ctx, req.GetSessionId(), "spawn_worker"); err != nil {
+	if err := s.mayReach(ctx, req.GetSessionId(), "spawn_worker"); err != nil {
 		return nil, err
 	}
 	switch {
@@ -132,7 +136,7 @@ func (s *Server) WaitForSpawn(ctx context.Context, req *agentfleetv1.WaitForSpaw
 	if s.spawner == nil {
 		return nil, status.Error(codes.Unavailable, "spawning is not wired")
 	}
-	if err := s.granted(ctx, req.GetSessionId(), "wait_for_result"); err != nil {
+	if err := s.mayReach(ctx, req.GetSessionId(), "wait_for_result"); err != nil {
 		return nil, err
 	}
 	res, err := s.spawner.SpawnResult(ctx, req.GetSessionId(), req.GetThreadId(), time.Duration(req.GetWaitSeconds())*time.Second)
@@ -153,7 +157,7 @@ func (s *Server) OpenIssue(ctx context.Context, req *agentfleetv1.OpenIssueReque
 	if s.createIssue == nil {
 		return nil, status.Error(codes.Unavailable, "the provisioner is not configured")
 	}
-	if err := s.granted(ctx, req.GetSessionId(), "open_issue"); err != nil {
+	if err := s.mayReach(ctx, req.GetSessionId(), "open_issue"); err != nil {
 		return nil, err
 	}
 	switch {
@@ -180,17 +184,37 @@ func (s *Server) OpenIssue(ctx context.Context, req *agentfleetv1.OpenIssueReque
 	return &agentfleetv1.OpenIssueResponse{Url: res.GetUrl()}, nil
 }
 
-// mayOpenIssue is open_issue's repo check: for a characters row any known, active fleet repo (docs/adr/0091 step 6b-2).
-// The provisioner mints a token for whatever repo it is handed, so this is the grant.
+// mayOpenIssue is open_issue's repo check, and the resource check is the grant: the provisioner mints a token for
+// whatever repo it is handed. A characters row files in any active fleet repo (docs/adr/0091 step 6b-2); any other
+// session only in its own, since open_issue is in the registry for every preset and a handler that refuses what the
+// registry offers is the fiction this replaced (docs/adr/0091 §1).
 func (s *Server) mayOpenIssue(ctx context.Context, sessionID, repo string) error {
-	if t, err := s.sessions.Get(ctx, sessionID); err == nil && t.Character != nil && s.repos != nil {
-		if r, err := s.repos.Get(ctx, path.Base(repo)); err == nil && r != nil && r.Active &&
-			strings.HasSuffix(strings.ToLower(strings.TrimSuffix(r.URL, ".git")), "/"+strings.ToLower(repo)) {
-			return nil
-		}
+	t, err := s.sessions.Get(ctx, sessionID)
+	if err != nil {
+		return status.Errorf(codes.NotFound, "session %s: %v", sessionID, err)
+	}
+	if s.repos == nil {
+		return status.Error(codes.Unavailable, "the repos are not wired")
+	}
+	r, err := s.repos.Get(ctx, path.Base(repo))
+	if err != nil || r == nil || !r.Active {
 		return status.Errorf(codes.PermissionDenied, "%s is not an active fleet repo", repo)
 	}
-	return status.Error(codes.PermissionDenied, "only a character opens issues")
+	// The row's own owner/name is the repo the provisioner will be handed: the request string never decides it.
+	if got := repoOfURL(r.URL); !strings.EqualFold(got, repo) {
+		return status.Errorf(codes.PermissionDenied, "%s is not the repo the %s row names", repo, path.Base(repo))
+	}
+	if t.Character != nil {
+		return nil
+	}
+	own, err := s.sessionRepo(ctx, t)
+	if err != nil {
+		return err
+	}
+	if own != repo {
+		return status.Errorf(codes.PermissionDenied, "this session opens issues in %s, not %s", own, repo)
+	}
+	return nil
 }
 
 const maxForgeComment = 60000
@@ -200,7 +224,7 @@ func (s *Server) forgeGrant(ctx context.Context, sessionID, tool, repo string) e
 	if s.forgeProse == nil {
 		return status.Error(codes.Unavailable, "the provisioner is not configured")
 	}
-	if err := s.granted(ctx, sessionID, tool); err != nil {
+	if err := s.mayReach(ctx, sessionID, tool); err != nil {
 		return err
 	}
 	if !reviewRepoRe.MatchString(repo) {
@@ -284,6 +308,16 @@ const ciJobTimeout = 6 * time.Hour
 // maxCITasks bounds the tasks (jobs) one sha read returns.
 const maxCITasks = 8
 
+// repoOfURL is the "owner/name" a repo row's URL names, "" when it names none. The provisioner is handed a repo
+// string and creates there, so a check that trusts the request string rather than the row's own URL is not a check.
+func repoOfURL(url string) string {
+	p := strings.Split(strings.TrimSuffix(strings.TrimSuffix(url, "/"), ".git"), "/")
+	if n := len(p); n >= 2 && reviewRepoRe.MatchString(p[n-2]+"/"+p[n-1]) {
+		return p[n-2] + "/" + p[n-1]
+	}
+	return ""
+}
+
 // sessionRepo is the session's repo as "owner/name", the form of Loki's repo label.
 func (s *Server) sessionRepo(ctx context.Context, t *sessions.Session) (string, error) {
 	if reviewRepoRe.MatchString(t.Repo) {
@@ -291,9 +325,8 @@ func (s *Server) sessionRepo(ctx context.Context, t *sessions.Session) (string, 
 	}
 	if s.repos != nil {
 		if r, err := s.repos.Get(ctx, t.Repo); err == nil && r != nil {
-			p := strings.Split(strings.TrimSuffix(strings.TrimSuffix(r.URL, "/"), ".git"), "/")
-			if n := len(p); n >= 2 && reviewRepoRe.MatchString(p[n-2]+"/"+p[n-1]) {
-				return p[n-2] + "/" + p[n-1], nil
+			if got := repoOfURL(r.URL); got != "" {
+				return got, nil
 			}
 		}
 	}
@@ -375,13 +408,23 @@ func (s *Server) scopeLogs(ctx context.Context, namespace, job string) (voice bo
 			return false, status.Errorf(codes.NotFound, "session %s: %v", sid, err)
 		}
 	}
-	if t == nil || !t.HasSpec() {
+	if t == nil {
+		// No session at all (the provisioner's token): no job, and nothing to scope one to.
 		if job != "" {
-			return false, status.Error(codes.PermissionDenied, "only a role session may read a log job")
+			return false, status.Error(codes.PermissionDenied, "a job log is read by a session, scoped to its own repo")
 		}
 		return false, nil
 	}
-	if err := s.granted(ctx, sid, "view_logs"); err != nil {
+	if !t.HasSpec() {
+		// A session with no preset reads any component's log, as it always could, and its own repo's CI log
+		// (roleCILogs, chosen in ViewLogs): the CI job is the one job it may name. Any other job is a preset
+		// session's, and a namespace's logs are read with kubectl and its RBAC (ADR-0091 ruling 8).
+		if job != "" && job != roleLogJob {
+			return false, status.Errorf(codes.PermissionDenied, "a job log is read only as %s", roleLogJob)
+		}
+		return false, nil
+	}
+	if err := s.mayReach(ctx, sid, "view_logs"); err != nil {
 		return false, err
 	}
 	if t.Role != nil && *t.Role == roles.Voice {
@@ -635,7 +678,7 @@ func (s *Server) Speak(ctx context.Context, req *agentfleetv1.SpeakRequest) (*ag
 	if s.speaker == nil {
 		return nil, status.Error(codes.Unavailable, "the game channel is not wired")
 	}
-	if err := s.granted(ctx, req.GetSessionId(), "speak"); err != nil {
+	if err := s.mayReach(ctx, req.GetSessionId(), "speak"); err != nil {
 		return nil, err
 	}
 	// No noteEffect: a line is live-only and a replayed key is dropped by the hub, so a crash replaying the turn is
@@ -670,7 +713,7 @@ func (s *Server) QueryMetrics(ctx context.Context, req *agentfleetv1.CoreQueryMe
 	if s.metrics == nil {
 		return nil, status.Error(codes.Unavailable, "metrics are not wired")
 	}
-	if err := s.granted(ctx, req.GetSessionId(), "query_metrics"); err != nil {
+	if err := s.mayReach(ctx, req.GetSessionId(), "query_metrics"); err != nil {
 		return nil, err
 	}
 	q := req.GetQuery()

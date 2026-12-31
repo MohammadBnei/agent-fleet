@@ -3,7 +3,6 @@ package coreserver
 import (
 	"context"
 	"errors"
-	"slices"
 	"time"
 
 	"google.golang.org/grpc/codes"
@@ -23,19 +22,8 @@ func (s *Server) DraftCard(ctx context.Context, req *agentfleetv1.DraftCardReque
 	if s.decisions == nil {
 		return nil, status.Error(codes.Unavailable, "decisions are not configured")
 	}
-	t, err := s.sessions.Get(ctx, req.GetSessionId())
-	if err != nil {
-		return nil, status.Errorf(codes.NotFound, "session %s: %v", req.GetSessionId(), err)
-	}
-	if !t.HasSpec() || t.ArchivedAt != nil {
-		return nil, status.Error(codes.PermissionDenied, "only an open definition or role session may draft cards")
-	}
-	spec, _, err := s.agentSpecOf(ctx, req.GetSessionId())
-	if err != nil {
+	if err := s.mayReach(ctx, req.GetSessionId(), "draft_card"); err != nil {
 		return nil, err
-	}
-	if spec == nil || !slices.Contains(spec.GetSidecarTools(), "draft_card") {
-		return nil, status.Error(codes.PermissionDenied, "this definition does not grant draft_card")
 	}
 	s.noteEffect(ctx, req.GetSessionId(), req.GetIdempotencyKey())
 	r, err := s.decisions.Draft(ctx, s.transcr, decisions.Draft{
