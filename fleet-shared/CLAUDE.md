@@ -76,7 +76,7 @@ everything: builds, tests, installs, git, `gh`. There is no second pod and no
   it takes more than 10 minutes, with `Bash`'s `run_in_background: true`. You are woken
   when it ends. A one-shot run that has ended its turn stays open only for such tasks,
   never for a `nohup`, `setsid` or `&` process: what you had not pushed is then lost.
-  After 20 minutes of waiting in total you are told to push and finish.
+  After 20 minutes of such waiting in total, a one-shot run is told to push and finish.
 
 ### Showing a human something
 
