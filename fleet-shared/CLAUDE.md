@@ -69,9 +69,13 @@ everything: builds, tests, installs, git, `gh`. There is no second pod and no
   session is cold; after that it is warm.
 - `/repo-cache` is **read-only** — the shared clone cache every session clones
   from. Do not try to write there.
-- Long-running processes: background them (`setsid`/`nohup ... &`) and write to
+- Servers you only need alive: background them (`setsid`/`nohup ... &`) and write to
   a log you can `tail`. A dev server in the foreground blocks your turn, and one
   that dies must not take the pod with it.
+- Work whose result you need (tests, builds, waits): run it in the foreground, or with
+  `Bash`'s `run_in_background`. Only that one is seen: you are woken when it ends, and
+  the run stays open for it, 20 minutes in all. A run does not wait for a `nohup` or
+  `setsid` process, and what it had not pushed is lost.
 
 ### Showing a human something
 
