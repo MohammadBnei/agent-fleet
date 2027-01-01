@@ -78,6 +78,13 @@ llm-gateway, which speaks the Anthropic Messages API, maps ids to providers and 
    A gateway pick is also refused while `FLEET_GATEWAY_MODELS` is off or when neither the definition's own key nor the
    shared key exists. **No fallback:** a gateway failure fails the
    turn, it never retries on Claude, so a cost or data-handling choice is never silently reversed.
+8. **Early compaction (proposed 2027-01-01).** Every gateway session gets a compaction window of 150,000 tokens, whatever
+   the model could hold (`CLAUDE_CODE_AUTO_COMPACT_WINDOW` in `gatewayEnv`); the summary starts somewhat before that, seen
+   between 116,000 and 135,000. Before, a model of a million tokens was never summarized: contexts grew to 630,000, sent
+   again with each call and paid in full whenever the provider's cache missed. After each summary a `SessionStart` hook
+   gives the session's first message back (`worker/src/order.ts`), because the summary drops its words: fenced, with no more
+   authority than it had, and cut at 9,000 characters. The hook is not for a standing character, whose first message is
+   no order, nor for a subagent, whose task is another.
 
 ## Consequences
 

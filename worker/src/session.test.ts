@@ -4993,8 +4993,13 @@ describe("gateway route", () => {
       ANTHROPIC_DEFAULT_HAIKU_MODEL: "kimi-k2-7-code",
       CLAUDE_CODE_SUBAGENT_MODEL: "kimi-k2-7-code",
       CLAUDE_CODE_MAX_CONTEXT_TOKENS: "256000",
+      CLAUDE_CODE_AUTO_COMPACT_WINDOW: "150000",
       CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: "1",
     });
+    expect(
+      (queryOptions!.hooks as Record<string, { matcher: string }[]>)
+        .SessionStart[0].matcher,
+    ).toBe("compact");
     expect(
       (queryOptions!.settings as Record<string, unknown>).skipWebFetchPreflight,
     ).toBe(true);
@@ -5013,6 +5018,8 @@ describe("gateway route", () => {
     const env = queryOptions!.env as Record<string, string>;
     expect(env.CLAUDE_CODE_OAUTH_TOKEN).toBe("tok");
     expect(env.ANTHROPIC_BASE_URL).toBeUndefined();
+    expect(env.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBeUndefined();
+    expect(queryOptions!.hooks).toBeUndefined();
     expect(queryOptions!.settings as object).not.toHaveProperty(
       "skipWebFetchPreflight",
     );

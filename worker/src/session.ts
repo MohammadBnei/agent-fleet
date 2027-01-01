@@ -22,6 +22,7 @@ import {
 import { gitIn, tendCopy, withCopyNote } from "./copy.js";
 import { FLEET_TRAILER, gitHooksEnv } from "./gitHooks.js";
 import { log } from "./log.js";
+import { orderAfterCompact } from "./order.js";
 import { runBuiltin } from "./scriptTools.js";
 import type { AgentSpec } from "./sidecarClient.js";
 import * as sidecar from "./sidecarClient.js";
@@ -438,6 +439,10 @@ export function gatewayEnv(
     ...(contextTokens
       ? { CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(contextTokens) }
       : {}),
+    // Told only the model's window, a million tokens for some, Claude Code never
+    // shortened a session: contexts grew to 630k, all of it sent with each call.
+    // The order itself comes back after each summary (order.ts).
+    CLAUDE_CODE_AUTO_COMPACT_WINDOW: "150000",
     CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: "1",
     // Venice errors reach the CLI as an opaque 502; the default retries burn
     // about 2.5 minutes before the turn fails.
@@ -2390,6 +2395,16 @@ export async function runSession(): Promise<SessionResult> {
         // (see above). Unset, both are omitted and the CLI decides.
         ...(effort ? { effort, thinking: { type: "adaptive" as const } } : {}),
         ...(systemPrompt ? { systemPrompt } : {}),
+        // Not for a standing character: its first message is no order.
+        ...(gatewayRoute && !standing
+          ? {
+              hooks: {
+                SessionStart: [
+                  { matcher: "compact", hooks: [orderAfterCompact] },
+                ],
+              },
+            }
+          : {}),
         abortController,
       },
     });
