@@ -72,10 +72,11 @@ everything: builds, tests, installs, git, `gh`. There is no second pod and no
 - Servers you only need alive: background them (`setsid`/`nohup ... &`) and write to
   a log you can `tail`. A dev server in the foreground blocks your turn, and one
   that dies must not take the pod with it.
-- Work whose result you need (tests, builds, waits): run it in the foreground, or with
-  `Bash`'s `run_in_background`. Only that one is seen: you are woken when it ends, and
-  the run stays open for it, 20 minutes in all. A run does not wait for a `nohup` or
-  `setsid` process, and what it had not pushed is lost.
+- Work whose result you need (tests, builds, waits): run it in the foreground, or, when
+  it takes more than 10 minutes, with `Bash`'s `run_in_background: true`. You are woken
+  when it ends. A one-shot run that has ended its turn stays open only for such tasks,
+  never for a `nohup`, `setsid` or `&` process: what you had not pushed is then lost.
+  After 20 minutes of waiting in total you are told to push and finish.
 
 ### Showing a human something
 
@@ -137,9 +138,9 @@ tea pr edit <n> --description-file body.md
   `job: "forgejo-actions"`, `actions_task` set to that run's 40-hex `head_sha` and `duration` long enough to reach back
   (`"24h"`): you get every job of that run in your own repo. A run whose trigger user is `untrusted` is refused (its
   log can hold a stranger's text), and a job that did not check out is not found; say so in your result.
-- Waiting for CI: Claude Code blocks `sleep N; cmd`. Either check once per turn, or poll with an `until` loop run in
-  the background (`until <check passes>; do sleep 20; done`, with a deadline of 15 minutes or less), and read its output
-  later.
+- Waiting for CI: Claude Code blocks `sleep N; cmd`. Either check once per turn, or poll with an `until` loop run with
+  `run_in_background: true` (`until <check passes>; do sleep 20; done`, with a deadline of 15 minutes or less), and read
+  its output when you are woken.
 
 GitHub repos keep `gh`, as before.
 
